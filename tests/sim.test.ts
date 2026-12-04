@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { aiNextAction } from '../src/ai/ai';
+import { applyAction, CIV_LIST, createGame, fame, type CivId, type Difficulty, type MapSize, type State } from '../src/engine';
+
+export function playOut(s: State, onTurn?: (ms: number) => void): State {
+  for (let guard = 0; guard < 100000 && !s.over; guard++) {
+    const pid = s.current, turn = s.turn;
+    const t0 = performance.now();
+    let n = 0;
+    while (!s.over && s.current === pid && s.turn === turn) {
+      if (++n > 600) throw new Error('AI did not end its turn');
+      applyAction(s, aiNextAction(s));
+    }
+    onTurn?.(performance.now() - t0);
+  }
+  return s;
+}
+
+const game = (seed: number, size: MapSize, civs: CivId[], diffs: Difficulty[]) =>
+  createGame({ seed, size, players: civs.map((civ, i) => ({ civ, ai: true, difficulty: diffs[i] ?? 'normal' })) });
+
+describe('computer players', () => {
+  it('finish full matches on every size without an illegal action', () => {
+    const sizes: [MapSize, number][] = [['small', 2], ['medium', 3], ['large', 4]];
+    let worst = 0;
+    for (const [size, n] of sizes)
+      for (let seed = 1; seed <= 6; seed++) {
+        const civs = Array.from({ length: n }, (_, i) => CIV_LIST[(seed + i * 3) % 8]);
+        const s = playOut(game(seed * 7919, size, civs, ['easy', 'normal', 'hard', 'normal']), (ms) => { worst = Math.max(worst, ms); });
+        expect(s.over).toBe(true);
+        expect(s.winner).not.toBeNull();
+      }
+    console.log('slowest computer turn (ms):', worst.toFixed(1));
+    expect(worst).toBeLessThan(200);
+  });
+
+  it('every civilization completes a match', () => {
+    for (let i = 0; i < 8; i++) {
+      const s = playOut(game(100 + i, 'small', [CIV_LIST[i], CIV_LIST[(i + 1) % 8]], ['normal', 'normal']));
+      expect(s.over).toBe(true);
+    }
+  });
+
+  it('hard beats easy in a clear majority', () => {
+    let hardWins = 0;
+    const lines: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const hardFirst = i % 2 === 0;
+      const s = playOut(game(500 + i, 'small', ['rome', 'rome'], hardFirst ? ['hard', 'easy'] : ['easy', 'hard']));
+      const hardId = hardFirst ? 0 : 1;
+      if (s.winner === hardId) hardWins++;
+      lines.push(`${fame(s, hardId)}-${fame(s, 1 - hardId)}@${s.turn}`);
+    }
+    console.log('hard v easy fame:', lines.join(' '), 'wins', hardWins);
+    expect(hardWins).toBeGreaterThanOrEqual(7);
+  });
+});

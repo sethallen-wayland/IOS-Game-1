@@ -143,14 +143,15 @@ Three yields: **food** grows a city, **gold** is pooled and spent,
   the first city to claim it.
 - A city of size N works its centre plus its N best owned tiles,
   assigned automatically (food first while small — builder's rule).
-- Base yields: centre 2 food 2 gold 1 knowledge; plains 2 food; forest
+- Base yields: centre 2 food, 5 gold, 2 knowledge plus 1 knowledge per
+  2 size; plains 2 food; forest
   1 food 1 gold; hills 2 gold; coast 1 food 1 gold; ocean 1 food (with
   Navigation); mountain nothing.
 - Improvements on resource tiles, bought with gold (15) by the owning
   city, one per tile, needing the matching tech: farm +2 food, hunting
   camp +1 food +1 gold, mine +2 gold, fishery +2 food. Roads cost 5 gold
   on any owned land tile.
-- Growth: a city banks surplus food; reaching 6 + 4 × size raises its
+- Growth: each population eats 1 food; a city banks the surplus; reaching 6 + 4 × size raises its
   size by 1 (maximum 10).
 - Buildings, one of each per city, bought with gold: granary (+2 food),
   library (+2 knowledge), market (+3 gold), walls (defence), harbour
@@ -161,14 +162,16 @@ Three yields: **food** grows a city, **gold** is pooled and spent,
   that starts its turn on an undefended city tile takes it. A captured
   city loses 1 size (minimum 1) and all buildings except walls.
 - **Training:** each city may train one unit per turn, paid in gold. It
-  appears on the city tile (which must be free of other units) and can
-  act from the next turn. One unit per tile.
+  appears on the city tile or, if that is occupied, a free neighbouring
+  tile, and can act from the next turn. One unit per tile.
 - **Upkeep:** the empire supports 2 units per city for free; each unit
   beyond that costs 2 gold per turn. If gold would go below zero, the
   weakest unit farthest from home disbands.
 - **Research:** the player always has one tech selected; pooled
-  knowledge completes it and carries over. Costs: tier 1 20, tier 2 45,
-  tier 3 80.
+  knowledge completes it and carries over. Costs: tier 1 12, tier 2 30,
+  tier 3 55.
+- **Start:** each player begins with a size-2 capital, one warrior and
+  30 gold.
 
 ### Tech tree
 
@@ -192,7 +195,7 @@ turn; attacking ends the unit's turn.
 | Unit | Gold | Strength | Ranged (range) | Move | Note |
 |---|---|---|---|---|---|
 | Warrior | 20 | 10 | — | 2 | available from start |
-| Settler | 50 | 0 | — | 2 | founds a city; city must be size 2+ and loses 1 size; captured if an enemy enters its tile |
+| Settler | 50 | 0 | — | 2 | founds a city; city must be size 2+ and loses 1 size; dies to any attack |
 | Archer | 30 | 6 | 10 (2) | 2 | |
 | Spearman | 30 | 12 | — | 2 | +50% against mounted |
 | Horseman | 40 | 12 | — | 4 | mounted |
@@ -235,11 +238,11 @@ five are bought.
 | Civ | Starts with | Trait | Unique unit |
 |---|---|---|---|
 | Rome | Mining | Roads are free inside own borders and need no tech | Legionary (swordsman, strength 21) |
-| Egypt | Agriculture | Farms give +1 more food | War Chariot (horseman with ranged 10, range 2) |
-| China | Writing | Every city gets walls for free at size 3 | Chu-ko-nu (archer, attacks twice per turn) |
+| Egypt | Agriculture | Farms give +1 more food and +1 gold | War Chariot (horseman with ranged 13, range 2) |
+| China | Writing | Every city makes +1 knowledge and gets free walls at size 3 | Chu-ko-nu (archer, attacks twice per turn) |
 | Vikings | Fishing | Embarked units keep their own strength, may attack, and may embark from any coast | Berserker (warrior, strength 13, heals 20 on a kill) |
 | Maya | Hunting | Forest costs 1 move; units in forest are seen only from next to them | Jaguar Warrior (warrior, +25% in forest) |
-| Mali | Husbandry | Capital +3 gold; markets +1 gold | Mandekalu Cavalry (knight, 60 gold) |
+| Mali | Husbandry | Capital +2 gold; markets +1 gold | Mandekalu Cavalry (knight, 70 gold) |
 | Japan | Mining | Units fight at full strength however damaged | Samurai (swordsman, strength 20) |
 | Persia | Husbandry | Captured cities keep their size and buildings | Immortal (spearman, heals 20 every turn even after acting) |
 
