@@ -179,9 +179,9 @@ export function cityYields(s: State, c: City): Yields {
   for (const t of cand.slice(0, c.size)) { out.food += t.food; out.gold += t.gold; out.worked.push(t.i); }
   if (c.buildings.includes('granary')) out.food += 2;
   if (c.buildings.includes('library')) out.knowledge += 2;
-  if (c.buildings.includes('market')) out.gold += civOf(s, c.owner) === 'mali' ? 4 : 3;
+  if (c.buildings.includes('market')) out.gold += civOf(s, c.owner) === 'mali' ? 5 : 3;
   if (hasTech(s, c.owner, 'philosophy')) out.knowledge += 1;
-  if (civOf(s, c.owner) === 'mali' && c.capitalOf === c.owner) out.gold += 2;
+  if (civOf(s, c.owner) === 'mali' && c.capitalOf === c.owner) out.gold += 1;
   if (civOf(s, c.owner) === 'china') out.knowledge += 1;
   const p = s.players[c.owner];
   if (p.ai && p.difficulty === 'hard') {

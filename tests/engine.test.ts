@@ -362,7 +362,7 @@ describe('civilization traits', () => {
     e.tiles[idx(e, 5, 4)].resource = 'grain'; e.tiles[idx(e, 5, 4)].improvement = 'farm';
     expect(cityYields(e, ec).food).toBe(2 + 2 + 2 + 1);
     const mc = addCity(e, 1, 1, 1, { capitalOf: 1, buildings: ['market'] });
-    expect(cityYields(e, mc).gold).toBe(5 + 4 + 2);
+    expect(cityYields(e, mc).gold).toBe(5 + 5 + 1);
 
     const c = board(['china', 'persia']);
     const cc = addCity(c, 0, 1, 1, { capitalOf: 0, size: 3 });

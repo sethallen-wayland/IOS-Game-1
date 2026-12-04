@@ -242,7 +242,7 @@ five are bought.
 | China | Writing | Every city makes +1 knowledge and gets free walls at size 3 | Chu-ko-nu (archer, attacks twice per turn) |
 | Vikings | Fishing | Embarked units keep their own strength, may attack, and may embark from any coast | Berserker (warrior, strength 13, heals 20 on a kill) |
 | Maya | Hunting | Forest costs 1 move; units in forest are seen only from next to them | Jaguar Warrior (warrior, +25% in forest) |
-| Mali | Husbandry | Capital +2 gold; markets +1 gold | Mandekalu Cavalry (knight, 70 gold) |
+| Mali | Husbandry | Capital +1 gold; markets +2 gold | Mandekalu Cavalry (knight, 70 gold) |
 | Japan | Mining | Units fight at full strength however damaged | Samurai (swordsman, strength 20) |
 | Persia | Husbandry | Captured cities keep their size and buildings | Immortal (spearman, heals 20 every turn even after acting) |
 

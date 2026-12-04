@@ -135,7 +135,7 @@ export const CIVS: Record<CivId, CivDef> = {
   },
   mali: {
     id: 'mali', name: 'Mali', adjective: 'Malian', color: '#d27a2c', ink: '#2a1808', startTech: 'husbandry', free: false,
-    trait: 'Your capital makes +2 gold and markets make +1 more.',
+    trait: 'Your capital makes +1 gold and markets make +2 more.',
     unique: { replaces: 'knight', name: 'Mandekalu Cavalry', cost: 70, note: 'Knight that costs 70 gold' },
     cities: ['Niani', 'Timbuktu', 'Djenné', 'Gao', 'Walata', 'Kangaba', 'Koumbi', 'Tadmekka', 'Dia', 'Kirina'],
   },
