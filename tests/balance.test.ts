@@ -2,7 +2,7 @@ import { it } from 'vitest';
 import { CIV_LIST, createGame, fame } from '../src/engine';
 import { playOut } from './sim.test';
 
-it.skipIf(!process.env.BALANCE)('prints civilization win rates (run with BALANCE=1)', () => {
+it.skipIf(!(globalThis as any).process?.env?.BALANCE)('prints civilization win rates (run with BALANCE=1)', () => {
   const wins: Record<string, number> = {}, games: Record<string, number> = {};
   let techs = 0, cities = 0, n = 0, early = 0;
   for (let seed = 1; seed <= 240; seed++) {
