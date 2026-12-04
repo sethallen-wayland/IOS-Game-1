@@ -1,4 +1,4 @@
-import { aiNextAction } from '../ai/ai';
+import { aiNextAction, resetAiMemo } from '../ai/ai';
 import {
   AGE_NAMES, age, applyAction, attackTargets, availableTechs, BUILDINGS, buildProblem, canSeeUnit, cityAt, cityById, cityYields,
   CIVS, fame, foundProblem, growthNeeded, idx, IMPROVEMENT_COST, IMPROVEMENTS, improveProblem, income, isMilitary, maxMoves,
@@ -100,7 +100,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
 
   // ---------- actions ----------
   function act(a: Action): boolean {
-    if (busy || s.over) return false;
+    if (busy || s.over || !alive || s.current !== ME) return false;
     let before: { a?: Unit; d?: Unit; ahp?: number; dhp?: number } = {};
     if (a.type === 'attack') {
       const au = unitById(s, a.unit), du = unitById(s, a.target);
@@ -187,7 +187,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
 
   function endTurn() {
-    if (busy || s.over) return;
+    if (busy || s.over || !alive || s.current !== ME) return;
     const n = canStillAct();
     if (n > 0 && !endArmed) { endArmed = true; sfx.tap(); refreshBars(); return; }
     endArmed = false;
@@ -224,7 +224,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
           await sleep(host.profile.settings.fast ? 70 : a.type === 'attack' ? 420 : 200);
         }
       }
-      host.saveMatch(s);
+      if (alive) host.saveMatch(s);
     }
     elBanner.classList.remove('show');
     busy = false;
@@ -415,6 +415,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   window.addEventListener('resize', onResize);
   function destroy() { alive = false; detach(); window.removeEventListener('resize', onResize); cancelAnimationFrame(raf); }
 
+  resetAiMemo();
   cam.zoom = Math.min(1.25, Math.max(0.55, canvas.clientWidth / (6.6 * TILE)));
   const home = s.cities.find((c) => c.capitalOf === ME) ?? s.cities.find((c) => c.owner === ME);
   if (home) centre(home.x, home.y);

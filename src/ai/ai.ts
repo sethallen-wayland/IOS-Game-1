@@ -33,6 +33,18 @@ function landMap(s: State, goal: number, m: Memo): Int16Array {
   return d;
 }
 
+export function resetAiMemo(): void {
+  memo = { key: '', done: new Set(), maps: new Map(), econDone: false, rng: 0 };
+}
+
+/** Easy opponents leave the human player's capital alone until the Medieval age. */
+function offLimits(s: State, pid: number, x: number, y: number): boolean {
+  const p = s.players[pid];
+  if (p.difficulty !== 'easy' || s.turn >= 25) return false;
+  const c = cityAt(s, x, y);
+  return !!c && c.owner !== NEUTRAL && c.owner !== pid && c.capitalOf === c.owner && !s.players[c.owner].ai;
+}
+
 function pickTop<T>(s: State, ranked: T[], easy: boolean): T | undefined {
   if (!ranked.length) return undefined;
   // the computer's dice are its own: reading them never changes the match state
@@ -83,7 +95,7 @@ function stepToward(s: State, u: Unit, goal: number, m: Memo): Action | null {
   const here = map[idx(s, u.x, u.y)];
   let best = -1, bestD = here < 0 ? 9999 : here, bestRem = -1;
   for (const [i, rem] of reachable(s, u)) {
-    if (!isOpenLand(s.tiles[i].terrain)) continue;
+    if (!isOpenLand(s.tiles[i].terrain) || offLimits(s, u.owner, i % s.w, Math.floor(i / s.w))) continue;
     const d = map[i];
     if (d < 0) continue;
     if (d < bestD || (d === bestD && best >= 0 && rem > bestRem)) { best = i; bestD = d; bestRem = rem; }
@@ -148,6 +160,7 @@ function unitAction(s: State, u: Unit, m: Memo, vis: Uint8Array, duty: Map<numbe
     for (const d of targets) {
       const pv = previewAttack(s, u, d);
       if (taking && !pv.ranged) continue;
+      if (!pv.ranged && offLimits(s, pid, d.x, d.y)) continue;
       if (pv.dies && !pv.kills) continue;
       let flank = 0;
       for (const o of s.units) if (o.owner === pid && o.id !== u.id && dist(o.x, o.y, d.x, d.y) === 1) flank++;
@@ -229,7 +242,7 @@ function unitAction(s: State, u: Unit, m: Memo, vis: Uint8Array, duty: Map<numbe
   }
   if (goal < 0) return null;
   const r = reachable(s, u);
-  if (r.has(goal) && isOpenLand(s.tiles[goal].terrain)) return { type: 'move', unit: u.id, x: goal % s.w, y: Math.floor(goal / s.w) };
+  if (r.has(goal) && isOpenLand(s.tiles[goal].terrain) && !offLimits(s, pid, goal % s.w, Math.floor(goal / s.w))) return { type: 'move', unit: u.id, x: goal % s.w, y: Math.floor(goal / s.w) };
   return stepToward(s, u, goal, m);
 }
 

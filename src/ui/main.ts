@@ -72,6 +72,7 @@ function home() {
   const daily = dailyChallenge(today);
   const streak = currentStreak(profile, today);
   const best = profile.daily.bestDate === today ? profile.daily.best : null;
+  let dailyArmed = false;
   const big = (id: string, label: string, sub: string | null, run: () => void, cls = '') =>
     h('button.menu', { id, class: cls, onclick: () => { sfx.tap(); run(); } }, h('b', null, label), sub ? h('span', null, sub) : null);
   page('home',
@@ -79,7 +80,15 @@ function home() {
     h('div.menus', null,
       saved && big('continue', T.home.continue, T.home.continueSub(CIVS[saved.players[0].civ].name, saved.turn), () => play(saved), 'primary'),
       big('new-game', T.home.newGame, null, () => newGame(), saved ? '' : 'primary'),
-      big('daily', T.home.daily, T.home.dailySub(CIVS[daily.civ].name, streak, best), () => startDaily()),
+      big('daily', T.home.daily, T.home.dailySub(CIVS[daily.civ].name, streak, best), () => {
+        if (saved && saved.tag === daily.tag) return play(saved);
+        if (saved && !dailyArmed) {
+          dailyArmed = true;
+          document.querySelector('#daily span')!.textContent = T.home.dailyReplace;
+          return;
+        }
+        startDaily();
+      }),
       big('civs', T.home.civs, T.home.stars(totalStars(profile), CIV_LIST.length * 3), () => civs()),
       big('settings', T.home.settings, null, () => settings()),
     ),
@@ -110,7 +119,7 @@ function begin(civ: CivId, size: MapSize, difficulty: Difficulty, seed: number, 
     seed, size, tag,
     players: [{ civ, ai: false, difficulty }, ...opponents(seed, civ, n).map((c) => ({ civ: c, ai: true, difficulty }))],
   });
-  if (profile.trial === civ && !isUnlocked(profile, civ)) { profile.trial = null; persist(); }
+  if (!tag && profile.trial === civ && !isUnlocked(profile, civ)) { profile.trial = null; persist(); }
   saveMatch(kv, s);
   play(s);
 }

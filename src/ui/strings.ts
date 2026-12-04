@@ -8,6 +8,7 @@ export const T = {
     stars: (n: number, of: number) => `${n} of ${of} mastery stars`,
     dailySub: (civ: string, streak: number, best: number | null) =>
       `Today: ${civ}${streak ? ` · ${streak}-day streak` : ''}${best !== null ? ` · best ${best}` : ''}`,
+    dailyReplace: 'Tap again — this replaces your match in progress',
     continueSub: (civ: string, turn: number) => `${civ} · turn ${turn} of 36`,
   },
   newGame: {

@@ -34,6 +34,22 @@ describe('computer players', () => {
     expect(worst).toBeLessThan(200);
   });
 
+  it('easy opponents never take a human capital before turn 25', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = createGame({ seed: seed * 13, size: 'small', players: [{ civ: 'rome', ai: false, difficulty: 'easy' }, { civ: CIV_LIST[seed % 8], ai: true, difficulty: 'easy' }] });
+      // the human only trains settlers onto the capital and never defends
+      for (let guard = 0; guard < 20000 && !s.over && s.turn < 25; guard++) {
+        if (s.current === 0) {
+          const c = s.cities.find((x) => x.capitalOf === 0)!;
+          for (const u of s.units.filter((x) => x.owner === 0 && x.type === 'warrior')) applyAction(s, { type: 'disband', unit: u.id });
+          try { applyAction(s, { type: 'train', city: c.id, unit: 'settler' }); } catch { /* cannot afford */ }
+          applyAction(s, { type: 'endTurn' });
+        } else applyAction(s, aiNextAction(s));
+      }
+      expect(s.players[0].alive).toBe(true);
+    }
+  });
+
   it('every civilization completes a match', () => {
     for (let i = 0; i < 8; i++) {
       const s = playOut(game(100 + i, 'small', [CIV_LIST[i], CIV_LIST[(i + 1) % 8]], ['normal', 'normal']));
