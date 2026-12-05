@@ -1,6 +1,6 @@
 import { aiNextAction, exploreStep, resetAiMemo } from '../ai/ai';
 import {
-  adjacency, drakeCount, drakeLimit, within, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
+  adjacency, BUILDINGS, drakeCount, drakeLimit, within, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
@@ -791,7 +791,13 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const avail = new Set(availableTechs(s, ME));
     const per = Math.max(1, income(s, ME).lore);
     const plan = [p.research, ...p.path].filter(Boolean) as string[];
-    const CW = 168, RH = 74, PAD = 8;
+    const CW = 168, RH = 112, PAD = 8;
+    // what this race gets that others do not, by the research that unlocks it
+    const race = RACES[p.race];
+    const own = new Map<string | null, { name: string; note: string }[]>();
+    const mark = (tech: string | null, name: string, note: string) => { own.set(tech, [...(own.get(tech) ?? []), { name, note }]); };
+    for (const k of Object.keys(race.units) as UnitType[]) mark(UNITS[k].tech, race.units[k]!.name, race.units[k]!.note);
+    mark(BUILDINGS[race.building.replaces].tech, race.building.name, T.match.techReplaces(BUILDINGS[race.building.replaces].name, race.building.desc));
     const pos = new Map<string, { x: number; y: number }>();
     for (let tier = 1; tier <= 5; tier++) TECH_LIST.filter((t) => t.tier === tier).forEach((t, row) => pos.set(t.id, { x: (tier - 1) * CW + PAD, y: row * RH + 26 }));
     const ns = 'http://www.w3.org/2000/svg';
@@ -818,11 +824,13 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       nodes.push(h('button.tech', {
         class: known ? 'known' : cur ? 'current' : q > 0 ? 'queued' : can ? 'open' : 'locked', id: `tech-${t.id}`, style: `left:${at.x}px;top:${at.y}px;width:${CW - 16}px;height:${RH - 10}px`,
         onclick: () => { if (known) return; if (act({ type: 'research', tech: t.id })) { openTech(); refreshBars(); } },
-      }, h('b', null, t.name), h('span', null, t.unlocks), h('i', null, label)));
+      }, h('b', null, t.name), h('span', null, t.unlocks),
+        (own.get(t.id) ?? []).map((o) => h('em', { title: o.note }, h('strong', null, `★ ${o.name}`), ` ${o.note}`)), h('i', null, label)));
     }
     show(h('div.panel.techs', null,
       h('div.panelhead', null, h('h2', null, T.match.techTitle), h('button.act', { id: 'close-tech', onclick: closeOverlay }, T.match.close)),
       h('p.muted', null, T.match.techProgress(p.lore, income(s, ME).lore)),
+      h('p.techrace', { id: 'tech-race' }, h('strong', null, `★ ${T.match.techOwn(race.name)}`), own.get(null)?.length ? ` ${T.match.techStart(own.get(null)!.map((o) => `${o.name} (${o.note})`))}` : ''),
       h('div.techscroll', null, h('div.techtree', { style: `width:${5 * CW + PAD}px;height:${8 * RH + 30}px` }, nodes))));
   }
   function openSpells() {

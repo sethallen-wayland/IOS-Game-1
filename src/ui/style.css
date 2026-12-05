@@ -263,3 +263,9 @@ html.native, html.native body { position: fixed; inset: 0; overflow: hidden; }
 .tip { font-size: 13px; margin: 2px 0 4px; padding: 3px 8px; border-left: 3px solid var(--edge); color: var(--ink2); }
 .tip.todo { border-left-color: #e2b64a; color: var(--ink); }
 button.gone { display: none; }
+
+/* a race's own unlocks on the research tree */
+button.tech em { font-style: normal; font-size: 10px; line-height: 1.15; color: var(--ink2); margin-top: 2px; }
+button.tech em strong, .techrace strong { color: #e2b64a; font-weight: 700; }
+button.tech.current em, button.tech.current em strong { color: #4a3a12; }
+.techrace { font-size: 12px; margin: 2px 0 6px; color: var(--ink2); }

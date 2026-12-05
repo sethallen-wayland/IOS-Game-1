@@ -57,6 +57,8 @@ export const T = {
       explore: 'Explore unknown land by itself each turn.', swap: 'Pick the next unit or the city on this tile.',
       end: 'End your turn.', endNeed: 'Go to the next thing that needs you.', endAnyway: 'End the turn and leave the rest as they are.',
     },
+    techReplaces: (base: string, desc: string) => `replaces the ${base}: ${desc}`,
+    techOwn: (race: string) => `marks what only the ${race} get.`, techStart: (list: string[]) => `From the start: ${list.join('; ')}.`,
     sleep: 'Sleep', wake: 'Wake', swap: (n: number) => `Swap · ${n} more`, makingIdle: 'Choose production',
     making: (what: string, turns: number | null) => (turns === null ? what : `${what} · ${turns} turn${turns === 1 ? '' : 's'}`),
     chooseTech: 'Choose now', techNone: 'All known', turn: (age: string, turn: number) => `${age} · Turn ${turn}`,
