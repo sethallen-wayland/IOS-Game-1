@@ -46,11 +46,13 @@ export function loadProfile(kv: KeyValue): Profile {
 
 export const saveProfile = (kv: KeyValue, p: Profile) => kv.set(PROFILE_KEY, JSON.stringify(p));
 
+/** Set at build time (VITE_UNLOCK_ALL=1) for a private build with everything open and no ads. */
+export const UNLOCK_ALL = (import.meta as { env?: Record<string, string> }).env?.VITE_UNLOCK_ALL === '1';
 export function isUnlocked(p: Profile, race: RaceId): boolean {
-  return RACES[race].free || p.owned.includes(BUNDLE_ID) || p.owned.includes(raceProductId(race));
+  return UNLOCK_ALL || RACES[race].free || p.owned.includes(BUNDLE_ID) || p.owned.includes(raceProductId(race));
 }
 export const canPlay = (p: Profile, race: RaceId) => isUnlocked(p, race) || p.trial === race;
-export const adsRemoved = (p: Profile) => p.owned.length > 0;
+export const adsRemoved = (p: Profile) => UNLOCK_ALL || p.owned.length > 0;
 export const stars = (p: Profile, race: RaceId) => (p.mastery[race] ?? []).filter(Boolean).length;
 export const totalStars = (p: Profile) => RACE_LIST.reduce((n, c) => n + stars(p, c), 0);
 
