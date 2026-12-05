@@ -37,8 +37,8 @@ export function jobBlock(s: State, pid: number, i: number, job: BuilderJob): str
   const d = IMPROVEMENTS[job];
   if (!d) return 'Unknown improvement';
   if (!hasTech(s, pid, d.tech)) return `Needs ${TECHS[d.tech].name}`;
-  if (t.improvement) return t.improvement === job ? 'Already built' : 'Already improved';
   const res = t.resource && resourceVisible(s, pid, t) ? t.resource : undefined;
+  if (t.improvement && !(res && RESOURCE_IMPROVEMENT[res] === job && t.improvement !== job)) return t.improvement === job ? 'Already built' : 'Already improved';
   const clearGround = !t.feature || (elf && t.feature === 'forest');
   if (res) {
     if (RESOURCE_IMPROVEMENT[res] === job) return job === 'camp' || clearGround || isWater(t) ? null : 'Clear the ground first';
@@ -176,8 +176,9 @@ export function canDo(s: State, a: Action): string | null {
       if (!c.queue.length) return 'Nothing to rush';
       if (cost === null) return 'Settlers cannot be rushed';
       if (a.mana && p.race !== 'darkelves') return 'Only Dark Elves rush with mana';
-      if ((a.mana ? p.mana : p.gold) < cost) return `Needs ${cost} ${a.mana ? 'mana' : 'gold'}`;
       const item = c.queue[0];
+      const extra = a.mana && item.kind === 'unit' ? unitDefFor(p.race, item.id).manaCost ?? 0 : 0;
+      if ((a.mana ? p.mana : p.gold) < cost + extra) return `Needs ${cost + extra} ${a.mana ? 'mana' : 'gold'}`;
       return itemBlock(s, c, item, c.queue.slice(1)) ?? waitBlock(s, c, item);
     }
     case 'focus': {

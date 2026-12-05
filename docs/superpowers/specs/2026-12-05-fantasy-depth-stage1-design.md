@@ -471,8 +471,15 @@ left cities at about 10 population by turn 120:
   +1 lore per 2 population.
 - Quarter limit is 1 + (size − 1) ÷ 3, rounded down (÷ 2 for Humans).
 - Unit upkeep equals the unit's tier.
-- Orc Brutes have strength 28 (was 26); the Drakkull Eyrie also gives
-  +1 mana. Both followed a 200-match balance run.
+- Orcs: Brutes have strength 28 (was 26), cities turn restless after
+  15 turns without battle (was 10), and the War pit also gives
+  +2 production. The Drakkull Eyrie also gives +1 mana. These followed
+  balance runs in which Orcs won only 8–11% of seats; after the changes
+  a 120-match run put every race between 18% and 32% (fair share 25%).
+- A strategic resource counts only when it is revealed and carries its
+  own improvement; that improvement may replace an earlier one.
+- Dark Elves rushing a unit with mana must also hold the unit's own
+  mana cost.
 
 Rules settled where the design was silent:
 
@@ -490,6 +497,8 @@ Known limits of the computer players in this stage:
 - They build no ships, do not use fishing boats, and do not plan routes
   across water. They still embark when a path forces it.
 - They do not buy tiles.
+- Fortified soldiers stay out of the "needs you" count until moved or
+  an enemy comes within 2 tiles; this is forgotten when the app reloads.
 
 Interface notes:
 

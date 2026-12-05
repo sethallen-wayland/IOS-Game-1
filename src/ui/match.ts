@@ -1,7 +1,7 @@
 import { aiNextAction, resetAiMemo } from '../ai/ai';
 import {
   adjacency, AGES, age, applyAction, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
-  cityById, cityMaxHp, cityStrength, cityYields, cultureNeeded, detailHidden, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
+  cityById, cityMaxHp, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
   resourceVisible, rushCost, stockIncome, STRATEGICS, strikeBlock, TECH_LIST, techCost, techPath, TECHS, tileOwner, tilePrice, tileYield,
@@ -67,6 +67,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   let busy = false, skipAI = false, endArmed = false, alive = true, raf = 0, toastTimer = 0, saveTimer = 0;
   const lens: Lens = { yields: false, borders: true, resources: true };
   const skipped = new Set<number>();
+  /** Fortified soldiers stay out of the way until moved or an enemy comes near. */
+  const asleep = new Set<number>();
   const effects: Effect[] = [];
   const cam: Camera = { x: 0, y: 0, zoom: 1 };
   const view = (): View => ({
@@ -140,6 +142,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     }
     if (s.players[ME].techs.length > techs) sfx.learn();
     endArmed = false;
+    if (a.type === 'move' || a.type === 'attack' || a.type === 'attackCity') asleep.delete(a.unit);
+    if (s.over || !s.players[ME].alive) { refresh(); finish(); return true; }
     save();
     return true;
   }
@@ -163,7 +167,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
 
   function select(next: Sel) { sel = next; pending = null; refresh(); }
   function canAct(u: Unit): boolean {
-    return u.owner === ME && !skipped.has(u.id) && u.moves > 0;
+    return u.owner === ME && !skipped.has(u.id) && !asleep.has(u.id) && u.moves > 0;
   }
   function selectNext(pan: boolean) {
     const mine = s.units.filter(canAct);
@@ -182,11 +186,11 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     if (!p.research && availableTechs(s, ME).length) out.push({ text: T.match.note.research, go: openTech, blocking: true });
     for (const c of s.cities) {
       if (c.owner !== ME) continue;
-      const open = () => { centre(c.x, c.y); sel = { kind: 'city', id: c.id }; openCity(c.id); };
+      const open = () => { centre(c.x, c.y); openCity(c.id); };
       if (!c.queue.length) out.push({ text: T.match.note.queue(c.name), go: open, blocking: true });
       if (cityYields(s, c).unrest) out.push({ text: T.match.note.unrest(c.name), go: open, blocking: false });
       if (canStrike(c) && s.units.some((u) => !strikeBlock(s, c, u))) out.push({ text: T.match.note.strike(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: true });
-      if (c.hitTurn >= 0) out.push({ text: T.match.note.attacked(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: false });
+      if (c.hitTurn >= s.turn - 1 && c.hitTurn >= 0 && s.units.some((e) => e.owner !== ME && !isCivilian(e) && dist(s, c.x, c.y, e.x, e.y) <= 3)) out.push({ text: T.match.note.attacked(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: false });
     }
     for (const u of s.units) if (u.owner === ME && promoChoices(s, u).length)
       out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true });
@@ -209,7 +213,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       return;
     }
     const explored = !!s.players[ME].explored[i];
-    const here = s.units.filter((u) => idx(s, u.x, u.y) === i && canSeeUnit(s, ME, u));
+    const here = s.units.filter((u) => idx(s, u.x, u.y) === i && canSeeUnit(s, ME, u) && !(hidden && hidden[i] && s.tiles[i].city !== undefined && u.owner !== ME && s.cities.some((c) => c.x === u.x && c.y === u.y)));
     const cityHere = explored && !(hidden && hidden[i]) ? s.cities.find((c) => idx(s, c.x, c.y) === i) : undefined;
     if (sel?.kind === 'unit') {
       const u = unitById(s, sel.id);
@@ -239,6 +243,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     }
     if (quick) return;
     sfx.tap();
+    if (cityHere && cityHere.owner === ME && sel?.kind === 'city' && sel.id === cityHere.id) { openCity(cityHere.id); return; }
     const opts: Exclude<Sel, null>[] = [];
     for (const u of here.filter((x) => !isCivilian(x))) opts.push({ kind: 'unit', id: u.id });
     for (const u of here.filter((x) => isCivilian(x))) opts.push({ kind: 'unit', id: u.id });
@@ -247,7 +252,6 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     let at = -1;
     if (sel && selTile() === i) at = opts.findIndex((o) => o.kind === sel!.kind && (o.kind === 'tile' || (o as { id: number }).id === (sel as { id: number }).id));
     const next = opts[(at + 1) % opts.length];
-    if (next.kind === 'city' && sel?.kind === 'city' && sel.id === next.id && cityHere?.owner === ME) { openCity(next.id); return; }
     select(next);
   }
   function doAttack(a: Action) {
@@ -257,10 +261,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       afterAction();
     }
   }
-  function afterAction() {
-    if (s.over || !s.players[ME].alive) { refresh(); finish(); return; }
-    refresh();
-  }
+  function afterAction() { refresh(); }
 
   function endTurn() {
     if (!myTurn()) return;
@@ -289,7 +290,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
         const a = aiNextAction(s);
         const fx = damageBefore(a);
         const watch = !skipAI && !quickTest && fx.units.concat().some((e) => vis[e.i]);
-        applyAction(s, a);
+        try { applyAction(s, a); } catch { applyAction(s, { type: 'endTurn' }); }
         if (watch || fx.cities.some((e) => vis[idx(s, e.c.x, e.c.y)])) { damageAfter(fx); sfx.attack(); shown = true; break; }
       }
       vis = visibleTiles(s, ME);
@@ -305,6 +306,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
   function beginTurn() {
     skipped.clear(); endArmed = false;
+    for (const id of [...asleep]) {
+      const u = unitById(s, id);
+      if (!u || s.units.some((e) => e.owner !== ME && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2 && canSeeUnit(s, ME, e))) asleep.delete(id);
+    }
     const mine = s.log.filter((l) => l.turn === s.turn && l.player === ME);
     if (mine.length && s.turn > 1) toast(mine.slice(-2).map((l) => l.text).join(' · '));
     selectNext(false);
@@ -340,7 +345,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     }
     if (sel?.kind === 'city') {
       const c = cityById(s, sel.id);
-      if (!c) sel = null;
+      if (!c || (hidden && hidden[idx(s, c.x, c.y)])) sel = null;
       else if (c.owner === ME) {
         worked = new Set(cityYields(s, c).worked);
         if (myTurn() && canStrike(c)) for (const e of s.units) if (!strikeBlock(s, c, e)) unitTargets.add(e.id);
@@ -458,16 +463,16 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
           if (d.upgradesTo && up !== 'x' && (!up || !/Needs [A-Z]/.test(up) || /gold/.test(up)))
             row.push(h('button.act', { class: up ? 'off' : '', id: 'upgrade', onclick: () => { if (up) return toast(up); if (act({ type: 'upgrade', unit: u.id })) refresh(); } },
               T.match.upgrade(unitDefFor(p.race, d.upgradesTo).name, upgradeCost(s, u)!)));
-          if (u.moves > 0) row.push(h('button.act', { id: 'skip-unit', onclick: () => { skipped.add(u.id); sfx.tap(); selectNext(true); } }, d.cls === 'civilian' ? T.match.skipUnit : T.match.fortify));
+          if (u.moves > 0) row.push(h('button.act', { id: 'skip-unit', onclick: () => { skipped.add(u.id); if (d.cls !== 'civilian') asleep.add(u.id); sfx.tap(); selectNext(true); } }, d.cls === 'civilian' ? T.match.skipUnit : T.match.fortify));
           row.push(confirmButton('act', T.match.disband, T.match.disbandConfirm, () => { if (act({ type: 'disband', unit: u.id })) { sel = null; afterAction(); } }));
           kids.push(h('div.row', null, row));
         }
       }
     } else if (sel.kind === 'city') {
       const c = cityById(s, sel.id)!;
-      kids.push(h('div.head', null, h('h3', null, c.name), raceTag(c.owner, ` · ${T.match.size} ${c.size}`)));
+      kids.push(h('div.head', null, h('h3', null, c.name), raceTag(c.owner, c.owner === ME || vis[idx(s, c.x, c.y)] ? ` · ${T.match.size} ${c.size}` : '')));
       const str = cityStrength(s, c).reduce((n, l) => n + l[1], 0);
-      kids.push(h('p.stats', null, `${T.match.cityHealth(c.hp, cityMaxHp(c))} · ${T.match.cityStrength(str)}${c.capital ? ` · ${T.match.capital}` : ''}`));
+      if (c.owner === ME || vis[idx(s, c.x, c.y)]) kids.push(h('p.stats', null, `${T.match.cityHealth(c.hp, cityMaxHp(c))} · ${T.match.cityStrength(str)}${c.capital ? ` · ${T.match.capital}` : ''}`));
       if (c.owner === ME) {
         const y = cityYields(s, c).total;
         kids.push(h('p.stats', null, YIELDS.filter((k) => y[k]).map((k) => `${T.match.yieldName[k]} ${y[k]}`).join(' · ')));
@@ -485,7 +490,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       else {
         const t = s.tiles[i];
         const concealed = !!(hidden && hidden[i]);
-        const y = tileYield(s, ME, t);
+        const y = tileYield(s, ME, concealed ? { ...t, improvement: undefined, quarter: undefined } : t);
         const res = t.resource && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
         const name = [T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature ? T.match.feature[t.feature] : null, res].filter(Boolean).join(' · ');
         kids.push(h('div.head', null, h('h3', null, name)));
@@ -497,7 +502,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
         kids.push(h('p.stats', null, `${T.match.tileYield(YIELDS.filter((k) => y[k]).map((k) => `${y[k]} ${T.match.yieldName[k].toLowerCase()}`))} · ${extra.join(' · ')}`));
         if (mine && t.city === undefined) {
           const x = i % s.w, ty = Math.floor(i / s.w);
-          const buyer = s.cities.find((c) => c.owner === ME && !/far|touch|owned/.test(canDo(s, { type: 'buyTile', city: c.id, x, y: ty }) ?? ''));
+          const buyer = s.cities.filter((c) => c.owner === ME && !/far|touch|owned/.test(canDo(s, { type: 'buyTile', city: c.id, x, y: ty }) ?? ''))
+            .sort((a, b) => tilePrice(s, a, i) - tilePrice(s, b, i))[0];
           if (buyer) {
             const why = canDo(s, { type: 'buyTile', city: buyer.id, x, y: ty });
             kids.push(h('div.row', null, h('button.act', { class: why ? 'off' : '', id: 'buy-tile', onclick: () => { if (why) return toast(why); if (act({ type: 'buyTile', city: buyer.id, x, y: ty })) refresh(); } }, T.match.buyTile(tilePrice(s, buyer, i)))));
@@ -515,7 +521,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   function openCity(id: number) {
     const c = cityById(s, id);
     if (!c || c.owner !== ME) return;
-    panelCity = id; sel = { kind: 'city', id };
+    panelCity = id; sel = { kind: 'city', id }; pending = null;
     refresh();
     show(h('div.panel.citypanel'), true);
     renderCity();
@@ -702,14 +708,14 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   const detach = attachCamera(canvas, cam, () => ({ w: s.w, h: s.h }), onTap, paint);
   const onResize = () => resize();
   const onKey = (e: KeyboardEvent) => {
-    if (!alive || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!alive || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const open = !overlay.classList.contains('hidden');
     if (e.key === 'Escape') { if (placing) { const id = placing.city; placing = null; openCity(id); } else if (open) { closeOverlay(); refresh(); } else select(null); }
     else if (open) return;
     else if (e.key === 'Enter') endTurn();
     else if (e.key === 'n' || e.key === 'N') selectNext(true);
     else if (e.key === 'r' || e.key === 'R') openTech();
-    else if (e.key === 'f' || e.key === 'F') { if (sel?.kind === 'unit' && unitById(s, sel.id)?.owner === ME) { skipped.add(sel.id); selectNext(true); } }
+    else if (e.key === 'f' || e.key === 'F') { const u = sel?.kind === 'unit' ? unitById(s, sel.id) : undefined; if (u && u.owner === ME) { skipped.add(u.id); if (!isCivilian(u)) asleep.add(u.id); selectNext(true); } }
     else return;
     e.preventDefault();
   };

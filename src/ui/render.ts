@@ -394,7 +394,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
       }
     }
     if (v.lens.yields && detail && v.vis[i]) {
-      const y = tileYield(s, v.player, t);
+      const y = tileYield(s, v.player, v.hidden && v.hidden[i] ? { ...t, improvement: undefined, quarter: undefined } : t);
       const parts: [number, string][] = [[y.food, '#3f7d2c'], [y.production, '#9a5a1c'], [y.gold, '#a8801c'], [y.mana, '#6b3fa0']];
       let k = 0;
       ctx.font = '700 12px -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -455,7 +455,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   each((tx, ty, i, px, py) => {
     if (!v.vis[i]) return;
     const inCity = cityAtI.has(i);
-    const c = civ.get(i), m = mil.get(i);
+    const veiled = inCity && !!(v.hidden && v.hidden[i]);
+    const c = veiled ? undefined : civ.get(i), m = veiled ? undefined : mil.get(i);
     if (c) drawUnit(ctx, s, c, px, py, c.owner === v.player, inCity);
     if (m) drawUnit(ctx, s, m, px, py, m.owner === v.player, inCity);
     if (m && v.unitTargets.has(m.id)) {

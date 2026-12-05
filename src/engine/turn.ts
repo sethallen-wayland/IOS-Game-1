@@ -67,8 +67,8 @@ export function startTurn(s: State, pid: number): void {
     if (c.owner !== pid) continue;
     const y = cityYields(s, c, cm);
     gold += y.total.gold; lore += y.total.lore; mana += y.total.mana;
-    if (c.hitTurn < 0) c.hp = Math.min(cityMaxHp(c), c.hp + 20);
-    c.hitTurn = -1; c.struck = false;
+    if (c.hitTurn < s.turn - 1) c.hp = Math.min(cityMaxHp(c), c.hp + 20);
+    c.struck = false;
     if (!y.unrest) {
       const cap = housing(s, c).total;
       let surplus = y.total.food - 2 * c.size;
@@ -148,7 +148,7 @@ function ageAwards(s: State): void {
 function newRound(s: State): void {
   s.turn++;
   // free towns mend and stand guard
-  for (const c of s.cities) if (c.owner === NEUTRAL) { if (c.hitTurn < 0) c.hp = Math.min(cityMaxHp(c), c.hp + 20); c.hitTurn = -1; }
+  for (const c of s.cities) if (c.owner === NEUTRAL) { if (c.hitTurn < s.turn - 1) c.hp = Math.min(cityMaxHp(c), c.hp + 20); }
   const steel = s.turn > 2 * ageLength(s);
   for (const u of s.units) if (u.owner === NEUTRAL) {
     u.hp = Math.min(100, u.hp + 10); u.fortified = 2; u.attacksLeft = 1;

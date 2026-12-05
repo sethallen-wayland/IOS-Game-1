@@ -62,6 +62,7 @@ try {
   step('place a quarter on the map');
 
   // move the warrior by tapping a highlighted tile on the canvas itself
+  await page.keyboard.press('Escape');
   const move = await game(() => {
     const { state: s, cam, tap } = window.__meridian;
     const u = s.units.find((x) => x.owner === 0 && x.type === 'warrior');

@@ -261,12 +261,12 @@ export const RACES: Record<RaceId, RaceDef> = {
   },
   orcs: {
     id: 'orcs', name: 'Orcs', adjective: 'Orcish', color: '#5d7d2a', ink: '#f3f7e4', free: false, rule: 'restless',
-    ruleText: 'Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 10 turns.',
+    ruleText: 'Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 15 turns.',
     units: {
       horseman: { name: 'Raider', freePillage: true, note: 'Horseman that pillages without ending its move, for 50 gold' },
       warrior: { name: 'Brute', strength: 28, upkeep: 0, note: 'Warrior with strength 28 and no upkeep' },
     },
-    building: { replaces: 'barracks', name: 'War pit', desc: 'Units trained here start with 15 experience' },
+    building: { replaces: 'barracks', name: 'War pit', desc: '+2 production; units trained here start with 15 experience', yields: { production: 2 } },
     cities: ['Gorrak', 'Uzgul', 'Skarn', 'Mugdush', 'Bloodtusk', 'Drazh', 'Krull', 'Ashgor', 'Vorgath', 'Nazruk', 'Thokk', 'Grashna'],
   },
   darkelves: {

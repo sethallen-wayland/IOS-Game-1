@@ -365,14 +365,14 @@ function pickTarget(s: State, m: Memo): City | null {
   const walk = walkOf(s, pid);
   const a = age(s);
   const fighters = armyOf(s, pid).length - mine.length;
-  const restless = ruleOf(s, pid) === 'restless' && s.turn - p.foughtTurn >= 6;
+  const restless = ruleOf(s, pid) === 'restless' && s.turn - p.foughtTurn >= 10;
   let bv = 0;
   for (const c of s.cities) {
     if (c.owner === pid || !p.explored[idx(s, c.x, c.y)]) continue;
     if (c.owner !== NEUTRAL) {
       const o = s.players[c.owner];
       if (p.difficulty === 'easy' && !o.ai && c.capital && a < 2) continue;
-      if (a < 1 && !restless) continue;
+      if (a < 1) continue;
     }
     const f = field(s, m, idx(s, c.x, c.y), walk);
     let near = Infinity;

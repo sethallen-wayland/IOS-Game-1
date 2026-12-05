@@ -1,5 +1,5 @@
 import {
-  buildingDefFor, IMPROVEMENTS, QUARTERS, RESOURCE_KIND, STRATEGICS, UNITS, zeroYields,
+  buildingDefFor, IMPROVEMENTS, QUARTERS, RESOURCE_IMPROVEMENT, RESOURCE_KIND, STRATEGICS, UNITS, zeroYields,
   type Yields,
 } from './data';
 import { cityById, hasTech, isMilitary, isWater, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
@@ -137,7 +137,7 @@ export function contentment(s: State, pid: number): Map<number, Content> {
   }
   return out;
 }
-export const RESTLESS_AFTER = 10;
+export const RESTLESS_AFTER = 15;
 export const isRestless = (s: State, pid: number) => ruleOf(s, pid) === 'restless' && s.turn - s.players[pid].foughtTurn >= RESTLESS_AFTER;
 
 export interface CityYields {
@@ -228,7 +228,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
   const content: Content = cm ?? { need: 0, supply: 0, balance: 0, lines: [] };
   let unrest = false;
   if (!neutral) {
-    if (rule === 'restless') { if (isRestless(s, c.owner)) percentLines.push(['Restless: no battle in 10 turns', -10]); }
+    if (rule === 'restless') { if (isRestless(s, c.owner)) percentLines.push(['Restless: no battle in 15 turns', -10]); }
     else if (content.balance < 0) {
       percentLines.push([`Discontent (${content.balance})`, -15 * Math.min(4, -content.balance)]);
       unrest = content.balance <= -3;
@@ -296,7 +296,7 @@ export function stockIncome(s: State, pid: number): Record<Strategic, number> {
     if (c.owner !== pid) continue;
     for (const i of cityTiles(s, c)) {
       const t = s.tiles[i];
-      if (t.resource && t.improvement && !t.pillaged && (STRATEGICS as string[]).includes(t.resource)) out[t.resource as Strategic]++;
+      if (t.resource && !t.pillaged && (STRATEGICS as string[]).includes(t.resource) && t.improvement === RESOURCE_IMPROVEMENT[t.resource] && resourceVisible(s, pid, t)) out[t.resource as Strategic]++;
     }
     if (c.buildings.includes('armoury') && activeQuarter(c, 'garrison'))
       for (const r of STRATEGICS) if (resourceVisible(s, pid, { terrain: 'plains', resource: r })) out[r]++;
