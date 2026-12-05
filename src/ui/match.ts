@@ -1,6 +1,6 @@
 import { aiNextAction, exploreStep, resetAiMemo } from '../ai/ai';
 import {
-  adjacency, BUILDINGS, drakeCount, drakeLimit, within, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
+  adjacency, BUILDINGS, dealBlock, dealFrom, tradeLinked, tradeQuote, TRADE_LOT, drakeCount, drakeLimit, within, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
@@ -9,7 +9,7 @@ import {
   adoptBlock, ALLY_AT, armyStrength, atWar, cityStates, declareBlock, FRIEND_AT, giftBlock, giftCost, giftInfluence, governBlock, GOVERNMENT_AGE, GOVERNMENTS,
   hasMet, hostile, offerFrom, peaceBlock, POLICIES, policyCost, routeCapacity, routeFrom, routesOf, routeTargets, routeYield, standing, STATE_KINDS,
   truceUntil, warOf, unitHealing, cityRepair, underAttack, WONDER_FAME, wonderCity, WONDERS, GREAT_WORK, WONDER_BY_ID, EARLY_VICTORIES, victoryProgress,
-  type Action, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
+  type Action, type Bundle, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
 import { attachCamera, fitZoom } from './camera';
@@ -253,6 +253,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true, need: T.match.need.promo });
     if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) out.push({ text: T.match.note.policy, go: () => openRealm(), blocking: true, need: T.match.need.policy });
     if (!p.government && age(s) >= GOVERNMENT_AGE) out.push({ text: T.match.note.government, go: () => openRealm(), blocking: true, need: T.match.need.government });
+    for (const d of s.deals ?? []) if (d.to === ME) out.push({ text: T.match.note.deal(RACES[s.players[d.from].race].name), go: () => openRealm(), blocking: false });
     for (const o of s.offers) if (o.to === ME && !o.refused) out.push({ text: T.match.note.offer(RACES[s.players[o.from].race].name), go: () => openRealm(), blocking: false });
     for (const f of p.fallen) out.push({ text: T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.max(1, f.back - s.turn)), go: () => closeOverlay(), blocking: false });
     return out;
@@ -898,6 +899,26 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       else if (w) { const why = peaceBlock(s, ME, o.id); row.push(h('button.act', { id: `peace-${o.id}`, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go({ type: 'peace', player: o.id }); } }, R.offerPeace)); }
       else { const why = declareBlock(s, ME, o.id); row.push(why ? h('button.act.off', { id: `war-${o.id}`, onclick: () => toast(why) }, R.declare) : confirmButton('act.danger', R.declare, R.declareConfirm, () => go({ type: 'declareWar', player: o.id }), `war-${o.id}`)); }
       kids.push(h('div.rival', null, h('div.head', null, raceTag(o.id), h('span.muted', null, `${w ? R.war(s.turn - w.since) : tr ? R.truce(tr) : R.peace} · ${R.army(armyStrength(s, ME), armyStrength(s, o.id))}${offer ? ` · ${R.offered}` : ''}`)), h('div.row', null, row)));
+      if (w) continue;
+      // trade in gold and stockpiled resources
+      const X = R.trade, good = (b: Bundle) => (b.kind === 'gold' ? X.gold(b.n) : X.res(b.n, RESOURCE_NAME[b.kind]));
+      const deal = dealFrom(s, o.id, ME);
+      if (deal) {
+        const why = dealBlock(s, o.id, ME, true);
+        kids.push(h('div.rival.deal', { id: `deal-${o.id}` }, h('p.tip.todo', null, X.offer(good(deal.give), good(deal.get))), h('div.row', null,
+          h('button.act.primary', { id: `deal-yes-${o.id}`, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go({ type: 'deal', player: o.id, accept: true }); } }, X.accept),
+          h('button.act', { id: `deal-no-${o.id}`, onclick: () => go({ type: 'deal', player: o.id, accept: false }) }, R.decline))));
+      }
+      if (!p.techs.includes('trade')) { kids.push(h('p.muted', null, X.needTrade)); continue; }
+      const btns: Node[] = [];
+      for (const r of STRATEGICS) {
+        const lot: Bundle = { kind: r, n: TRADE_LOT };
+        const offerBtn = (id: string, a: Action, label: string) => { const why = canDo(s, a); btns.push(h('button.act', { id, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go(a); } }, label)); };
+        if (o.stock[r] >= TRADE_LOT) { const g = tradeQuote(s, ME, o.id, 'buy', r)!; offerBtn(`buy-${r}-${o.id}`, { type: 'trade', player: o.id, give: { kind: 'gold', n: g }, get: lot }, X.buy(TRADE_LOT, RESOURCE_NAME[r], g)); }
+        if (p.stock[r] >= TRADE_LOT) { const g = tradeQuote(s, ME, o.id, 'sell', r)!; if (g > 0) offerBtn(`sell-${r}-${o.id}`, { type: 'trade', player: o.id, give: lot, get: { kind: 'gold', n: g } }, X.sell(TRADE_LOT, RESOURCE_NAME[r], g)); }
+      }
+      kids.push(h('p.muted', null, `${X.title} · ${tradeLinked(s, ME, o.id) ? X.linked : X.unlinked}${btns.length ? '' : ` · ${X.nothing}`}`));
+      if (btns.length) kids.push(h('div.row.trade', { id: `trade-${o.id}` }, btns));
     }
     if (others.length > met.length) kids.push(h('p.muted', null, R.unmet(others.length - met.length)));
     // city-states

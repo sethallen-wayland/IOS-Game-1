@@ -136,6 +136,11 @@ export interface Route { owner: number; from: number; to: number; toOwner: numbe
 export interface War { a: number; b: number; since: number }
 export interface Truce { a: number; b: number; until: number }
 /** A peace offer waiting for a human player's answer. `refused` marks one turned down or left unanswered; it is remembered for 8 turns. */
+/** Something realms can hand each other: gold or a stockpiled resource. */
+export type Good = 'gold' | Strategic;
+export interface Bundle { kind: Good; n: number }
+/** A trade one realm has put to another: `from` gives `give` and receives `get`. */
+export interface Deal { from: number; to: number; give: Bundle; get: Bundle; turn: number }
 export interface Offer { from: number; to: number; turn: number; refused?: boolean }
 
 export interface Player {
@@ -151,6 +156,8 @@ export interface Player {
   path: TechId[];
   techs: TechId[];
   stock: Record<Strategic, number>;
+  /** Turn of the last trade struck or proposed with each other player. */
+  dealt?: Record<number, number>;
   alive: boolean;
   bonusFame: number;
   explored: number[];
@@ -198,6 +205,8 @@ export interface State {
   wars: War[];
   truces: Truce[];
   offers: Offer[];
+  /** Trades waiting for a person's answer. */
+  deals?: Deal[];
   routes: Route[];
   /** How the match was won. */
   victory?: VictoryKind;
@@ -242,6 +251,8 @@ export type Action =
   | { type: 'declareWar'; player: number }
   | { type: 'peace'; player: number }
   | { type: 'answer'; player: number; accept: boolean }
+  | { type: 'trade'; player: number; give: Bundle; get: Bundle }
+  | { type: 'deal'; player: number; accept: boolean }
   | { type: 'gift'; city: number }
   | { type: 'adopt'; policy: string }
   | { type: 'govern'; government: string }

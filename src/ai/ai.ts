@@ -6,7 +6,7 @@ import {
   unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, castsAllowed, knownSpells, spellCost, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
   EARLY_VICTORIES, GREAT_WORK, nearVictory, victoryProgress,
   adoptBlock, armyStrength, atWar, cityStates, declareBlock, giftBlock, governBlock, GOVERNMENT_AGE, hostile, peaceBlock, policiesLeft, routeFrom,
-  routesOf, routeCapacity, routeTargets, routeYield, standing, warOf, WONDERS, giftCost,
+  routesOf, routeCapacity, GOOD_VALUE, raceCanTrain, stockIncome, STRATEGICS, TRADE_LOT, tradeQuote, UNITS, routeTargets, routeYield, standing, warOf, WONDERS, giftCost,
   type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type SpellId, type State, type TechId, type Unit, type UnitType,
 } from '../engine';
 
@@ -660,6 +660,34 @@ function realmPhase(s: State, m: Memo): Action | null {
       }
     }
     if (best && !canDo(s, best)) return best;
+  }
+  // trade: buy a resource the army needs and lacks, sell from a full store
+  if (hasTech(s, pid, 'trade')) {
+    const si = stockIncome(s, pid);
+    const others = s.players.filter((o) => o.id !== pid && o.alive);
+    const rested = (o: number) => s.players[o].ai || s.turn - (p.dealt?.[o] ?? -99) >= 10;
+    for (const r of STRATEGICS) {
+      const lot = { kind: r, n: TRADE_LOT };
+      const wanted = (Object.keys(UNITS) as UnitType[]).some((t) => { const d = unitDefFor(p.race, t); return (d.needs?.[r] ?? 0) > 0 && (!d.tech || p.techs.includes(d.tech)) && raceCanTrain(p.race, t); });
+      if (wanted && p.stock[r] < TRADE_LOT && si[r] === 0) {
+        for (const o of others) {
+          if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT) continue;
+          const price = o.ai ? tradeQuote(s, pid, o.id, 'buy', r)! : Math.round(GOOD_VALUE[r] * TRADE_LOT * 1.25);
+          if (price > p.gold - 60) continue;
+          const a: Action = { type: 'trade', player: o.id, give: { kind: 'gold', n: price }, get: lot };
+          if (!canDo(s, a)) return a;
+        }
+      }
+      if (p.stock[r] >= 15 && si[r] > 0) {
+        for (const o of others) {
+          if (!rested(o.id) || o.stock[r] >= 2 * TRADE_LOT) continue;
+          const price = o.ai ? tradeQuote(s, pid, o.id, 'sell', r)! : GOOD_VALUE[r] * TRADE_LOT;
+          if (price < GOOD_VALUE[r] * TRADE_LOT * 0.75) continue;
+          const a: Action = { type: 'trade', player: o.id, give: lot, get: { kind: 'gold', n: price } };
+          if (!canDo(s, a)) return a;
+        }
+      }
+    }
   }
   // gifts: spare gold wins a city-state over
   if (inc.gold >= 3 && p.gold >= giftCost(age(s)) + 90) {

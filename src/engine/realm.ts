@@ -3,12 +3,12 @@ import { makeUnit } from './city';
 import { age, atWar, cityById, hasPolicy, hasTech, hasWonder, pushLog, tileOwner } from './core';
 import {
   ALLY_AT, FRIEND_AT, GIFT_INFLUENCE, GOVERNMENT_AGE, GOVERNMENT_BY_ID, GOVERNMENT_COOLDOWN, PEACE_AFTER, POLICIES, POLICY_BY_ID, RACES,
-  ROUTE_RANGE, ROUTE_TURNS, STATE_KINDS, TRUCE_TURNS, giftCost, policyCost,
+  ROUTE_RANGE, ROUTE_TURNS, RESOURCE_NAME, STOCK_CAP, STRATEGICS, STATE_KINDS, TRUCE_TURNS, giftCost, policyCost,
 } from './data';
 import { activeQuarter, armyStrength, standing } from './economy';
 import { dist, idx } from './grid';
 import { randInt } from './rng';
-import { NEUTRAL, type City, type State, type StateKind, type Unit, type UnitType } from './types';
+import { NEUTRAL, type Bundle, type City, type Deal, type Good, type State, type StateKind, type Unit, type UnitType } from './types';
 import { freeTileNear } from './world';
 
 const raceName = (s: State, pid: number) => RACES[s.players[pid].race].name;
@@ -37,6 +37,7 @@ export function declareBlock(s: State, a: number, b: number): string | null {
 export function declareWar(s: State, a: number, b: number): void {
   s.wars.push({ a, b, since: s.turn });
   s.offers = s.offers.filter((o) => !((o.from === a && o.to === b) || (o.from === b && o.to === a)));
+  if (s.deals) s.deals = s.deals.filter((d) => !((d.from === a && d.to === b) || (d.from === b && d.to === a)));
   pruneRoutes(s);
   pushLog(s, `You declared war on the ${raceName(s, b)}`, undefined, undefined, a);
   pushLog(s, `The ${raceName(s, a)} have declared war on you`, undefined, undefined, b);
@@ -202,6 +203,90 @@ export function pruneRoutes(s: State, expire = false): void {
   });
 }
 
+// ---------- trading gold and resources between realms ----------
+/** Resources change hands in lots of this many. */
+export const TRADE_LOT = 5;
+/** What one of each good is worth in gold before need is weighed. */
+export const GOOD_VALUE: Record<Good, number> = { gold: 1, horses: 8, iron: 8, starmetal: 14 };
+/** Without a trade route between two realms, a computer player wants this much more for the trouble. */
+export const NO_ROUTE_MARKUP = 1.25;
+const goodName = (b: Bundle) => (b.kind === 'gold' ? `${b.n} gold` : `${b.n} ${RESOURCE_NAME[b.kind].toLowerCase()}`);
+const holding = (s: State, pid: number, k: Good) => (k === 'gold' ? s.players[pid].gold : s.players[pid].stock[k]);
+/** True while either realm runs a trade route to a city of the other. */
+export const tradeLinked = (s: State, a: number, b: number) =>
+  s.routes.some((r) => (r.owner === a && r.toOwner === b) || (r.owner === b && r.toOwner === a));
+/** What a bundle is worth to a player: scarce resources are dear, a full store is cheap. */
+export function goodWorth(s: State, pid: number, b: Bundle, receiving: boolean): number {
+  if (b.kind === 'gold') return b.n;
+  const have = s.players[pid].stock[b.kind];
+  const f = receiving ? (have < TRADE_LOT ? 1.5 : have >= 15 ? 0.5 : 1) : have - b.n < TRADE_LOT ? 2 : have >= 15 ? 0.7 : 1;
+  return b.n * GOOD_VALUE[b.kind] * f;
+}
+/** Whether the goods can change hands at all, whatever the other side thinks of the price. */
+export function goodsBlock(s: State, a: number, b: number, give: Bundle, get: Bundle, answering = false): string | null {
+  const o = s.players[b];
+  if (!o || a === b || !o.alive) return 'No such realm';
+  if (!hasMet(s, a, b)) return 'You have not met them';
+  if (atWar(s, a, b)) return 'You are at war with them';
+  if (!answering && !hasTech(s, a, 'trade')) return 'Needs Trade';
+  const fine = (x: Bundle) => !!x && (x.kind === 'gold' || STRATEGICS.includes(x.kind)) && Number.isInteger(x.n) && x.n > 0 && x.n <= 2000;
+  if (!fine(give) || !fine(get) || give.kind === get.kind) return 'Not a trade';
+  if (!answering && s.players[a].dealt?.[b] === s.turn) return 'One deal a turn with each realm';
+  if (holding(s, a, give.kind) < give.n) return `Not enough ${give.kind === 'gold' ? 'gold' : RESOURCE_NAME[give.kind].toLowerCase()}`;
+  if (holding(s, b, get.kind) < get.n) return `They have too little ${get.kind === 'gold' ? 'gold' : RESOURCE_NAME[get.kind].toLowerCase()}`;
+  if (get.kind !== 'gold' && s.players[a].stock[get.kind] + get.n > STOCK_CAP) return `No room for more ${RESOURCE_NAME[get.kind].toLowerCase()}`;
+  if (give.kind !== 'gold' && o.stock[give.kind] + give.n > STOCK_CAP) return `They have no room for more ${RESOURCE_NAME[give.kind].toLowerCase()}`;
+  return null;
+}
+/** Whether computer player `b` would take what `a` proposes. */
+export function wouldTrade(s: State, a: number, b: number, give: Bundle, get: Bundle): boolean {
+  return goodWorth(s, b, give, true) >= goodWorth(s, b, get, false) * (tradeLinked(s, a, b) ? 1 : NO_ROUTE_MARKUP);
+}
+export function tradeBlock(s: State, a: number, b: number, give: Bundle, get: Bundle): string | null {
+  const why = goodsBlock(s, a, b, give, get);
+  if (why) return why;
+  if (!s.players[b].ai) return (s.deals ?? []).some((d) => d.from === a && d.to === b) ? 'They have your offer already' : null;
+  return wouldTrade(s, a, b, give, get) ? null : 'They decline those terms';
+}
+function strike(s: State, a: number, b: number, give: Bundle, get: Bundle): void {
+  const move = (from: number, to: number, x: Bundle) => {
+    if (x.kind === 'gold') { s.players[from].gold -= x.n; s.players[to].gold += x.n; }
+    else { s.players[from].stock[x.kind] -= x.n; s.players[to].stock[x.kind] += x.n; }
+  };
+  move(a, b, give); move(b, a, get);
+  pushLog(s, `Trade with the ${raceName(s, b)}: gave ${goodName(give)}, received ${goodName(get)}`, undefined, undefined, a);
+  pushLog(s, `Trade with the ${raceName(s, a)}: gave ${goodName(get)}, received ${goodName(give)}`, undefined, undefined, b);
+}
+const markDealt = (s: State, a: number, b: number) => { (s.players[a].dealt ??= {})[b] = s.turn; (s.players[b].dealt ??= {})[a] = s.turn; };
+/** Player `a` puts a trade to `b`. A computer player answers at once; a person finds the deal waiting. */
+export function proposeTrade(s: State, a: number, b: number, give: Bundle, get: Bundle): void {
+  markDealt(s, a, b);
+  if (s.players[b].ai) { strike(s, a, b, give, get); return; }
+  (s.deals ??= []).push({ from: a, to: b, give: { ...give }, get: { ...get }, turn: s.turn });
+  pushLog(s, `The ${raceName(s, a)} offer ${goodName(give)} for ${goodName(get)}`, undefined, undefined, b);
+}
+export const dealFrom = (s: State, from: number, to: number): Deal | undefined => (s.deals ?? []).find((d) => d.from === from && d.to === to);
+/** Why the waiting deal from `from` cannot be answered that way by `to`. */
+export function dealBlock(s: State, from: number, to: number, accept: boolean): string | null {
+  const d = dealFrom(s, from, to);
+  if (!d) return 'No deal from them';
+  if (!accept) return null;
+  const why = goodsBlock(s, from, to, d.give, d.get, true);
+  return why === null ? null : why.startsWith('They') ? why.replace(/^They have (too little|no room for more)/, (_m, x) => (x === 'too little' ? 'You have too little' : 'You have no room for more')) : 'They can no longer keep their side';
+}
+export function answerDeal(s: State, from: number, to: number, accept: boolean): void {
+  const d = dealFrom(s, from, to)!;
+  s.deals = (s.deals ?? []).filter((x) => x !== d);
+  if (accept) strike(s, from, to, d.give, d.get);
+}
+/** The gold a computer player would pay for, or want for, one lot of a resource. Null if it will not deal in it. */
+export function tradeQuote(s: State, me: number, them: number, dir: 'buy' | 'sell', res: Good): number | null {
+  if (res === 'gold') return null;
+  const lot = { kind: res, n: TRADE_LOT };
+  const mark = tradeLinked(s, me, them) ? 1 : NO_ROUTE_MARKUP;
+  return dir === 'buy' ? Math.ceil(goodWorth(s, them, lot, false) * mark) : Math.floor(goodWorth(s, them, lot, true) / mark);
+}
+
 // ---------- each round ----------
 const FREE_SOLDIER: UnitType[] = ['champion', 'swordsman', 'spearman', 'warrior'];
 export function realmRound(s: State): void {
@@ -209,6 +294,7 @@ export function realmRound(s: State): void {
   // an unanswered offer counts as refused; a refusal is remembered for 8 turns
   for (const o of s.offers) if (o.turn < s.turn - 1) o.refused = true;
   s.offers = s.offers.filter((o) => o.turn >= s.turn - 8 && s.players[o.from].alive && s.players[o.to].alive);
+  if (s.deals) s.deals = s.deals.filter((d) => d.turn >= s.turn - 1 && s.players[d.from].alive && s.players[d.to].alive && !atWar(s, d.from, d.to));
   pruneRoutes(s, true);
   for (const c of cityStates(s)) {
     const st = c.state!;

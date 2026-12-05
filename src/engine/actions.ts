@@ -10,7 +10,7 @@ import { enter, fightCity, fightUnit, fought, gainXp } from './combat';
 import { tilePrice } from './economy';
 import { castBlock, castSpell } from './world';
 import {
-  roamerSlain, adoptBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
+  roamerSlain, adoptBlock, answerDeal, dealBlock, proposeTrade, tradeBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
 } from './realm';
 import { POLICY_BY_ID, GOVERNMENT_BY_ID, policyCost } from './data';
 import { dist, idx, neighbors } from './grid';
@@ -215,6 +215,8 @@ export function canDo(s: State, a: Action): string | null {
     case 'research':
       if (!TECHS[a.tech]) return 'No such tech';
       return p.techs.includes(a.tech) ? 'Already known' : null;
+    case 'trade': return tradeBlock(s, s.current, a.player, a.give, a.get);
+    case 'deal': return dealBlock(s, a.player, s.current, a.accept);
     case 'declareWar': return declareBlock(s, s.current, a.player);
     case 'peace': return peaceBlock(s, s.current, a.player);
     case 'answer': return offerFrom(s, a.player, s.current) && s.players[a.player]?.alive && atWar(s, a.player, s.current) ? null : 'No offer from them';
@@ -347,6 +349,8 @@ export function applyAction(s: State, a: Action): State {
       s.tiles[i].city = c.id;
       break;
     }
+    case 'trade': proposeTrade(s, s.current, a.player, a.give, a.get); break;
+    case 'deal': answerDeal(s, a.player, s.current, a.accept); break;
     case 'declareWar': declareWar(s, s.current, a.player); break;
     case 'peace': offerPeace(s, s.current, a.player); break;
     case 'answer':

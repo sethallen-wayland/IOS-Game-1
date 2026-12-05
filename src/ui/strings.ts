@@ -105,6 +105,13 @@ export const T = {
       government: 'Government', noGovernment: 'None yet', governLater: 'Governments come with the age of Kingdoms.', current: 'Current',
       policies: 'Policies', culture: (have: number, cost: number, per: number) => `Culture ${have}/${cost} · ${signed(per)} a turn`, allPolicies: 'Every policy is adopted.',
       adopted: 'Adopted', ready: 'Ready to adopt',
+      trade: {
+        title: 'Trade', linked: 'a trade route joins you: fair prices', unlinked: 'no trade route between you: prices are a quarter worse',
+        nothing: 'neither side has a resource to spare', needTrade: 'Research Trade to buy and sell with them.',
+        gold: (n: number) => `${n} gold`, res: (n: number, name: string) => `${n} ${name.toLowerCase()}`,
+        buy: (n: number, name: string, gold: number) => `Buy ${n} ${name.toLowerCase()} · ${gold} gold`, sell: (n: number, name: string, gold: number) => `Sell ${n} ${name.toLowerCase()} · ${gold} gold`,
+        offer: (give: string, get: string) => `They offer ${give} for ${get}.`, accept: 'Accept trade',
+      },
       rivals: 'Rivals', unmet: (n: number) => `${n} realm${n === 1 ? '' : 's'} not yet met.`, noRivals: 'You have met no one yet.',
       peace: 'At peace', war: (n: number) => `At war · ${n} turn${n === 1 ? '' : 's'}`, truce: (t: number) => `Truce until turn ${t}`,
       army: (mine: number, theirs: number) => (theirs > mine * 1.3 ? 'Their army is stronger' : mine > theirs * 1.3 ? 'Your army is stronger' : 'Armies evenly matched'),
@@ -125,7 +132,7 @@ export const T = {
     note: {
       research: 'Choose what to research', queue: (c: string) => `${c} needs a build order`, promo: (u: string) => `${u} has earned a promotion`,
       unrest: (c: string) => `${c} is in unrest`, attacked: (c: string) => `${c} was attacked`, strike: (c: string) => `${c} can strike an enemy`,
-      policy: 'A new policy can be adopted', government: 'Choose a government', offer: (race: string) => `The ${race} offer peace`,
+      policy: 'A new policy can be adopted', government: 'Choose a government', offer: (race: string) => `The ${race} offer peace`, deal: (race: string) => `The ${race} offer a trade`,
       fallen: (hero: string, turns: number) => `${hero} returns in ${turns} turn${turns === 1 ? '' : 's'}`,
     },
     menu: { resume: 'Resume', exit: 'Save and exit', abandon: 'Abandon match', abandonConfirm: 'Tap again to abandon', sound: 'Sound', keys: 'Keys: Enter end turn or next task · Shift+Enter end anyway · N next unit · F fortify or sleep · R research · Esc back' },
