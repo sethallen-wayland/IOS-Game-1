@@ -244,3 +244,13 @@ button.tech.queued { color: var(--ink); }
 .preview { color: #f08a6e; } .warn { color: #f08a6e; } .stat i.neg { color: #f08a6e; }
 .price { color: var(--lit); }
 @media (min-width: 900px) { .match .bottom { border: 1px solid var(--trim); box-shadow: 0 0 0 2px var(--edge), 0 10px 28px rgba(0,0,0,.55); } }
+
+/* yield icons */
+svg.ico { flex: none; vertical-align: -2px; filter: drop-shadow(0 1px 0 rgba(0,0,0,.35)); }
+.stat.ico { padding-left: 0; } .stat.ico::before { display: none; }
+.stat.ico div { display: flex; align-items: center; gap: 3px; justify-content: flex-end; }
+.stat.ico span { text-align: right; }
+button.yield .yv { display: flex; align-items: center; gap: 3px; }
+.yrow { display: flex; gap: 12px; flex-wrap: wrap; } .yi { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.statrow { gap: 8px; } .stat.ico div { gap: 2px; } .stat i { margin-left: 1px; }
+@media (max-width: 420px) { .turn { max-width: 64px; } .stat b { font-size: 15px; } }

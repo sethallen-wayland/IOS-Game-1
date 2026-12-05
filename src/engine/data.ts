@@ -406,7 +406,7 @@ export const RACES: Record<RaceId, RaceDef> = {
   },
   drakkull: {
     id: 'drakkull', name: 'Drakkull', adjective: 'Drakkull', color: '#c9c3b8', ink: '#8c1c1c', free: false, rule: 'flight',
-    ruleText: 'Field one flying Drake rider for each city within 2 tiles of a mountain.',
+    ruleText: 'Field one flying Drake rider for each city within 2 tiles of a mountain, and the capital makes +2 production and +2 lore.',
     units: {
       drakerider: { name: 'Drake rider', note: 'Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana.' },
       scout: { name: 'Skywatcher', sight: 4, note: 'Scout that sees 4 tiles' },

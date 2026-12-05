@@ -2,6 +2,7 @@ import {
   canSeeUnit, cityMaxHp, idx, isCivilian, NEUTRAL, RACES, UNITS, unitDef, QUARTERS, RESOURCE_KIND, RESOURCE_NAME, resourceVisible, tileYield,
   type City, type Resource, type State, type Tile, type Unit, type UnitType,
 } from '../engine';
+import { drawYields } from './icons';
 
 export const TILE = 64;
 /** The map is seen from above and a little to the south: the ground is foreshortened, things on it stand upright. */
@@ -485,15 +486,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     });
     if (v.lens.yields && detail && v.vis[i]) up(py, () => {
       const y = tileYield(s, v.player, v.hidden && v.hidden[i] ? { ...t, improvement: undefined, quarter: undefined } : t);
-      const parts: [number, string][] = [[y.food, '#3f7d2c'], [y.production, '#9a5a1c'], [y.gold, '#a8801c'], [y.mana, '#6b3fa0']];
-      let k = 0;
-      ctx.font = '700 12px -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const shown = parts.filter((q) => q[0] > 0);
-      for (const [n, col] of shown) {
-        const x = px + TILE / 2 + (k - (shown.length - 1) / 2) * 15, yy = py + TILE - 14;
-        ctx.fillStyle = 'rgba(255,250,235,0.9)'; ctx.beginPath(); ctx.arc(x, yy, 7, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = col; ctx.fillText(String(n), x, yy + 0.5); k++;
-      }
+      drawYields(ctx, [['food', y.food], ['production', y.production], ['gold', y.gold], ['mana', y.mana]], px + TILE / 2, py + TILE - 14);
     });
     if (o === undefined || !v.lens.borders) return;
     ctx.strokeStyle = colorOf(o);

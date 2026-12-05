@@ -199,6 +199,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
   if (c.capital) {
     add('production', 'Capital', 1); add('gold', 'Capital', 2); add('lore', 'Capital', 1); add('culture', 'Capital', 1);
     if (rule === 'manaUpkeep') add('mana', 'Capital', 3);
+    if (rule === 'flight') { add('production', 'High eyrie', 2); add('lore', 'High eyrie', 2); }
   }
   // worked tiles
   const w = WEIGHTS[c.focus];

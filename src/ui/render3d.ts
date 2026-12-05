@@ -6,6 +6,7 @@ import {
 import {
   badge, cityBanner, CUT, DARK_COLOR, IMP_CODE, INK, jit, NEUTRAL_COLOR, RAIDER_COLOR, RES_CODE, RES_COLOR, slash, TERRAIN, TILE, tokenCanvas, type View,
 } from './render';
+import { drawYields } from './icons';
 import { FOV, ground, project, rig, type Rig } from './view3d';
 
 export interface Stage {
@@ -316,13 +317,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       }
       if (v.lens.yields && detail && v.vis[i]) at(tx + 0.5, h, ty + 0.8, () => {
         const y = tileYield(s, v.player, concealed ? { ...t, improvement: undefined, quarter: undefined } : t);
-        const parts = ([[y.food, '#3f7d2c'], [y.production, '#9a5a1c'], [y.gold, '#a8801c'], [y.mana, '#6b3fa0']] as [number, string][]).filter((q) => q[0] > 0);
-        ctx.font = '700 12px -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        parts.forEach(([n, cl], q) => {
-          const x = (q - (parts.length - 1) / 2) * 15;
-          ctx.fillStyle = 'rgba(255,250,235,0.92)'; ctx.beginPath(); ctx.arc(x, 0, 7, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = cl; ctx.fillText(String(n), x, 0.5);
-        });
+        drawYields(ctx, [['food', y.food], ['production', y.production], ['gold', y.gold], ['mana', y.mana]], 0, 0);
       });
       if (i === v.selected) {
         ctx.strokeStyle = INK; ctx.lineWidth = 6 * k; path(tx, ty, h, 0.04); ctx.stroke();

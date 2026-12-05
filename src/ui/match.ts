@@ -14,6 +14,7 @@ import {
 import { TUTORIAL_DONE, type Profile } from '../profile';
 import { attachCamera, fitZoom } from './camera';
 import { createStage } from './render3d';
+import { icon, ICONS, type IconKind } from './icons';
 import { confirmButton, h, sleep } from './dom';
 import { draw, TILE, type Camera, type Effect, type Lens, type View } from './render';
 import { sfx } from './sound';
@@ -394,7 +395,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const inc = income(s, ME);
     elTurn.textContent = T.match.turn(AGES[age(s)], Math.min(s.turn, s.maxTurns), s.maxTurns);
     const stat = (id: string, label: string, value: number | string, per?: number) =>
-      h('div.stat', { id: `stat-${id}` }, h('span', null, label), h('div', null, h('b', null, String(value)), per === undefined ? null : h('i', { class: per < 0 ? 'neg' : '' }, signed(per))));
+      h('div.stat', { id: `stat-${id}`, class: id in ICONS ? 'ico' : '' }, h('span', null, label), h('div', null, id in ICONS ? icon(id as IconKind, 15) : null, h('b', null, String(value)), per === undefined ? null : h('i', { class: per < 0 ? 'neg' : '' }, signed(per))));
     const kids = [stat('gold', T.match.gold, p.gold, inc.gold), stat('lore', T.match.lore, p.lore, inc.lore)];
     if (p.mana || inc.mana || p.race === 'darkelves') kids.push(stat('mana', T.match.mana, p.mana, inc.mana));
     const si = stockIncome(s, ME);
@@ -522,7 +523,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (c.owner !== ME && !vis[idx(s, c.x, c.y)]) kids.push(h('p.note', null, T.match.lastSeen));
       if (c.owner === ME) {
         const y = cityYields(s, c).total;
-        kids.push(h('p.stats', null, YIELDS.filter((k) => y[k]).map((k) => `${T.match.yieldName[k]} ${y[k]}`).join(' · ')));
+        kids.push(h('p.stats.yrow', null, YIELDS.filter((k) => y[k]).map((k) => h('span.yi', { title: T.match.yieldName[k] }, icon(k as IconKind, 15), String(y[k])))));
         if (pending?.strike && pending.unit !== undefined) {
           const t = unitById(s, pending.unit)!;
           kids.push(...previewBox(previewStrike(s, c, t), unitDef(s, t).name, () => doAttack({ type: 'strike', city: c.id, target: t.id }), T.match.strike));
@@ -590,7 +591,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     kids.push(h('p.stats', null, `${T.match.size} ${c.size}${c.capital ? ` · ${T.match.capital}` : ''} · ${T.match.cityHealth(c.hp, cityMaxHp(c))}`));
     // yields with a breakdown
     kids.push(h('div.yields', null, YIELDS.map((k) => h('button.yield', { id: `yield-${k}`, class: shownYield === k ? 'sel' : '', onclick: () => { shownYield = shownYield === k ? null : k; renderCity(); } },
-      h('span', null, T.match.yieldName[k]), h('b', null, String(y.total[k]))))));
+      h('span', null, T.match.yieldName[k]), h('div.yv', null, icon(k as IconKind, 16), h('b', null, String(y.total[k])))))));
     if (shownYield) {
       const lines = y.lines[shownYield].map((l) => h('div.line', null, h('span', null, l[0]), h('b', null, signed(l[1]))));
       for (const l of y.percentLines) lines.push(h('div.line', null, h('span', null, l[0]), h('b', null, `${signed(l[1])}%`)));

@@ -79,3 +79,7 @@ original dark framed style rather than a copy of any one game.
   Borders, labels, badges, health bars and markers are drawn flat on top.
   Adds the three.js library. The 2.5D drawing remains as the fallback when
   3D graphics are unavailable, and can be forced with `?flat` in the address.
+- Yield icons (own designs, drawn in code): food is a green apple,
+  production a hammer, gold a coin, lore an open book, culture a temple
+  front, mana a cut crystal, fame a star. They appear in the top bar, the
+  city yield tiles, a city's summary line and the map's Yields lens.
