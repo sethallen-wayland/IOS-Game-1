@@ -22,8 +22,9 @@ The work is split into three stages, each playable on its own:
 
 ## Decisions the owner made
 
-- Gameplay depth first; graphics later. The square grid and the current
-  code-drawn look stay.
+- Gameplay depth first; graphics later. The current code-drawn look
+  stays, apart from the tile shape.
+- Larger maps, octagonal tiles, and a world that wraps both ways.
 - Fantasy races instead of civilizations.
 - Each race shares the common rules but **breaks exactly one of them**,
   and also has unique units and a unique building.
@@ -45,8 +46,8 @@ The work is split into three stages, each playable on its own:
 
 ## Goals
 
-- A standard match is 100 turns on a larger map and holds a player's
-  interest for 45–60 minutes.
+- Matches run 120 to 250 turns depending on map size; a Duel is one
+  sitting, larger maps are played across several with save and resume.
 - Cities are built up over time through a production queue, worked
   tiles, quarters placed on the map, and limits on growth.
 - Six yields, each with a real use in this stage.
@@ -59,7 +60,8 @@ The work is split into three stages, each playable on its own:
 
 ## Non-goals (stage 1)
 
-- Any graphics overhaul, hex grid, animation work or new art.
+- Any graphics overhaul beyond the octagon tile shape: no animation
+  work or new art.
 - Heroes, spells, the dark power, ruins, city-states, raiders, diplomacy,
   wonders, governments and policies, trade routes (all stage 2).
 - Victory types other than Fame and conquest (stage 3).
@@ -94,15 +96,32 @@ not rewritten.
 
 ### Match and map
 
-| Map | Size | Players | Free towns |
-|---|---|---|---|
-| Duel | 24×24 | 2 | 3 |
-| Standard | 32×32 | 4 | 5 |
-| Large | 40×40 | 6 | 8 |
+| Map | Size | Tiles | Players | Free towns | Turns | Offered on |
+|---|---|---|---|---|---|---|
+| Duel | 40×26 | 1,040 | 2 | 4 | 120 | phone, PC |
+| Small | 56×36 | 2,016 | 4 | 7 | 160 | phone, PC |
+| Standard | 72×46 | 3,312 | 6 | 10 | 200 | PC |
+| Large | 88×56 | 4,928 | 8 | 14 | 250 | PC |
 
-Square tiles; diagonals count as 1 everywhere, as now. A match is 100
-turns in five ages of 20: Dawn, Kingdoms, Steel, Lore, Legends. Ages no
-longer gate techs; they pace Fame awards and are shown in the interface.
+The owner asked for larger maps, octagonal tiles and a world with no
+edges.
+
+- **Octagons.** Tiles are drawn as regular octagons. Each touches eight
+  neighbours: four across shared edges and four diagonally across the
+  small squares that octagons leave at their corners. Diagonals count as
+  1 everywhere, as before, so the rules are unchanged by the shape. The
+  small squares are decoration in this stage (drawn as terrain blended
+  from their four neighbours); giving them a gameplay role is a stage 2
+  question.
+- **Wraps both ways.** Going off the east edge enters from the west, and
+  off the north enters from the south, at the same position along the
+  other axis. There are no edges or corners: distance, movement, sight,
+  borders, map generation and scrolling all work across the seams, and
+  the map scrolls endlessly.
+
+A match is divided into five equal ages: Dawn, Kingdoms, Steel, Lore,
+Legends. Ages no longer gate techs; they pace Fame awards and are shown
+in the interface.
 
 Terrain: grassland (2 food), plains (1 food 1 production), desert (none),
 tundra (1 food), forest (1 food 1 production; a feature on grassland,
@@ -235,7 +254,7 @@ and resource in this document exactly once:
 | 2 | Bronze (spearman, iron revealed), Archery, Masonry (walls), Trade (Market, plantation), Riding (horseman), Storytelling (Plaza, monument), Shipbuilding (Harbour, galley), Irrigation (watermill, granary) |
 | 3 | Iron working (swordsman), Engineering (catapult, aqueduct, roads), Guilds (Forge, bazaar), Scholarship (library), Enchanting (mage, shrine), Drill (Garrison), Cartography (ocean travel), Brewing (tavern) |
 | 4 | Steel (knight needs iron), Siegecraft (trebuchet), Crossbows, Banking (counting house), Academies (college), Starmetal (starmetal revealed), Navigation (warship), Theatre |
-| 5 | Plate (champion needs starmetal), Arcana (archmage, spire), Foundries, Great halls, Gunnery-free siege: Bombard is not used; instead Ballista towers (city strike +50%), Admiralty (shipyard, man-of-war), Tactics (pikeman), Lore of ages (+10% lore) |
+| 5 | Plate (champion needs starmetal), Arcana (archmage, spire), Foundries, Great halls, Ballistics (stronger city strike), Admiralty (shipyard, man-of-war), Tactics (pikeman), Lore of ages (+10% lore) |
 
 ### Start, stacking and upkeep
 
@@ -349,7 +368,7 @@ Fame: 2 per population, 5 per tech, 4 per quarter, 2 per building, 30
 per city captured from a player still holding it at the end. At the end
 of each age, +20 to the sole leader in each of: population, lore per
 turn, culture per turn, army strength, gold. The match ends when one
-player remains or after turn 100, when the most Fame wins.
+player remains or after the map's last turn, when the most Fame wins.
 
 ### Computer players
 
@@ -406,11 +425,12 @@ No new art. New or changed screens, using the existing style:
   rule-breaker and unique units, Fame, save/load round trip, determinism.
 - Simulation: computer-only matches on every size and difficulty finish
   without an illegal action; Hard beats Easy in a clear majority; every
-  race finishes matches; over at least 200 Standard matches no race wins
+  race finishes matches; over at least 200 Small matches no race wins
   more than twice or less than half its fair share; the turn-time limit
   holds.
-- A sanity check on pacing from the simulation: by turn 100 a Normal
-  computer player averages at least 5 cities, 25 techs and 6 quarters.
+- A sanity check on pacing from the simulation: by the end of a Small
+  match a Normal computer player averages at least 5 cities, 25 techs
+  and 6 quarters.
 - The browser smoke test is updated for the new flow (found a city, set
   a queue, place a quarter, research, end turns, save and reload, test
   purchase of a race) at phone and desktop sizes.
@@ -428,3 +448,14 @@ No new art. New or changed screens, using the existing style:
 
 As before, plus: a desktop package (Tauri or Electron) with Steamworks,
 races sold as add-on packs there, and no ads on Steam.
+
+## Builder's adjustments (recorded during planning)
+
+- Class bonuses written as percentages are applied as strength, to fit
+  the difference-based formula: anti-cavalry +10 against cavalry; siege
+  and other ranged units −17 against the wrong target type (about half
+  damage).
+- The Forge quarter unlocks with Bronze; Guilds unlocks its Workshop.
+- A quarter placed on forest or marsh removes the feature, except for
+  Wood Elves.
+- Food stores never go below zero; cities do not starve.
