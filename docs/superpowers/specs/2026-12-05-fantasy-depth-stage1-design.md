@@ -123,7 +123,10 @@ Resources, each revealed and usable only with its tech:
 Map generation keeps the earlier guarantees (capitals on open land,
 mutually reachable by land, at least 8 tiles apart) and adds: each capital
 has fresh water, two bonus resources and one luxury within 2 tiles, and
-horses or iron within 5.
+horses or iron within 5. Start sites are
+fitted to the race, adjusting terrain if needed: Dwarves and Drakkull
+have a mountain within 2, Lizardfolk have coast or marsh within 2, Wood
+Elves have at least four forest tiles within 2.
 
 ### Yields
 
@@ -143,9 +146,12 @@ horses or iron within 5.
   unowned tile within 3. Tiles within 3 can also be bought for
   30 + 10 × distance gold.
 - Each population works one owned tile within 3, assigned automatically
-  under a per-city **focus** the player sets: balanced, food, production,
-  gold or lore. The centre tile is always worked and yields at least
-  2 food, 1 production, 1 gold.
+  under a per-city **focus** the player sets: balanced, food, production
+  or gold. The centre tile is always worked and yields at least
+  2 food, 1 production, 1 gold, and always adds 2 lore and 1 culture.
+  A capital's centre adds a further +1 production, +2 gold, +1 lore,
+  +1 culture. Mana comes only from Sanctums and crystal wells (but see
+  Dark Elves).
 - **Growth:** each population eats 2 food. Surplus fills a store;
   reaching 12 + 6 × size adds one population.
 - **Housing** caps size. A city has 2 housing, +3 with fresh water or +1
@@ -167,9 +173,11 @@ horses or iron within 5.
 
 A quarter is built through the queue and placed on an owned, unimproved,
 open tile within 3 of its city. A city may hold one quarter per 3
-population (1 at size 1–3, 2 at 4–6, and so on), one of each kind. A
-quarter replaces the tile's yield with its own and can be **pillaged**
-(disabled until repaired for a quarter of its cost).
+population (1 at size 1–3, 2 at 4–6, and so on), one of each kind. The tile
+can no longer be worked; instead the quarter always produces its base,
+adjacency and building yields for the city with no population needed.
+A quarter can be **pillaged**: it and its buildings produce nothing
+until repaired through the queue for a quarter of its cost.
 
 | Quarter | Cost | Base | +1 for each adjacent | Buildings (in order) |
 |---|---|---|---|---|
@@ -229,6 +237,25 @@ and resource in this document exactly once:
 | 4 | Steel (knight needs iron), Siegecraft (trebuchet), Crossbows, Banking (counting house), Academies (college), Starmetal (starmetal revealed), Navigation (warship), Theatre |
 | 5 | Plate (champion needs starmetal), Arcana (archmage, spire), Foundries, Great halls, Gunnery-free siege: Bombard is not used; instead Ballista towers (city strike +50%), Admiralty (shipyard, man-of-war), Tactics (pikeman), Lore of ages (+10% lore) |
 
+### Start, stacking and upkeep
+
+- Each player starts with a Settler and a Warrior on their start site,
+  50 gold and no techs. Their first city is their capital. Units belong
+  to the empire, not to a city.
+- A tile holds at most one military unit and one civilian. A new unit
+  appears on the city centre or, if its slot is taken, the nearest free
+  owned tile; if there is none the item waits in the queue.
+- **Free towns** are neutral size-3 cities with no walls and a Warrior
+  garrison (a Spearman from the Steel age). They do not grow or build.
+- **Unpaid upkeep:** if gold is 0 and income is negative at the start of
+  a turn, the unit with the highest upkeep farthest from a city disbands,
+  repeating until income is not negative. Mana works the same way for
+  whatever is paid in mana.
+- **Embarking:** with Sailing, a land unit may step from land onto
+  coast, ending its move. Embarked units have strength 10, move 3 and
+  cannot attack; ocean needs Cartography. A Harbour is needed only to
+  build ships.
+
 ### Units
 
 Every unit has 100 health, strength, move points, a class, gold upkeep
@@ -266,15 +293,16 @@ damageToAttacker = round(30 × 1.04^(−difference))   # melee only
 ```
 
 Modifiers add to strength: wounded −1 per 10 health lost; defender in
-forest, marsh or hills +3; defender across a river edge from a melee
-attacker +5; fortified (did not move last turn) +3, or +6 after two
+forest, marsh or hills +3; defender on a river tile struck by a melee
+attacker standing on a non-river tile +5; fortified (did not move last turn) +3, or +6 after two
 turns; each other friendly unit next to the target +2 to the attacker
 (flanking); class bonuses as percentages above. The outcome is previewed
 before confirming. A melee attacker that kills moves in.
 
 **Experience and promotions:** fighting gives experience (more for
 kills). At 15, 45, 90 a unit gains a level, heals 50 and picks one of two
-promotions for its class from a four-promotion set (for example, melee:
+promotions for its class from a four-promotion set (at the third level the unit takes either promotion it passed over;
+for example, melee:
 *Shield wall* +7 defending against ranged, or *Battle cry* +7 attacking
 unfortified units; then *Tortoise* +10 defending against ranged, or
 *Zeal* +7 when next to no friendly unit). The builder authors a set per
@@ -284,8 +312,11 @@ class in this pattern.
 strongest garrisoned unit, or 10 + 2 × size, whichever is higher. With
 Walls it has +100 health and a ranged strike each turn (range 2, strength
 of its best ranged unit ever trained, at least 15) that the owner aims.
-A city heals 20 per turn when not attacked that turn. A melee unit that
-attacks a city at 0 health captures it: the city loses 25% of its
+A city heals 20 per turn when not attacked that turn. An attack on a
+city centre always strikes the city, never the unit garrisoned there;
+a melee attack on a city takes counter-damage from the city's strength.
+A melee unit that attacks a city at 0 health captures it and moves in;
+any garrison and civilian there are lost: the city loses 25% of its
 population, its Walls and half its buildings; quarters remain pillaged.
 A player whose capital is captured is not eliminated while they hold
 another city; the largest becomes the capital. A player with no cities
@@ -296,7 +327,7 @@ a city).
 
 ### Races
 
-Each race has a starting tech, a **rule-breaker**, two unique units that
+Each race has a **rule-breaker**, two unique units that
 replace standard ones, and one unique building.
 
 | Race | Rule it breaks | Unique units | Unique building |
@@ -304,11 +335,11 @@ replace standard ones, and one unique building.
 | Humans (free) | The quarter limit: one quarter per 2 population, not 3. | Man-at-arms (swordsman, no iron needed); Yeoman (archer, range 3) | Guildhall (replaces workshop: also +2 gold) |
 | Wood Elves (free) | Clearing: improvements and quarters can be built inside forest, keep the forest's yield, and the forest is never removed. Elves cannot clear forest. | Warden (scout that can attack twice); Greenbow (crossbowman, +5 in forest, unseen in forest unless adjacent) | Moonwell (replaces shrine: also +1 food per adjacent forest) |
 | Dwarves (free) | Mountains: dwarven units may enter mountains (cost 3), cities work mountain tiles (2 production), and mines may be built on them. | Ironbreaker (spearman, +7 defending); Thunder-ram (catapult that may move and fire) | Deep forge (replaces foundry: +1 production per mine in the city) |
-| Orcs | Contentment: orc cities ignore it entirely. Instead each orc city in peace for 10 turns suffers −10% yields ("restless") until one of its units fights. | Raider (horseman that pillages without ending its move, +50 gold per pillage); Brute (warrior 26, no upkeep) | War pit (replaces barracks: units start with 15 experience) |
-| Dark Elves | Gold: units and buildings cost no gold upkeep; they cost mana instead (1 per 2 gold, rounded up), and production may be rushed with mana at the gold rate. | Shade (scout, invisible except from adjacent, may pillage); Blood mage (mage that heals 15 when it kills) | Black library (replaces library: +1 mana as well) |
+| Orcs | Contentment: orc cities ignore it entirely. Instead, if no orc unit has attacked or been attacked for 10 turns, every orc city suffers −10% yields ("restless") until one does. | Raider (horseman that pillages without ending its move, +50 gold per pillage); Brute (warrior 26, no upkeep) | War pit (replaces barracks: units start with 15 experience) |
+| Dark Elves | Gold: units and buildings cost no gold upkeep; they cost mana instead (half the empire's total gold upkeep, rounded up), production may be rushed with mana at the gold rate, and the capital makes +3 mana. | Shade (scout, invisible except from adjacent, may pillage); Blood mage (mage that heals 15 when it kills) | Black library (replaces library: +1 mana as well) |
 | Lizardfolk | Water: land units cross coast and marsh without embarking or penalty, and cities work marsh for +1 food +1 production. | Skink skirmisher (archer, move 3); Saurian (swordsman 40, no iron, heals 10 extra in marsh or coast) | Spawning pool (replaces granary: +1 extra food, +1 housing) |
 | Halflings | Sight: enemies see a halfling city, its quarters and improvements only from within 2 tiles, never through the fog of what they explored before. Halfling military units have −3 strength. | Slinger (archer, cost 30, attacks twice at range 1); Bounder (spearman, +1 move, sees 3) | Burrow (replaces tavern: +2 contentment, +2 housing) |
-| Drakkull | Terrain: Drake riders fly: they ignore terrain cost, cross mountains and water, and ignore zones of control. A city may support one Drake rider if it is within 2 of a mountain. | Drake rider (unique flying cavalry, strength 45, move 4, 40 mana to train, 3 mana upkeep, no horses); Skywatcher (scout, sees 4) | Eyrie (replaces barracks: allows a second Drake rider in this city) |
+| Drakkull | Terrain: Drake riders fly: they ignore terrain cost, cross mountains and water, and ignore zones of control. The empire may field one Drake rider per city that is within 2 of a mountain; riders above the limit after a city is lost stay but cannot be replaced. | Drake rider (unique flying cavalry, strength 45, move 4, 40 mana to train, 3 mana upkeep, no horses); Skywatcher (scout, sees 4) | Eyrie (replaces barracks: raises the Drake rider limit by one) |
 
 Adding a race is a data entry plus the hook for its one rule.
 
@@ -329,14 +360,13 @@ threatened, a quarter when population allows — chosen by best adjacency —
 then buildings, then army), place quarters, spend builder charges on the
 best tile, upgrade units when gold allows, pick promotions, and research
 by weighted value with prerequisites filled in. Military play adds
-sieges: gather, reduce a city's health with ranged and siege units, then
-take it with melee. Each race's rule-breaker has an explicit behaviour
+sieges: gather, reduce a city's health with ranged and siege units, then take it with melee. Each race's rule-breaker has an explicit behaviour
 (for example: Dwarves path through mountains; Dark Elves bank mana before
 gold; Orcs keep at least one unit fighting; Drakkull scout and raid with
 riders). Difficulty works as before: Easy picks among the top three and
 leaves human capitals alone until the Steel age; Hard gets +25% to all
 yields and coordinates one target. A full computer turn on the Large map
-must compute in under 500 ms.
+must compute in under 500 ms on the test machine.
 
 ## Interface
 
