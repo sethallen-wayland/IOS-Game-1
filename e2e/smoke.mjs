@@ -108,6 +108,9 @@ try {
     const { state: s, cam, tap } = window.__meridian;
     const u = s.units.find((x) => x.owner === 0 && x.type === 'warrior');
     cam.x = u.x * 64 + 32; cam.y = u.y * 64 + 32;
+    // some maps leave the warrior hemmed in: make sure the tile to the east is open ground
+    { const e = s.tiles[u.y * s.w + (u.x + 1) % s.w]; if (!s.cities.some((c) => c.x === (u.x + 1) % s.w && c.y === u.y)) { e.terrain = 'plains'; delete e.feature; delete e.hills; s.units = s.units.filter((o) => o === u || o.x !== (u.x + 1) % s.w || o.y !== u.y); } }
+    window.__meridian.refresh();
     tap(u.x, u.y);
     if (!document.querySelector('#skip-unit')) tap(u.x, u.y);
     const r = document.querySelector('canvas.map').getBoundingClientRect();
