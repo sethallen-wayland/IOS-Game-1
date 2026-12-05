@@ -1,6 +1,6 @@
 import { aiNextAction, exploreStep, resetAiMemo } from '../ai/ai';
 import {
-  adjacency, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
+  adjacency, drakeCount, drakeLimit, within, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
@@ -732,8 +732,9 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (d.note) parts.push(d.note);
       return parts.join(' · ');
     };
-    const units = (Object.keys(UNITS) as UnitType[]).filter((t) => raceCanTrain(p.race, t) && known(UNITS[t].tech) && (!UNITS[t].hero || c.capital))
+    const units = (Object.keys(UNITS) as UnitType[]).filter((t) => raceCanTrain(p.race, t) && (known(UNITS[t].tech) || (t === 'drakerider' && p.race === 'drakkull')) && (!UNITS[t].hero || c.capital))
       .filter((t) => !(UNITS[t].upgradesTo && known(UNITS[UNITS[t].upgradesTo!].tech) && !itemBlock(s, c, { kind: 'unit', id: UNITS[t].upgradesTo! }) && UNITS[t].cls !== 'scout'));
+    if (p.race === 'drakkull') kids.push(h('p.tip', { id: 'drake-tip' }, T.match.city.drakes(drakeCount(s, ME), drakeLimit(s, ME), within(s, c.x, c.y, 2).some((i) => s.tiles[i].terrain === 'mountain'), known('riding'))));
     kids.push(h('h4', null, T.match.city.units), h('div.options', null, units.map((t) => option({ kind: 'unit', id: t }, unitSub(t), `build-${t}`))));
     const wonders = [...WONDERS, GREAT_WORK].filter((w) => known(w.tech) && !wonderCity(s, w.id) && !c.queue.some((x) => x.kind === 'wonder' && x.id === w.id));
     if (wonders.length || c.wonders?.length) {

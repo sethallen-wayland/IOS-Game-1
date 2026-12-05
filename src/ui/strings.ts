@@ -143,7 +143,9 @@ export const T = {
       culture: (have: number, need: number, turns: number) => `Culture ${have}/${need} · next tile in ${turns}`,
       focus: 'Focus', focuses: { balanced: 'Balanced', food: 'Food', production: 'Production', gold: 'Gold' },
       queue: 'Build queue', empty: 'Nothing queued. Pick something below.', rush: (cost: number) => `Rush · ${cost} gold`, rushMana: (cost: number) => `Rush · ${cost} mana`,
-      waiting: 'Waiting', progress: (have: number, cost: number) => `${have}/${cost}`,
+      waiting: 'Waiting',
+      drakes: (have: number, limit: number, near: boolean, riding: boolean) =>
+        `Drake riders: ${have} of ${limit}. ${near ? 'This city is near a mountain and adds one to the limit.' : 'This city is not within 2 tiles of a mountain.'}${riding ? '' : ' Research Riding to train them.'}`, progress: (have: number, cost: number) => `${have}/${cost}`,
       units: 'Units', wonders: 'Wonders', route: 'Trade route', routeTo: (name: string) => `Trading with ${name}`, noRoutes: 'No city in reach, or no free route.', buildings: 'Buildings', quarters: 'Quarters', repairs: 'Repairs', place: 'Choose a tile',
       placing: (name: string) => `Choose a tile for the ${name}. Numbers show its bonus.`, noSpots: 'No free tile for this quarter',
       queueFull: 'The queue is full', settlerNote: 'Founds a city; costs 1 population', builderNote: 'Improves tiles: 3 charges',

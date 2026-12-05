@@ -31,7 +31,7 @@ describe('holding a post', () => {
     applyAction(s, { type: 'sleep', unit: u.id, guard: true });
     startTurn(s, 0);
     expect(u.asleep).toBe(true);
-    unit(s, 1, 'warrior', 8, 12);
+    unit(s, 1, 'warrior', 8, 11);
     startTurn(s, 0);
     expect(u.asleep).toBeUndefined(); expect(u.guard).toBeUndefined();
     expect(z.asleep).toBe(true);
