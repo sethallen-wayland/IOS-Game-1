@@ -1,171 +1,340 @@
-import type { Building, CivId, Improvement, MapSize, Resource, TechId, Terrain, UnitType } from './types';
+import type {
+  BuildingId, Improvement, MapSize, QuarterType, RaceId, Resource, Strategic, TechId, UnitClass, UnitType, YieldKey,
+} from './types';
 
+// ---------- techs ----------
+export interface TechDef { id: TechId; name: string; tier: number; requires: TechId[]; unlocks: string }
+const t = (id: string, name: string, tier: number, requires: string[], unlocks: string): TechDef => ({ id, name, tier, requires, unlocks });
+export const TECH_LIST: TechDef[] = [
+  t('farming', 'Farming', 1, [], 'Farms'),
+  t('herding', 'Herding', 1, [], 'Pastures; reveals horses'),
+  t('mining', 'Mining', 1, [], 'Mines and quarries'),
+  t('foraging', 'Foraging', 1, [], 'Camps on game'),
+  t('sailing', 'Sailing', 1, [], 'Fishing boats; units may embark'),
+  t('runes', 'Runes', 1, [], 'Academy quarter'),
+  t('woodcraft', 'Woodcraft', 1, [], 'Lumber camps; clearing forest and marsh'),
+  t('rites', 'Rites', 1, [], 'Sanctum quarter; reveals crystal; crystal wells'),
+  t('bronze', 'Bronze', 2, ['mining'], 'Spearman; Forge quarter; reveals iron'),
+  t('archery', 'Archery', 2, ['foraging'], 'Archer'),
+  t('masonry', 'Masonry', 2, ['mining'], 'Walls'),
+  t('trade', 'Trade', 2, ['farming'], 'Market quarter; plantations'),
+  t('riding', 'Riding', 2, ['herding'], 'Horseman'),
+  t('storytelling', 'Storytelling', 2, ['runes'], 'Plaza quarter; Monument'),
+  t('shipbuilding', 'Shipbuilding', 2, ['sailing'], 'Harbour quarter; Galley'),
+  t('irrigation', 'Irrigation', 2, ['farming'], 'Granary; Watermill'),
+  t('ironworking', 'Iron Working', 3, ['bronze'], 'Swordsman'),
+  t('engineering', 'Engineering', 3, ['masonry'], 'Catapult; Aqueduct; roads'),
+  t('guilds', 'Guilds', 3, ['trade'], 'Bazaar; Workshop'),
+  t('scholarship', 'Scholarship', 3, ['runes'], 'Library'),
+  t('enchanting', 'Enchanting', 3, ['rites'], 'Mage; Shrine'),
+  t('drill', 'Drill', 3, ['bronze'], 'Garrison quarter; Barracks'),
+  t('cartography', 'Cartography', 3, ['shipbuilding'], 'Ocean travel; Lighthouse'),
+  t('brewing', 'Brewing', 3, ['irrigation'], 'Tavern'),
+  t('steel', 'Steel', 4, ['ironworking', 'riding'], 'Knight; Armoury'),
+  t('siegecraft', 'Siegecraft', 4, ['engineering'], 'Trebuchet'),
+  t('crossbows', 'Crossbows', 4, ['archery', 'engineering'], 'Crossbowman; Ranger'),
+  t('banking', 'Banking', 4, ['guilds'], 'Counting house'),
+  t('academies', 'Academies', 4, ['scholarship'], 'College'),
+  t('starmetal', 'Starmetal', 4, ['ironworking'], 'Reveals starmetal'),
+  t('navigation', 'Navigation', 4, ['cartography'], 'Warship'),
+  t('theatre', 'Theatre', 4, ['storytelling', 'brewing'], 'Theatre'),
+  t('plate', 'Plate', 5, ['steel', 'starmetal'], 'Champion'),
+  t('arcana', 'Arcana', 5, ['academies', 'enchanting'], 'Archmage; Spire'),
+  t('foundries', 'Foundries', 5, ['steel', 'banking'], 'Foundry'),
+  t('greathalls', 'Great Halls', 5, ['theatre'], 'Great hall'),
+  t('ballistics', 'Ballistics', 5, ['siegecraft'], 'Stronger city strikes'),
+  t('admiralty', 'Admiralty', 5, ['navigation'], 'Shipyard; Man-of-war'),
+  t('tactics', 'Tactics', 5, ['drill', 'steel'], 'Pikeman'),
+  t('loreofages', 'Lore of Ages', 5, ['academies'], '+10% lore'),
+];
+export const TECHS: Record<TechId, TechDef> = Object.fromEntries(TECH_LIST.map((x) => [x.id, x]));
+export const TECH_COST: Record<number, number> = { 1: 25, 2: 60, 3: 120, 4: 200, 5: 300 };
+
+// ---------- terrain, resources, improvements ----------
+export type Yields = Record<YieldKey, number>;
+export const zeroYields = (): Yields => ({ food: 0, production: 0, gold: 0, lore: 0, culture: 0, mana: 0 });
+
+export const RESOURCE_KIND: Record<Resource, 'bonus' | 'luxury' | 'strategic'> = {
+  grain: 'bonus', game: 'bonus', fish: 'bonus', stone: 'bonus',
+  gems: 'luxury', silk: 'luxury', wine: 'luxury', spice: 'luxury', pearls: 'luxury', incense: 'luxury',
+  horses: 'strategic', iron: 'strategic', starmetal: 'strategic', crystal: 'strategic',
+};
+export const RESOURCE_NAME: Record<Resource, string> = {
+  grain: 'Grain', game: 'Game', fish: 'Fish', stone: 'Stone', gems: 'Gems', silk: 'Silk', wine: 'Wine', spice: 'Spice',
+  pearls: 'Pearls', incense: 'Incense', horses: 'Horses', iron: 'Iron', starmetal: 'Starmetal', crystal: 'Crystal',
+};
+/** Tech needed before a resource can be seen and used. */
+export const RESOURCE_REVEAL: Partial<Record<Resource, TechId>> = { horses: 'herding', iron: 'bronze', starmetal: 'starmetal', crystal: 'rites' };
+export const STRATEGICS: Strategic[] = ['horses', 'iron', 'starmetal'];
+export const STOCK_CAP = 20;
+
+export interface ImprovementDef { id: Improvement; name: string; tech: TechId; yields: Partial<Yields>; housing?: number }
+export const IMPROVEMENTS: Record<Improvement, ImprovementDef> = {
+  farm: { id: 'farm', name: 'Farm', tech: 'farming', yields: { food: 1 }, housing: 0.5 },
+  mine: { id: 'mine', name: 'Mine', tech: 'mining', yields: { production: 1 } },
+  lumbercamp: { id: 'lumbercamp', name: 'Lumber camp', tech: 'woodcraft', yields: { production: 1 } },
+  pasture: { id: 'pasture', name: 'Pasture', tech: 'herding', yields: { production: 1 }, housing: 0.5 },
+  camp: { id: 'camp', name: 'Camp', tech: 'foraging', yields: { food: 1, gold: 1 } },
+  quarry: { id: 'quarry', name: 'Quarry', tech: 'mining', yields: { production: 1, gold: 1 } },
+  plantation: { id: 'plantation', name: 'Plantation', tech: 'trade', yields: { gold: 2 } },
+  boats: { id: 'boats', name: 'Fishing boats', tech: 'sailing', yields: { food: 1 }, housing: 0.5 },
+  well: { id: 'well', name: 'Crystal well', tech: 'rites', yields: { mana: 2 } },
+};
+/** The improvement that works a resource. */
+export const RESOURCE_IMPROVEMENT: Record<Resource, Improvement> = {
+  grain: 'farm', game: 'camp', fish: 'boats', stone: 'quarry', gems: 'mine', silk: 'plantation', wine: 'plantation',
+  spice: 'plantation', pearls: 'boats', incense: 'plantation', horses: 'pasture', iron: 'mine', starmetal: 'mine', crystal: 'well',
+};
+
+// ---------- units ----------
 export interface UnitDef {
   type: UnitType;
   name: string;
+  cls: UnitClass;
+  tier: number;
   cost: number;
   strength: number;
   ranged: number;
   range: number;
   move: number;
+  sight: number;
   tech: TechId | null;
-  mounted?: boolean;
-  naval?: boolean;
+  needs?: Partial<Record<Strategic, number>>;
+  manaCost?: number;
+  upkeep: number;
+  manaUpkeep?: number;
+  upgradesTo?: UnitType;
   attacks?: number;
-  /** Heals this much on a kill. */
-  killHeal?: number;
-  /** Heals this much every turn, even after acting. */
-  alwaysHeal?: number;
+  // special traits used by unique units
+  flying?: boolean;
+  moveAndFire?: boolean;
+  hidden?: 'always' | 'forest';
   forestBonus?: number;
+  defendBonus?: number;
+  killHeal?: number;
+  wetHeal?: number;
+  freePillage?: boolean;
+  canPillage?: boolean;
+  note?: string;
 }
-
+const u = (type: UnitType, name: string, cls: UnitClass, tier: number, cost: number, strength: number, ranged: number, range: number,
+  move: number, tech: TechId | null, extra: Partial<UnitDef> = {}): UnitDef =>
+  ({ type, name, cls, tier, cost, strength, ranged, range, move, sight: cls === 'scout' ? 3 : 2, tech, upkeep: cls === 'civilian' ? 0 : tier, ...extra });
 export const UNITS: Record<UnitType, UnitDef> = {
-  warrior: { type: 'warrior', name: 'Warrior', cost: 20, strength: 10, ranged: 0, range: 0, move: 2, tech: null },
-  settler: { type: 'settler', name: 'Settler', cost: 50, strength: 0, ranged: 0, range: 0, move: 2, tech: null },
-  archer: { type: 'archer', name: 'Archer', cost: 30, strength: 6, ranged: 10, range: 2, move: 2, tech: 'archery' },
-  spearman: { type: 'spearman', name: 'Spearman', cost: 30, strength: 12, ranged: 0, range: 0, move: 2, tech: 'bronze' },
-  horseman: { type: 'horseman', name: 'Horseman', cost: 40, strength: 12, ranged: 0, range: 0, move: 4, tech: 'husbandry', mounted: true },
-  swordsman: { type: 'swordsman', name: 'Swordsman', cost: 50, strength: 18, ranged: 0, range: 0, move: 2, tech: 'iron' },
-  catapult: { type: 'catapult', name: 'Catapult', cost: 70, strength: 4, ranged: 20, range: 3, move: 2, tech: 'engineering' },
-  knight: { type: 'knight', name: 'Knight', cost: 80, strength: 22, ranged: 0, range: 0, move: 4, tech: 'chivalry', mounted: true },
-  warship: { type: 'warship', name: 'Warship', cost: 60, strength: 16, ranged: 14, range: 2, move: 4, tech: 'navigation', naval: true },
+  warrior: u('warrior', 'Warrior', 'melee', 1, 40, 20, 0, 0, 2, null, { upgradesTo: 'swordsman' }),
+  swordsman: u('swordsman', 'Swordsman', 'melee', 2, 90, 36, 0, 0, 2, 'ironworking', { needs: { iron: 5 }, upgradesTo: 'champion' }),
+  champion: u('champion', 'Champion', 'melee', 3, 160, 55, 0, 0, 2, 'plate', { needs: { starmetal: 5 } }),
+  spearman: u('spearman', 'Spearman', 'anticav', 1, 45, 25, 0, 0, 2, 'bronze', { upgradesTo: 'pikeman' }),
+  pikeman: u('pikeman', 'Pikeman', 'anticav', 2, 100, 45, 0, 0, 2, 'tactics'),
+  archer: u('archer', 'Archer', 'ranged', 1, 45, 15, 25, 2, 2, 'archery', { upgradesTo: 'crossbowman' }),
+  crossbowman: u('crossbowman', 'Crossbowman', 'ranged', 2, 95, 25, 40, 2, 2, 'crossbows'),
+  horseman: u('horseman', 'Horseman', 'cavalry', 1, 60, 34, 0, 0, 4, 'riding', { needs: { horses: 5 }, upgradesTo: 'knight' }),
+  knight: u('knight', 'Knight', 'cavalry', 2, 110, 50, 0, 0, 4, 'steel', { needs: { horses: 5, iron: 5 } }),
+  catapult: u('catapult', 'Catapult', 'siege', 1, 70, 20, 35, 2, 2, 'engineering', { upgradesTo: 'trebuchet' }),
+  trebuchet: u('trebuchet', 'Trebuchet', 'siege', 2, 120, 30, 50, 2, 2, 'siegecraft'),
+  scout: u('scout', 'Scout', 'scout', 1, 30, 10, 0, 0, 3, null, { upgradesTo: 'ranger' }),
+  ranger: u('ranger', 'Ranger', 'scout', 2, 70, 20, 20, 2, 3, 'crossbows'),
+  mage: u('mage', 'Mage', 'arcane', 1, 60, 15, 35, 2, 2, 'enchanting', { manaCost: 30, upkeep: 0, manaUpkeep: 2, upgradesTo: 'archmage' }),
+  archmage: u('archmage', 'Archmage', 'arcane', 2, 120, 20, 55, 2, 2, 'arcana', { manaCost: 60, upkeep: 0, manaUpkeep: 3 }),
+  galley: u('galley', 'Galley', 'naval', 1, 50, 30, 0, 0, 4, 'shipbuilding', { upgradesTo: 'warship' }),
+  warship: u('warship', 'Warship', 'naval', 2, 100, 40, 45, 2, 4, 'navigation', { upgradesTo: 'manofwar' }),
+  manofwar: u('manofwar', 'Man-of-war', 'naval', 3, 160, 55, 60, 2, 5, 'admiralty'),
+  settler: u('settler', 'Settler', 'civilian', 1, 70, 0, 0, 0, 2, null),
+  builder: u('builder', 'Builder', 'civilian', 1, 50, 0, 0, 0, 2, null),
+  drakerider: u('drakerider', 'Drake Rider', 'cavalry', 2, 110, 45, 0, 0, 4, 'riding', { manaCost: 40, upkeep: 0, manaUpkeep: 3, flying: true, note: 'Flies over any terrain' }),
 };
-
-export const EMBARKED_STRENGTH = 6;
+export const EMBARKED_STRENGTH = 10;
 export const EMBARKED_MOVE = 3;
+export const BUILDER_CHARGES = 3;
+export const XP_LEVELS = [15, 45, 90];
 
-export interface TechDef {
-  id: TechId;
-  name: string;
-  tier: 1 | 2 | 3;
-  branch: string;
-  requires: TechId | null;
-  unlocks: string;
+export interface PromoDef { id: string; name: string; desc: string; attack?: number; defend?: number; vsRanged?: number; vsCity?: number; vsWounded?: number; vsUnits?: number; move?: number; range?: number; sight?: number; heal?: number }
+const P = (id: string, name: string, desc: string, e: Partial<PromoDef>): PromoDef => ({ id, name, desc, ...e });
+/** Four promotions per class: the first pair is offered at level 1, the second at level 2, and a passed-over one at level 3. */
+export const PROMOS: Partial<Record<UnitClass, PromoDef[]>> = {
+  melee: [P('shieldwall', 'Shield wall', '+7 defending against ranged attacks', { vsRanged: 7 }), P('battlecry', 'Battle cry', '+5 when attacking', { attack: 5 }),
+    P('tortoise', 'Tortoise', '+5 when defending', { defend: 5 }), P('stormer', 'Stormer', '+7 against cities', { vsCity: 7 })],
+  anticav: [P('thrust', 'Thrust', '+5 when attacking', { attack: 5 }), P('holdfast', 'Hold fast', '+7 when defending', { defend: 7 }),
+    P('square', 'Square', '+7 defending against ranged attacks', { vsRanged: 7 }), P('quickstep', 'Quick step', '+1 move', { move: 1 })],
+  ranged: [P('volley', 'Volley', '+5 against units', { vsUnits: 5 }), P('bulwark', 'Bulwark', '+7 when defending', { defend: 7 }),
+    P('deadeye', 'Dead eye', '+7 against wounded units', { vsWounded: 7 }), P('longshot', 'Long shot', '+1 range', { range: 1 })],
+  cavalry: [P('charge', 'Charge', '+5 when attacking', { attack: 5 }), P('barding', 'Barding', '+7 defending against ranged attacks', { vsRanged: 7 }),
+    P('pursuit', 'Pursuit', '+1 move', { move: 1 }), P('rout', 'Rout', '+7 against wounded units', { vsWounded: 7 })],
+  siege: [P('grapeshot', 'Grapeshot', '+7 against units', { vsUnits: 7 }), P('crew', 'Crew shields', '+7 when defending', { defend: 7 }),
+    P('shatter', 'Shatter', '+7 against cities', { vsCity: 7 }), P('spotter', 'Spotter', '+1 range', { range: 1 })],
+  scout: [P('pathfinder', 'Pathfinder', '+1 move', { move: 1 }), P('farsight', 'Far sight', '+1 sight', { sight: 1 }),
+    P('sentry', 'Sentry', '+7 when defending', { defend: 7 }), P('ambush', 'Ambush', '+10 when attacking', { attack: 10 })],
+  arcane: [P('focus', 'Focus', '+5 when attacking', { attack: 5 }), P('ward', 'Ward', '+7 when defending', { defend: 7 }),
+    P('surge', 'Surge', '+1 range', { range: 1 }), P('mend', 'Mend', 'Heals 10 more each turn', { heal: 10 })],
+  naval: [P('helmsman', 'Helmsman', '+1 move', { move: 1 }), P('ram', 'Ram', '+5 when attacking', { attack: 5 }),
+    P('hull', 'Reinforced hull', '+7 when defending', { defend: 7 }), P('boarding', 'Boarding', '+7 against wounded units', { vsWounded: 7 })],
+};
+export const PROMO_BY_ID: Record<string, PromoDef> = Object.fromEntries(Object.values(PROMOS).flat().map((p) => [p!.id, p!]));
+
+// ---------- quarters and buildings ----------
+export interface QuarterDef { id: QuarterType; name: string; cost: number; tech: TechId; base: Partial<Yields>; yieldKey: YieldKey | null; adjacency: string }
+export const QUARTERS: Record<QuarterType, QuarterDef> = {
+  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 1 }, yieldKey: 'lore', adjacency: '+1 per mountain, +½ per forest' },
+  market: { id: 'market', name: 'Market', cost: 60, tech: 'trade', base: { gold: 1 }, yieldKey: 'gold', adjacency: '+1 per river tile and Harbour, +½ per other quarter' },
+  forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+1 per mine and quarry, +½ per hills' },
+  sanctum: { id: 'sanctum', name: 'Sanctum', cost: 60, tech: 'rites', base: { mana: 1 }, yieldKey: 'mana', adjacency: '+1 per marsh and crystal, +½ per forest' },
+  plaza: { id: 'plaza', name: 'Plaza', cost: 60, tech: 'storytelling', base: { culture: 1 }, yieldKey: 'culture', adjacency: '+1 per quarter and the city centre' },
+  garrison: { id: 'garrison', name: 'Garrison', cost: 60, tech: 'drill', base: {}, yieldKey: null, adjacency: 'none' },
+  harbour: { id: 'harbour', name: 'Harbour', cost: 60, tech: 'shipbuilding', base: { gold: 1, food: 1 }, yieldKey: 'gold', adjacency: '+1 per fish, pearls and the city centre' },
+};
+export const QUARTER_LIST: QuarterType[] = ['academy', 'market', 'forge', 'sanctum', 'plaza', 'garrison', 'harbour'];
+
+export interface BuildingDef {
+  id: BuildingId; name: string; cost: number; tech: TechId; quarter?: QuarterType; after?: BuildingId;
+  yields?: Partial<Yields>; housing?: number; contentment?: number; upkeep: number; desc: string; needsRiver?: boolean;
 }
-
-const branch = (name: string, ids: [TechId, string, string][]): TechDef[] =>
-  ids.map(([id, label, unlocks], i) => ({
-    id, name: label, tier: (i + 1) as 1 | 2 | 3, branch: name,
-    requires: i === 0 ? null : ids[i - 1][0], unlocks,
-  }));
-
-export const TECH_LIST: TechDef[] = [
-  ...branch('Farming', [['agriculture', 'Agriculture', 'Farms on grain'], ['pottery', 'Pottery', 'Granary'], ['currency', 'Currency', 'Market']]),
-  ...branch('Wilds', [['hunting', 'Hunting', 'Camps on game'], ['archery', 'Archery', 'Archer'], ['engineering', 'Engineering', 'Catapult']]),
-  ...branch('Metal', [['mining', 'Mining', 'Mines on ore'], ['bronze', 'Bronze Working', 'Spearman'], ['iron', 'Iron Working', 'Swordsman']]),
-  ...branch('Riding', [['husbandry', 'Husbandry', 'Horseman'], ['wheel', 'The Wheel', 'Roads'], ['chivalry', 'Chivalry', 'Knight']]),
-  ...branch('Sea', [['fishing', 'Fishing', 'Fisheries on fish'], ['sailing', 'Sailing', 'Harbour, embarking'], ['navigation', 'Navigation', 'Ocean travel, Warship']]),
-  ...branch('Learning', [['writing', 'Writing', 'Library'], ['masonry', 'Masonry', 'Walls'], ['philosophy', 'Philosophy', '+1 knowledge per city']]),
+const b = (id: string, name: string, cost: number, tech: string, desc: string, e: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, cost, tech, desc, upkeep: 1, ...e });
+export const BUILDING_LIST: BuildingDef[] = [
+  b('granary', 'Granary', 60, 'irrigation', '+1 food, +2 housing', { yields: { food: 1 }, housing: 2 }),
+  b('monument', 'Monument', 50, 'storytelling', '+2 culture', { yields: { culture: 2 } }),
+  b('walls', 'Walls', 80, 'masonry', '+100 city health and a ranged strike', { upkeep: 0 }),
+  b('watermill', 'Watermill', 70, 'irrigation', '+1 food, +1 production (river city)', { yields: { food: 1, production: 1 }, needsRiver: true }),
+  b('tavern', 'Tavern', 80, 'brewing', '+1 contentment', { contentment: 1 }),
+  b('aqueduct', 'Aqueduct', 100, 'engineering', '+2 housing, or +4 without fresh water', { housing: 2 }),
+  b('library', 'Library', 80, 'scholarship', '+2 lore', { quarter: 'academy', yields: { lore: 2 } }),
+  b('college', 'College', 160, 'academies', '+4 lore', { quarter: 'academy', after: 'library', yields: { lore: 4 } }),
+  b('bazaar', 'Bazaar', 80, 'guilds', '+3 gold', { quarter: 'market', yields: { gold: 3 } }),
+  b('countinghouse', 'Counting house', 160, 'banking', '+5 gold', { quarter: 'market', after: 'bazaar', yields: { gold: 5 } }),
+  b('workshop', 'Workshop', 80, 'guilds', '+2 production', { quarter: 'forge', yields: { production: 2 } }),
+  b('foundry', 'Foundry', 160, 'foundries', '+4 production', { quarter: 'forge', after: 'workshop', yields: { production: 4 } }),
+  b('shrine', 'Shrine', 80, 'enchanting', '+2 mana', { quarter: 'sanctum', yields: { mana: 2 } }),
+  b('spire', 'Spire', 160, 'arcana', '+4 mana', { quarter: 'sanctum', after: 'shrine', yields: { mana: 4 } }),
+  b('theatre', 'Theatre', 80, 'theatre', '+2 culture', { quarter: 'plaza', yields: { culture: 2 } }),
+  b('greathall', 'Great hall', 160, 'greathalls', '+4 culture, +1 contentment', { quarter: 'plaza', after: 'theatre', yields: { culture: 4 }, contentment: 1 }),
+  b('barracks', 'Barracks', 80, 'drill', '+25% experience for land units trained here', { quarter: 'garrison' }),
+  b('armoury', 'Armoury', 140, 'steel', '+1 of each strategic resource a turn', { quarter: 'garrison', after: 'barracks' }),
+  b('lighthouse', 'Lighthouse', 80, 'cartography', '+1 food on coast tiles, +1 housing', { quarter: 'harbour', housing: 1 }),
+  b('shipyard', 'Shipyard', 140, 'admiralty', '+25% production for ships', { quarter: 'harbour', after: 'lighthouse' }),
 ];
-export const TECHS = Object.fromEntries(TECH_LIST.map((t) => [t.id, t])) as Record<TechId, TechDef>;
-export const TECH_COST: Record<number, number> = { 1: 12, 2: 30, 3: 55 };
+export const BUILDINGS: Record<BuildingId, BuildingDef> = Object.fromEntries(BUILDING_LIST.map((x) => [x.id, x]));
 
-export interface BuildingDef { id: Building; name: string; cost: number; tech: TechId; effect: string }
-export const BUILDINGS: Record<Building, BuildingDef> = {
-  granary: { id: 'granary', name: 'Granary', cost: 40, tech: 'pottery', effect: '+2 food' },
-  library: { id: 'library', name: 'Library', cost: 40, tech: 'writing', effect: '+2 knowledge' },
-  market: { id: 'market', name: 'Market', cost: 60, tech: 'currency', effect: '+3 gold' },
-  walls: { id: 'walls', name: 'Walls', cost: 40, tech: 'masonry', effect: 'Defenders +100%' },
-  harbour: { id: 'harbour', name: 'Harbour', cost: 50, tech: 'sailing', effect: 'Embark, build warships' },
-};
-
-export interface ImprovementDef { id: Improvement; name: string; resource: Resource; tech: TechId; food: number; gold: number }
-export const IMPROVEMENTS: Record<Resource, ImprovementDef> = {
-  grain: { id: 'farm', name: 'Farm', resource: 'grain', tech: 'agriculture', food: 2, gold: 0 },
-  game: { id: 'camp', name: 'Hunting camp', resource: 'game', tech: 'hunting', food: 1, gold: 1 },
-  ore: { id: 'mine', name: 'Mine', resource: 'ore', tech: 'mining', food: 0, gold: 2 },
-  fish: { id: 'fishery', name: 'Fishery', resource: 'fish', tech: 'fishing', food: 2, gold: 0 },
-};
-export const IMPROVEMENT_COST = 15;
-export const ROAD_COST = 5;
-
-export const TERRAIN_YIELD: Record<Terrain, { food: number; gold: number }> = {
-  plains: { food: 2, gold: 0 },
-  forest: { food: 1, gold: 1 },
-  hills: { food: 0, gold: 2 },
-  mountain: { food: 0, gold: 0 },
-  coast: { food: 1, gold: 1 },
-  ocean: { food: 1, gold: 0 },
-};
-export const RESOURCE_TERRAIN: Record<Resource, Terrain> = { grain: 'plains', game: 'forest', ore: 'hills', fish: 'coast' };
-
-export interface CivDef {
-  id: CivId;
+// ---------- races ----------
+export type RaceRule = 'quarters' | 'forest' | 'mountains' | 'restless' | 'manaUpkeep' | 'amphibious' | 'hidden' | 'flight';
+export interface RaceDef {
+  id: RaceId;
   name: string;
   adjective: string;
   color: string;
   ink: string;
-  startTech: TechId;
-  trait: string;
   free: boolean;
-  unique: { replaces: UnitType; name: string; note: string } & Partial<UnitDef>;
+  rule: RaceRule;
+  ruleText: string;
+  units: Partial<Record<UnitType, Partial<UnitDef> & { name: string; note: string }>>;
+  building: { replaces: BuildingId; name: string; desc: string } & Partial<BuildingDef>;
   cities: string[];
 }
-
-export const CIVS: Record<CivId, CivDef> = {
-  rome: {
-    id: 'rome', name: 'Rome', adjective: 'Roman', color: '#b23a3a', ink: '#fff4e0', startTech: 'mining', free: true,
-    trait: 'Roads are free inside your borders and need no tech.',
-    unique: { replaces: 'swordsman', name: 'Legionary', strength: 21, note: 'Swordsman with strength 21' },
-    cities: ['Roma', 'Ostia', 'Capua', 'Ravenna', 'Mediolanum', 'Neapolis', 'Tarentum', 'Aquileia', 'Brundisium', 'Pisae'],
+export const RACES: Record<RaceId, RaceDef> = {
+  humans: {
+    id: 'humans', name: 'Humans', adjective: 'Human', color: '#b23a3a', ink: '#fff4e0', free: true, rule: 'quarters',
+    ruleText: 'Cities hold one quarter per 2 population instead of 3.',
+    units: {
+      swordsman: { name: 'Man-at-arms', needs: {}, note: 'Swordsman that needs no iron' },
+      archer: { name: 'Yeoman', range: 3, note: 'Archer with range 3' },
+    },
+    building: { replaces: 'workshop', name: 'Guildhall', desc: '+2 production, +2 gold', yields: { production: 2, gold: 2 } },
+    cities: ['Ardenhold', 'Westmarch', 'Calder', 'Thornwick', 'Greywater', 'Highmere', 'Stonebridge', 'Larkfield', 'Eastwatch', 'Brannoch', 'Oldhaven', 'Wynford'],
   },
-  egypt: {
-    id: 'egypt', name: 'Egypt', adjective: 'Egyptian', color: '#c9a227', ink: '#2b2110', startTech: 'agriculture', free: true,
-    trait: 'Farms give +1 more food and +1 gold.',
-    unique: { replaces: 'horseman', name: 'War Chariot', ranged: 13, range: 2, note: 'Horseman that shoots 2 tiles at strength 13' },
-    cities: ['Memphis', 'Thebes', 'Heliopolis', 'Abydos', 'Elephantine', 'Giza', 'Edfu', 'Faiyum', 'Dendera', 'Buto'],
+  elves: {
+    id: 'elves', name: 'Wood Elves', adjective: 'Elven', color: '#2f7d5b', ink: '#f6f1e1', free: true, rule: 'forest',
+    ruleText: 'Improvements and quarters are built inside forest, keep its yield, and the forest is never cleared.',
+    units: {
+      scout: { name: 'Warden', strength: 18, attacks: 2, note: 'Scout with strength 18 that attacks twice' },
+      crossbowman: { name: 'Greenbow', forestBonus: 5, hidden: 'forest', note: 'Crossbowman: +5 in forest and unseen there unless adjacent' },
+    },
+    building: { replaces: 'shrine', name: 'Moonwell', desc: '+2 mana, +1 food per adjacent forest', yields: { mana: 2 } },
+    cities: ['Silvaren', 'Lethiel', 'Amberglade', 'Thalanor', 'Mistbough', 'Eryndal', 'Faelwood', 'Nimrae', 'Oakenspire', 'Vaelis', 'Starfall', 'Lorewyn'],
   },
-  china: {
-    id: 'china', name: 'China', adjective: 'Chinese', color: '#2f7d5b', ink: '#f6f1e1', startTech: 'writing', free: true,
-    trait: 'Every city makes +1 knowledge and gets free walls at size 3.',
-    unique: { replaces: 'archer', name: 'Chu-ko-nu', attacks: 2, note: 'Archer that attacks twice a turn' },
-    cities: ["Chang'an", 'Luoyang', 'Kaifeng', 'Linzi', 'Handan', 'Jiankang', 'Chengdu', 'Xianyang', 'Suzhou', 'Yangzhou'],
+  dwarves: {
+    id: 'dwarves', name: 'Dwarves', adjective: 'Dwarven', color: '#c9a227', ink: '#2b2110', free: true, rule: 'mountains',
+    ruleText: 'Units cross mountains, cities work them for 2 production, and mines can be dug in them.',
+    units: {
+      spearman: { name: 'Ironbreaker', defendBonus: 7, note: 'Spearman with +7 when defending' },
+      catapult: { name: 'Thunder-ram', moveAndFire: true, note: 'Catapult that may move and fire' },
+    },
+    building: { replaces: 'foundry', name: 'Deep forge', desc: '+4 production, +1 more per mine', yields: { production: 4 } },
+    cities: ['Karag Dûm', 'Hammerdeep', 'Grimhold', 'Stonehelm', 'Ironvault', 'Durnhal', 'Kazrak', 'Anvilmar', 'Brundir', 'Emberhall', 'Goldvein', 'Thrumgar'],
   },
-  vikings: {
-    id: 'vikings', name: 'Vikings', adjective: 'Viking', color: '#3b6ea5', ink: '#f2f6fa', startTech: 'fishing', free: false,
-    trait: 'Units embark from any coast, keep their strength at sea and may attack from boats.',
-    unique: { replaces: 'warrior', name: 'Berserker', strength: 13, killHeal: 20, note: 'Warrior with strength 13 that heals 20 on a kill' },
-    cities: ['Hedeby', 'Birka', 'Kaupang', 'Ribe', 'Uppsala', 'Trondheim', 'Jorvik', 'Roskilde', 'Lund', 'Aarhus'],
+  orcs: {
+    id: 'orcs', name: 'Orcs', adjective: 'Orcish', color: '#5d7d2a', ink: '#f3f7e4', free: false, rule: 'restless',
+    ruleText: 'Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 10 turns.',
+    units: {
+      horseman: { name: 'Raider', freePillage: true, note: 'Horseman that pillages without ending its move, for 50 gold' },
+      warrior: { name: 'Brute', strength: 26, upkeep: 0, note: 'Warrior with strength 26 and no upkeep' },
+    },
+    building: { replaces: 'barracks', name: 'War pit', desc: 'Units trained here start with 15 experience' },
+    cities: ['Gorrak', 'Uzgul', 'Skarn', 'Mugdush', 'Bloodtusk', 'Drazh', 'Krull', 'Ashgor', 'Vorgath', 'Nazruk', 'Thokk', 'Grashna'],
   },
-  maya: {
-    id: 'maya', name: 'Maya', adjective: 'Maya', color: '#7a4ea3', ink: '#f6effb', startTech: 'hunting', free: false,
-    trait: 'Forest costs 1 move, and your units in forest are seen only from next to them.',
-    unique: { replaces: 'warrior', name: 'Jaguar Warrior', forestBonus: 0.25, note: 'Warrior with +25% strength in forest' },
-    cities: ['Tikal', 'Calakmul', 'Palenque', 'Copán', 'Uxmal', 'Chichén Itzá', 'Caracol', 'Yaxchilán', 'Cobá', 'Mayapán'],
+  darkelves: {
+    id: 'darkelves', name: 'Dark Elves', adjective: 'Dark Elven', color: '#6b3fa0', ink: '#f6effb', free: false, rule: 'manaUpkeep',
+    ruleText: 'Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana.',
+    units: {
+      scout: { name: 'Shade', hidden: 'always', canPillage: true, note: 'Scout seen only from an adjacent tile; may pillage' },
+      mage: { name: 'Blood mage', killHeal: 15, note: 'Mage that heals 15 on a kill' },
+    },
+    building: { replaces: 'library', name: 'Black library', desc: '+2 lore, +1 mana', yields: { lore: 2, mana: 1 } },
+    cities: ['Vel Sharoth', 'Nyxara', 'Duskmere', 'Ilythar', 'Shadowfen', 'Morvael', 'Umbrath', 'Zhaelin', 'Nightspire', 'Kaer Voss', 'Sablehold', 'Xyrene'],
   },
-  mali: {
-    id: 'mali', name: 'Mali', adjective: 'Malian', color: '#d27a2c', ink: '#2a1808', startTech: 'husbandry', free: false,
-    trait: 'Your capital makes +1 gold and markets make +2 more.',
-    unique: { replaces: 'knight', name: 'Mandekalu Cavalry', cost: 70, note: 'Knight that costs 70 gold' },
-    cities: ['Niani', 'Timbuktu', 'Djenné', 'Gao', 'Walata', 'Kangaba', 'Koumbi', 'Tadmekka', 'Dia', 'Kirina'],
+  lizardfolk: {
+    id: 'lizardfolk', name: 'Lizardfolk', adjective: 'Lizardfolk', color: '#1f8a8a', ink: '#f1fbfb', free: false, rule: 'amphibious',
+    ruleText: 'Land units cross coast and marsh freely without embarking, and cities work marsh for +1 food and +1 production.',
+    units: {
+      archer: { name: 'Skink skirmisher', move: 3, note: 'Archer with 3 moves' },
+      swordsman: { name: 'Saurian', strength: 40, needs: {}, wetHeal: 10, note: 'Swordsman with strength 40, no iron, heals 10 more in marsh or coast' },
+    },
+    building: { replaces: 'granary', name: 'Spawning pool', desc: '+2 food, +3 housing', yields: { food: 2 }, housing: 3 },
+    cities: ['Sszathra', 'Xlotl', 'Tzunak', 'Mirefang', 'Quetzara', 'Oxyl', 'Itzapan', 'Hssk', 'Chotec', 'Zlatan', 'Teptoq', 'Yaxil'],
   },
-  japan: {
-    id: 'japan', name: 'Japan', adjective: 'Japanese', color: '#c9c3b8', ink: '#8c1c1c', startTech: 'mining', free: false,
-    trait: 'Your units fight at full strength however damaged.',
-    unique: { replaces: 'swordsman', name: 'Samurai', strength: 20, note: 'Swordsman with strength 20' },
-    cities: ['Heian', 'Nara', 'Kamakura', 'Naniwa', 'Dazaifu', 'Hiraizumi', 'Asuka', 'Sakai', 'Hakata', 'Otsu'],
+  halflings: {
+    id: 'halflings', name: 'Halflings', adjective: 'Halfling', color: '#d27a2c', ink: '#2a1808', free: false, rule: 'hidden',
+    ruleText: 'Enemies see your cities, quarters and improvements only from within 2 tiles. Your soldiers have −3 strength.',
+    units: {
+      archer: { name: 'Slinger', cost: 30, range: 1, attacks: 2, note: 'Archer costing 30 that attacks twice at range 1' },
+      spearman: { name: 'Bounder', move: 3, sight: 3, note: 'Spearman with 3 moves that sees 3 tiles' },
+    },
+    building: { replaces: 'tavern', name: 'Burrow', desc: '+2 contentment, +2 housing', contentment: 2, housing: 2 },
+    cities: ['Appledown', 'Bramblewick', 'Tuckhollow', 'Puddleby', 'Nettlecombe', 'Mossford', 'Little Barrow', 'Hazelbank', 'Cloverlea', 'Underbough', 'Willowmere', 'Thistledown'],
   },
-  persia: {
-    id: 'persia', name: 'Persia', adjective: 'Persian', color: '#1f8a8a', ink: '#f1fbfb', startTech: 'husbandry', free: false,
-    trait: 'Cities you capture keep their size and buildings.',
-    unique: { replaces: 'spearman', name: 'Immortal', alwaysHeal: 20, note: 'Spearman that heals 20 every turn' },
-    cities: ['Persepolis', 'Pasargadae', 'Susa', 'Ecbatana', 'Ctesiphon', 'Istakhr', 'Gundeshapur', 'Rhagae', 'Bishapur', 'Merv'],
+  drakkull: {
+    id: 'drakkull', name: 'Drakkull', adjective: 'Drakkull', color: '#c9c3b8', ink: '#8c1c1c', free: false, rule: 'flight',
+    ruleText: 'Field one flying Drake rider for each city within 2 tiles of a mountain.',
+    units: {
+      drakerider: { name: 'Drake rider', note: 'Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana.' },
+      scout: { name: 'Skywatcher', sight: 4, note: 'Scout that sees 4 tiles' },
+    },
+    building: { replaces: 'barracks', name: 'Eyrie', desc: 'Raises the Drake rider limit by one' },
+    cities: ['Drakkmar', 'Skyreach', 'Vyrnhold', 'Ashwing', 'Talonspire', 'Cindergard', 'Wyrmrest', 'Karthuun', 'Emberclaw', 'Stormeyrie', 'Scalehaven', 'Fyrnok'],
   },
 };
-export const CIV_LIST: CivId[] = ['rome', 'egypt', 'china', 'vikings', 'maya', 'mali', 'japan', 'persia'];
-export const FREE_TOWN_NAMES = ['Ashford', 'Tolmar', 'Brindle', 'Kessa', 'Oru', 'Vantis', 'Duneholt', 'Marrow', 'Sel', 'Ibra', 'Quay', 'Thorne'];
+export const RACE_LIST: RaceId[] = ['humans', 'elves', 'dwarves', 'orcs', 'darkelves', 'lizardfolk', 'halflings', 'drakkull'];
+export const FREE_TOWN_NAMES = ['Ashford', 'Tolmar', 'Brindle', 'Kessa', 'Oru', 'Vantis', 'Duneholt', 'Marrow', 'Sel', 'Ibra', 'Quay', 'Thorne', 'Pell', 'Harrow', 'Dunmoor', 'Wend'];
 
-export function unitDefFor(civ: CivId | null, type: UnitType): UnitDef {
+/** A unit's stats for a given race (null for free towns). */
+export function unitDefFor(race: RaceId | null, type: UnitType): UnitDef {
   const base = UNITS[type];
-  if (!civ) return base;
-  const u = CIVS[civ].unique;
-  if (u.replaces !== type) return base;
-  const { replaces, note, ...over } = u;
-  return { ...base, ...over, type };
+  const over = race ? RACES[race].units[type] : undefined;
+  if (!over) return base;
+  const { note, ...rest } = over;
+  return { ...base, ...rest, type, note };
+}
+/** Whether a race may ever train this unit type. */
+export const raceCanTrain = (race: RaceId, type: UnitType) => type !== 'drakerider' || race === 'drakkull';
+
+/** A building's definition for a race, with the race's unique replacement applied. */
+export function buildingDefFor(race: RaceId | null, id: BuildingId): BuildingDef {
+  const base = BUILDINGS[id];
+  if (!race || RACES[race].building.replaces !== id) return base;
+  const { replaces, ...rest } = RACES[race].building;
+  return { ...base, ...rest, id };
 }
 
-export const MAP_SIZES: Record<MapSize, { w: number; players: number; towns: number }> = {
-  small: { w: 12, players: 2, towns: 2 },
-  medium: { w: 15, players: 3, towns: 3 },
-  large: { w: 19, players: 4, towns: 5 },
+export const MAP_SIZES: Record<MapSize, { w: number; h: number; players: number; towns: number; turns: number; name: string }> = {
+  duel: { w: 40, h: 26, players: 2, towns: 4, turns: 120, name: 'Duel' },
+  small: { w: 56, h: 36, players: 4, towns: 7, turns: 160, name: 'Small' },
+  standard: { w: 72, h: 46, players: 6, towns: 10, turns: 200, name: 'Standard' },
+  large: { w: 88, h: 56, players: 8, towns: 14, turns: 250, name: 'Large' },
 };

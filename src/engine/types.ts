@@ -1,31 +1,39 @@
-export type Terrain = 'plains' | 'forest' | 'hills' | 'mountain' | 'coast' | 'ocean';
-export type Resource = 'grain' | 'game' | 'ore' | 'fish';
-export type Improvement = 'farm' | 'camp' | 'mine' | 'fishery';
+export type Terrain = 'grassland' | 'plains' | 'desert' | 'tundra' | 'mountain' | 'coast' | 'ocean';
+export type Feature = 'forest' | 'marsh';
+export type Resource =
+  | 'grain' | 'game' | 'fish' | 'stone'
+  | 'gems' | 'silk' | 'wine' | 'spice' | 'pearls' | 'incense'
+  | 'horses' | 'iron' | 'starmetal' | 'crystal';
+export type Strategic = 'horses' | 'iron' | 'starmetal';
+export type Improvement = 'farm' | 'mine' | 'lumbercamp' | 'pasture' | 'camp' | 'quarry' | 'plantation' | 'boats' | 'well';
+export type QuarterType = 'academy' | 'market' | 'forge' | 'sanctum' | 'plaza' | 'garrison' | 'harbour';
+export type UnitClass = 'melee' | 'anticav' | 'ranged' | 'cavalry' | 'siege' | 'scout' | 'arcane' | 'naval' | 'civilian';
 export type UnitType =
-  | 'warrior' | 'settler' | 'archer' | 'spearman' | 'horseman'
-  | 'swordsman' | 'catapult' | 'knight' | 'warship';
-export type Building = 'granary' | 'library' | 'market' | 'walls' | 'harbour';
-export type TechId =
-  | 'agriculture' | 'pottery' | 'currency'
-  | 'hunting' | 'archery' | 'engineering'
-  | 'mining' | 'bronze' | 'iron'
-  | 'husbandry' | 'wheel' | 'chivalry'
-  | 'fishing' | 'sailing' | 'navigation'
-  | 'writing' | 'masonry' | 'philosophy';
-export type CivId = 'rome' | 'egypt' | 'china' | 'vikings' | 'maya' | 'mali' | 'japan' | 'persia';
+  | 'warrior' | 'swordsman' | 'champion' | 'spearman' | 'pikeman' | 'archer' | 'crossbowman'
+  | 'horseman' | 'knight' | 'catapult' | 'trebuchet' | 'scout' | 'ranger' | 'mage' | 'archmage'
+  | 'galley' | 'warship' | 'manofwar' | 'settler' | 'builder' | 'drakerider';
+export type RaceId = 'humans' | 'elves' | 'dwarves' | 'orcs' | 'darkelves' | 'lizardfolk' | 'halflings' | 'drakkull';
 export type Difficulty = 'easy' | 'normal' | 'hard';
-export type MapSize = 'small' | 'medium' | 'large';
+export type MapSize = 'duel' | 'small' | 'standard' | 'large';
+export type Focus = 'balanced' | 'food' | 'production' | 'gold';
+export type YieldKey = 'food' | 'production' | 'gold' | 'lore' | 'culture' | 'mana';
+export type TechId = string;
+export type BuildingId = string;
 
-/** Owner id of free towns and their garrisons. */
 export const NEUTRAL = -1;
 
 export interface Tile {
   terrain: Terrain;
+  hills?: boolean;
+  feature?: Feature;
+  river?: boolean;
   resource?: Resource;
   improvement?: Improvement;
   road?: boolean;
+  pillaged?: boolean;
   /** Id of the city whose borders hold this tile. */
   city?: number;
+  quarter?: QuarterType;
 }
 
 export interface Unit {
@@ -40,44 +48,73 @@ export interface Unit {
   moved: boolean;
   attacked: boolean;
   embarked: boolean;
+  xp: number;
+  /** Promotions taken; a unit is owed one while promos.length < level earned by xp. */
+  promos: string[];
+  /** Turns spent without moving or attacking (0, 1 or 2). */
+  fortified: number;
+  /** Builder charges left. */
+  charges?: number;
+  /** Trained at a Barracks: earns 25% more experience. */
+  drilled?: boolean;
 }
+
+export type QueueItem =
+  | { kind: 'unit'; id: UnitType }
+  | { kind: 'building'; id: BuildingId }
+  | { kind: 'quarter'; id: QuarterType; x: number; y: number }
+  | { kind: 'repair'; id: QuarterType };
+
+export interface CityQuarter { type: QuarterType; x: number; y: number; pillaged: boolean }
 
 export interface City {
   id: number;
   owner: number;
+  /** Player who founded it, or NEUTRAL for a free town. */
+  founder: number;
   name: string;
   x: number;
   y: number;
   size: number;
   food: number;
-  buildings: Building[];
-  /** Player id whose capital this was founded as. */
-  capitalOf?: number;
-  trained: boolean;
+  culture: number;
+  claimed: number;
+  focus: Focus;
+  queue: QueueItem[];
+  /** Production already put into items, by key (kind:id). */
+  progress: Record<string, number>;
+  buildings: BuildingId[];
+  quarters: CityQuarter[];
+  capital: boolean;
+  hp: number;
+  /** Turn on which the city was last attacked. */
+  hitTurn: number;
+  struck: boolean;
+  bestRanged: number;
 }
 
 export interface Player {
   id: number;
-  civ: CivId;
+  race: RaceId;
   ai: boolean;
   difficulty: Difficulty;
   gold: number;
-  knowledge: number;
+  lore: number;
+  mana: number;
   research: TechId | null;
+  /** Techs still to research on the way to a chosen goal, in order. */
+  path: TechId[];
   techs: TechId[];
+  stock: Record<Strategic, number>;
   alive: boolean;
   bonusFame: number;
-  /** 1 for each tile ever seen, row-major. */
   explored: number[];
   citiesFounded: number;
+  /** Last turn any of this player's units fought (for Orcs). */
+  foughtTurn: number;
 }
 
-export interface LogEntry {
-  turn: number;
-  text: string;
-  x?: number;
-  y?: number;
-}
+export interface LogEntry { turn: number; text: string; x?: number; y?: number; player?: number }
 
 export interface State {
   version: number;
@@ -86,6 +123,7 @@ export interface State {
   size: MapSize;
   w: number;
   h: number;
+  maxTurns: number;
   tiles: Tile[];
   units: Unit[];
   cities: City[];
@@ -96,29 +134,37 @@ export interface State {
   over: boolean;
   winner: number | null;
   log: LogEntry[];
-  /** Free label for the match, e.g. 'daily:2026-12-04'. */
   tag?: string;
 }
 
 export interface GameConfig {
   seed: number;
   size: MapSize;
-  players: { civ: CivId; ai: boolean; difficulty: Difficulty }[];
+  players: { race: RaceId; ai: boolean; difficulty: Difficulty }[];
   tag?: string;
 }
+
+export type BuilderJob = Improvement | 'road' | 'clear' | 'repair';
 
 export type Action =
   | { type: 'move'; unit: number; x: number; y: number }
   | { type: 'attack'; unit: number; target: number }
+  | { type: 'attackCity'; unit: number; city: number }
+  | { type: 'strike'; city: number; target: number }
   | { type: 'found'; unit: number }
-  | { type: 'train'; city: number; unit: UnitType }
-  | { type: 'build'; city: number; building: Building }
-  | { type: 'improve'; x: number; y: number }
-  | { type: 'road'; x: number; y: number }
-  | { type: 'research'; tech: TechId }
+  | { type: 'work'; unit: number; job: BuilderJob }
+  | { type: 'pillage'; unit: number }
+  | { type: 'upgrade'; unit: number }
+  | { type: 'promote'; unit: number; promo: string }
   | { type: 'disband'; unit: number }
+  | { type: 'queue'; city: number; item: QueueItem; front?: boolean }
+  | { type: 'unqueue'; city: number; index: number }
+  | { type: 'reorder'; city: number; from: number; to: number }
+  | { type: 'rush'; city: number; mana?: boolean }
+  | { type: 'focus'; city: number; focus: Focus }
+  | { type: 'buyTile'; city: number; x: number; y: number }
+  | { type: 'research'; tech: TechId }
   | { type: 'endTurn' };
 
-export const STATE_VERSION = 1;
-export const TURNS = 36;
-export const AGE_TURNS = 12;
+export const STATE_VERSION = 2;
+export const AGES = ['Dawn', 'Kingdoms', 'Steel', 'Lore', 'Legends'];

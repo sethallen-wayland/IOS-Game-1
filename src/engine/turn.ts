@@ -1,143 +1,178 @@
-import { CIVS } from './data';
+import { EMBARKED_MOVE, STOCK_CAP, STRATEGICS, TECH_COST, TECHS } from './data';
+import { ageLength, cityMaxHp, isCivilian, isWater, promoSum, pushLog, tileOwner, unitDef } from './core';
+import { checkEliminated, produce, removeUnit } from './city';
 import {
-  armyStrength, cityAt, cityYields, claimTiles, dist, fame, growthNeeded, isMilitary, markExplored, maxMoves,
-  MAX_CITY_SIZE, pushLog, techCost, tileAt, tileOwner, unitDef, upkeep, civOf,
-} from './rules';
-import { AGE_TURNS, NEUTRAL, TURNS, type City, type State } from './types';
-import { TECHS } from './data';
+  armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, nextClaim, stockIncome, upkeep,
+} from './economy';
+import { dist, idx } from './grid';
+import { markExplored, unitSight } from './rules';
+import { NEUTRAL, type State, type TechId } from './types';
 
-function finish(s: State, winner: number | null): void {
-  s.over = true;
-  s.winner = winner;
-}
-
-function checkLastStanding(s: State): void {
-  const alive = s.players.filter((p) => p.alive);
-  if (alive.length === 1) finish(s, alive[0].id);
-}
-
-export function captureCity(s: State, c: City, by: number): void {
-  const prev = c.owner;
-  c.owner = by;
-  c.food = 0;
-  if (civOf(s, by) !== 'persia') {
-    c.size = Math.max(1, c.size - 1);
-    c.buildings = c.buildings.filter((b) => b === 'walls');
-  }
-  pushLog(s, `${CIVS[s.players[by].civ].name} captured ${c.name}`, c.x, c.y);
-  if (prev !== NEUTRAL && c.capitalOf === prev && s.players[prev].alive) {
-    const loser = s.players[prev];
-    loser.alive = false;
-    s.players[by].bonusFame += 40;
-    s.units = s.units.filter((u) => u.owner !== prev);
-    for (const o of s.cities) if (o.owner === prev) o.owner = NEUTRAL;
-    pushLog(s, `${CIVS[loser.civ].name} has fallen`, c.x, c.y);
-    checkLastStanding(s);
-  }
-}
-
-function ageAwards(s: State): void {
-  const alive = s.players.filter((p) => p.alive);
-  const award = (label: string, score: (id: number) => number) => {
-    const ranked = alive.map((p) => ({ id: p.id, v: score(p.id) })).sort((a, b) => b.v - a.v);
-    if (ranked.length && (ranked.length === 1 || ranked[0].v > ranked[1].v)) {
-      s.players[ranked[0].id].bonusFame += 15;
-      pushLog(s, `${CIVS[s.players[ranked[0].id].civ].name} wins the age award for ${label} (+15 Fame)`);
-    }
+/** Unresearched techs needed to reach `goal`, in a valid order, ending with it. */
+export function techPath(s: State, pid: number, goal: TechId): TechId[] {
+  const known = s.players[pid].techs;
+  const out: TechId[] = [];
+  const visit = (id: TechId) => {
+    if (known.includes(id) || out.includes(id)) return;
+    for (const r of TECHS[id].requires) visit(r);
+    out.push(id);
   };
-  award('population', (id) => s.cities.filter((c) => c.owner === id).reduce((n, c) => n + c.size, 0));
-  award('learning', (id) => s.players[id].techs.length);
-  award('army', (id) => armyStrength(s, id));
+  visit(goal);
+  return out;
+}
+export const techCost = (id: TechId) => TECH_COST[TECHS[id].tier];
+export const availableTechs = (s: State, pid: number) =>
+  Object.values(TECHS).filter((t) => !s.players[pid].techs.includes(t.id) && t.requires.every((r) => s.players[pid].techs.includes(r))).map((t) => t.id);
+
+function research(s: State, pid: number): void {
+  const p = s.players[pid];
+  for (let guard = 0; guard < 3; guard++) {
+    if (!p.research) { if (p.path.length) p.research = p.path.shift()!; else return; }
+    if (p.techs.includes(p.research)) { p.research = null; continue; }
+    const cost = techCost(p.research);
+    if (p.lore < cost) return;
+    p.lore -= cost;
+    p.techs.push(p.research);
+    pushLog(s, `Researched ${TECHS[p.research].name}`, undefined, undefined, pid);
+    p.research = p.path.length ? p.path.shift()! : null;
+  }
 }
 
-export function startTurn(s: State): void {
-  const pid = s.current;
+/** Everything that happens to a player's realm as their turn begins. */
+export function startTurn(s: State, pid: number): void {
   const p = s.players[pid];
-  // captures: a military unit that begins its turn on a foreign city takes it
-  for (const u of [...s.units]) {
-    if (u.owner !== pid || u.embarked || !isMilitary(s, u)) continue;
-    const c = cityAt(s, u.x, u.y);
-    if (c && c.owner !== pid) captureCity(s, c, pid);
-    if (s.over) return;
-  }
-  for (const c of s.cities) {
-    if (c.owner !== pid) continue;
-    c.trained = false;
-    const y = cityYields(s, c);
-    p.gold += y.gold;
-    p.knowledge += y.knowledge;
-    c.food += y.food - c.size;
-    if (c.food < 0) c.food = 0;
-    if (c.size < MAX_CITY_SIZE && c.food >= growthNeeded(c)) {
-      c.food -= growthNeeded(c);
-      c.size++;
-    }
-    if (c.size >= 4) claimTiles(s, c, 2);
-    if (p.civ === 'china' && c.size >= 3 && !c.buildings.includes('walls')) c.buildings.push('walls');
-  }
-  // upkeep, disbanding the weakest unit farthest from home if the treasury runs dry
-  p.gold -= upkeep(s, pid);
-  while (p.gold < 0) {
-    const mine = s.units.filter((u) => u.owner === pid);
-    if (!mine.length) break;
-    const home = s.cities.filter((c) => c.owner === pid);
-    const far = (u: (typeof mine)[number]) => (home.length ? Math.min(...home.map((c) => dist(c.x, c.y, u.x, u.y))) : 0);
-    mine.sort((a, b) => unitDef(s, a).strength - unitDef(s, b).strength || far(b) - far(a) || a.id - b.id);
-    const gone = mine[0];
-    s.units = s.units.filter((u) => u.id !== gone.id);
-    p.gold += 2;
-    pushLog(s, `A ${unitDef(s, gone).name} disbanded for lack of gold`, gone.x, gone.y);
-  }
-  if (p.gold < 0) p.gold = 0;
-  completeResearch(s, pid);
+  // units rest, then get their moves back
   for (const u of s.units) {
     if (u.owner !== pid) continue;
     const d = unitDef(s, u);
-    u.moves = maxMoves(s, u);
-    u.attacksLeft = isMilitary(s, u) ? d.attacks ?? 1 : 0;
-    u.moved = false;
-    u.attacked = false;
+    const t = s.tiles[idx(s, u.x, u.y)];
+    if (!u.moved && !u.attacked) {
+      const own = tileOwner(s, t) === pid;
+      const inCity = s.cities.some((c) => c.owner === pid && c.x === u.x && c.y === u.y);
+      let heal = inCity ? 20 : own ? 15 : 10;
+      heal += promoSum(u, 'heal');
+      if (d.wetHeal && (t.feature === 'marsh' || t.terrain === 'coast')) heal += d.wetHeal;
+      u.hp = Math.min(100, u.hp + heal);
+      if (!isCivilian(u)) u.fortified = Math.min(2, u.fortified + 1);
+    } else u.fortified = 0;
+    u.moved = false; u.attacked = false;
+    u.attacksLeft = d.attacks ?? 1;
+    u.moves = u.embarked ? EMBARKED_MOVE : d.move + promoSum(u, 'move');
+    markExplored(s, pid, u.x, u.y, unitSight(s, u));
   }
-  markExplored(s, pid);
+  // cities
+  const cm = contentment(s, pid);
+  let gold = 0, lore = 0, mana = 0;
+  for (const c of s.cities.slice()) {
+    if (c.owner !== pid) continue;
+    const y = cityYields(s, c, cm);
+    gold += y.total.gold; lore += y.total.lore; mana += y.total.mana;
+    if (c.hitTurn < 0) c.hp = Math.min(cityMaxHp(c), c.hp + 20);
+    c.hitTurn = -1; c.struck = false;
+    if (!y.unrest) {
+      const cap = housing(s, c).total;
+      let surplus = y.total.food - 2 * c.size;
+      if (surplus > 0) {
+        if (c.size >= cap) surplus = 0;
+        else if (c.size >= cap - 1) surplus = Math.floor(surplus / 2);
+      }
+      c.food = Math.max(0, c.food + surplus);
+      if (c.size < cap && c.food >= growthNeeded(c)) {
+        c.food -= growthNeeded(c); c.size++;
+      }
+      produce(s, c, y.total.production);
+    } else pushLog(s, `${c.name} is in unrest: nothing grows or is built`, c.x, c.y, pid);
+    c.culture += y.total.culture;
+    for (let guard = 0; guard < 3 && c.culture >= cultureNeeded(c); guard++) {
+      const i = nextClaim(s, c);
+      if (i < 0) break;
+      c.culture -= cultureNeeded(c);
+      s.tiles[i].city = c.id; c.claimed++;
+    }
+    if (!c.queue.length) pushLog(s, `${c.name} needs a build order`, c.x, c.y, pid);
+  }
+  const up = upkeep(s, pid);
+  p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
+  const inc = stockIncome(s, pid);
+  for (const k of STRATEGICS) p.stock[k] = Math.min(STOCK_CAP, p.stock[k] + inc[k]);
+  // unpaid upkeep: units desert until the books balance
+  for (const key of ['gold', 'mana'] as const) {
+    if (p[key] >= 0) continue;
+    p[key] = 0;
+    let net = (key === 'gold' ? gold : mana) - up[key];
+    const share = (u: (typeof s.units)[number]) => {
+      const d = unitDef(s, u);
+      if (key === 'gold') return p.race === 'darkelves' ? 0 : d.upkeep;
+      return (d.manaUpkeep ?? 0) + (p.race === 'darkelves' ? d.upkeep / 2 : 0);
+    };
+    const mine = s.cities.filter((c) => c.owner === pid);
+    const far = (u: (typeof s.units)[number]) => (mine.length ? Math.min(...mine.map((c) => dist(s, c.x, c.y, u.x, u.y))) : 0);
+    const pool = s.units.filter((u) => u.owner === pid && share(u) > 0).sort((a, b) => share(b) - share(a) || far(b) - far(a) || a.id - b.id);
+    while (net < 0 && pool.length) {
+      const u = pool.shift()!;
+      net += share(u);
+      removeUnit(s, u);
+      pushLog(s, `${unitDef(s, u).name} disbanded: upkeep unpaid`, u.x, u.y, pid);
+    }
+  }
+  research(s, pid);
+  if (!p.research && p.techs.length < Object.keys(TECHS).length) pushLog(s, 'Choose what to research', undefined, undefined, pid);
 }
 
-export function completeResearch(s: State, pid: number): void {
-  const p = s.players[pid];
-  if (p.research && p.knowledge >= techCost(p.research)) {
-    p.knowledge -= techCost(p.research);
-    p.techs.push(p.research);
-    pushLog(s, `${CIVS[p.civ].name} learned ${TECHS[p.research].name}`);
-    p.research = null;
+function leader(s: State, score: (pid: number) => number): number | null {
+  let best = -Infinity, who: number | null = null;
+  for (const p of s.players) {
+    if (!p.alive) continue;
+    const v = score(p.id);
+    if (v > best) { best = v; who = p.id; } else if (v === best) who = null;
+  }
+  return best > 0 ? who : null;
+}
+export const AGE_AWARD = 20;
+function ageAwards(s: State): void {
+  const perTurn = (key: 'lore' | 'culture') => (pid: number) => {
+    const cm = contentment(s, pid);
+    return s.cities.filter((c) => c.owner === pid).reduce((n, c) => n + cityYields(s, c, cm).total[key], 0);
+  };
+  const cats: [string, (pid: number) => number][] = [
+    ['population', (pid) => s.cities.filter((c) => c.owner === pid).reduce((n, c) => n + c.size, 0)],
+    ['lore', perTurn('lore')], ['culture', perTurn('culture')],
+    ['army', (pid) => armyStrength(s, pid)], ['gold', (pid) => s.players[pid].gold],
+  ];
+  for (const [name, f] of cats) {
+    const w = leader(s, f);
+    if (w !== null) { s.players[w].bonusFame += AGE_AWARD; pushLog(s, `Age award for ${name}: +${AGE_AWARD} Fame`, undefined, undefined, w); }
+  }
+}
+
+function newRound(s: State): void {
+  s.turn++;
+  // free towns mend and stand guard
+  for (const c of s.cities) if (c.owner === NEUTRAL) { if (c.hitTurn < 0) c.hp = Math.min(cityMaxHp(c), c.hp + 20); c.hitTurn = -1; }
+  const steel = s.turn > 2 * ageLength(s);
+  for (const u of s.units) if (u.owner === NEUTRAL) {
+    u.hp = Math.min(100, u.hp + 10); u.fortified = 2; u.attacksLeft = 1;
+    if (steel && u.type === 'warrior') u.type = 'spearman';
+  }
+  if ((s.turn - 1) % ageLength(s) === 0 && s.turn > 1 && s.turn - 1 <= 5 * ageLength(s)) ageAwards(s);
+  if (s.turn > s.maxTurns) {
+    s.over = true;
+    let best = -1; s.winner = null;
+    for (const p of s.players) if (p.alive) { const f = fame(s, p.id); if (f > best) { best = f; s.winner = p.id; } }
   }
 }
 
 export function endTurn(s: State): void {
-  const pid = s.current;
-  for (const u of s.units) {
-    if (u.owner !== pid) continue;
-    const d = unitDef(s, u);
-    let heal = 0;
-    if (d.alwaysHeal) heal = d.alwaysHeal;
-    else if (!u.moved && !u.attacked) heal = tileOwner(s, tileAt(s, u.x, u.y)) === pid ? 20 : 10;
-    u.hp = Math.min(100, u.hp + heal);
+  const n = s.players.length;
+  for (let k = 1; k <= n; k++) {
+    const next = (s.current + k) % n;
+    if (next <= s.current && k <= n) { /* wrapped past the last seat */ }
+    if (!s.players[next].alive) continue;
+    const wrapped = next <= s.current;
+    s.current = next;
+    if (wrapped) newRound(s);
+    if (!s.over) { startTurn(s, next); for (const p of s.players) checkEliminated(s, p.id); }
+    return;
   }
-  // next living player; passing the end of the list closes the round
-  let next = pid;
-  for (let step = 0; step < s.players.length; step++) {
-    next++;
-    if (next >= s.players.length) {
-      next = 0;
-      if (s.turn % AGE_TURNS === 0) ageAwards(s);
-      if (s.turn >= TURNS) {
-        const alive = s.players.filter((p) => p.alive);
-        alive.sort((a, b) => fame(s, b.id) - fame(s, a.id) || a.id - b.id);
-        finish(s, alive.length ? alive[0].id : null);
-        return;
-      }
-      s.turn++;
-    }
-    if (s.players[next].alive) break;
-  }
-  s.current = next;
-  startTurn(s);
 }
+export { isWater };

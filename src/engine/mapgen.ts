@@ -1,135 +1,253 @@
-import { FREE_TOWN_NAMES, MAP_SIZES } from './data';
+import { FREE_TOWN_NAMES, MAP_SIZES, RESOURCE_KIND } from './data';
+import { isOpenLand, isWater } from './core';
+import { dist, idx, neighbors, within } from './grid';
 import { rand, randInt } from './rng';
-import { cityName, claimTiles, dist, idx, isOpenLand, isWater, neighbors } from './rules';
-import { NEUTRAL, type State, type Terrain, type Tile } from './types';
+import { NEUTRAL, type RaceId, type Resource, type State, type Tile } from './types';
 
-function noise(s: State, w: number, h: number, cell: number): number[] {
-  const gw = Math.ceil(w / cell) + 2, gh = Math.ceil(h / cell) + 2;
-  const g: number[] = [];
-  for (let i = 0; i < gw * gh; i++) g.push(rand(s));
-  const out: number[] = [];
-  const smooth = (t: number) => t * t * (3 - 2 * t);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const fx = x / cell, fy = y / cell;
-      const x0 = Math.floor(fx), y0 = Math.floor(fy);
-      const tx = smooth(fx - x0), ty = smooth(fy - y0);
-      const a = g[y0 * gw + x0], b = g[y0 * gw + x0 + 1], c = g[(y0 + 1) * gw + x0], d = g[(y0 + 1) * gw + x0 + 1];
-      out.push(a + (b - a) * tx + (c + (d - c) * tx - (a + (b - a) * tx)) * ty);
+/** Smooth noise that tiles seamlessly across both map seams. */
+function torusNoise(s: State, cells: number): Float32Array {
+  const nx = Math.max(2, Math.round(s.w / cells)), ny = Math.max(2, Math.round(s.h / cells));
+  const lat = new Float32Array(nx * ny);
+  for (let i = 0; i < lat.length; i++) lat[i] = rand(s);
+  const out = new Float32Array(s.w * s.h);
+  const sm = (t: number) => t * t * (3 - 2 * t);
+  for (let y = 0; y < s.h; y++)
+    for (let x = 0; x < s.w; x++) {
+      const u = (x / s.w) * nx, v = (y / s.h) * ny;
+      const x0 = Math.floor(u), y0 = Math.floor(v);
+      const fx = sm(u - x0), fy = sm(v - y0);
+      const g = (ix: number, iy: number) => lat[(iy % ny) * nx + (ix % nx)];
+      const a = g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx;
+      const b = g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx;
+      out[y * s.w + x] = a * (1 - fy) + b * fy;
     }
   return out;
 }
+function fbm(s: State, cells: number): Float32Array {
+  const a = torusNoise(s, cells), b = torusNoise(s, cells / 2), c = torusNoise(s, cells / 4);
+  const out = new Float32Array(a.length);
+  for (let i = 0; i < out.length; i++) out[i] = a[i] * 0.55 + b[i] * 0.3 + c[i] * 0.15;
+  return out;
+}
+function quantile(v: Float32Array, q: number, mask?: (i: number) => boolean): number {
+  const arr: number[] = [];
+  for (let i = 0; i < v.length; i++) if (!mask || mask(i)) arr.push(v[i]);
+  arr.sort((a, b) => a - b);
+  return arr.length ? arr[Math.min(arr.length - 1, Math.floor(q * arr.length))] : 0;
+}
 
-function landReach(s: State, from: number): Uint8Array {
-  const seen = new Uint8Array(s.w * s.h);
-  const stack = [from];
-  seen[from] = 1;
-  while (stack.length) {
-    const cur = stack.pop()!;
-    for (const [nx, ny] of neighbors(s, cur % s.w, Math.floor(cur / s.w))) {
-      const ni = idx(s, nx, ny);
-      if (!seen[ni] && isOpenLand(s.tiles[ni].terrain)) { seen[ni] = 1; stack.push(ni); }
-    }
+/** Open-land tiles connected to `from` (8-way), mountains and water blocking. */
+function landComponent(s: State, from: number): Set<number> {
+  const seen = new Set<number>([from]);
+  const q = [from];
+  while (q.length) {
+    const c = q.pop()!;
+    for (const n of neighbors(s, c)) if (!seen.has(n) && isOpenLand(s.tiles[n])) { seen.add(n); q.push(n); }
   }
   return seen;
 }
-
-/** One attempt at a map. Returns capital and free-town tile indexes, or null if the guarantees do not hold. */
-function attempt(s: State, nPlayers: number, nTowns: number): { capitals: number[]; towns: number[] } | null {
-  const { w, h } = s;
-  const height = noise(s, w, h, 4), detail = noise(s, w, h, 2), woods = noise(s, w, h, 3);
-  const tiles: Tile[] = [];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      const edge = Math.min(x, y, w - 1 - x, h - 1 - y);
-      const v = height[i] * 0.7 + detail[i] * 0.3 - (edge === 0 ? 0.3 : edge === 1 ? 0.08 : 0);
-      let terrain: Terrain;
-      if (v < 0.36) terrain = 'ocean';
-      else if (v > 0.74) terrain = 'mountain';
-      else if (v > 0.63) terrain = 'hills';
-      else terrain = woods[i] > 0.56 ? 'forest' : 'plains';
-      tiles.push({ terrain });
-    }
-  s.tiles = tiles;
-
-  // capitals: spread-out tiles away from the edge
-  const cand: number[] = [];
-  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) if (isOpenLand(tiles[y * w + x].terrain)) cand.push(y * w + x);
-  if (cand.length < nPlayers * 8) return null;
-  const capitals: number[] = [cand[randInt(s, cand.length)]];
-  while (capitals.length < nPlayers) {
-    let bestI = -1, bestD = -1;
-    for (const c of cand) {
-      const d = Math.min(...capitals.map((k) => dist(c % w, Math.floor(c / w), k % w, Math.floor(k / w)))) + rand(s) * 1.5;
-      if (d > bestD) { bestD = d; bestI = c; }
-    }
-    capitals.push(bestI);
+function largestComponent(s: State): Set<number> {
+  let best = new Set<number>();
+  const done = new Set<number>();
+  for (let i = 0; i < s.tiles.length; i++) {
+    if (done.has(i) || !isOpenLand(s.tiles[i])) continue;
+    const c = landComponent(s, i);
+    for (const k of c) done.add(k);
+    if (c.size > best.size) best = c;
   }
-  for (let a = 0; a < capitals.length; a++)
-    for (let b = a + 1; b < capitals.length; b++)
-      if (dist(capitals[a] % w, Math.floor(capitals[a] / w), capitals[b] % w, Math.floor(capitals[b] / w)) < 6) return null;
-
-  // each capital stands on plains with grain and game beside it
-  for (const c of capitals) {
-    tiles[c] = { terrain: 'plains' };
-    const ns = neighbors(s, c % w, Math.floor(c / w)).map(([x, y]) => y * w + x).filter((i) => !capitals.includes(i));
-    const a = ns.splice(randInt(s, ns.length), 1)[0];
-    const b = ns.splice(randInt(s, ns.length), 1)[0];
-    tiles[a] = { terrain: 'plains', resource: 'grain' };
-    tiles[b] = { terrain: 'forest', resource: 'game' };
-    for (const n of ns) if (tiles[n].terrain === 'mountain') tiles[n] = { terrain: 'hills' };
-  }
-  const reach = landReach(s, capitals[0]);
-  if (capitals.some((c) => !reach[c])) return null;
-
-  for (let i = 0; i < tiles.length; i++) {
-    const t = tiles[i];
-    if (t.terrain === 'ocean' && neighbors(s, i % w, Math.floor(i / w)).some(([x, y]) => !isWater(tiles[y * w + x].terrain))) t.terrain = 'coast';
-  }
-  for (const t of tiles) {
-    if (t.resource) continue;
-    const r = rand(s);
-    if (t.terrain === 'plains' && r < 0.14) t.resource = 'grain';
-    else if (t.terrain === 'forest' && r < 0.18) t.resource = 'game';
-    else if (t.terrain === 'hills' && r < 0.32) t.resource = 'ore';
-    else if (t.terrain === 'coast' && r < 0.16) t.resource = 'fish';
-  }
-
-  const towns: number[] = [];
-  const spots = cand.filter((c) => reach[c] && isOpenLand(tiles[c].terrain));
-  for (let tries = 0; tries < 400 && towns.length < nTowns; tries++) {
-    const c = spots[randInt(s, spots.length)];
-    const far = [...capitals, ...towns].every((k) => dist(c % w, Math.floor(c / w), k % w, Math.floor(k / w)) >= 4);
-    if (far) towns.push(c);
-  }
-  return { capitals, towns };
+  return best;
 }
 
-export function generateMap(s: State): void {
+const LUXURIES: Resource[] = ['gems', 'silk', 'wine', 'spice', 'incense'];
+function resourceFits(t: Tile, r: Resource): boolean {
+  if (t.resource || t.terrain === 'mountain') return false;
+  if (r === 'fish' || r === 'pearls') return t.terrain === 'coast';
+  if (isWater(t)) return false;
+  if (r === 'game') return t.feature === 'forest' || t.terrain === 'tundra';
+  if (t.feature) return false;
+  switch (r) {
+    case 'grain': return (t.terrain === 'grassland' || t.terrain === 'plains') && !t.hills;
+    case 'stone': return t.terrain !== 'grassland' || !!t.hills;
+    case 'gems': case 'iron': case 'starmetal': return !!t.hills || t.terrain === 'desert' || t.terrain === 'tundra';
+    case 'horses': return (t.terrain === 'grassland' || t.terrain === 'plains') && !t.hills;
+    case 'crystal': return true;
+    default: return !t.hills && t.terrain !== 'tundra';
+  }
+}
+
+function terrain(s: State, landShare: number): void {
+  const elev = fbm(s, 10), moist = fbm(s, 8), temp = fbm(s, 14), rough = fbm(s, 5);
+  const sea = quantile(elev, 1 - landShare);
+  const isLandI = (i: number) => elev[i] > sea;
+  const peak = quantile(rough, 0.91, isLandI), hill = quantile(rough, 0.74, isLandI);
+  const cold = quantile(temp, 0.12, isLandI), hot = quantile(temp, 0.86, isLandI);
+  const wet = quantile(moist, 0.62, isLandI), soaked = quantile(moist, 0.93, isLandI), dry = quantile(moist, 0.4, isLandI);
+  s.tiles = [];
+  for (let i = 0; i < s.w * s.h; i++) {
+    if (!isLandI(i)) { s.tiles.push({ terrain: 'ocean' }); continue; }
+    if (rough[i] > peak) { s.tiles.push({ terrain: 'mountain' }); continue; }
+    const t: Tile = { terrain: 'grassland' };
+    if (temp[i] < cold) t.terrain = 'tundra';
+    else if (temp[i] > hot && moist[i] < wet) t.terrain = 'desert';
+    else if (moist[i] < dry) t.terrain = 'plains';
+    if (rough[i] > hill) t.hills = true;
+    if (t.terrain !== 'desert') {
+      if (moist[i] > soaked && !t.hills && t.terrain !== 'tundra') t.feature = 'marsh';
+      else if (moist[i] > wet) t.feature = 'forest';
+    }
+    s.tiles.push(t);
+  }
+  for (let i = 0; i < s.tiles.length; i++)
+    if (s.tiles[i].terrain === 'ocean' && neighbors(s, i).some((n) => !isWater(s.tiles[n]))) s.tiles[i].terrain = 'coast';
+  // rivers run downhill from rough ground to the sea
+  const rivers = Math.round((s.w * s.h) / 170);
+  for (let r = 0; r < rivers; r++) {
+    let cur = randInt(s, s.tiles.length);
+    if (!isOpenLand(s.tiles[cur]) || rough[cur] < hill) continue;
+    const path: number[] = [];
+    for (let step = 0; step < 24; step++) {
+      path.push(cur);
+      const x = cur % s.w, y = Math.floor(cur / s.w);
+      let next = -1, low = Infinity;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = idx(s, x + dx, y + dy);
+        if (path.includes(n) || s.tiles[n].terrain === 'mountain') continue;
+        const e = isWater(s.tiles[n]) ? -1 : elev[n] + rand(s) * 0.02;
+        if (e < low) { low = e; next = n; }
+      }
+      if (next < 0 || isWater(s.tiles[next])) break;
+      cur = next;
+    }
+    if (path.length >= 3) for (const i of path) s.tiles[i].river = true;
+  }
+}
+
+function scatterResources(s: State): void {
+  const land = s.tiles.filter((t) => isOpenLand(t)).length;
+  const plan: [Resource, number][] = [
+    ['grain', land / 45], ['game', land / 55], ['stone', land / 60], ['fish', land / 45],
+    ['horses', land / 80], ['iron', land / 80], ['starmetal', land / 140], ['crystal', land / 90], ['pearls', land / 120],
+    ...LUXURIES.map((l) => [l, land / 110] as [Resource, number]),
+  ];
+  for (const [r, n] of plan) {
+    let placed = 0;
+    for (let tries = 0; placed < n && tries < n * 40; tries++) {
+      const i = randInt(s, s.tiles.length);
+      const t = s.tiles[i];
+      if (!resourceFits(t, r)) continue;
+      if (neighbors(s, i).some((k) => s.tiles[k].resource)) continue;
+      t.resource = r; placed++;
+    }
+  }
+}
+
+function pick<T>(s: State, arr: T[]): T { return arr[randInt(s, arr.length)]; }
+
+/** Shapes the land around a start so the race's opening is always playable. */
+function fitStart(s: State, i: number, race: RaceId): void {
+  const x = i % s.w, y = Math.floor(i / s.w);
+  const c = s.tiles[i];
+  c.terrain = 'plains'; delete c.hills; delete c.feature; delete c.resource; c.river = true;
+  const ring1 = neighbors(s, i);
+  const near = within(s, x, y, 2).filter((k) => k !== i);
+  for (const k of ring1) {
+    const t = s.tiles[k];
+    if (isWater(t)) continue;
+    if (t.terrain === 'mountain' || t.terrain === 'desert' || t.terrain === 'tundra') { t.terrain = rand(s) < 0.5 ? 'grassland' : 'plains'; }
+    if (t.feature === 'marsh') delete t.feature;
+  }
+  const freeLand = () => near.filter((k) => { const t = s.tiles[k]; return isOpenLand(t) && !t.resource; });
+  const count = (f: (t: Tile) => boolean) => near.filter((k) => f(s.tiles[k])).length;
+  const place = (r: Resource) => {
+    const spots = freeLand();
+    if (!spots.length) return;
+    const t = s.tiles[pick(s, spots)];
+    delete t.feature; delete t.hills;
+    if (t.terrain === 'desert' || t.terrain === 'tundra') t.terrain = 'plains';
+    if (r === 'stone' || r === 'gems' || r === 'iron') t.hills = true;
+    if (r === 'game') t.feature = 'forest';
+    t.resource = r;
+  };
+  while (count((t) => !!t.resource && RESOURCE_KIND[t.resource] === 'bonus') < 2 && freeLand().length) place(pick(s, ['grain', 'game', 'stone'] as Resource[]));
+  if (count((t) => !!t.resource && RESOURCE_KIND[t.resource] === 'luxury') < 1) place(pick(s, ['silk', 'wine', 'spice', 'incense', 'gems'] as Resource[]));
+  const wide = within(s, x, y, 5);
+  if (!wide.some((k) => s.tiles[k].resource === 'horses' || s.tiles[k].resource === 'iron')) {
+    const spots = wide.filter((k) => { const t = s.tiles[k]; return isOpenLand(t) && !t.resource && k !== i; });
+    if (spots.length) {
+      const t = s.tiles[pick(s, spots)];
+      delete t.feature;
+      if (rand(s) < 0.5) { t.resource = 'horses'; delete t.hills; if (t.terrain !== 'grassland') t.terrain = 'plains'; }
+      else { t.resource = 'iron'; t.hills = true; }
+    }
+  }
+  const outer = near.filter((k) => dist(s, x, y, k % s.w, Math.floor(k / s.w)) === 2 && !s.tiles[k].resource && isOpenLand(s.tiles[k]));
+  if ((race === 'dwarves' || race === 'drakkull') && !near.some((k) => s.tiles[k].terrain === 'mountain') && outer.length) {
+    const t = s.tiles[pick(s, outer)];
+    t.terrain = 'mountain'; delete t.hills; delete t.feature; delete t.river; delete t.resource;
+  }
+  if (race === 'lizardfolk' && !near.some((k) => s.tiles[k].terrain === 'coast' || s.tiles[k].feature === 'marsh')) {
+    for (const k of outer.slice(0, 2)) { const t = s.tiles[k]; if (t.terrain === 'mountain') continue; delete t.hills; t.terrain = 'grassland'; t.feature = 'marsh'; }
+  }
+  if (race === 'elves') {
+    const spots = near.filter((k) => { const t = s.tiles[k]; return isOpenLand(t) && !t.feature && (!t.resource || t.resource === 'game'); });
+    while (count((t) => t.feature === 'forest') < 4 && spots.length) {
+      const t = s.tiles[spots.splice(randInt(s, spots.length), 1)[0]];
+      if (t.terrain === 'desert') t.terrain = 'plains';
+      t.feature = 'forest';
+    }
+  }
+}
+
+export interface MapResult { starts: number[]; towns: number[] }
+
+/** Fills `s.tiles` and returns start sites (one per race given) and free-town sites. */
+export function generateMap(s: State, races: RaceId[]): MapResult {
   const cfg = MAP_SIZES[s.size];
-  const n = s.players.length;
-  let made: { capitals: number[]; towns: number[] } | null = null;
-  for (let i = 0; i < 500 && !made; i++) made = attempt(s, n, cfg.towns);
-  if (!made) throw new Error('Could not generate a map');
-  const unit = (owner: number, x: number, y: number) =>
-    s.units.push({ id: s.nextId++, owner, type: 'warrior', x, y, hp: 100, moves: 0, attacksLeft: 0, moved: false, attacked: false, embarked: false });
-  made.capitals.forEach((c, pid) => {
-    const x = c % s.w, y = Math.floor(c / s.w);
-    const city = { id: s.nextId++, owner: pid, name: cityName(s, pid), x, y, size: 2, food: 0, buildings: [], capitalOf: pid, trained: false };
-    s.cities.push(city);
-    s.tiles[c].city = city.id;
-    delete s.tiles[c].resource;
-    claimTiles(s, city, 1);
-    unit(pid, x, y);
-  });
-  made.towns.forEach((c, i) => {
-    const x = c % s.w, y = Math.floor(c / s.w);
-    const city = { id: s.nextId++, owner: NEUTRAL, name: FREE_TOWN_NAMES[i % FREE_TOWN_NAMES.length], x, y, size: 2, food: 0, buildings: [], trained: false };
-    s.cities.push(city);
-    s.tiles[c].city = city.id;
-    delete s.tiles[c].resource;
-    claimTiles(s, city, 1);
-    unit(NEUTRAL, x, y);
-  });
+  for (let attempt = 0; ; attempt++) {
+    s.rng = (s.seed + attempt * 7919) >>> 0;
+    terrain(s, Math.min(0.75, 0.52 + attempt * 0.03));
+    scatterResources(s);
+    const main = largestComponent(s);
+    const sites = [...main].filter((i) => {
+      const t = s.tiles[i];
+      return !t.hills && neighbors(s, i).filter((n) => isOpenLand(s.tiles[n])).length >= 5;
+    }).sort((a, b) => a - b);
+    if (sites.length < races.length * 12 && attempt < 12) continue;
+    // spread the starts: keep the best of several farthest-point picks
+    let starts: number[] = [], spread = -1;
+    for (let tryN = 0; tryN < 6; tryN++) {
+      const chosen = [pick(s, sites)];
+      while (chosen.length < races.length) {
+        let bi = -1, bd = -1;
+        for (let k = 0; k < 60; k++) {
+          const c = pick(s, sites);
+          const d = Math.min(...chosen.map((o) => dist(s, c % s.w, Math.floor(c / s.w), o % s.w, Math.floor(o / s.w))));
+          if (d > bd) { bd = d; bi = c; }
+        }
+        chosen.push(bi);
+      }
+      let min = Infinity;
+      for (let a = 0; a < chosen.length; a++)
+        for (let b = a + 1; b < chosen.length; b++)
+          min = Math.min(min, dist(s, chosen[a] % s.w, Math.floor(chosen[a] / s.w), chosen[b] % s.w, Math.floor(chosen[b] / s.w)));
+      if (min > spread) { spread = min; starts = chosen; }
+    }
+    if (spread < 8 && attempt < 12) continue;
+    starts.forEach((i, k) => fitStart(s, i, races[k]));
+    // fitting may raise a mountain: make sure everyone can still reach everyone
+    const comp = landComponent(s, starts[0]);
+    if (!starts.every((i) => comp.has(i)) && attempt < 12) continue;
+    const towns: number[] = [];
+    const far = (i: number, list: number[], d: number) => list.every((o) => dist(s, i % s.w, Math.floor(i / s.w), o % s.w, Math.floor(o / s.w)) >= d);
+    for (let tries = 0; towns.length < cfg.towns && tries < 6000; tries++) {
+      const i = pick(s, sites);
+      if (!comp.has(i) || !isOpenLand(s.tiles[i]) || s.tiles[i].resource) continue;
+      const ease = Math.floor(tries / 2000);
+      if (far(i, starts, 7 - ease) && far(i, towns, 6 - ease)) towns.push(i);
+    }
+    if (towns.length < cfg.towns && attempt < 12) continue;
+    for (const i of towns) { const t = s.tiles[i]; delete t.feature; delete t.hills; if (t.terrain === 'desert' || t.terrain === 'tundra') t.terrain = 'plains'; }
+    return { starts, towns };
+  }
 }
+export { FREE_TOWN_NAMES, NEUTRAL };

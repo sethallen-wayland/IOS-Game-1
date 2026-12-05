@@ -1,0 +1,328 @@
+import {
+  buildingDefFor, IMPROVEMENTS, QUARTERS, RESOURCE_KIND, STRATEGICS, UNITS, zeroYields,
+  type Yields,
+} from './data';
+import { cityById, hasTech, isMilitary, isWater, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
+import { dist, idx, neighbors, within } from './grid';
+import { NEUTRAL, type City, type CityQuarter, type Resource, type State, type Strategic, type Tile, type YieldKey } from './types';
+
+/** What a worked tile gives its city. */
+export function tileYield(s: State, owner: number, t: Tile): Yields {
+  const y = zeroYields();
+  const rule = ruleOf(s, owner);
+  switch (t.terrain) {
+    case 'grassland': y.food = 2; break;
+    case 'plains': y.food = 1; y.production = 1; break;
+    case 'tundra': y.food = 1; break;
+    case 'coast': y.food = 1; y.gold = 1; break;
+    case 'ocean': y.food = 1; break;
+    case 'mountain': if (rule === 'mountains') y.production = 2; break;
+    default: break;
+  }
+  if (t.feature === 'forest') { y.food = 1; y.production = 1; }
+  if (t.feature === 'marsh') { y.food = 1; y.production = 0; if (rule === 'amphibious') { y.food += 1; y.production += 1; } }
+  if (t.hills) y.production += 1;
+  if (t.river) y.gold += 1;
+  if (t.improvement && !t.pillaged) {
+    const imp = IMPROVEMENTS[t.improvement].yields;
+    for (const k in imp) y[k as YieldKey] += imp[k as YieldKey]!;
+    if (t.improvement === 'farm' && t.resource === 'grain') y.food += 1;
+    if (t.improvement === 'mine' && t.resource === 'gems') y.gold += 1;
+    if (t.improvement === 'boats' && t.resource === 'pearls') y.gold += 2;
+  }
+  return y;
+}
+
+export function quarterLimit(s: State, c: City): number {
+  const per = ruleOf(s, c.owner) === 'quarters' ? 2 : 3;
+  return 1 + Math.floor((c.size - 1) / per);
+}
+
+/** Adjacency bonus a quarter of this type would earn on tile i for city c (already rounded down). */
+export function adjacency(s: State, c: City, type: CityQuarter['type'], i: number): number {
+  let n = 0;
+  const centre = idx(s, c.x, c.y);
+  for (const ni of neighbors(s, i)) {
+    const t = s.tiles[ni];
+    const q = t.quarter && cityQuarterAt(s, ni) ? t.quarter : undefined;
+    switch (type) {
+      case 'academy': if (t.terrain === 'mountain') n += 1; else if (t.feature === 'forest') n += 0.5; break;
+      case 'market': if (t.river) n += 1; if (q === 'harbour') n += 1; else if (q) n += 0.5; break;
+      case 'forge': if (t.improvement === 'mine' || t.improvement === 'quarry') n += 1; else if (t.hills) n += 0.5; break;
+      case 'sanctum': if (t.feature === 'marsh' || t.resource === 'crystal') n += 1; else if (t.feature === 'forest') n += 0.5; break;
+      case 'plaza': if (q || ni === centre || s.cities.some((o) => idx(s, o.x, o.y) === ni)) n += 1; break;
+      case 'harbour': if (t.resource === 'fish' || t.resource === 'pearls' || ni === centre) n += 1; break;
+      default: break;
+    }
+  }
+  return Math.floor(n);
+}
+function cityQuarterAt(s: State, i: number): boolean {
+  const t = s.tiles[i];
+  return t.quarter !== undefined && t.city !== undefined;
+}
+
+export const hasFreshWater = (s: State, c: City) => {
+  const i = idx(s, c.x, c.y);
+  return !!s.tiles[i].river || neighbors(s, i).some((n) => s.tiles[n].river);
+};
+export const isCoastal = (s: State, c: City) => neighbors(s, idx(s, c.x, c.y)).some((n) => isWater(s.tiles[n]));
+
+/** Tiles this city owns (within 3 of it). */
+export function cityTiles(s: State, c: City): number[] {
+  return within(s, c.x, c.y, 3).filter((i) => s.tiles[i].city === c.id);
+}
+
+export interface Housing { total: number; lines: [string, number][] }
+export function housing(s: State, c: City): Housing {
+  const lines: [string, number][] = [['Base', 2]];
+  const fresh = hasFreshWater(s, c);
+  if (fresh) lines.push(['Fresh water', 3]);
+  else if (isCoastal(s, c)) lines.push(['Coast', 1]);
+  let farms = 0;
+  for (const i of cityTiles(s, c)) {
+    const t = s.tiles[i];
+    if (t.improvement && !t.pillaged && IMPROVEMENTS[t.improvement].housing) farms += IMPROVEMENTS[t.improvement].housing!;
+  }
+  if (farms) lines.push(['Farms, pastures and boats', farms]);
+  const race = raceOf(s, c.owner);
+  for (const id of c.buildings) {
+    const d = buildingDefFor(race, id);
+    let h = d.housing ?? 0;
+    if (id === 'aqueduct' && !fresh) h = 4;
+    if (d.quarter && !activeQuarter(c, d.quarter)) h = 0;
+    if (h) lines.push([d.name, h]);
+  }
+  return { total: Math.floor(lines.reduce((n, l) => n + l[1], 0)), lines };
+}
+export const activeQuarter = (c: City, type: CityQuarter['type']) => c.quarters.some((q) => q.type === type && !q.pillaged);
+
+/** Distinct luxuries a player has improved and can see. */
+export function luxuries(s: State, pid: number): Resource[] {
+  const out = new Set<Resource>();
+  for (const c of s.cities) {
+    if (c.owner !== pid) continue;
+    for (const i of cityTiles(s, c)) {
+      const t = s.tiles[i];
+      if (t.resource && RESOURCE_KIND[t.resource] === 'luxury' && t.improvement && !t.pillaged) out.add(t.resource);
+    }
+  }
+  return [...out].sort();
+}
+
+export interface Content { need: number; supply: number; balance: number; lines: [string, number][] }
+/** Contentment for each of a player's cities. Each luxury serves the four neediest cities. */
+export function contentment(s: State, pid: number): Map<number, Content> {
+  const out = new Map<number, Content>();
+  const cities = s.cities.filter((c) => c.owner === pid);
+  const race = raceOf(s, pid);
+  for (const c of cities) {
+    const need = Math.floor(Math.max(0, c.size - 2) / 2);
+    const lines: [string, number][] = [];
+    for (const id of c.buildings) {
+      const d = buildingDefFor(race, id);
+      if (d.contentment && (!d.quarter || activeQuarter(c, d.quarter))) lines.push([d.name, d.contentment]);
+    }
+    const supply = lines.reduce((n, l) => n + l[1], 0);
+    out.set(c.id, { need, supply, balance: supply - need, lines });
+  }
+  for (const lux of luxuries(s, pid)) {
+    const order = cities.slice().sort((a, b) => out.get(a.id)!.balance - out.get(b.id)!.balance || a.id - b.id).slice(0, 4);
+    for (const c of order) {
+      const e = out.get(c.id)!;
+      e.supply++; e.balance++;
+      const line = e.lines.find((l) => l[0] === 'Luxuries');
+      if (line) line[1]++; else e.lines.push(['Luxuries', 1]);
+    }
+  }
+  return out;
+}
+export const RESTLESS_AFTER = 10;
+export const isRestless = (s: State, pid: number) => ruleOf(s, pid) === 'restless' && s.turn - s.players[pid].foughtTurn >= RESTLESS_AFTER;
+
+export interface CityYields {
+  total: Yields;
+  lines: Record<YieldKey, [string, number][]>;
+  worked: number[];
+  /** Percentage change applied to every yield (contentment, restlessness, difficulty). */
+  percent: number;
+  percentLines: [string, number][];
+  content: Content;
+  unrest: boolean;
+}
+
+const WEIGHTS: Record<City['focus'], Yields> = {
+  balanced: { food: 1.1, production: 1, gold: 0.6, lore: 1, culture: 0.6, mana: 0.6 },
+  food: { food: 3, production: 1, gold: 0.5, lore: 1, culture: 0.5, mana: 0.5 },
+  production: { food: 1, production: 3, gold: 0.5, lore: 1, culture: 0.5, mana: 0.5 },
+  gold: { food: 1, production: 1, gold: 3, lore: 1, culture: 0.5, mana: 0.5 },
+};
+
+export function cityYields(s: State, c: City, contentMap?: Map<number, Content>): CityYields {
+  const lines = { food: [], production: [], gold: [], lore: [], culture: [], mana: [] } as CityYields['lines'];
+  const add = (k: YieldKey, label: string, n: number) => {
+    if (!n) return;
+    const l = lines[k].find((x) => x[0] === label);
+    if (l) l[1] += n; else lines[k].push([label, n]);
+  };
+  const neutral = c.owner === NEUTRAL;
+  const race = raceOf(s, c.owner);
+  const rule = ruleOf(s, c.owner);
+  const centreI = idx(s, c.x, c.y);
+  const cy = tileYield(s, c.owner, s.tiles[centreI]);
+  add('food', 'City centre', Math.max(2, cy.food));
+  add('production', 'City centre', Math.max(1, cy.production));
+  add('gold', 'City centre', Math.max(1, cy.gold));
+  add('lore', 'City centre', 2);
+  add('culture', 'City centre', 1);
+  if (c.capital) {
+    add('production', 'Capital', 1); add('gold', 'Capital', 2); add('lore', 'Capital', 1); add('culture', 'Capital', 1);
+    if (rule === 'manaUpkeep') add('mana', 'Capital', 3);
+  }
+  // worked tiles
+  const w = WEIGHTS[c.focus];
+  const cand: { i: number; y: Yields; v: number }[] = [];
+  const lighthouse = c.buildings.includes('lighthouse') && activeQuarter(c, 'harbour');
+  let mines = 0;
+  if (!neutral)
+    for (const i of cityTiles(s, c)) {
+      const t = s.tiles[i];
+      if (t.improvement === 'mine' && !t.pillaged) mines++;
+      if (i === centreI || t.quarter) continue;
+      const y = tileYield(s, c.owner, t);
+      if (lighthouse && t.terrain === 'coast') y.food += 1;
+      const v = y.food * w.food + y.production * w.production + y.gold * w.gold + y.mana * w.mana;
+      if (v <= 0) continue;
+      const enemy = s.units.some((u) => idx(s, u.x, u.y) === i && u.owner !== c.owner && u.owner !== NEUTRAL && isMilitary(unitDef(s, u)));
+      if (!enemy) cand.push({ i, y, v });
+    }
+  cand.sort((a, b) => b.v - a.v || a.i - b.i);
+  const worked: number[] = [];
+  for (const t of cand.slice(0, c.size)) {
+    worked.push(t.i);
+    for (const k of ['food', 'production', 'gold', 'mana'] as YieldKey[]) add(k, 'Worked tiles', t.y[k]);
+  }
+  // quarters and their buildings
+  for (const q of c.quarters) {
+    if (q.pillaged) continue;
+    const d = QUARTERS[q.type];
+    const qi = idx(s, q.x, q.y);
+    for (const k in d.base) add(k as YieldKey, d.name, d.base[k as YieldKey]!);
+    if (d.yieldKey) add(d.yieldKey, `${d.name} surroundings`, adjacency(s, c, q.type, qi));
+    if (rule === 'forest' && s.tiles[qi].feature === 'forest') { add('food', 'Forest quarters', 1); add('production', 'Forest quarters', 1); }
+  }
+  for (const id of c.buildings) {
+    const d = buildingDefFor(race, id);
+    if (d.quarter && !activeQuarter(c, d.quarter)) continue;
+    if (d.yields) for (const k in d.yields) add(k as YieldKey, d.name, d.yields[k as YieldKey]!);
+    if (id === 'shrine' && rule === 'forest') {
+      const q = c.quarters.find((x) => x.type === 'sanctum')!;
+      add('food', d.name, neighbors(s, idx(s, q.x, q.y)).filter((n) => s.tiles[n].feature === 'forest').length);
+    }
+    if (id === 'foundry' && rule === 'mountains') add('production', d.name, mines);
+  }
+  // percentage changes
+  const percentLines: [string, number][] = [];
+  const cm = neutral ? undefined : (contentMap ?? contentment(s, c.owner)).get(c.id);
+  const content: Content = cm ?? { need: 0, supply: 0, balance: 0, lines: [] };
+  let unrest = false;
+  if (!neutral) {
+    if (rule === 'restless') { if (isRestless(s, c.owner)) percentLines.push(['Restless: no battle in 10 turns', -10]); }
+    else if (content.balance < 0) {
+      percentLines.push([`Discontent (${content.balance})`, -15 * Math.min(4, -content.balance)]);
+      unrest = content.balance <= -3;
+    }
+    const p = s.players[c.owner];
+    if (p.ai && p.difficulty === 'hard') percentLines.push(['Hard difficulty', 25]);
+  }
+  const percent = percentLines.reduce((n, l) => n + l[1], 0);
+  const total = zeroYields();
+  for (const k of Object.keys(total) as YieldKey[]) {
+    let v = lines[k].reduce((n, l) => n + l[1], 0);
+    if (k === 'lore' && hasTech(s, c.owner, 'loreofages')) { const extra = Math.floor(v * 0.1); add('lore', 'Lore of Ages', extra); v += extra; }
+    total[k] = Math.max(0, Math.floor((v * (100 + percent)) / 100));
+  }
+  return { total, lines, worked, percent, percentLines, content, unrest };
+}
+
+export const growthNeeded = (c: City) => 12 + 6 * c.size;
+export const cultureNeeded = (c: City) => 10 + 6 * c.claimed;
+export const tilePrice = (s: State, c: City, i: number) => 30 + 10 * dist(s, c.x, c.y, i % s.w, Math.floor(i / s.w));
+
+/** The unowned tile a city's culture would claim next, or -1. */
+export function nextClaim(s: State, c: City): number {
+  let best = -1, bv = -1;
+  for (const i of within(s, c.x, c.y, 3)) {
+    const t = s.tiles[i];
+    if (t.city !== undefined) continue;
+    if (!neighbors(s, i).some((n) => s.tiles[n].city === c.id)) continue;
+    const y = tileYield(s, c.owner, t);
+    const v = y.food + y.production + y.gold + (t.resource && resourceVisible(s, c.owner, t) ? 3 : 0) + (t.river ? 0.5 : 0)
+      - 0.3 * dist(s, c.x, c.y, i % s.w, Math.floor(i / s.w));
+    if (v > bv) { bv = v; best = i; }
+  }
+  return best;
+}
+
+export interface Upkeep { gold: number; mana: number }
+export function upkeep(s: State, pid: number): Upkeep {
+  let gold = 0, mana = 0;
+  for (const u of s.units) if (u.owner === pid) { const d = unitDef(s, u); gold += d.upkeep; mana += d.manaUpkeep ?? 0; }
+  const race = raceOf(s, pid);
+  for (const c of s.cities) if (c.owner === pid) for (const id of c.buildings) gold += buildingDefFor(race, id).upkeep;
+  if (ruleOf(s, pid) === 'manaUpkeep') { mana += Math.ceil(gold / 2); gold = 0; }
+  return { gold, mana };
+}
+
+export interface Income { gold: number; lore: number; mana: number; culture: number }
+export function income(s: State, pid: number): Income {
+  const cm = contentment(s, pid);
+  const out = { gold: 0, lore: 0, mana: 0, culture: 0 };
+  for (const c of s.cities) {
+    if (c.owner !== pid) continue;
+    const y = cityYields(s, c, cm).total;
+    out.gold += y.gold; out.lore += y.lore; out.mana += y.mana; out.culture += y.culture;
+  }
+  const up = upkeep(s, pid);
+  out.gold -= up.gold; out.mana -= up.mana;
+  return out;
+}
+
+/** Strategic resources gained each turn. */
+export function stockIncome(s: State, pid: number): Record<Strategic, number> {
+  const out: Record<Strategic, number> = { horses: 0, iron: 0, starmetal: 0 };
+  for (const c of s.cities) {
+    if (c.owner !== pid) continue;
+    for (const i of cityTiles(s, c)) {
+      const t = s.tiles[i];
+      if (t.resource && t.improvement && !t.pillaged && (STRATEGICS as string[]).includes(t.resource)) out[t.resource as Strategic]++;
+    }
+    if (c.buildings.includes('armoury') && activeQuarter(c, 'garrison'))
+      for (const r of STRATEGICS) if (resourceVisible(s, pid, { terrain: 'plains', resource: r })) out[r]++;
+  }
+  return out;
+}
+
+export function armyStrength(s: State, pid: number): number {
+  let n = 0;
+  for (const u of s.units) if (u.owner === pid) { const d = unitDef(s, u); n += Math.max(d.strength, d.ranged); }
+  return n;
+}
+
+export function fameBreakdown(s: State, pid: number) {
+  const p = s.players[pid];
+  const cities = s.cities.filter((c) => c.owner === pid);
+  return {
+    population: 2 * cities.reduce((n, c) => n + c.size, 0),
+    techs: 5 * p.techs.length,
+    quarters: 4 * cities.reduce((n, c) => n + c.quarters.length, 0),
+    buildings: 2 * cities.reduce((n, c) => n + c.buildings.length, 0),
+    conquest: 30 * cities.filter((c) => c.founder !== pid && c.founder !== NEUTRAL).length,
+    awards: p.bonusFame,
+  };
+}
+export function fame(s: State, pid: number): number {
+  const b = fameBreakdown(s, pid);
+  return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards;
+}
+export { tileOwner, cityById, UNITS };

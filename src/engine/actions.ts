@@ -1,157 +1,382 @@
-import { BUILDINGS, IMPROVEMENTS, IMPROVEMENT_COST, unitDefFor } from './data';
+import { IMPROVEMENTS, RESOURCE_IMPROVEMENT, TECHS, unitDefFor, type UnitDef } from './data';
 import {
-  attackProblem, availableTechs, buildProblem, cityAt, cityById, cityName, claimTiles, foundProblem, idx, improveProblem,
-  isWater, markExplored, previewAttack, pushLog, reachable, roadCost, roadProblem, spawnTile, tileAt, trainProblem,
-  unitById, unitDef, civOf,
+  cityAtI, cityById, hasTech, isCivilian, isOpenLand, isWater, promoChoices, promoOwed, pushLog, raceOf, resourceVisible, ruleOf,
+  tileOwner, unitById, unitDef,
+} from './core';
+import {
+  captureCity, checkEliminated, completeItem, foundBlock, foundCity, itemBlock, itemCost, itemKey, removeUnit, waitBlock,
+} from './city';
+import { tilePrice } from './economy';
+import { dist, idx, neighbors } from './grid';
+import {
+  attackBlock, cityAttackBlock, embarksOn, markExplored, previewAttack, previewCityAttack, previewStrike, reachable, strikeBlock, unitSight,
 } from './rules';
-import { completeResearch, endTurn } from './turn';
-import type { Action, State } from './types';
-import { CIVS } from './data';
+import { endTurn, techPath } from './turn';
+import { NEUTRAL, type Action, type BuilderJob, type City, type Improvement, type State, type Strategic, type Tile, type Unit } from './types';
 
-/** Why the current player may not take this action, or null if they may. */
+// ---------- builders ----------
+/** Why a builder of this player cannot do this job on the tile, or null. */
+export function jobBlock(s: State, pid: number, i: number, job: BuilderJob): string | null {
+  const t = s.tiles[i];
+  if (tileOwner(s, t) !== pid) return 'Outside your borders';
+  if (cityAtI(s, i)) return 'This is the city centre';
+  if (t.quarter) return 'A quarter stands here';
+  const elf = ruleOf(s, pid) === 'forest';
+  if (job === 'repair') return t.improvement && t.pillaged ? null : 'Nothing to repair';
+  if (job === 'road') {
+    if (!hasTech(s, pid, 'engineering')) return 'Needs Engineering';
+    if (!isOpenLand(t)) return 'Roads need open land';
+    return t.road ? 'Already a road' : null;
+  }
+  if (job === 'clear') {
+    if (!t.feature) return 'Nothing to clear';
+    if (!hasTech(s, pid, 'woodcraft')) return 'Needs Woodcraft';
+    if (t.feature === 'forest' && elf) return 'Wood Elves never clear forest';
+    return null;
+  }
+  const d = IMPROVEMENTS[job];
+  if (!d) return 'Unknown improvement';
+  if (!hasTech(s, pid, d.tech)) return `Needs ${TECHS[d.tech].name}`;
+  if (t.improvement) return t.improvement === job ? 'Already built' : 'Already improved';
+  const res = t.resource && resourceVisible(s, pid, t) ? t.resource : undefined;
+  const clearGround = !t.feature || (elf && t.feature === 'forest');
+  if (res) {
+    if (RESOURCE_IMPROVEMENT[res] === job) return job === 'camp' || clearGround || isWater(t) ? null : 'Clear the ground first';
+    if (!(job === 'lumbercamp' && t.feature === 'forest')) return `This tile needs a ${IMPROVEMENTS[RESOURCE_IMPROVEMENT[res]].name.toLowerCase()}`;
+  }
+  switch (job as Improvement) {
+    case 'farm':
+      if (t.terrain !== 'grassland' && t.terrain !== 'plains') return 'Farms need grassland or plains';
+      if (t.hills) return 'Too steep to farm';
+      return clearGround ? null : 'Clear the ground first';
+    case 'mine':
+      if (t.terrain === 'mountain') return ruleOf(s, pid) === 'mountains' ? null : 'Only Dwarves mine mountains';
+      if (!t.hills) return 'Mines need hills';
+      return clearGround ? null : 'Clear the ground first';
+    case 'lumbercamp': return t.feature === 'forest' ? null : 'Needs forest';
+    default: return `Needs ${Object.entries(RESOURCE_IMPROVEMENT).filter(([, v]) => v === job).map(([k]) => k).join(' or ')}`;
+  }
+}
+export const BUILDER_JOBS: BuilderJob[] = ['farm', 'mine', 'lumbercamp', 'pasture', 'camp', 'quarry', 'plantation', 'boats', 'well', 'road', 'clear', 'repair'];
+export const jobsHere = (s: State, u: Unit) => BUILDER_JOBS.filter((j) => !jobBlock(s, u.owner, idx(s, u.x, u.y), j));
+
+// ---------- other queries ----------
+export function upgradeCost(s: State, u: Unit): number | null {
+  const to = unitDef(s, u).upgradesTo;
+  return to ? Math.ceil(unitDefFor(raceOf(s, u.owner), to).cost / 2) : null;
+}
+export function upgradeBlock(s: State, u: Unit): string | null {
+  const d = unitDef(s, u);
+  if (!d.upgradesTo) return 'No upgrade for this unit';
+  const p = s.players[u.owner];
+  const nd = unitDefFor(p.race, d.upgradesTo);
+  if (nd.tech && !p.techs.includes(nd.tech)) return `Needs ${TECHS[nd.tech].name}`;
+  if (tileOwner(s, s.tiles[idx(s, u.x, u.y)]) !== u.owner) return 'Only inside your borders';
+  if (u.moves <= 0) return 'No moves left';
+  if (u.embarked) return 'Not while embarked';
+  if (p.gold < upgradeCost(s, u)!) return `Needs ${upgradeCost(s, u)} gold`;
+  if (nd.needs) for (const k in nd.needs) if (p.stock[k as Strategic] < nd.needs[k as Strategic]!) return `Needs ${nd.needs[k as Strategic]} ${k}`;
+  return null;
+}
+export function pillageBlock(s: State, u: Unit): string | null {
+  const d = unitDef(s, u);
+  if (isCivilian(u)) return 'Civilians cannot pillage';
+  if (d.cls === 'scout' && !d.canPillage) return 'Scouts cannot pillage';
+  if (u.moves <= 0) return 'No moves left';
+  const i = idx(s, u.x, u.y);
+  const t = s.tiles[i];
+  const o = tileOwner(s, t);
+  if (o === undefined || o === u.owner) return 'Nothing of an enemy here';
+  if (cityAtI(s, i)) return 'Nothing to pillage';
+  if ((!t.improvement && !t.quarter) || t.pillaged) return 'Nothing to pillage';
+  return null;
+}
+export function rushCost(s: State, c: City): number | null {
+  const item = c.queue[0];
+  if (!item || (item.kind === 'unit' && item.id === 'settler')) return null;
+  const left = itemCost(s, c, item) - (c.progress[itemKey(item)] ?? 0);
+  return Math.max(1, left) * (item.kind === 'quarter' ? 4 : 3);
+}
+
+const NOT_YOURS = 'Not yours to command';
+function ownUnit(s: State, id: number): Unit | string {
+  const u = unitById(s, id);
+  return !u ? 'No such unit' : u.owner !== s.current ? NOT_YOURS : u;
+}
+function ownCity(s: State, id: number): City | string {
+  const c = cityById(s, id);
+  return !c ? 'No such city' : c.owner !== s.current ? NOT_YOURS : c;
+}
+
+/** The reason an action is not legal right now, or null if it is. */
 export function canDo(s: State, a: Action): string | null {
   if (s.over) return 'The match is over';
-  const pid = s.current;
+  const p = s.players[s.current];
   switch (a.type) {
+    case 'endTurn': return null;
     case 'move': {
-      const u = unitById(s, a.unit);
-      if (!u || u.owner !== pid) return 'Not your unit';
-      if (a.x < 0 || a.y < 0 || a.x >= s.w || a.y >= s.h) return 'Off the map';
+      const u = ownUnit(s, a.unit); if (typeof u === 'string') return u;
+      if (!Number.isInteger(a.x) || !Number.isInteger(a.y)) return 'No such tile';
       return reachable(s, u).has(idx(s, a.x, a.y)) ? null : 'Cannot move there';
     }
     case 'attack': {
-      const u = unitById(s, a.unit), d = unitById(s, a.target);
-      if (!u || u.owner !== pid) return 'Not your unit';
-      if (!d) return 'No such target';
-      return attackProblem(s, u, d);
+      const u = ownUnit(s, a.unit); if (typeof u === 'string') return u;
+      const d = unitById(s, a.target); if (!d) return 'No such unit';
+      return attackBlock(s, u, d);
+    }
+    case 'attackCity': {
+      const u = ownUnit(s, a.unit); if (typeof u === 'string') return u;
+      const c = cityById(s, a.city); if (!c) return 'No such city';
+      return cityAttackBlock(s, u, c);
+    }
+    case 'strike': {
+      const c = ownCity(s, a.city); if (typeof c === 'string') return c;
+      const d = unitById(s, a.target); if (!d) return 'No such unit';
+      return strikeBlock(s, c, d);
     }
     case 'found': {
-      const u = unitById(s, a.unit);
-      if (!u || u.owner !== pid) return 'Not your unit';
-      return foundProblem(s, u);
+      const u = ownUnit(s, a.unit); if (typeof u === 'string') return u;
+      if (u.type !== 'settler') return 'Only settlers found cities';
+      if (u.moves <= 0) return 'No moves left';
+      return foundBlock(s, u.owner, u.x, u.y);
     }
-    case 'train': {
-      const c = cityById(s, a.city);
-      if (!c || c.owner !== pid) return 'Not your city';
-      return trainProblem(s, c, a.unit);
+    case 'work': {
+      const u = ownUnit(s, a.unit); if (typeof u === 'string') return u;
+      if (u.type !== 'builder') return 'Only builders can do that';
+      if (u.moves <= 0) return 'No moves left';
+      return jobBlock(s, u.owner, idx(s, u.x, u.y), a.job);
     }
-    case 'build': {
-      const c = cityById(s, a.city);
-      if (!c || c.owner !== pid) return 'Not your city';
-      if (!BUILDINGS[a.building]) return 'No such building';
-      return buildProblem(s, c, a.building);
+    case 'pillage': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : pillageBlock(s, u); }
+    case 'upgrade': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : upgradeBlock(s, u); }
+    case 'promote': {
+      const u = ownUnit(s, a.unit); if (typeof u === 'string') return u;
+      if (!promoOwed(u)) return 'No promotion earned';
+      return promoChoices(s, u).some((x) => x.id === a.promo) ? null : 'Not offered';
     }
-    case 'improve':
-      if (a.x < 0 || a.y < 0 || a.x >= s.w || a.y >= s.h) return 'Off the map';
-      return improveProblem(s, pid, a.x, a.y);
-    case 'road':
-      if (a.x < 0 || a.y < 0 || a.x >= s.w || a.y >= s.h) return 'Off the map';
-      return roadProblem(s, pid, a.x, a.y);
+    case 'disband': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : null; }
+    case 'queue': {
+      const c = ownCity(s, a.city); if (typeof c === 'string') return c;
+      if (c.queue.length >= 5) return 'The queue is full';
+      if (!a.item || !['unit', 'building', 'quarter', 'repair'].includes(a.item.kind)) return 'Unknown item';
+      if (a.item.kind === 'unit' && !unitDefFor(null, a.item.id)) return 'Unknown unit';
+      return itemBlock(s, c, a.item);
+    }
+    case 'unqueue': {
+      const c = ownCity(s, a.city); if (typeof c === 'string') return c;
+      return Number.isInteger(a.index) && a.index >= 0 && a.index < c.queue.length ? null : 'No such item';
+    }
+    case 'reorder': {
+      const c = ownCity(s, a.city); if (typeof c === 'string') return c;
+      const ok = (n: number) => Number.isInteger(n) && n >= 0 && n < c.queue.length;
+      return ok(a.from) && ok(a.to) ? null : 'No such item';
+    }
+    case 'rush': {
+      const c = ownCity(s, a.city); if (typeof c === 'string') return c;
+      const cost = rushCost(s, c);
+      if (!c.queue.length) return 'Nothing to rush';
+      if (cost === null) return 'Settlers cannot be rushed';
+      if (a.mana && p.race !== 'darkelves') return 'Only Dark Elves rush with mana';
+      if ((a.mana ? p.mana : p.gold) < cost) return `Needs ${cost} ${a.mana ? 'mana' : 'gold'}`;
+      const item = c.queue[0];
+      return itemBlock(s, c, item, c.queue.slice(1)) ?? waitBlock(s, c, item);
+    }
+    case 'focus': {
+      const c = ownCity(s, a.city); if (typeof c === 'string') return c;
+      return ['balanced', 'food', 'production', 'gold'].includes(a.focus) ? null : 'Unknown focus';
+    }
+    case 'buyTile': {
+      const c = ownCity(s, a.city); if (typeof c === 'string') return c;
+      if (!Number.isInteger(a.x) || !Number.isInteger(a.y)) return 'No such tile';
+      const i = idx(s, a.x, a.y);
+      if (s.tiles[i].city !== undefined) return 'Already owned';
+      if (dist(s, c.x, c.y, a.x, a.y) > 3) return 'Too far from the city';
+      if (!neighbors(s, i).some((n) => s.tiles[n].city === c.id)) return 'Must touch the city’s land';
+      return p.gold < tilePrice(s, c, i) ? `Needs ${tilePrice(s, c, i)} gold` : null;
+    }
     case 'research':
-      return availableTechs(s, pid).includes(a.tech) ? null : 'Cannot research that yet';
-    case 'disband': {
-      const u = unitById(s, a.unit);
-      return u && u.owner === pid ? null : 'Not your unit';
-    }
-    case 'endTurn':
-      return null;
-    default:
-      return 'Unknown action';
+      if (!TECHS[a.tech]) return 'No such tech';
+      return p.techs.includes(a.tech) ? 'Already known' : null;
+    default: return 'Unknown action';
   }
 }
 
-/** Applies a legal action in place and returns the same state. Throws, changing nothing, if it is not legal. */
+function gainXp(s: State, u: Unit, n: number): void {
+  if (u.owner === NEUTRAL) return;
+  u.xp += u.drilled ? Math.ceil(n * 1.25) : n;
+}
+function fought(s: State, ...owners: number[]): void {
+  for (const o of owners) if (o !== NEUTRAL) s.players[o].foughtTurn = s.turn;
+}
+function spendAttack(u: Unit, d: UnitDef): void {
+  u.attacked = true; u.fortified = 0;
+  u.attacksLeft--;
+  if (u.attacksLeft <= 0 || d.ranged === 0) u.moves = u.attacksLeft > 0 ? Math.max(0, u.moves - 1) : 0;
+}
+function enter(s: State, u: Unit, i: number): void {
+  u.x = i % s.w; u.y = Math.floor(i / s.w);
+  u.embarked = embarksOn(s, u, unitDef(s, u), s.tiles[i]);
+  markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
+  // an enemy civilian caught here changes hands
+  for (const o of s.units) {
+    if (o !== u && o.x === u.x && o.y === u.y && o.owner !== u.owner && isCivilian(o) && !isCivilian(u)) {
+      const old = o.owner;
+      o.owner = u.owner; o.moves = 0;
+      pushLog(s, `${unitDef(s, o).name} captured`, o.x, o.y, u.owner);
+      checkEliminated(s, old);
+    }
+  }
+}
+
+/** Applies a legal action to the state and returns it. Throws, changing nothing, if the action is not legal. */
 export function applyAction(s: State, a: Action): State {
-  const problem = canDo(s, a);
-  if (problem) throw new Error(`Illegal action ${a.type}: ${problem}`);
-  const pid = s.current;
-  const p = s.players[pid];
+  const why = canDo(s, a);
+  if (why) throw new Error(why);
+  const p = s.players[s.current];
   switch (a.type) {
+    case 'endTurn': endTurn(s); break;
     case 'move': {
       const u = unitById(s, a.unit)!;
-      const rem = reachable(s, u).get(idx(s, a.x, a.y))!;
-      u.x = a.x; u.y = a.y;
-      u.moves = rem;
-      u.moved = true;
-      u.embarked = !unitDef(s, u).naval && isWater(tileAt(s, a.x, a.y).terrain);
-      markExplored(s, pid);
+      const i = idx(s, a.x, a.y);
+      const left = reachable(s, u).get(i)!;
+      u.moves = left; u.moved = true; u.fortified = 0;
+      enter(s, u, i);
       break;
     }
     case 'attack': {
-      const u = unitById(s, a.unit)!, d = unitById(s, a.target)!;
-      const pv = previewAttack(s, u, d);
-      const def = unitDef(s, u);
-      d.hp -= pv.toDefender;
-      u.hp -= pv.toAttacker;
-      u.attacked = true;
-      u.attacksLeft--;
-      if (u.attacksLeft <= 0) u.moves = 0;
-      if (d.hp <= 0) {
-        s.units = s.units.filter((o) => o.id !== d.id);
-        if (def.killHeal && u.hp > 0) u.hp = Math.min(100, u.hp + def.killHeal);
-        if (!pv.ranged && u.hp > 0) {
-          u.x = d.x; u.y = d.y;
-          u.embarked = !def.naval && isWater(tileAt(s, d.x, d.y).terrain);
-        }
+      const u = unitById(s, a.unit)!, t = unitById(s, a.target)!;
+      const ud = unitDef(s, u), pv = previewAttack(s, u, t);
+      const ti = idx(s, t.x, t.y);
+      fought(s, u.owner, t.owner);
+      spendAttack(u, ud);
+      t.hp -= pv.toDefender;
+      if (t.hp <= 0) {
+        removeUnit(s, t);
+        gainXp(s, u, 10);
+        if (ud.killHeal) u.hp = Math.min(100, u.hp + ud.killHeal);
+        if (!pv.ranged) { u.moved = true; enter(s, u, ti); }
+        checkEliminated(s, t.owner);
+      } else {
+        gainXp(s, u, 5); gainXp(s, t, 3);
+        u.hp -= pv.toAttacker;
+        if (u.hp <= 0) { removeUnit(s, u); gainXp(s, t, 5); }
       }
-      if (u.hp <= 0) s.units = s.units.filter((o) => o.id !== u.id);
-      markExplored(s, pid);
+      break;
+    }
+    case 'attackCity': {
+      const u = unitById(s, a.unit)!, c = cityById(s, a.city)!;
+      const ud = unitDef(s, u), pv = previewCityAttack(s, u, c);
+      fought(s, u.owner, c.owner);
+      spendAttack(u, ud);
+      c.hitTurn = s.turn;
+      c.hp = Math.max(0, c.hp - pv.toDefender);
+      gainXp(s, u, 5);
+      u.hp -= pv.toAttacker;
+      if (u.hp <= 0) removeUnit(s, u);
+      else if (!pv.ranged && c.hp <= 0) { u.moved = true; captureCity(s, c, u); gainXp(s, u, 10); }
+      break;
+    }
+    case 'strike': {
+      const c = cityById(s, a.city)!, t = unitById(s, a.target)!;
+      const pv = previewStrike(s, c, t);
+      c.struck = true;
+      fought(s, c.owner, t.owner);
+      t.hp -= pv.toDefender;
+      if (t.hp <= 0) { removeUnit(s, t); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
       break;
     }
     case 'found': {
       const u = unitById(s, a.unit)!;
-      const c = { id: s.nextId++, owner: pid, name: cityName(s, pid), x: u.x, y: u.y, size: 1, food: 0, buildings: [], trained: true };
-      s.cities.push(c);
-      const t = tileAt(s, u.x, u.y);
-      t.city = c.id;
-      delete t.improvement;
-      claimTiles(s, c, 1);
-      s.units = s.units.filter((o) => o.id !== u.id);
-      pushLog(s, `${CIVS[p.civ].name} founded ${c.name}`, c.x, c.y);
-      markExplored(s, pid);
+      removeUnit(s, u);
+      const c = foundCity(s, u.owner, u.x, u.y);
+      pushLog(s, `${c.name} founded`, c.x, c.y, u.owner);
       break;
     }
-    case 'train': {
+    case 'work': {
+      const u = unitById(s, a.unit)!;
+      const i = idx(s, u.x, u.y);
+      const t: Tile = s.tiles[i];
+      u.moves = 0; u.moved = true;
+      if (a.job === 'repair') { delete t.pillaged; break; }
+      if (a.job === 'road') t.road = true;
+      else if (a.job === 'clear') {
+        if (t.feature === 'forest') {
+          const near = s.cities.filter((c) => c.owner === u.owner).sort((x, y) => dist(s, x.x, x.y, u.x, u.y) - dist(s, y.x, y.y, u.x, u.y) || x.id - y.id)[0];
+          if (near && near.queue.length) {
+            const key = itemKey(near.queue[0]);
+            near.progress[key] = Math.min(itemCost(s, near, near.queue[0]), (near.progress[key] ?? 0) + 20);
+          }
+        }
+        delete t.feature;
+        if (t.improvement === 'lumbercamp') { delete t.improvement; delete t.pillaged; }
+      } else t.improvement = a.job;
+      u.charges = (u.charges ?? 1) - 1;
+      if (u.charges <= 0) removeUnit(s, u);
+      break;
+    }
+    case 'pillage': {
+      const u = unitById(s, a.unit)!;
+      const d = unitDef(s, u);
+      const i = idx(s, u.x, u.y);
+      const t = s.tiles[i];
+      t.pillaged = true;
+      if (t.quarter) {
+        const c = cityById(s, t.city!)!;
+        const q = c.quarters.find((x) => idx(s, x.x, x.y) === i);
+        if (q) q.pillaged = true;
+      }
+      u.hp = Math.min(100, u.hp + 25);
+      fought(s, u.owner, tileOwner(s, t)!);
+      if (d.freePillage) p.gold += 50; else { u.moves = 0; u.moved = true; }
+      break;
+    }
+    case 'upgrade': {
+      const u = unitById(s, a.unit)!;
+      const nd = unitDefFor(p.race, unitDef(s, u).upgradesTo!);
+      p.gold -= upgradeCost(s, u)!;
+      if (nd.needs) for (const k in nd.needs) p.stock[k as Strategic] -= nd.needs[k as Strategic]!;
+      u.type = nd.type; u.moves = 0; u.moved = true;
+      break;
+    }
+    case 'promote': {
+      const u = unitById(s, a.unit)!;
+      u.promos.push(a.promo);
+      u.hp = Math.min(100, u.hp + 50);
+      break;
+    }
+    case 'disband': { removeUnit(s, unitById(s, a.unit)!); checkEliminated(s, s.current); break; }
+    case 'queue': {
       const c = cityById(s, a.city)!;
-      const d = unitDefFor(p.civ, a.unit);
-      const at = spawnTile(s, c, !!d.naval);
-      p.gold -= d.cost;
-      c.trained = true;
-      if (a.unit === 'settler') { c.size -= 1; c.food = 0; }
-      s.units.push({
-        id: s.nextId++, owner: pid, type: a.unit, x: at % s.w, y: Math.floor(at / s.w),
-        hp: 100, moves: 0, attacksLeft: 0, moved: true, attacked: false, embarked: false,
-      });
-      markExplored(s, pid);
+      const item = a.item.kind === 'quarter' ? { ...a.item, x: idx(s, a.item.x, a.item.y) % s.w, y: Math.floor(idx(s, a.item.x, a.item.y) / s.w) } : { ...a.item };
+      if (a.front) c.queue.unshift(item); else c.queue.push(item);
       break;
     }
-    case 'build': {
+    case 'unqueue': cityById(s, a.city)!.queue.splice(a.index, 1); break;
+    case 'reorder': {
       const c = cityById(s, a.city)!;
-      p.gold -= BUILDINGS[a.building].cost;
-      c.buildings.push(a.building);
+      const [item] = c.queue.splice(a.from, 1);
+      c.queue.splice(a.to, 0, item);
       break;
     }
-    case 'improve': {
-      const t = tileAt(s, a.x, a.y);
-      p.gold -= IMPROVEMENT_COST;
-      t.improvement = IMPROVEMENTS[t.resource!].id;
+    case 'rush': {
+      const c = cityById(s, a.city)!;
+      const cost = rushCost(s, c)!;
+      if (a.mana) p.mana -= cost; else p.gold -= cost;
+      completeItem(s, c);
       break;
     }
-    case 'road': {
-      p.gold -= roadCost(s, pid);
-      tileAt(s, a.x, a.y).road = true;
+    case 'focus': cityById(s, a.city)!.focus = a.focus; break;
+    case 'buyTile': {
+      const c = cityById(s, a.city)!;
+      const i = idx(s, a.x, a.y);
+      p.gold -= tilePrice(s, c, i);
+      s.tiles[i].city = c.id;
       break;
     }
-    case 'research':
-      p.research = a.tech;
-      completeResearch(s, pid);
+    case 'research': {
+      const path = techPath(s, s.current, a.tech);
+      p.research = path[0]; p.path = path.slice(1);
       break;
-    case 'disband':
-      s.units = s.units.filter((o) => o.id !== a.unit);
-      break;
-    case 'endTurn':
-      endTurn(s);
-      break;
+    }
   }
   return s;
 }
