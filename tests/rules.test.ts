@@ -300,3 +300,15 @@ describe('healing', () => {
     expect(c.hp).toBe(140); expect(c.repaired).toBe(40);
   });
 });
+
+describe('turn limit', () => {
+  it('ends by fame at the limit unless the match is endless', async () => {
+    const { endTurn, foundCity } = await import('../src/engine');
+    const two = (endless: boolean) => { const s = world(); foundCity(s, 0, 4, 4); foundCity(s, 1, 16, 12); if (endless) s.endless = true; s.turn = s.maxTurns; return s; };
+    const round = (s: ReturnType<typeof world>) => { endTurn(s); endTurn(s); };
+    const a = two(false); round(a);
+    expect(a.over).toBe(true); expect(a.victory).toBe('fame');
+    const b = two(true); round(b);
+    expect(b.over).toBe(false); expect(b.turn).toBe(b.maxTurns + 1);
+  });
+});

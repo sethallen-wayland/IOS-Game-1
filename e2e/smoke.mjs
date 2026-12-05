@@ -157,8 +157,8 @@ try {
   }
   step('play several turns');
 
-  // jump to the last turn and finish
-  await game(() => { const s = window.__meridian.state; s.turn = s.maxTurns; });
+  // matches have no turn limit; bring one back to reach the result screen
+  await game(() => { const s = window.__meridian.state; delete s.endless; s.turn = s.maxTurns; });
   await endTurn();
   await page.waitForSelector('#result-title', { timeout: 30000 });
   step('reach the result screen');

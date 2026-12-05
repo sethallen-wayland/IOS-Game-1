@@ -416,7 +416,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   function refreshBars() {
     const p = s.players[ME];
     const inc = income(s, ME);
-    elTurn.textContent = T.match.turn(AGES[age(s)], Math.min(s.turn, s.maxTurns), s.maxTurns);
+    elTurn.textContent = T.match.turn(AGES[age(s)], s.turn);
     const stat = (id: string, label: string, value: number | string, per?: number) =>
       h('div.stat', { id: `stat-${id}`, class: id in ICONS ? 'ico' : '' }, h('span', null, label), h('div', null, id in ICONS ? icon(id as IconKind, 15) : null, h('b', null, String(value)), per === undefined ? null : h('i', { class: per < 0 ? 'neg' : '' }, signed(per))));
     const kids = [stat('gold', T.match.gold, p.gold, inc.gold), stat('lore', T.match.lore, p.lore, inc.lore)];
@@ -899,7 +899,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const scores = s.players.map((pl) => h('div.score', null,
       h('span.dot', { style: `background:${RACES[pl.race].color}` }), h('span', null, `${RACES[pl.race].name}${pl.id === ME ? T.result.you : ''}${pl.alive ? '' : T.result.fallen}`), h('b', null, String(fame(s, pl.id)))));
     show(h('div.panel.menu', null,
-      h('h2', null, T.match.turn(AGES[age(s)], Math.min(s.turn, s.maxTurns), s.maxTurns)), h('div.scores', null, scores),
+      h('h2', null, T.match.turn(AGES[age(s)], s.turn)), h('div.scores', null, scores),
       h('p.note', null, RACES[s.players[ME].race].ruleText),
       h('button.wide.primary', { id: 'resume', onclick: closeOverlay }, T.match.menu.resume),
       soundBtn,

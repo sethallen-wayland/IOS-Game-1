@@ -176,6 +176,8 @@ export interface State {
   w: number;
   h: number;
   maxTurns: number;
+  /** No turn limit: the match runs until someone wins outright. maxTurns still paces the ages. */
+  endless?: boolean;
   tiles: Tile[];
   units: Unit[];
   cities: City[];
@@ -206,6 +208,8 @@ export interface GameConfig {
   size: MapSize;
   players: { race: RaceId; ai: boolean; difficulty: Difficulty }[];
   tag?: string;
+  /** Play without a turn limit. */
+  endless?: boolean;
 }
 
 export type BuilderJob = Improvement | 'road' | 'clear' | 'repair';

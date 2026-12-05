@@ -145,3 +145,13 @@ The installed app draws under the status bar, locks page scrolling, and
 gives haptic taps on moves, attacks, building and end of turn. The bundle
 identifier is a placeholder (`com.example.meridian`) until the owner picks
 one. The project was generated on Linux and has not been built in Xcode.
+
+## No turn limit (my call, on the request "remove the turn timer")
+
+There was never a clock on a turn; the only timer was the turn limit shown in the top bar ("Dawn · 12/160"), which ended the match by Fame.
+
+- Matches a person plays are `endless`: they run until someone wins by Conquest, Wonder, League or Lore, or is the last realm standing. Saved matches in progress are switched over when resumed.
+- The top bar and the scores panel show the age and the turn number only. The new game screen says "no turn limit".
+- `maxTurns` stays in the state because it paces the five ages and the dark power's arrival. After the fifth age the match stays in it.
+- Fame stays as the running score in the top bar and the standings, but no longer decides a played match.
+- Computer-only matches (the simulation and balance tests) keep the limit and the Fame ending, so the balance figures above still describe them. Balance without the limit has not been measured.

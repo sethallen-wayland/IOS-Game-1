@@ -15,6 +15,7 @@ export function createGame(config: GameConfig): State {
     dark: { arrives: Math.round(cfg.turns * 0.4) }, found: [], wars: [], truces: [], offers: [], routes: [], warned: [],
   };
   if (config.tag !== undefined) s.tag = config.tag;
+  if (config.endless) s.endless = true;
   const { starts, towns } = generateMap(s, config.players.map((p) => p.race));
   const blank = () => new Array(cfg.w * cfg.h).fill(0);
   config.players.forEach((p, id) => {

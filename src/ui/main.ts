@@ -79,7 +79,7 @@ function home() {
   page('home',
     h('div.hero', null, h('div.compass', null, compass()), h('h1', null, T.title), h('p', null, T.tagline)),
     h('div.menus', null,
-      saved && big('continue', T.home.continue, T.home.continueSub(RACES[saved.players[0].race].name, Math.min(saved.turn, saved.maxTurns), saved.maxTurns), () => play(saved), 'primary'),
+      saved && big('continue', T.home.continue, T.home.continueSub(RACES[saved.players[0].race].name, saved.turn), () => play(saved), 'primary'),
       big('new-game', T.home.newGame, null, () => newGame(), saved ? '' : 'primary'),
       big('daily', T.home.daily, T.home.dailySub(RACES[daily.race].name, streak, best), () => {
         if (saved && saved.tag === daily.tag) return play(saved);
@@ -126,6 +126,7 @@ function opponents(seed: number, mine: RaceId, n: number): RaceId[] {
 function begin(civ: RaceId, size: MapSize, difficulty: Difficulty, seed: number, tag?: string) {
   const n = MAP_SIZES[size].players - 1;
   const s = createGame({
+    endless: true,
     seed, size, tag,
     players: [{ race: civ, ai: false, difficulty }, ...opponents(seed, civ, n).map((c) => ({ race: c, ai: true, difficulty }))],
   });
@@ -155,7 +156,7 @@ function newGame(preset?: RaceId) {
       h('h4', null, T.newGame.race), h('div.civgrid', null, cards),
       h('div.civinfo', null, ...raceInfo(civ)),
       h('h4', null, T.newGame.size), seg(T.newGame.sizes, size, (v) => { size = v; }),
-      h('p.muted', null, T.newGame.sizeNote(MAP_SIZES[size].w, MAP_SIZES[size].h, MAP_SIZES[size].players - 1, MAP_SIZES[size].turns, size === 'standard' || size === 'large')),
+      h('p.muted', null, T.newGame.sizeNote(MAP_SIZES[size].w, MAP_SIZES[size].h, MAP_SIZES[size].players - 1, size === 'standard' || size === 'large')),
       h('h4', null, T.newGame.difficulty), seg(T.newGame.diffs, difficulty, (v) => { difficulty = v; }),
       loadMatch(kv) ? h('p.muted.center', null, T.newGame.replace) : null,
       h('button.wide.primary.start', { id: 'start', onclick: () => { sfx.tap(); begin(civ, size, difficulty, (hashSeed(String(Date.now())) ^ (Math.floor(performance.now() * 1000) | 0)) >>> 0); } }, T.newGame.start),
@@ -221,6 +222,7 @@ function settings() {
 
 // ---------- match and result ----------
 function play(s: State) {
+  if (!s.over) s.endless = true; // matches saved before the turn limit went still run on
   mountMatch(root, s, {
     profile,
     saveProfile: persist,

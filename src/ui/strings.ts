@@ -10,13 +10,13 @@ export const T = {
     dailySub: (race: string, streak: number, best: number | null) =>
       `Today: ${race}${streak ? ` · ${streak}-day streak` : ''}${best !== null ? ` · best ${best}` : ''}`,
     dailyReplace: 'Tap again — this replaces your match in progress',
-    continueSub: (race: string, turn: number, of: number) => `${race} · turn ${turn} of ${of}`,
+    continueSub: (race: string, turn: number) => `${race} · turn ${turn}`,
   },
   newGame: {
     title: 'New Game', race: 'Race', size: 'World', difficulty: 'Opponents', start: 'Start',
     sizes: { duel: 'Duel', small: 'Small', standard: 'Standard', large: 'Large' },
-    sizeNote: (w: number, h: number, rivals: number, turns: number, big: boolean) =>
-      `${w} × ${h} tiles · ${rivals} rival${rivals === 1 ? '' : 's'} · ${turns} turns${big ? ' · best on a large screen' : ''}`,
+    sizeNote: (w: number, h: number, rivals: number, big: boolean) =>
+      `${w} × ${h} tiles · ${rivals} rival${rivals === 1 ? '' : 's'} · no turn limit${big ? ' · best on a large screen' : ''}`,
     diffs: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
     locked: 'Locked', trial: 'Trial ready', replace: 'This replaces your match in progress.',
   },
@@ -40,7 +40,7 @@ export const T = {
   match: {
     gold: 'Gold', lore: 'Lore', mana: 'Mana', fame: 'Fame', tech: 'Research', next: 'Next unit', endTurn: 'End Turn',
     endTurnConfirm: (n: number) => `${n} need${n === 1 ? 's' : ''} you · End?`,
-    chooseTech: 'Choose now', techNone: 'All known', turn: (age: string, turn: number, of: number) => `${age} · ${turn}/${of}`,
+    chooseTech: 'Choose now', techNone: 'All known', turn: (age: string, turn: number) => `${age} · Turn ${turn}`,
     thinking: (race: string) => `The ${race} are moving…`, skip: 'Skip',
     idle: 'Tap a unit, city or tile.', hp: 'Health', strength: 'Strength', ranged: (n: number, r: number) => `ranged ${n}, reach ${r}`, moves: 'Moves',
     xp: (xp: number, level: number, next: number | null) => `Experience ${xp} · level ${level}${next ? ` · next at ${next}` : ''}`,
@@ -74,7 +74,7 @@ export const T = {
     lens: { yields: 'Yields', borders: 'Borders', resources: 'Resources' },
     realm: {
       button: 'Realm', title: 'Your realm',
-      victory: 'Ways to win', victoryInfo: 'The first realm to reach any of these wins at once. Otherwise the most Fame wins on the last turn.',
+      victory: 'Ways to win', victoryInfo: 'The first realm to reach any of these wins at once. There is no turn limit: the match runs until someone does.',
       kinds: { conquest: 'Conquest', wonders: 'Wonders', league: 'League', lore: 'Lore' } as Record<string, string>,
       goals: {
         conquest: (n: number) => `Hold all ${n} first cities`, wonders: (n: number) => `Hold ${n} wonders`,
