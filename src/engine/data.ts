@@ -174,7 +174,7 @@ export const PROMO_BY_ID: Record<string, PromoDef> = Object.fromEntries(Object.v
 // ---------- quarters and buildings ----------
 export interface QuarterDef { id: QuarterType; name: string; cost: number; tech: TechId; base: Partial<Yields>; yieldKey: YieldKey | null; adjacency: string }
 export const QUARTERS: Record<QuarterType, QuarterDef> = {
-  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 1 }, yieldKey: 'lore', adjacency: '+1 per mountain, +½ per forest' },
+  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 2 }, yieldKey: 'lore', adjacency: '+1 per mountain, +½ per forest' },
   market: { id: 'market', name: 'Market', cost: 60, tech: 'trade', base: { gold: 1 }, yieldKey: 'gold', adjacency: '+1 per river tile and Harbour, +½ per other quarter' },
   forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+1 per mine and quarry, +½ per hills' },
   sanctum: { id: 'sanctum', name: 'Sanctum', cost: 60, tech: 'rites', base: { mana: 1 }, yieldKey: 'mana', adjacency: '+1 per marsh and crystal, +½ per forest' },

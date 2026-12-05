@@ -250,4 +250,4 @@ export function generateMap(s: State, races: RaceId[]): MapResult {
     return { starts, towns };
   }
 }
-export { FREE_TOWN_NAMES, NEUTRAL };
+

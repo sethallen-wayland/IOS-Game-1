@@ -9,10 +9,10 @@ describe('city yields', () => {
   it('gives the centre its floor and the capital its bonus, with a breakdown', () => {
     const s = world(); const c = city(s, 0, 5, 5); c.size = 0;
     const y = cityYields(s, c);
-    expect(y.total).toEqual({ food: 2, production: 2, gold: 3, lore: 3, culture: 2, mana: 0 });
+    expect(y.total).toEqual({ food: 3, production: 3, gold: 3, lore: 3, culture: 2, mana: 0 });
     expect(y.lines.gold).toEqual([['City centre', 1], ['Capital', 2]]);
     const d = city(s, 0, 12, 5); d.size = 0;
-    expect(cityYields(s, d).total).toEqual({ food: 2, production: 1, gold: 1, lore: 2, culture: 1, mana: 0 });
+    expect(cityYields(s, d).total).toEqual({ food: 3, production: 2, gold: 1, lore: 2, culture: 1, mana: 0 });
   });
   it('works one tile per population, chosen by focus', () => {
     const s = world(); const c = city(s, 0, 5, 5, 2);
@@ -20,29 +20,29 @@ describe('city yields', () => {
     expect(cityYields(s, c).worked.length).toBe(2);
     c.focus = 'production';
     expect(cityYields(s, c).worked).toContain(idx(s, 6, 5));
-    expect(cityYields(s, c).total.production).toBe(2 + 2);
+    expect(cityYields(s, c).total.production).toBe(3 + 2);
     c.focus = 'gold';
     expect(cityYields(s, c).worked).toContain(idx(s, 4, 5));
     c.focus = 'food';
-    expect(cityYields(s, c).total.food).toBe(2 + 4);
+    expect(cityYields(s, c).total.food).toBe(3 + 4);
     const e = unit(s, 1, 'warrior', 6, 6); c.size = 8;
     expect(cityYields(s, c).worked).not.toContain(idx(s, e.x, e.y));
   });
   it('counts improvements and their resource bonuses', () => {
     const s = world(); const c = city(s, 0, 5, 5, 1); c.focus = 'food';
     const t = tile(s, 6, 5); t.improvement = 'farm'; t.resource = 'grain';
-    expect(cityYields(s, c).total.food).toBe(2 + 4);
+    expect(cityYields(s, c).total.food).toBe(3 + 4);
     t.pillaged = true;
-    expect(cityYields(s, c).total.food).toBe(2 + 2);
+    expect(cityYields(s, c).total.food).toBe(3 + 2);
   });
 });
 
 describe('growth, housing and contentment', () => {
   it('grows when the store fills, eating 2 food per population', () => {
     const s = world(); const c = city(s, 0, 5, 5, 1); tile(s, 5, 5).river = true;
-    expect(growthNeeded(c)).toBe(18);
-    c.food = 17; startTurn(s, 0);
-    expect(c.size).toBe(2); expect(c.food).toBe(1);
+    expect(growthNeeded(c)).toBe(12);
+    c.food = 11; startTurn(s, 0);
+    expect(c.size).toBe(2); expect(c.food).toBe(2);
   });
   it('caps size with housing and shows the causes', () => {
     const s = world(); const c = city(s, 0, 5, 5, 1);
@@ -112,16 +112,16 @@ describe('culture and borders', () => {
 
 describe('the build queue', () => {
   it('builds in order, carries overflow, and keeps progress when removed', () => {
-    const s = world(); const c = city(s, 0, 5, 5); // capital: 2 production with size 0
+    const s = world(); const c = city(s, 0, 5, 5); // capital: 3 production with size 0
     c.size = 0;
     applyAction(s, { type: 'queue', city: c.id, item: { kind: 'unit', id: 'warrior' } });
     applyAction(s, { type: 'queue', city: c.id, item: { kind: 'unit', id: 'scout' } });
     c.progress['unit:warrior'] = 39; startTurn(s, 0);
-    expect(s.units.map((u) => u.type)).toEqual(['warrior']); expect(c.queue.length).toBe(1); expect(c.progress['unit:scout']).toBe(1);
+    expect(s.units.map((u) => u.type)).toEqual(['warrior']); expect(c.queue.length).toBe(1); expect(c.progress['unit:scout']).toBe(2);
     applyAction(s, { type: 'unqueue', city: c.id, index: 0 });
     applyAction(s, { type: 'queue', city: c.id, item: { kind: 'unit', id: 'builder' } });
     applyAction(s, { type: 'queue', city: c.id, item: { kind: 'unit', id: 'scout' }, front: true });
-    expect(c.queue.map((q) => q.id)).toEqual(['scout', 'builder']); expect(c.progress['unit:scout']).toBe(1);
+    expect(c.queue.map((q) => q.id)).toEqual(['scout', 'builder']); expect(c.progress['unit:scout']).toBe(2);
     applyAction(s, { type: 'reorder', city: c.id, from: 1, to: 0 });
     expect(c.queue.map((q) => q.id)).toEqual(['builder', 'scout']);
     for (let k = 0; k < 3; k++) applyAction(s, { type: 'queue', city: c.id, item: { kind: 'unit', id: 'warrior' } });
@@ -188,8 +188,8 @@ describe('quarters', () => {
     expect(canDo(s, { type: 'queue', city: c.id, item: { kind: 'quarter', id: 'sanctum', x: 4, y: 5 } })).toMatch(/population 3/);
     c.progress['quarter:academy'] = 60; startTurn(s, 0);
     expect(tile(s, 6, 5).quarter).toBe('academy'); expect(tile(s, 6, 5).feature).toBeUndefined();
-    expect(cityYields(s, c).total.lore).toBe(3 + 1 + 1);
-    c.buildings.push('library'); expect(cityYields(s, c).total.lore).toBe(7);
+    expect(cityYields(s, c).total.lore).toBe(3 + 2 + 1);
+    c.buildings.push('library'); expect(cityYields(s, c).total.lore).toBe(8);
     c.size = 9; expect(cityYields(s, c).worked).not.toContain(idx(s, 6, 5));
     const e = unit(s, 1, 'warrior', 6, 5); e.hp = 50; s.current = 1;
     applyAction(s, { type: 'pillage', unit: e.id });
@@ -199,7 +199,7 @@ describe('quarters', () => {
     expect(canDo(s, { type: 'queue', city: c.id, item: { kind: 'building', id: 'college' } })).toBeTruthy();
     applyAction(s, { type: 'queue', city: c.id, item: { kind: 'repair', id: 'academy' } });
     c.progress['repair:academy'] = 15; startTurn(s, 0);
-    expect(c.quarters[0].pillaged).toBe(false); expect(cityYields(s, c).total.lore).toBe(7);
+    expect(c.quarters[0].pillaged).toBe(false); expect(cityYields(s, c).total.lore).toBe(8);
   });
 });
 

@@ -289,4 +289,4 @@ export function strikeBlock(s: State, c: City, d: Unit): string | null {
   if (!canSeeUnit(s, c.owner, d)) return 'Target is not visible';
   return null;
 }
-export { cityMaxHp };
+

@@ -1,0 +1,539 @@
+import {
+  adjacency, age, attackBlock, availableTechs, BUILDING_LIST, canDo, canStrike, cityAttackBlock, cityYields, contentment, dist, foundBlock,
+  hasTech, housing, idx, income, isCivilian, isOpenLand, isRestless, isWater, itemBlock, jobBlock, MAP_SIZES, neighbors, NEUTRAL, occupancy,
+  pillageBlock, previewAttack, previewCityAttack, previewStrike, promoChoices, promoOwed, QUARTER_LIST, quarterLimit, quarterSpots, reachable,
+  RESOURCE_IMPROVEMENT, RESOURCE_KIND, resourceVisible, ruleOf, rushCost, strikeBlock, techCost, TECHS, tileOwner, tileYield, unitDef, unitDefFor,
+  unitRange, upgradeBlock, upgradeCost, upkeep, within, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
+  type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type State, type TechId, type Unit, type UnitType,
+} from '../engine';
+
+// ---------- per-turn working memory (never stored in the match) ----------
+interface Memo {
+  key: string;
+  rng: number;
+  done: Set<number>;
+  moved: Set<number>;
+  cityDone: Set<number>;
+  focus?: [number, Focus][];
+  fields: Map<string, Int16Array>;
+  target: City | null | undefined;
+  goals: Map<number, number>;
+  garrisons?: Map<number, number>;
+  guard: number;
+}
+let memo: Memo | null = null;
+const noSite = new Map<string, number>();
+export function resetAiMemo(): void { memo = null; noSite.clear(); }
+
+function getMemo(s: State): Memo {
+  const key = `${s.seed}:${s.turn}:${s.current}:${s.tag ?? ''}`;
+  if (!memo || memo.key !== key) {
+    memo = { key, rng: (s.seed ^ (s.turn * 2654435761) ^ (s.current * 97)) >>> 0, done: new Set(), moved: new Set(), cityDone: new Set(),
+      fields: new Map(), target: undefined, goals: new Map(), guard: 0 };
+  }
+  return memo;
+}
+function aiRand(m: Memo): number {
+  m.rng = (m.rng + 0x6d2b79f5) >>> 0;
+  let t = m.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+/** Best candidate; Easy players pick loosely among the top three. */
+function choose<T>(s: State, m: Memo, list: { v: number; x: T }[]): T | undefined {
+  if (!list.length) return undefined;
+  list.sort((a, b) => b.v - a.v);
+  if (s.players[s.current].difficulty === 'easy') return list[Math.floor(aiRand(m) * Math.min(3, list.length))].x;
+  return list[0].x;
+}
+
+// ---------- path distance ----------
+type Walk = 'land' | 'dwarf' | 'lizard';
+const walkOf = (s: State, pid: number): Walk => (ruleOf(s, pid) === 'mountains' ? 'dwarf' : ruleOf(s, pid) === 'amphibious' ? 'lizard' : 'land');
+/** Steps from every tile to `target` over ground this race can walk; -1 where it cannot. */
+function field(s: State, m: Memo, target: number, walk: Walk): Int16Array {
+  const key = `${target}:${walk}`;
+  let f = m.fields.get(key);
+  if (f) return f;
+  f = new Int16Array(s.w * s.h).fill(-1);
+  f[target] = 0;
+  let frontier = [target];
+  while (frontier.length) {
+    const next: number[] = [];
+    for (const c of frontier) for (const n of neighbors(s, c)) {
+      if (f[n] >= 0) continue;
+      const t = s.tiles[n];
+      const ok = isOpenLand(t) || (walk === 'dwarf' && t.terrain === 'mountain') || (walk === 'lizard' && t.terrain === 'coast');
+      if (!ok) continue;
+      f[n] = f[c] + 1; next.push(n);
+    }
+    frontier = next;
+  }
+  if (m.fields.size > 60) m.fields.clear();
+  m.fields.set(key, f);
+  return f;
+}
+/** The reachable tile that brings a unit nearest a goal, or null if staying is best. */
+function stepToward(s: State, m: Memo, u: Unit, goal: number, occ: Occupancy, keep = 0): Action | null {
+  const d = unitDef(s, u);
+  const here = idx(s, u.x, u.y);
+  const gx = goal % s.w, gy = Math.floor(goal / s.w);
+  const f = d.flying ? null : field(s, m, goal, walkOf(s, u.owner));
+  const score = (i: number) => {
+    const raw = f ? f[i] : dist(s, i % s.w, Math.floor(i / s.w), gx, gy);
+    if (raw < 0) return 9999;
+    return Math.abs(raw - keep);
+  };
+  let best = here, bv = score(here);
+  for (const [i, left] of reachable(s, u, occ)) {
+    if (!d.flying && isWater(s.tiles[i]) && !(walkOf(s, u.owner) === 'lizard' && s.tiles[i].terrain === 'coast')) continue;
+    const v = score(i) - left * 0.01;
+    if (v < bv - 1e-9) { bv = v; best = i; }
+  }
+  return best === here ? null : { type: 'move', unit: u.id, x: best % s.w, y: Math.floor(best / s.w) };
+}
+
+// ---------- research ----------
+const TECH_WEIGHT: Record<string, number> = {
+  farming: 3.2, mining: 2.6, runes: 2.6, herding: 1.6, foraging: 1.6, woodcraft: 1.3, sailing: 0.8, rites: 1.5,
+  bronze: 3, archery: 3, masonry: 2.2, trade: 2.8, riding: 2.4, storytelling: 2.2, shipbuilding: 0.7, irrigation: 2.8,
+  ironworking: 3.4, engineering: 3, guilds: 3.2, scholarship: 3.6, enchanting: 1.8, drill: 1.6, cartography: 0.5, brewing: 2.8,
+  steel: 3.4, siegecraft: 2.4, crossbows: 3, banking: 3, academies: 3.6, starmetal: 2, navigation: 0.4, theatre: 2.2,
+  plate: 3, arcana: 2.2, foundries: 3, greathalls: 2.4, ballistics: 1.4, admiralty: 0.3, tactics: 2.4, loreofages: 3,
+};
+function pickResearch(s: State, m: Memo): TechId | undefined {
+  const p = s.players[s.current];
+  const magic = p.race === 'darkelves' || p.race === 'drakkull';
+  const list = availableTechs(s, p.id).map((id) => {
+    let w = TECH_WEIGHT[id] ?? 1;
+    if (magic && (id === 'rites' || id === 'enchanting' || id === 'arcana')) w += 2;
+    if (p.race === 'drakkull' && (id === 'herding' || id === 'riding')) w += 2.5;
+    if (p.race === 'orcs' && (id === 'bronze' || id === 'ironworking' || id === 'riding')) w += 1;
+    return { v: w / Math.pow(techCost(id), 0.75), x: id };
+  });
+  return choose(s, m, list);
+}
+
+// ---------- cities ----------
+const MELEE_LINE: UnitType[] = ['champion', 'swordsman', 'warrior'];
+const RANGED_LINE: UnitType[] = ['crossbowman', 'archer'];
+const ANTICAV_LINE: UnitType[] = ['pikeman', 'spearman'];
+const CAV_LINE: UnitType[] = ['drakerider', 'knight', 'horseman'];
+const SIEGE_LINE: UnitType[] = ['trebuchet', 'catapult'];
+const ARCANE_LINE: UnitType[] = ['archmage', 'mage'];
+
+function bestOf(s: State, c: City, line: UnitType[]): UnitType | undefined {
+  return line.find((t) => !itemBlock(s, c, { kind: 'unit', id: t }));
+}
+const QUARTER_WEIGHT: Record<QuarterType, number> = { academy: 5, market: 4, forge: 4.5, sanctum: 2, plaza: 3, garrison: 1.5, harbour: 2 };
+
+function armyOf(s: State, pid: number): Unit[] { return s.units.filter((u) => u.owner === pid && !isCivilian(u)); }
+function enemiesNear(s: State, pid: number, x: number, y: number, r: number): Unit[] {
+  return s.units.filter((u) => u.owner !== pid && !isCivilian(u) && dist(s, u.x, u.y, x, y) <= r && !(u.owner === NEUTRAL && s.cities.some((c) => c.x === u.x && c.y === u.y)));
+}
+function cityTarget(s: State): number { return ({ duel: 5, small: 6, standard: 7, large: 8 } as const)[s.size]; }
+
+function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
+  const pid = c.owner, p = s.players[pid];
+  const mine = s.cities.filter((x) => x.owner === pid);
+  const army = armyOf(s, pid);
+  const queued = (f: (q: QueueItem) => boolean) => mine.reduce((n, x) => n + x.queue.filter(f).length, 0);
+  const count = (t: UnitType) => s.units.filter((u) => u.owner === pid && u.type === t).length + queued((q) => q.kind === 'unit' && q.id === t);
+  const threatened = enemiesNear(s, pid, c.x, c.y, 3).length > 0;
+  const ok = (item: QueueItem) => !itemBlock(s, c, item);
+  const unit = (t?: UnitType): QueueItem | undefined => (t && ok({ kind: 'unit', id: t }) ? { kind: 'unit', id: t } : undefined);
+  const inc = income(s, pid);
+  const a = age(s);
+  const soldiers = army.length + queued((q) => q.kind === 'unit' && unitDefFor(p.race, q.id).cls !== 'civilian');
+
+  // 1. someone to hold the walls
+  if (soldiers < mine.length || (threatened && soldiers < mine.length + 2)) return unit(bestOf(s, c, RANGED_LINE)) ?? unit(bestOf(s, c, MELEE_LINE)) ?? unit(bestOf(s, c, ANTICAV_LINE));
+  if (threatened && ok({ kind: 'building', id: 'walls' })) return { kind: 'building', id: 'walls' };
+  if (a === 0 && s.turn < 45 && count('scout') < 1 && mine.length <= 2) return unit('scout');
+  // 2. spread
+  const key = `${s.seed}:${pid}`;
+  if (mine.length < cityTarget(s) && c.size >= 2 && count('settler') < (p.difficulty === 'hard' ? 2 : 1) && (noSite.get(key) ?? 0) < s.turn && soldiers >= mine.length)
+    return unit('settler');
+  // 3. work the land
+  if (count('builder') < Math.ceil(mine.length / 2) && builderGoal(s, pid, c) >= 0) return unit('builder');
+  // 4. a quarter when the city is big enough
+  if (c.quarters.length + c.queue.filter((q) => q.kind === 'quarter').length < quarterLimit(s, c)) {
+    const list: { v: number; x: QueueItem }[] = [];
+    for (const type of QUARTER_LIST) {
+      const probe: QueueItem = { kind: 'quarter', id: type, x: 0, y: 0 };
+      const spots = quarterSpots(s, c, type);
+      if (!spots.length) continue;
+      let w = QUARTER_WEIGHT[type];
+      if (type === 'sanctum' && (p.race === 'darkelves' || p.race === 'drakkull')) w += 4;
+      if (type === 'market' && inc.gold < 5) w += 5;
+      if (type === 'garrison' && p.race === 'orcs') w += 2;
+      let bi = spots[0], bv = -1;
+      for (const i of spots) {
+        const t = s.tiles[i];
+        const y = tileYield(s, pid, t);
+        const v = adjacency(s, c, type, i) * 2 - (y.food + y.production) * 0.3 + (ruleOf(s, pid) === 'forest' && t.feature === 'forest' ? 1.5 : 0);
+        if (v > bv) { bv = v; bi = i; }
+      }
+      probe.x = bi % s.w; probe.y = Math.floor(bi / s.w);
+      if (ok(probe)) list.push({ v: w + bv, x: probe });
+    }
+    const q = choose(s, m, list);
+    if (q) return q;
+  }
+  const repair = c.quarters.find((q) => q.pillaged);
+  if (repair && ok({ kind: 'repair', id: repair.type })) return { kind: 'repair', id: repair.type };
+  // 5. buildings by value for cost
+  const y = cityYields(s, c);
+  const crowded = c.size >= housing(s, c).total - 1;
+  const list: { v: number; x: QueueItem }[] = [];
+  for (const b of BUILDING_LIST) {
+    const item: QueueItem = { kind: 'building', id: b.id };
+    if (!ok(item)) continue;
+    const d = buildingDefFor(p.race, b.id);
+    let v = 0;
+    const yl = d.yields ?? {};
+    v += (yl.food ?? 0) * 3 + (yl.production ?? 0) * 3.5 + (yl.gold ?? 0) * 2.5 + (yl.lore ?? 0) * 3.5 + (yl.culture ?? 0) * 1.5 + (yl.mana ?? 0) * (p.race === 'darkelves' ? 3 : 1.2);
+    if (d.housing) v += crowded ? d.housing * 4 : d.housing * 0.5;
+    if (d.contentment) v += y.content.balance < 0 && ruleOf(s, pid) !== 'restless' ? d.contentment * 8 : d.contentment;
+    if (b.id === 'walls') v += threatened ? 20 : a >= 1 ? 3 : 0.5;
+    if (b.id === 'barracks') v += p.race === 'drakkull' ? 5 : 2;
+    if (b.id === 'armoury') v += 3;
+    if (b.id === 'lighthouse' || b.id === 'shipyard') v += 1;
+    if (inc.gold < 1 && d.upkeep > 0 && !(yl.gold ?? 0)) continue;
+    if (inc.gold < 4 && d.upkeep > 0 && !(yl.gold ?? 0)) v *= 0.5;
+    if (inc.gold < 4 && (yl.gold ?? 0)) v *= 2;
+    if (v > 0) list.push({ v: (v / d.cost) * 100, x: item });
+  }
+  // 6. the army
+  const want = Math.round(2 + mine.length * 1.4 + a * 1.5 + (p.difficulty === 'hard' ? 2 : p.difficulty === 'easy' ? -1 : 0));
+  if (soldiers < want && inc.gold >= 1) {
+    const cls = (k: string) => army.filter((u) => unitDef(s, u).cls === k).length;
+    const n = Math.max(1, army.length);
+    const picks: [number, UnitType | undefined][] = [
+      [0.4 - cls('melee') / n, bestOf(s, c, MELEE_LINE)],
+      [0.3 - cls('ranged') / n, bestOf(s, c, RANGED_LINE)],
+      [0.12 - cls('anticav') / n, bestOf(s, c, ANTICAV_LINE)],
+      [0.15 - cls('cavalry') / n + (p.race === 'drakkull' ? 0.2 : 0), bestOf(s, c, CAV_LINE)],
+      [(a >= 1 ? 0.12 : 0) - cls('siege') / n, bestOf(s, c, SIEGE_LINE)],
+      [(p.mana > 40 && inc.mana >= 3 ? 0.12 : -1) - cls('arcane') / n, bestOf(s, c, ARCANE_LINE)],
+    ];
+    for (const [gap, t] of picks) if (t && gap > -0.5) list.push({ v: 9 + gap * 10 + (soldiers < want / 2 ? 6 : 0), x: { kind: 'unit', id: t } });
+  }
+  return choose(s, m, list);
+}
+
+/** The owned tile near a city most worth a builder's charge, or -1. */
+function builderGoal(s: State, pid: number, c: City): number {
+  let best = -1, bv = 0;
+  for (const i of within(s, c.x, c.y, 3)) {
+    const v = jobValue(s, pid, i).v;
+    if (v > bv) { bv = v; best = i; }
+  }
+  return best;
+}
+function jobValue(s: State, pid: number, i: number): { v: number; job: BuilderJob | null } {
+  const t = s.tiles[i];
+  if (t.city === undefined || tileOwner(s, t) !== pid || t.quarter || isWater(t)) return { v: 0, job: null };
+  if (t.improvement) return t.pillaged ? { v: 3, job: 'repair' } : { v: 0, job: null };
+  const res = t.resource && resourceVisible(s, pid, t) ? t.resource : undefined;
+  if (res) {
+    const job = RESOURCE_IMPROVEMENT[res];
+    if (!jobBlock(s, pid, i, job)) return { v: RESOURCE_KIND[res] === 'bonus' ? 5 : RESOURCE_KIND[res] === 'luxury' ? (luxuries(s, pid).includes(res) ? 4 : 8) : 7, job };
+    if (t.feature && !jobBlock(s, pid, i, 'clear') && hasTech(s, pid, TECHS[IMPROVEMENT_TECH(job)].id)) return { v: 3, job: 'clear' };
+    return { v: 0, job: null };
+  }
+  for (const [job, v] of [['farm', 3], ['mine', 3], ['lumbercamp', 2]] as [BuilderJob, number][]) if (!jobBlock(s, pid, i, job)) return { v, job };
+  return { v: 0, job: null };
+}
+const IMPROVEMENT_TECH = (job: BuilderJob): string => ({ farm: 'farming', mine: 'mining', lumbercamp: 'woodcraft', pasture: 'herding', camp: 'foraging', quarry: 'mining', plantation: 'trade', boats: 'sailing', well: 'rites' } as Record<string, string>)[job] ?? 'farming';
+
+function cityPhase(s: State, m: Memo): Action | null {
+  const pid = s.current, p = s.players[pid];
+  const mine = s.cities.filter((c) => c.owner === pid);
+  if (!m.focus) {
+    // decide every city's focus once, before any change moves the income it is judged by
+    const inc = income(s, pid);
+    m.focus = mine.map((c) => [c.id, inc.gold < 0 && p.gold < 40 ? 'gold' : c.size < 4 ? 'food' : c.size >= housing(s, c).total ? 'production' : 'balanced'] as [number, Focus]);
+  }
+  while (m.focus.length) {
+    const [id, want] = m.focus.shift()!;
+    const c = mine.find((x) => x.id === id);
+    if (c && c.focus !== want) return { type: 'focus', city: id, focus: want };
+  }
+  for (const c of mine) {
+    if (m.cityDone.has(c.id)) continue;
+    if (canStrike(c)) {
+      const list = s.units.filter((u) => !strikeBlock(s, c, u)).map((u) => { const pv = previewStrike(s, c, u); return { v: pv.toDefender + (pv.kills ? 100 : 0), x: u }; });
+      if (list.length) return { type: 'strike', city: c.id, target: list.sort((a, b) => b.v - a.v)[0].x.id };
+    }
+    if (c.queue.length < 2) {
+      const item = chooseBuild(s, m, c);
+      if (item && !canDo(s, { type: 'queue', city: c.id, item })) return { type: 'queue', city: c.id, item };
+    }
+    if (c.queue.length) {
+      const cost = rushCost(s, c);
+      const item = c.queue[0];
+      const urgent = enemiesNear(s, pid, c.x, c.y, 3).length > 0;
+      const useMana = p.race === 'darkelves' && cost !== null && p.mana - cost >= 60;
+      const spare = p.gold - (urgent ? 20 : p.difficulty === 'hard' ? 120 : 180);
+      if (cost !== null && (useMana || cost <= spare) && !waitBlock(s, c, item) && !(item.kind === 'unit' && upkeep(s, pid).gold > 0 && income(s, pid).gold < 2 && !urgent)) {
+        const act: Action = { type: 'rush', city: c.id, mana: useMana || undefined };
+        if (!canDo(s, act)) return act;
+      }
+    }
+    m.cityDone.add(c.id);
+  }
+  return null;
+}
+
+// ---------- units ----------
+function siteScore(s: State, pid: number, i: number): number {
+  const x = i % s.w, y = Math.floor(i / s.w);
+  if (foundBlock(s, pid, x, y)) return -Infinity;
+  let v = 0;
+  for (const k of within(s, x, y, 2)) {
+    const t = s.tiles[k];
+    if (t.city !== undefined) { v -= 1; continue; }
+    const ty = tileYield(s, pid, t);
+    v += ty.food + ty.production + ty.gold * 0.5;
+    if (t.resource && resourceVisible(s, pid, t)) v += RESOURCE_KIND[t.resource] === 'luxury' ? 3 : 2;
+  }
+  const t = s.tiles[i];
+  if (t.river || neighbors(s, i).some((n) => s.tiles[n].river)) v += 5;
+  else if (neighbors(s, i).some((n) => isWater(s.tiles[n]))) v += 1.5;
+  if (ruleOf(s, pid) === 'flight' && within(s, x, y, 2).some((k) => s.tiles[k].terrain === 'mountain')) v += 6;
+  return v;
+}
+function settlerAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | null {
+  const pid = u.owner;
+  const here = idx(s, u.x, u.y);
+  const first = !s.cities.some((c) => c.owner === pid);
+  if (first && !foundBlock(s, pid, u.x, u.y)) return { type: 'found', unit: u.id };
+  let goal = m.goals.get(u.id);
+  if (goal === undefined) {
+    const f = field(s, m, here, walkOf(s, pid));
+    let bv = -Infinity; goal = -1;
+    for (const i of within(s, u.x, u.y, first ? 4 : 9)) {
+      if (f[i] < 0 || f[i] > 14) continue;
+      if (enemiesNear(s, pid, i % s.w, Math.floor(i / s.w), 2).length) continue;
+      const v = siteScore(s, pid, i) - f[i] * 0.6;
+      if (v > bv) { bv = v; goal = i; }
+    }
+    m.goals.set(u.id, goal);
+    if (goal < 0) noSite.set(`${s.seed}:${pid}`, s.turn + 15);
+  }
+  if (goal < 0) return null;
+  if (goal === here) return u.moves > 0 ? { type: 'found', unit: u.id } : null;
+  return m.moved.has(u.id) ? null : stepToward(s, m, u, goal, occ);
+}
+function builderAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | null {
+  const pid = u.owner;
+  const here = idx(s, u.x, u.y);
+  if (u.moves <= 0) return null;
+  let goal = m.goals.get(u.id);
+  if (goal === undefined) {
+    const f = field(s, m, here, walkOf(s, pid));
+    let bv = 0; goal = -1;
+    const taken = new Set([...m.goals.values()]);
+    for (const c of s.cities) {
+      if (c.owner !== pid || dist(s, c.x, c.y, u.x, u.y) > 12) continue;
+      for (const i of within(s, c.x, c.y, 3)) {
+        if (f[i] < 0 || taken.has(i)) continue;
+        if (occ.civ.has(i) && i !== here) continue;
+        const v = jobValue(s, pid, i).v - f[i] * 0.4;
+        if (v > bv) { bv = v; goal = i; }
+      }
+    }
+    m.goals.set(u.id, goal);
+  }
+  if (goal < 0) return null;
+  if (goal === here) {
+    const job = jobValue(s, pid, here).job;
+    return job && !jobBlock(s, pid, here, job) ? { type: 'work', unit: u.id, job } : null;
+  }
+  return m.moved.has(u.id) ? null : stepToward(s, m, u, goal, occ);
+}
+
+/** The city this player's army marches on, if any. */
+function pickTarget(s: State, m: Memo): City | null {
+  if (m.target !== undefined) return m.target;
+  const pid = s.current, p = s.players[pid];
+  const mine = s.cities.filter((c) => c.owner === pid);
+  m.target = null;
+  if (!mine.length) return null;
+  const walk = walkOf(s, pid);
+  const a = age(s);
+  const fighters = armyOf(s, pid).length - mine.length;
+  const restless = ruleOf(s, pid) === 'restless' && s.turn - p.foughtTurn >= 6;
+  let bv = 0;
+  for (const c of s.cities) {
+    if (c.owner === pid || !p.explored[idx(s, c.x, c.y)]) continue;
+    if (c.owner !== NEUTRAL) {
+      const o = s.players[c.owner];
+      if (p.difficulty === 'easy' && !o.ai && c.capital && a < 2) continue;
+      if (a < 1 && !restless) continue;
+    }
+    const f = field(s, m, idx(s, c.x, c.y), walk);
+    let near = Infinity;
+    for (const o of mine) { const d = f[idx(s, o.x, o.y)]; if (d >= 0 && d < near) near = d; }
+    if (near === Infinity) continue;
+    const walls = c.buildings.includes('walls');
+    const need = (c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 2 : 0) - (p.difficulty === 'hard' ? 1 : 0);
+    if (fighters < need) continue;
+    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1);
+    if (v > bv) { bv = v; m.target = c; }
+  }
+  return m.target;
+}
+function assignGarrisons(s: State, m: Memo): Map<number, number> {
+  if (m.garrisons) return m.garrisons;
+  const pid = s.current;
+  const g = new Map<number, number>();
+  const free = armyOf(s, pid).filter((u) => { const d = unitDef(s, u); return d.cls !== 'scout' && d.cls !== 'naval' && d.cls !== 'siege' && !d.flying; });
+  for (const c of s.cities) {
+    if (c.owner !== pid) continue;
+    let best: Unit | undefined, bd = 99;
+    for (const u of free) {
+      if (g.has(u.id)) continue;
+      const d = dist(s, u.x, u.y, c.x, c.y) - (unitDef(s, u).cls === 'ranged' ? 0.5 : 0);
+      if (d < bd) { bd = d; best = u; }
+    }
+    if (best && bd <= 8) g.set(best.id, idx(s, c.x, c.y));
+  }
+  m.garrisons = g;
+  return g;
+}
+
+function bestAttack(s: State, u: Unit, target: City | null, hold: boolean): Action | null {
+  const d = unitDef(s, u);
+  if (u.attacksLeft <= 0 || u.embarked) return null;
+  const range = unitRange(s, u);
+  let best: Action | null = null, bv = 0;
+  for (const e of s.units) {
+    if (e.owner === u.owner || isCivilian(e) || dist(s, u.x, u.y, e.x, e.y) > range) continue;
+    if (attackBlock(s, u, e)) continue;
+    const pv = previewAttack(s, u, e);
+    if (pv.dies) continue;
+    if (hold && !pv.ranged && !pv.kills) continue; // a garrison does not leave its post for a trade of blows
+    if (hold && !pv.ranged) continue;
+    const v = pv.toDefender * (pv.kills ? 2.5 : 1) - pv.toAttacker * (u.hp < 50 ? 1.6 : 1) + (pv.ranged ? 10 : 0);
+    if (v > bv) { bv = v; best = { type: 'attack', unit: u.id, target: e.id }; }
+  }
+  for (const c of s.cities) {
+    if (c.owner === u.owner || dist(s, u.x, u.y, c.x, c.y) > range) continue;
+    if (target !== c && !(c.hp <= 0 && d.ranged === 0)) continue;
+    if (cityAttackBlock(s, u, c) || hold) continue;
+    const pv = previewCityAttack(s, u, c);
+    if (pv.dies) continue;
+    if (!pv.ranged && !pv.kills && (u.hp - pv.toAttacker < 30 || pv.toAttacker > pv.toDefender * 2.5)) continue;
+    const v = pv.kills ? 500 : 12 + pv.toDefender - pv.toAttacker * 0.5;
+    if (v > bv) { bv = v; best = { type: 'attackCity', unit: u.id, city: c.id }; }
+  }
+  return best;
+}
+
+function soldierAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | null {
+  const pid = u.owner, p = s.players[pid];
+  const d = unitDef(s, u);
+  const here = idx(s, u.x, u.y);
+  if (!upgradeBlock(s, u) && p.gold - upgradeCost(s, u)! >= 60) return { type: 'upgrade', unit: u.id };
+  const post = assignGarrisons(s, m).get(u.id);
+  const target = pickTarget(s, m);
+  const atk = bestAttack(s, u, target, post === here);
+  if (atk) return atk;
+  if (u.moves <= 0 || m.moved.has(u.id)) {
+    if (u.moves > 0 && !pillageBlock(s, u)) return { type: 'pillage', unit: u.id };
+    return null;
+  }
+  if (post !== undefined) return post === here ? null : stepToward(s, m, u, post, occ);
+  if (!pillageBlock(s, u) && (d.freePillage || u.hp < 80)) return { type: 'pillage', unit: u.id };
+  const mine = s.cities.filter((c) => c.owner === pid);
+  const home = mine.slice().sort((a, b) => dist(s, a.x, a.y, u.x, u.y) - dist(s, b.x, b.y, u.x, u.y))[0];
+  // the wounded fall back
+  if (u.hp < 40 && home) return dist(s, home.x, home.y, u.x, u.y) <= 1 ? null : stepToward(s, m, u, idx(s, home.x, home.y), occ, 1);
+  if (d.cls === 'scout' || (!mine.length && !target)) return explore(s, m, u, occ);
+  // defend the realm
+  let foe: Unit | undefined, fd = 99;
+  for (const c of mine) for (const e of enemiesNear(s, pid, c.x, c.y, 4)) {
+    const dd = dist(s, e.x, e.y, u.x, u.y);
+    if (dd < fd && dd <= 10) { fd = dd; foe = e; }
+  }
+  if (foe) return stepToward(s, m, u, idx(s, foe.x, foe.y), occ, d.ranged > 0 ? 2 : 1);
+  if (target) {
+    const ti = idx(s, target.x, target.y);
+    const army = armyOf(s, pid).filter((x) => assignGarrisons(s, m).get(x.id) === undefined && unitDef(s, x).cls !== 'scout');
+    const close = army.filter((x) => dist(s, x.x, x.y, target.x, target.y) <= 5).length;
+    const ready = close >= Math.max(2, Math.ceil(army.length * 0.6)) || target.hp < 100;
+    const dd = dist(s, u.x, u.y, target.x, target.y);
+    const keep = d.ranged > 0 ? Math.min(2, unitRange(s, u)) : 1;
+    if (dd > 4 || ready) return stepToward(s, m, u, ti, occ, dd > 4 && !ready ? 4 : keep);
+    return null;
+  }
+  if (age(s) === 0 && u.type !== 'catapult') {
+    // early on, spare soldiers look around near home
+    const far = home ? dist(s, home.x, home.y, u.x, u.y) : 0;
+    if (far <= 6) return explore(s, m, u, occ, home);
+  }
+  if (home && dist(s, home.x, home.y, u.x, u.y) > 2) return stepToward(s, m, u, idx(s, home.x, home.y), occ, 2);
+  return null;
+}
+function explore(s: State, m: Memo, u: Unit, occ: Occupancy, leash?: City): Action | null {
+  const e = s.players[u.owner].explored;
+  const sight = unitDef(s, u).sight;
+  let best = -1, bv = 0;
+  for (const [i] of reachable(s, u, occ)) {
+    if (isWater(s.tiles[i]) && !unitDef(s, u).flying) continue;
+    const x = i % s.w, y = Math.floor(i / s.w);
+    if (leash && dist(s, leash.x, leash.y, x, y) > 7) continue;
+    let v = aiRand(m) * 0.5;
+    for (const k of within(s, x, y, sight)) if (!e[k]) v += 1;
+    if (enemiesNear(s, u.owner, x, y, 1).length) v -= 4;
+    if (v > bv) { bv = v; best = i; }
+  }
+  if (best < 0 && !leash) {
+    // nothing new in reach: head for the nearest unknown ground
+    let goal = -1, gd = 99;
+    for (let k = 0; k < 40; k++) {
+      const i = Math.floor(aiRand(m) * s.tiles.length);
+      if (e[i] || !isOpenLand(s.tiles[i])) continue;
+      const dd = dist(s, u.x, u.y, i % s.w, Math.floor(i / s.w));
+      if (dd < gd) { gd = dd; goal = i; }
+    }
+    return goal >= 0 ? stepToward(s, m, u, goal, occ) : null;
+  }
+  return best < 0 ? null : { type: 'move', unit: u.id, x: best % s.w, y: Math.floor(best / s.w) };
+}
+
+/** One legal action for the player whose turn it is; `endTurn` when there is nothing better to do. */
+export function aiNextAction(s: State): Action {
+  const m = getMemo(s);
+  const pid = s.current, p = s.players[pid];
+  if (++m.guard > 4000) return { type: 'endTurn' };
+  if (!p.research) {
+    const t = pickResearch(s, m);
+    if (t) return { type: 'research', tech: t };
+  }
+  for (const u of s.units) {
+    if (u.owner !== pid || !promoOwed(u)) continue;
+    const c = promoChoices(s, u);
+    if (c.length) return { type: 'promote', unit: u.id, promo: c[p.difficulty === 'easy' ? Math.floor(aiRand(m) * c.length) : 0].id };
+  }
+  const ca = cityPhase(s, m);
+  if (ca) return ca;
+  const occ = occupancy(s);
+  for (const u of s.units) {
+    if (u.owner !== pid || m.done.has(u.id)) continue;
+    let a: Action | null = null;
+    if (u.type === 'settler') a = settlerAction(s, m, u, occ);
+    else if (u.type === 'builder') a = builderAction(s, m, u, occ);
+    else if (unitDef(s, u).cls !== 'naval') a = soldierAction(s, m, u, occ);
+    if (a && !canDo(s, a)) {
+      if (a.type === 'move') m.moved.add(u.id);
+      return a;
+    }
+    m.done.add(u.id);
+  }
+  return { type: 'endTurn' };
+}
+

@@ -170,10 +170,11 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
   const rule = ruleOf(s, c.owner);
   const centreI = idx(s, c.x, c.y);
   const cy = tileYield(s, c.owner, s.tiles[centreI]);
-  add('food', 'City centre', Math.max(2, cy.food));
-  add('production', 'City centre', Math.max(1, cy.production));
+  add('food', 'City centre', Math.max(3, cy.food));
+  add('production', 'City centre', Math.max(2, cy.production));
   add('gold', 'City centre', Math.max(1, cy.gold));
   add('lore', 'City centre', 2);
+  add('lore', 'Population', Math.floor(c.size / 2));
   add('culture', 'City centre', 1);
   if (c.capital) {
     add('production', 'Capital', 1); add('gold', 'Capital', 2); add('lore', 'Capital', 1); add('culture', 'Capital', 1);
@@ -245,7 +246,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
   return { total, lines, worked, percent, percentLines, content, unrest };
 }
 
-export const growthNeeded = (c: City) => 12 + 6 * c.size;
+export const growthNeeded = (c: City) => 8 + 4 * c.size;
 export const cultureNeeded = (c: City) => 10 + 6 * c.claimed;
 export const tilePrice = (s: State, c: City, i: number) => 30 + 10 * dist(s, c.x, c.y, i % s.w, Math.floor(i / s.w));
 
@@ -325,4 +326,3 @@ export function fame(s: State, pid: number): number {
   const b = fameBreakdown(s, pid);
   return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards;
 }
-export { tileOwner, cityById, UNITS };
