@@ -1,21 +1,21 @@
-import { CIV_LIST, CIVS } from './engine/data';
+import { RACE_LIST, RACES } from './engine/data';
 import { hashSeed } from './engine/rng';
-import { STATE_VERSION, type CivId, type Difficulty, type State } from './engine/types';
+import { STATE_VERSION, type RaceId, type Difficulty, type State } from './engine/types';
 import type { KeyValue } from './platform/storage';
-import { BUNDLE_ID, civProductId } from './platform/store';
+import { BUNDLE_ID, raceProductId } from './platform/store';
 
-const PROFILE_KEY = 'meridian.profile';
-const MATCH_KEY = 'meridian.match';
+const PROFILE_KEY = 'meridian2.profile';
+const MATCH_KEY = 'meridian2.match';
 const DIFFS: Difficulty[] = ['easy', 'normal', 'hard'];
 
 export interface Profile {
   version: 1;
   owned: string[];
-  /** For each civilization, which difficulties have been won: [easy, normal, hard]. */
-  mastery: Partial<Record<CivId, boolean[]>>;
+  /** For each race, which difficulties have been won: [easy, normal, hard]. */
+  mastery: Partial<Record<RaceId, boolean[]>>;
   matches: number;
-  /** A locked civilization unlocked for one match by a rewarded ad. */
-  trial: CivId | null;
+  /** A locked race unlocked for one match by a rewarded ad. */
+  trial: RaceId | null;
   daily: { lastPlayed: string | null; streak: number; bestDate: string | null; best: number };
   settings: { sound: boolean; fast: boolean };
   tutorial: number;
@@ -46,13 +46,13 @@ export function loadProfile(kv: KeyValue): Profile {
 
 export const saveProfile = (kv: KeyValue, p: Profile) => kv.set(PROFILE_KEY, JSON.stringify(p));
 
-export function isUnlocked(p: Profile, civ: CivId): boolean {
-  return CIVS[civ].free || p.owned.includes(BUNDLE_ID) || p.owned.includes(civProductId(civ));
+export function isUnlocked(p: Profile, race: RaceId): boolean {
+  return RACES[race].free || p.owned.includes(BUNDLE_ID) || p.owned.includes(raceProductId(race));
 }
-export const canPlay = (p: Profile, civ: CivId) => isUnlocked(p, civ) || p.trial === civ;
+export const canPlay = (p: Profile, race: RaceId) => isUnlocked(p, race) || p.trial === race;
 export const adsRemoved = (p: Profile) => p.owned.length > 0;
-export const stars = (p: Profile, civ: CivId) => (p.mastery[civ] ?? []).filter(Boolean).length;
-export const totalStars = (p: Profile) => CIV_LIST.reduce((n, c) => n + stars(p, c), 0);
+export const stars = (p: Profile, race: RaceId) => (p.mastery[race] ?? []).filter(Boolean).length;
+export const totalStars = (p: Profile) => RACE_LIST.reduce((n, c) => n + stars(p, c), 0);
 
 export function localDate(d: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -64,8 +64,8 @@ function dayNumber(date: string): number {
   return Math.round(Date.UTC(y, m - 1, d) / 86400000);
 }
 
-export function dailyChallenge(date: string): { seed: number; civ: CivId; tag: string } {
-  return { seed: hashSeed(`meridian-daily-${date}`), civ: CIV_LIST[dayNumber(date) % CIV_LIST.length], tag: `daily:${date}` };
+export function dailyChallenge(date: string): { seed: number; race: RaceId; tag: string } {
+  return { seed: hashSeed(`meridian2-daily-${date}`), race: RACE_LIST[dayNumber(date) % RACE_LIST.length], tag: `daily:${date}` };
 }
 
 /** The streak as it stands today: it lapses if neither today nor yesterday was played. */
@@ -74,17 +74,17 @@ export function currentStreak(p: Profile, today: string): number {
   return dayNumber(today) - dayNumber(p.daily.lastPlayed) <= 1 ? p.daily.streak : 0;
 }
 
-export interface MatchResult { civ: CivId; difficulty: Difficulty; won: boolean; fame: number; tag?: string }
+export interface MatchResult { race: RaceId; difficulty: Difficulty; won: boolean; fame: number; tag?: string }
 
 /** Updates the profile for a finished match and returns how many new stars it earned. */
 export function recordResult(p: Profile, r: MatchResult): number {
   p.matches++;
   let gained = 0;
   if (r.won) {
-    const row = p.mastery[r.civ] ?? [false, false, false];
+    const row = p.mastery[r.race] ?? [false, false, false];
     const i = DIFFS.indexOf(r.difficulty);
     if (!row[i]) { row[i] = true; gained = 1; }
-    p.mastery[r.civ] = row;
+    p.mastery[r.race] = row;
   }
   if (r.tag?.startsWith('daily:')) {
     const date = r.tag.slice(6);

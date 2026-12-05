@@ -1,4 +1,4 @@
-// Phone-sized smoke test. Run `npm run build` first, then `npm run e2e`.
+// Phone- and desktop-sized smoke test. Run `npm run build` first, then `npm run e2e`.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -30,72 +30,106 @@ try {
   await page.waitForSelector('canvas.map');
   step('start a match');
 
+  const endTurn = async () => {
+    await page.click('#end-turn');
+    if ((await page.textContent('#end-turn')).includes('End?')) await page.click('#end-turn');
+  };
+  // found the capital with the settler
+  await game(() => { const { state: s, tap } = window.__meridian; const u = s.units.find((x) => x.owner === 0 && x.type === 'settler'); if (!document.querySelector('#found-city')) tap(u.x, u.y); if (!document.querySelector('#found-city')) tap(u.x, u.y); });
+  await page.click('#found-city');
+  assert.equal(await game(() => window.__meridian.state.cities.filter((c) => c.owner === 0).length), 1);
+  step('found a city');
+
+  await page.click('#open-city');
+  await page.click('#yield-food');
+  assert.ok(await page.locator('.breakdown .line').count() > 0);
+  await page.click('#build-warrior');
+  await page.click('#build-builder');
+  assert.equal(await game(() => window.__meridian.state.cities.find((c) => c.owner === 0).queue.length), 2);
+  await page.click('#down-0');
+  assert.equal(await game(() => window.__meridian.state.cities.find((c) => c.owner === 0).queue[0].id), 'builder');
+  await page.click('#remove-0');
+  step('queue, reorder and remove city production');
+
+  // a quarter is placed on the map
+  await game(() => { const { state: s, refresh } = window.__meridian; s.players[0].techs.push('runes'); const c = s.cities.find((x) => x.owner === 0); c.size = 4; refresh(); });
+  await page.click('#build-academy');
+  const spot = await game(() => window.__meridian.spots()[0]);
+  assert.ok(spot !== undefined, 'a place for the quarter');
+  await game(() => { const { state: s, tap, spots } = window.__meridian; const i = spots()[0]; tap(i % s.w, Math.floor(i / s.w)); });
+  assert.ok(await game(() => window.__meridian.state.cities.find((c) => c.owner === 0).queue.some((q) => q.kind === 'quarter' && q.id === 'academy')));
+  await page.click('#close-city');
+  step('place a quarter on the map');
+
   // move the warrior by tapping a highlighted tile on the canvas itself
   const move = await game(() => {
-    const { state: s, cam } = window.__meridian;
-    const u = s.units.find((x) => x.owner === 0);
+    const { state: s, cam, tap } = window.__meridian;
+    const u = s.units.find((x) => x.owner === 0 && x.type === 'warrior');
+    cam.x = u.x * 64 + 32; cam.y = u.y * 64 + 32;
+    tap(u.x, u.y);
+    if (!document.querySelector('#skip-unit')) tap(u.x, u.y);
     const r = document.querySelector('canvas.map').getBoundingClientRect();
-    const open = ['plains', 'forest', 'hills'];
     for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-      const x = u.x + dx, y = u.y + dy, t = s.tiles[y * s.w + x];
-      if (!t || !open.includes(t.terrain) || s.units.some((o) => o.x === x && o.y === y)) continue;
-      const px = r.left + r.width / 2 + ((x + 0.5) * 64 - cam.x) * cam.zoom, py = r.top + r.height / 2 + ((y + 0.5) * 64 - cam.y) * cam.zoom;
+      const x = (u.x + dx + s.w) % s.w, y = (u.y + dy + s.h) % s.h, t = s.tiles[y * s.w + x];
+      if (!['plains', 'grassland', 'desert', 'tundra'].includes(t.terrain) || t.feature || t.hills || s.cities.some((c) => c.x === x && c.y === y) || s.units.some((o) => o.x === x && o.y === y)) continue;
+      const px = r.left + r.width / 2 + dx * 64 * cam.zoom, py = r.top + r.height / 2 + dy * 64 * cam.zoom;
       return { id: u.id, x, y, px, py };
     }
   });
   assert.ok(move, 'a free tile next to the warrior');
   await page.touchscreen.tap(move.px, move.py);
-  const at = await game(() => { const u = window.__meridian.state.units.find((x) => x.owner === 0); return [u.x, u.y]; });
-  assert.deepEqual(at, [move.x, move.y]);
+  const where = (id) => page.evaluate((i) => { const u = window.__meridian.state.units.find((x) => x.id === i); return [u.x, u.y]; }, id);
+  assert.deepEqual(await where(move.id), [move.x, move.y]);
   step('move a unit by touch');
 
   await page.click('#tech');
-  await page.click('.tech.open');
-  assert.ok(await game(() => window.__meridian.state.players[0].research));
-  step('choose research');
+  await page.click('.tech.locked');
+  assert.ok(await game(() => { const p = window.__meridian.state.players[0]; return p.research && p.path.length > 0; }));
+  await page.click('#close-tech');
+  step('choose a research goal and queue the path');
 
-  await page.click('#end-turn');
-  if ((await page.textContent('#end-turn')).includes('End?')) await page.click('#end-turn');
-  await page.waitForFunction(() => window.__meridian.state.turn === 2 && window.__meridian.state.current === 0);
-  step('end a turn and let the computer play');
+  await endTurn();
+  await page.waitForFunction(() => window.__meridian.state.turn === 2 && window.__meridian.state.current === 0, null, { timeout: 30000 });
+  step('end a turn and let the computers play');
 
+  await page.waitForTimeout(1500);
   await page.reload();
   await page.click('#continue');
   await page.waitForSelector('canvas.map');
   assert.equal(await game(() => window.__meridian.state.turn), 2);
-  assert.deepEqual(await game(() => { const u = window.__meridian.state.units.find((x) => x.owner === 0); return [u.x, u.y]; }), [move.x, move.y]);
+  assert.deepEqual(await where(move.id), [move.x, move.y]);
   step('reload and continue');
 
-  // train from the city sheet
-  await game(() => { const s = window.__meridian.state; const c = s.cities.find((x) => x.owner === 0); window.__meridian.tap(c.x, c.y); if (!document.querySelector('#train-warrior')) window.__meridian.tap(c.x, c.y); });
-  await page.click('#train-warrior');
-  assert.equal(await game(() => window.__meridian.state.units.filter((x) => x.owner === 0).length), 2);
-  step('train a unit from the city sheet');
+  for (let t = 0; t < 4; t++) {
+    const turn = await game(() => window.__meridian.state.turn);
+    await endTurn(); if ((await page.textContent('#end-turn')).includes('End?')) await page.click('#end-turn');
+    await page.waitForFunction((n) => window.__meridian.state.turn === n + 1 && window.__meridian.state.current === 0, turn, { timeout: 30000 });
+  }
+  step('play several turns');
 
   // jump to the last turn and finish
-  await game(() => { window.__meridian.state.turn = 36; });
-  await page.click('#end-turn');
-  if ((await page.textContent('#end-turn')).includes('End?')) await page.click('#end-turn');
-  await page.waitForSelector('#result-title', { timeout: 15000 });
+  await game(() => { const s = window.__meridian.state; s.turn = s.maxTurns; });
+  await endTurn();
+  await page.waitForSelector('#result-title', { timeout: 30000 });
   step('reach the result screen');
 
   await page.click('#home');
   assert.equal(await page.locator('#continue').count(), 0);
   await page.click('#civs');
-  await page.click('#buy-vikings');
+  await page.click('#buy-orcs');
   assert.ok((await page.textContent('.testflag')).includes('Test purchase — no money is taken'));
   await page.click('#purchase-confirm');
-  await page.waitForSelector('#civ-vikings .owned');
+  await page.waitForSelector('#civ-orcs .owned');
   await page.reload();
   await page.click('#new-game');
-  await page.click('#pick-vikings');
-  assert.ok(await page.locator('#pick-vikings.sel').count());
-  assert.ok(await page.locator('#pick-maya.lock').count());
-  step('test purchase unlocks a civilization and survives a reload');
+  await page.click('#pick-orcs');
+  assert.ok(await page.locator('#pick-orcs.sel').count());
+  assert.ok(await page.locator('#pick-drakkull.lock').count());
+  step('test purchase unlocks a race and survives a reload');
 
   await page.click('#back'); await page.click('#civs');
-  await page.click('#try-maya');
-  await page.waitForSelector('#pick-maya.sel', { timeout: 8000 });
+  await page.click('#try-drakkull');
+  await page.waitForSelector('#pick-drakkull.sel', { timeout: 8000 });
   step('rewarded ad grants a one-match trial');
 
   // small screen: nothing spills sideways
@@ -106,6 +140,16 @@ try {
   const endBox = await page.locator('#end-turn').boundingBox();
   assert.ok(endBox.y + endBox.height <= 640 && endBox.x + endBox.width <= 360);
   step('fits a 360x640 screen');
+
+  // desktop: panels dock to the side and the keyboard works
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.keyboard.press('r');
+  await page.waitForSelector('.techtree');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.techtree').count(), 0);
+  const dock = await page.locator('.bottom').boundingBox();
+  assert.ok(dock.x > 800, 'the sheet docks right on a wide screen');
+  step('desktop layout and keyboard');
 
   assert.deepEqual(errors, []);
   console.log(`\n${steps.length} steps passed`);

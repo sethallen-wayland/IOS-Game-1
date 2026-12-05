@@ -92,7 +92,7 @@ describe('Orcs', () => {
   it('have Brutes, Raiders and the War pit', () => {
     const s = world(['orcs', 'humans']); const c = city(s, 0, 5, 5, 1); const h = city(s, 1, 15, 5, 1); tech(s, 0, 'riding', 'drill');
     const b = unit(s, 0, 'warrior', 5, 5);
-    expect([unitDef(s, b).strength, unitDef(s, b).upkeep]).toEqual([26, 0]);
+    expect([unitDef(s, b).strength, unitDef(s, b).upkeep]).toEqual([28, 0]);
     tile(s, 14, 5).improvement = 'farm'; const r = unit(s, 0, 'horseman', 14, 5);
     applyAction(s, { type: 'pillage', unit: r.id });
     expect([s.players[0].gold, r.moves, tile(s, 14, 5).pillaged]).toEqual([100, 4, true]);

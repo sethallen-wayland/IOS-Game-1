@@ -379,7 +379,7 @@ function pickTarget(s: State, m: Memo): City | null {
     for (const o of mine) { const d = f[idx(s, o.x, o.y)]; if (d >= 0 && d < near) near = d; }
     if (near === Infinity) continue;
     const walls = c.buildings.includes('walls');
-    const need = (c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 2 : 0) - (p.difficulty === 'hard' ? 1 : 0);
+    const need = (c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
     if (fighters < need) continue;
     const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1);
     if (v > bv) { bv = v; m.target = c; }

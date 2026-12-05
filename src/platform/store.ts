@@ -1,4 +1,4 @@
-import { CIV_LIST, CIVS } from '../engine/data';
+import { RACE_LIST, RACES } from '../engine/data';
 
 export interface Product { id: string; title: string; price: string; description: string }
 export type PurchaseResult = { ok: true; id: string } | { ok: false; reason: 'cancelled' | 'failed' };
@@ -11,13 +11,13 @@ export interface Store {
 }
 
 export const BUNDLE_ID = 'bundle.all';
-export const civProductId = (civ: string) => `civ.${civ}`;
+export const raceProductId = (race: string) => `race.${race}`;
 
 export const CATALOGUE: Product[] = [
-  ...CIV_LIST.filter((c) => !CIVS[c].free).map((c) => ({
-    id: civProductId(c), title: CIVS[c].name, price: '$1.99', description: `Play as ${CIVS[c].name}`,
+  ...RACE_LIST.filter((c) => !RACES[c].free).map((c) => ({
+    id: raceProductId(c), title: RACES[c].name, price: '$1.99', description: `Play as the ${RACES[c].name}`,
   })),
-  { id: BUNDLE_ID, title: 'All civilizations', price: '$5.99', description: 'Every civilization, including future ones' },
+  { id: BUNDLE_ID, title: 'All races', price: '$5.99', description: 'Every race, including future ones' },
 ];
 
 /**

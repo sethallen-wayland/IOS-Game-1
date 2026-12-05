@@ -264,7 +264,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     ruleText: 'Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 10 turns.',
     units: {
       horseman: { name: 'Raider', freePillage: true, note: 'Horseman that pillages without ending its move, for 50 gold' },
-      warrior: { name: 'Brute', strength: 26, upkeep: 0, note: 'Warrior with strength 26 and no upkeep' },
+      warrior: { name: 'Brute', strength: 28, upkeep: 0, note: 'Warrior with strength 28 and no upkeep' },
     },
     building: { replaces: 'barracks', name: 'War pit', desc: 'Units trained here start with 15 experience' },
     cities: ['Gorrak', 'Uzgul', 'Skarn', 'Mugdush', 'Bloodtusk', 'Drazh', 'Krull', 'Ashgor', 'Vorgath', 'Nazruk', 'Thokk', 'Grashna'],
@@ -306,7 +306,7 @@ export const RACES: Record<RaceId, RaceDef> = {
       drakerider: { name: 'Drake rider', note: 'Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana.' },
       scout: { name: 'Skywatcher', sight: 4, note: 'Scout that sees 4 tiles' },
     },
-    building: { replaces: 'barracks', name: 'Eyrie', desc: 'Raises the Drake rider limit by one' },
+    building: { replaces: 'barracks', name: 'Eyrie', desc: '+1 mana; raises the Drake rider limit by one', yields: { mana: 1 } },
     cities: ['Drakkmar', 'Skyreach', 'Vyrnhold', 'Ashwing', 'Talonspire', 'Cindergard', 'Wyrmrest', 'Karthuun', 'Emberclaw', 'Stormeyrie', 'Scalehaven', 'Fyrnok'],
   },
 };
