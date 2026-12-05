@@ -32,18 +32,18 @@ export interface View {
   now: number;
 }
 
-const INK = '#18211c';
+export const INK = '#18211c';
 const PAPER = '#10191b';
 const FOG = '#0e1719';
-const NEUTRAL_COLOR = '#8a8170';
-const TERRAIN: Record<Tile['terrain'], string> = {
+export const NEUTRAL_COLOR = '#8a8170';
+export const TERRAIN: Record<Tile['terrain'], string> = {
   grassland: '#7faf52', plains: '#b7b262', desert: '#dfc47c', tundra: '#b4c2bb', mountain: '#8f8778', coast: '#4ea6b6', ocean: '#2b6d92',
 };
-const RGB: Record<string, [number, number, number]> = {};
+export const RGB: Record<string, [number, number, number]> = {};
 for (const k in TERRAIN) { const h = TERRAIN[k as Tile['terrain']]; RGB[k] = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
 
 /** Small repeatable jitter so hand-drawn marks differ per tile but never flicker. */
-const jit = (i: number, k: number) => {
+export const jit = (i: number, k: number) => {
   const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
@@ -166,14 +166,14 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
   }
 }
 
-const RES_CODE: Record<Resource, string> = {
+export const RES_CODE: Record<Resource, string> = {
   grain: 'Gr', game: 'Ga', fish: 'Fi', stone: 'St', gems: 'Ge', silk: 'Si', wine: 'Wi', spice: 'Sp', pearls: 'Pe', incense: 'In',
   horses: 'Ho', iron: 'Ir', starmetal: 'Sm', crystal: 'Cr',
 };
-const RES_COLOR = { bonus: '#5d8a3c', luxury: '#8a4f9e', strategic: '#5b6470' };
-const IMP_CODE: Record<string, string> = { farm: 'F', mine: 'M', lumbercamp: 'L', pasture: 'P', camp: 'C', quarry: 'Q', plantation: 'Pl', boats: 'B', well: 'W' };
+export const RES_COLOR = { bonus: '#5d8a3c', luxury: '#8a4f9e', strategic: '#5b6470' };
+export const IMP_CODE: Record<string, string> = { farm: 'F', mine: 'M', lumbercamp: 'L', pasture: 'P', camp: 'C', quarry: 'Q', plantation: 'Pl', boats: 'B', well: 'W' };
 
-function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, fill: string, ink: string, square = false) {
+export function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, fill: string, ink: string, square = false) {
   ctx.fillStyle = fill; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
   ctx.beginPath();
   if (square) ctx.roundRect(x - 9, y - 8, 18, 16, 3); else ctx.arc(x, y, 9.5, 0, Math.PI * 2);
@@ -181,7 +181,7 @@ function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string
   ctx.fillStyle = ink; ctx.font = '700 10px -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 0.5);
 }
-function slash(ctx: CanvasRenderingContext2D, x: number, y: number) {
+export function slash(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.strokeStyle = '#b3261e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 9, y + 9); ctx.lineTo(x + 9, y - 9); ctx.stroke();
 }
 
@@ -256,8 +256,8 @@ function gloss(ctx: CanvasRenderingContext2D, square: boolean) {
   ctx.beginPath(); if (square) ctx.roundRect(-15, -15, 30, 30, 5.5); else ctx.arc(0, 0, 16.6, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 }
-const DARK_COLOR = '#2a1838', RAIDER_COLOR = '#6e3b22';
-function raceOfOwner(s: State, owner: number) { return owner === NEUTRAL ? null : RACES[s.players[owner].race]; }
+export const DARK_COLOR = '#2a1838', RAIDER_COLOR = '#6e3b22';
+export function raceOfOwner(s: State, owner: number) { return owner === NEUTRAL ? null : RACES[s.players[owner].race]; }
 
 function drawUnit(ctx: CanvasRenderingContext2D, s: State, u: Unit, px: number, py: number, mine: boolean, inCity: boolean) {
   const civ = isCivilian(u);
@@ -318,6 +318,15 @@ function drawCity(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, 
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.moveTo(hx - 2, hy); ctx.lineTo(hx + hw / 2, hy - 9); ctx.lineTo(hx + hw + 2, hy); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
+  ctx.restore();
+  cityBanner(ctx, s, c, px, py);
+}
+/** The name plate under a city, with its size, health and capital star. */
+export function cityBanner(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, py: number) {
+  const race = raceOfOwner(s, c.owner);
+  const color = race ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
+  ctx.save();
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
   ctx.font = '600 11px Georgia, "Times New Roman", serif';
   const w = Math.max(44, ctx.measureText(c.name).width + 30);
   const lx = px + TILE / 2 - w / 2, ly = py + TILE - 13;

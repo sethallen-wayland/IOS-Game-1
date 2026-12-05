@@ -1,0 +1,379 @@
+import * as THREE from 'three';
+import {
+  canSeeUnit, cityMaxHp, idx, isCivilian, NEUTRAL, RACES, UNITS, QUARTERS, RESOURCE_KIND, resourceVisible, tileYield,
+  type City, type State, type Tile, type Unit,
+} from '../engine';
+import {
+  badge, cityBanner, CUT, DARK_COLOR, IMP_CODE, INK, jit, NEUTRAL_COLOR, RAIDER_COLOR, RES_CODE, RES_COLOR, slash, TERRAIN, TILE, tokenCanvas, type View,
+} from './render';
+import { FOV, ground, project, rig, type Rig } from './view3d';
+
+export interface Stage {
+  draw(s: State, v: View, ctx: CanvasRenderingContext2D): void;
+  resize(w: number, h: number, dpr: number): void;
+  dispose(): void;
+}
+
+const C = CUT / TILE;
+const BG = 0x0e1719;
+const height = (t: Tile) => (t.terrain === 'ocean' ? -0.17 : t.terrain === 'coast' ? -0.1 : t.terrain === 'mountain' ? 0.12 : t.hills ? 0.13 : 0);
+const isWet = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean';
+
+/** Many copies of one shape, placed afresh each frame. */
+class Batch {
+  mesh: THREE.InstancedMesh;
+  n = 0;
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private sc = new THREE.Vector3();
+  private static UP = new THREE.Vector3(0, 1, 0);
+  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private cap: number) {
+    this.mesh = new THREE.InstancedMesh(geo, mat, cap);
+    this.mesh.frustumCulled = false;
+    this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    scene.add(this.mesh);
+  }
+  reset() { this.n = 0; }
+  add(x: number, y: number, z: number, sx: number, sy: number, sz: number, ry: number, c: THREE.Color) {
+    if (this.n >= this.cap) return;
+    this.q.setFromAxisAngle(Batch.UP, ry);
+    this.m.compose(this.p.set(x, y, z), this.q, this.sc.set(sx, sy, sz));
+    this.mesh.setMatrixAt(this.n, this.m);
+    this.mesh.setColorAt(this.n, c);
+    this.n++;
+  }
+  done() {
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+const HOUSES: [number, number][] = [[-0.2, -0.12], [0.06, -0.22], [0.24, -0.04], [-0.26, 0.12], [0.2, 0.2], [-0.04, 0.26], [0, 0.02]];
+
+/** Builds the 3D map view on a canvas, or returns null when the device cannot draw one. */
+export function createStage(canvas: HTMLCanvasElement): Stage | null {
+  let renderer: THREE.WebGLRenderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return null; }
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(BG);
+  const fog = new THREE.Fog(BG, 10, 40);
+  scene.fog = fog;
+  const camera = new THREE.PerspectiveCamera((FOV * 180) / Math.PI, 1, 0.1, 400);
+  scene.add(new THREE.HemisphereLight(0xdfeeff, 0x4a4436, 1.15));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 1.9);
+  sun.position.set(-0.55, 1, 0.5);
+  scene.add(sun);
+
+  const lambert = () => new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const oct = new THREE.CylinderGeometry(0.5 / Math.cos(Math.PI / 8), 0.5 / Math.cos(Math.PI / 8), 1, 8).rotateY(Math.PI / 8).translate(0, -0.5, 0);
+  const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const cone = (seg: number, turn = 0) => new THREE.ConeGeometry(1, 1, seg).rotateY(turn).translate(0, 0.5, 0);
+  const land = new Batch(scene, oct, lambert(), 5000);
+  const water = new Batch(scene, oct, new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 70, specular: 0x335566 }), 5000);
+  const fill = new Batch(scene, new THREE.BoxGeometry(C * Math.SQRT2, 1, C * Math.SQRT2).rotateY(Math.PI / 4).translate(0, -0.5, 0), lambert(), 5200);
+  const trees = new Batch(scene, cone(6), lambert(), 9000);
+  const peaks = new Batch(scene, cone(5, 0.4), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 1500);
+  const bumps = new Batch(scene, new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), lambert(), 3000);
+  const boxes = new Batch(scene, box, lambert(), 4000);
+  const roofs = new Batch(scene, cone(4, Math.PI / 4), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 3000);
+  const strips = new Batch(scene, box, lambert(), 6000);
+  const batches = [land, water, fill, trees, peaks, bumps, boxes, roofs, strips];
+
+  // unit pieces: a base, a standing coin and its painted face
+  const baseGeo = new THREE.CylinderGeometry(0.25, 0.29, 0.07, 20).translate(0, 0.035, 0);
+  const coinGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.06, 28).rotateX(Math.PI / 2);
+  const faceGeo = new THREE.CircleGeometry(0.25, 28).translate(0, 0, 0.032);
+  const hullGeo = new THREE.BoxGeometry(0.7, 0.1, 0.34).translate(0, 0.02, 0);
+  const hullMat = new THREE.MeshLambertMaterial({ color: 0x6b4f2e });
+  const plain = new Map<string, THREE.MeshLambertMaterial>(), faces = new Map<string, THREE.MeshBasicMaterial>();
+  const plainMat = (color: string) => {
+    let m = plain.get(color);
+    if (!m) plain.set(color, (m = new THREE.MeshLambertMaterial({ color })));
+    return m;
+  };
+  const faceMat = (type: Unit['type'], color: string, ink: string, spent: boolean) => {
+    const key = `${type}|${color}|${ink}|${spent}`;
+    let m = faces.get(key);
+    if (!m) {
+      const tex = new THREE.CanvasTexture(tokenCanvas(type, color, ink, 96));
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      faces.set(key, (m = new THREE.MeshBasicMaterial({ map: tex, color: spent ? 0x7d8587 : 0xffffff })));
+    }
+    return m;
+  };
+  interface Piece { g: THREE.Group; base: THREE.Mesh; coin: THREE.Mesh; face: THREE.Mesh; hull: THREE.Mesh }
+  const pieces: Piece[] = [];
+  const piece = (k: number): Piece => {
+    while (pieces.length <= k) {
+      const g = new THREE.Group(), tilt = new THREE.Group();
+      const base = new THREE.Mesh(baseGeo), coin = new THREE.Mesh(coinGeo), face = new THREE.Mesh(faceGeo), hull = new THREE.Mesh(hullGeo, hullMat);
+      tilt.add(coin, face); tilt.position.y = 0.32; tilt.rotation.x = -0.5;
+      g.add(base, tilt, hull); scene.add(g);
+      pieces.push({ g, base, coin, face, hull });
+    }
+    return pieces[k];
+  };
+
+  const col = new THREE.Color(), col2 = new THREE.Color();
+  const terrainColor: Record<string, THREE.Color> = {};
+  for (const k in TERRAIN) terrainColor[k] = new THREE.Color(TERRAIN[k as Tile['terrain']]);
+  const DARKTILE = new THREE.Color(0x15262a), CREAM = new THREE.Color(0xf1e6cc), STONE = new THREE.Color(0xa9a394), SNOW = new THREE.Color(0xf7f7f2);
+  const ROCK = new THREE.Color(0x8b8272), RIVER = new THREE.Color(0x3f9fc0), ROAD = new THREE.Color(0xcdb07a), TREE = new THREE.Color(0x2c6e3c), TREE2 = new THREE.Color(0x4a9450);
+  const MARSH = new THREE.Color(0x2f7a78), RUINED = new THREE.Color(0x8f8674);
+  let W = 1, Hh = 1;
+
+  function draw(s: State, v: View, ctx: CanvasRenderingContext2D): void {
+    const p = s.players[v.player];
+    const r: Rig = rig(v.cam, v.width, v.height);
+    camera.aspect = r.aspect; camera.position.set(r.cx, r.cy, r.cz); camera.lookAt(r.tx, 0, r.tz); camera.updateProjectionMatrix();
+    fog.near = r.dist * 1.5; fog.far = r.dist * 3;
+    const a = ground(v.cam, v.width, v.height, 0, 0), b = ground(v.cam, v.width, v.height, v.width, 0), c = ground(v.cam, v.width, v.height, 0, v.height);
+    const x0 = Math.floor(a.x / TILE) - 1, x1 = Math.floor(b.x / TILE) + 1, y0 = Math.floor(a.y / TILE) - 1, y1 = Math.floor(c.y / TILE) + 2;
+    const known = (i: number) => p.explored[i] === 1;
+    const owners = new Map<number, number>();
+    for (const cty of s.cities) owners.set(cty.id, cty.owner);
+    const ownerAt = (tx: number, ty: number): number | undefined => {
+      const i = idx(s, tx, ty), t = s.tiles[i];
+      if (t.city === undefined || !known(i) || (v.hidden && v.hidden[i])) return undefined;
+      return owners.get(t.city);
+    };
+    const colorOf = (o: number) => (o === NEUTRAL ? NEUTRAL_COLOR : RACES[s.players[o].race].color);
+    const cityAtI = new Map<number, City>();
+    for (const cty of s.cities) cityAtI.set(idx(s, cty.x, cty.y), cty);
+    const each = (f: (tx: number, ty: number, i: number) => void) => { for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty)); };
+    const hAt = (i: number) => (known(i) ? height(s.tiles[i]) : -0.06);
+    const lit = (i: number) => (v.vis[i] ? 1 : 0.6);
+    for (const bt of batches) bt.reset();
+
+    each((tx, ty, i) => {
+      const cx = tx + 0.5, cz = ty + 0.5;
+      if (!known(i)) { land.add(cx, -0.06, cz, 1, 0.6, 1, 0, DARKTILE); return; }
+      const t = s.tiles[i], h = height(t), k = lit(i);
+      col.copy(terrainColor[t.terrain]);
+      if (t.feature === 'forest') col.lerp(TREE, 0.25);
+      if (t.feature === 'marsh') col.lerp(MARSH, 0.5);
+      const o = ownerAt(tx, ty);
+      if (o !== undefined && v.lens.borders) col.lerp(col2.set(colorOf(o)), isWet(t) ? 0.08 : 0.16);
+      col.multiplyScalar(k);
+      (isWet(t) ? water : land).add(cx, h, cz, 0.985, 0.6, 0.985, 0, col);
+      const concealed = !!(v.hidden && v.hidden[i]);
+      const cty = cityAtI.get(i);
+      if (t.terrain === 'mountain') {
+        const pk: [number, number, number, number][] = [[0.36 + jit(i, 1) * 0.08, 0.42, 0.33, 0.7], [0.68, 0.62 + jit(i, 2) * 0.08, 0.26, 0.52]];
+        for (const [px, pz, rad, hi] of pk) {
+          peaks.add(tx + px, h, ty + pz, rad, hi, rad, jit(i, 3) * 3, col.copy(ROCK).multiplyScalar(k));
+          peaks.add(tx + px, h + hi * 0.6, ty + pz, rad * 0.42, hi * 0.41, rad * 0.42, jit(i, 3) * 3, col.copy(SNOW).multiplyScalar(k));
+        }
+      } else if (t.hills && !cty && !t.quarter) {
+        for (let n = 0; n < 3; n++) {
+          col.copy(terrainColor[t.terrain]).multiplyScalar(k * (0.92 + jit(i, n + 40) * 0.14));
+          bumps.add(tx + 0.25 + jit(i, n) * 0.5, h - 0.01, ty + 0.25 + jit(i, n + 7) * 0.5, 0.2 + jit(i, n + 2) * 0.08, 0.09 + jit(i, n + 5) * 0.05, 0.17, 0, col);
+        }
+      }
+      if (t.feature === 'forest' && !cty && !t.quarter) {
+        for (let n = 0; n < 7; n++) {
+          const px = tx + 0.14 + jit(i, n) * 0.72, pz = ty + 0.14 + jit(i, n + 9) * 0.72, sz = 0.8 + jit(i, n + 20) * 0.5;
+          col.copy(TREE).lerp(TREE2, jit(i, n + 30)).multiplyScalar(k);
+          trees.add(px, h, pz, 0.1 * sz, 0.26 * sz, 0.1 * sz, 0, col);
+          trees.add(px, h + 0.14 * sz, pz, 0.075 * sz, 0.22 * sz, 0.075 * sz, 0.5, col);
+        }
+      }
+      // rivers and roads: each tile lays the half that lies on it
+      const strip = (dx: number, dy: number, wd: number, c3: THREE.Color, lift: number) => {
+        const len = 0.5 * Math.hypot(dx, dy);
+        col.copy(c3).multiplyScalar(k);
+        strips.add(cx + dx * 0.25, h + lift, cz + dy * 0.25, len + wd * 0.5, 0.012, wd, -Math.atan2(dy, dx), col);
+      };
+      if (t.river) for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const nt = s.tiles[idx(s, tx + dx, ty + dy)]; if (nt.river || isWet(nt)) strip(dx, dy, 0.13, RIVER, 0.004); }
+      if (t.road) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]]) { const n = idx(s, tx + dx, ty + dy); if (s.tiles[n].road || cityAtI.has(n)) strip(dx, dy, 0.07, ROAD, 0.012); }
+      if (cty && !concealed) {
+        const race = cty.owner === NEUTRAL ? null : RACES[s.players[cty.owner].race];
+        const roof = col2.set(race ? race.color : cty.dark ? DARK_COLOR : NEUTRAL_COLOR).multiplyScalar(k);
+        const wall = cty.dark ? new THREE.Color(0x4a4058) : CREAM;
+        const n = Math.min(HOUSES.length, 2 + Math.floor(cty.size / 2));
+        for (let q = 0; q < n; q++) {
+          const [ox, oz] = HOUSES[q], big = q === HOUSES.length - 1 || (q === n - 1 && cty.capital);
+          const wv = big ? 0.2 : 0.16, hv = big ? 0.36 : 0.13 + jit(i, q) * 0.06;
+          boxes.add(cx + ox, h, cz + oz, wv, hv, wv, 0, col.copy(wall).multiplyScalar(k));
+          roofs.add(cx + ox, h + hv, cz + oz, wv * 0.92, big ? 0.24 : 0.13, wv * 0.92, 0, roof);
+        }
+        if (cty.buildings.includes('walls')) for (const [ox, oz, sx, sz] of [[0, -0.4, 0.86, 0.05], [0, 0.4, 0.86, 0.05], [-0.4, 0, 0.05, 0.86], [0.4, 0, 0.05, 0.86]])
+          boxes.add(cx + ox, h, cz + oz, sx, 0.1, sz, 0, col.copy(STONE).multiplyScalar(k));
+      } else if (t.quarter && !concealed && o !== undefined) {
+        const race = o === NEUTRAL ? null : RACES[s.players[o].race];
+        boxes.add(cx, h, cz, 0.42, 0.18, 0.34, 0, col.copy(t.pillaged ? RUINED : CREAM).multiplyScalar(k));
+        roofs.add(cx, h + 0.18, cz, 0.33, 0.16, 0.27, 0, col.set(t.pillaged ? '#6f685a' : race ? race.color : NEUTRAL_COLOR).multiplyScalar(k));
+      }
+    });
+    // the small squares between four octagons
+    for (let ty = y0; ty <= y1 + 1; ty++) for (let tx = x0; tx <= x1 + 1; tx++) {
+      let rr = 0, gg = 0, bb = 0, n = 0, h = 9, dim = 1;
+      for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+        const i = idx(s, tx + dx, ty + dy);
+        h = Math.min(h, hAt(i));
+        if (!known(i)) continue;
+        const cc = terrainColor[s.tiles[i].terrain]; rr += cc.r; gg += cc.g; bb += cc.b; n++;
+        dim = Math.min(dim, lit(i));
+      }
+      if (!n) fill.add(tx, -0.06, ty, 1, 0.6, 1, 0, DARKTILE);
+      else fill.add(tx, h, ty, 1, 0.6, 1, 0, col.setRGB((rr / n) * 0.9 * dim, (gg / n) * 0.9 * dim, (bb / n) * 0.9 * dim));
+    }
+    // units
+    const mil = new Map<number, Unit>(), civ = new Map<number, Unit>();
+    for (const u of s.units) if (canSeeUnit(s, v.player, u)) (isCivilian(u) ? civ : mil).set(idx(s, u.x, u.y), u);
+    let used = 0;
+    const shown: { u: Unit; x: number; y: number; z: number; sc: number; tx: number; ty: number }[] = [];
+    each((tx, ty, i) => {
+      if (!v.vis[i]) return;
+      const inCity = cityAtI.has(i);
+      if (inCity && v.hidden && v.hidden[i]) return;
+      for (const u of [civ.get(i), mil.get(i)]) {
+        if (!u) continue;
+        const cv = isCivilian(u), h = hAt(i) + (inCity ? 0 : 0);
+        const sc = cv ? 0.66 : inCity ? 0.8 : 1;
+        const x = tx + 0.5 + (cv ? -0.24 : inCity ? 0.24 : 0), z = ty + 0.5 + (cv ? 0.22 : inCity ? -0.24 : 0.06);
+        const pc = piece(used++);
+        const race = u.owner === NEUTRAL ? null : RACES[s.players[u.owner].race];
+        const color = race ? race.color : u.roams === 'thrall' ? DARK_COLOR : u.roams ? RAIDER_COLOR : NEUTRAL_COLOR;
+        const mine = u.owner === v.player, spent = mine && u.moves <= 0 && (cv || u.attacksLeft <= 0);
+        pc.g.visible = true; pc.g.position.set(x, Math.max(h, u.embarked ? -0.06 : h), z); pc.g.scale.setScalar(sc);
+        pc.base.material = plainMat(UNITS[u.type].hero ? '#d9a514' : color);
+        pc.coin.material = plainMat(color);
+        pc.face.material = faceMat(u.type, color, race ? race.ink : '#f4efe2', spent);
+        pc.hull.visible = u.embarked;
+        shown.push({ u, x, y: pc.g.position.y, z, sc, tx, ty });
+      }
+    });
+    for (let k = used; k < pieces.length; k++) pieces[k].g.visible = false;
+    for (const bt of batches) bt.done();
+    renderer.render(scene, camera);
+
+    // ---- labels, borders and markers, drawn flat over the scene ----
+    const dpr = ctx.canvas.width / Math.max(1, v.width);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, v.width, v.height);
+    const at = (X: number, Y: number, Z: number, f: (k: number) => void) => {
+      const q = project(r, X, Y, Z);
+      ctx.save(); ctx.translate(q.x, q.y); ctx.scale(q.k / TILE, q.k / TILE); f(q.k); ctx.restore();
+    };
+    const pts = (tx: number, ty: number, h: number, inset: number): [number, number][] => {
+      const a0 = inset, b0 = 1 - inset, c0 = C + inset * 0.4;
+      return ([[c0, a0], [1 - c0, a0], [b0, c0], [b0, 1 - c0], [1 - c0, b0], [c0, b0], [a0, 1 - c0], [a0, c0]] as [number, number][]).map(([ox, oz]) => {
+        const q = project(r, tx + ox, h, ty + oz); return [q.x, q.y] as [number, number];
+      });
+    };
+    const path = (tx: number, ty: number, h: number, inset: number) => { const q = pts(tx, ty, h, inset); ctx.beginPath(); q.forEach(([x, y], n) => (n ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+    const scale = (tx: number, ty: number) => project(r, tx + 0.5, 0, ty + 0.5).k / TILE;
+    const pulse = 0.5 + 0.5 * Math.sin(v.now / 220);
+    const detail = v.cam.zoom >= 0.45;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    each((tx, ty, i) => {
+      if (!known(i)) return;
+      const t = s.tiles[i], h = height(t) + 0.01, k = scale(tx, ty);
+      const o = ownerAt(tx, ty);
+      if (o !== undefined && v.lens.borders) {
+        const diff = (dx: number, dy: number) => ownerAt(tx + dx, ty + dy) !== o;
+        const q = pts(tx, ty, h, 0.04);
+        const seg = (m: number, n: number) => { ctx.moveTo(q[m][0], q[m][1]); ctx.lineTo(q[n][0], q[n][1]); };
+        ctx.strokeStyle = colorOf(o); ctx.lineWidth = 3.4 * k;
+        ctx.beginPath();
+        if (diff(0, -1)) seg(0, 1);
+        if (diff(1, 0)) seg(2, 3);
+        if (diff(0, 1)) seg(4, 5);
+        if (diff(-1, 0)) seg(6, 7);
+        if (diff(-1, -1) || diff(0, -1) || diff(-1, 0)) seg(7, 0);
+        if (diff(1, -1) || diff(0, -1) || diff(1, 0)) seg(1, 2);
+        if (diff(1, 1) || diff(0, 1) || diff(1, 0)) seg(3, 4);
+        if (diff(-1, 1) || diff(0, 1) || diff(-1, 0)) seg(5, 6);
+        ctx.stroke();
+      }
+      if (v.worked?.has(i)) at(tx + 0.5, h, ty + 0.5, () => { ctx.fillStyle = 'rgba(255,252,240,0.9)'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, 0, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+      if (v.moves?.has(i)) {
+        ctx.fillStyle = 'rgba(255,255,255,0.22)'; path(tx, ty, h, 0.07); ctx.fill();
+        at(tx + 0.5, h, ty + 0.5, () => { ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 4, 0, 0, Math.PI * 2); ctx.fill(); });
+      }
+      const sp = v.spots?.get(i);
+      if (sp !== undefined) {
+        ctx.fillStyle = 'rgba(240,199,94,0.5)'; path(tx, ty, h, 0.07); ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = 2 * k; ctx.stroke();
+        if (sp >= 0) at(tx + 0.5, h, ty + 0.5, () => { ctx.fillStyle = INK; ctx.font = '700 20px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(`+${sp}`, 0, 0); });
+      }
+      const cty = cityAtI.get(i), concealed = !!(v.hidden && v.hidden[i]);
+      if (cty && v.cityTargets.has(cty.id)) {
+        const hot = v.pending?.city === cty.id;
+        ctx.strokeStyle = hot ? '#ff5a3c' : '#e0492f'; ctx.lineWidth = (hot ? 5 : 3 + pulse) * k; path(tx, ty, h, 0.05); ctx.stroke();
+      }
+      if (detail && !cty) {
+        if (t.quarter && !concealed && o !== undefined) at(tx + 0.5, h + 0.2, ty + 0.5, () => {
+          ctx.fillStyle = INK; ctx.font = '700 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,236,214,0.9)'; const tx2 = QUARTERS[t.quarter!].name.slice(0, 2);
+          ctx.strokeText(tx2, 0, 10); ctx.fillText(tx2, 0, 10);
+          if (t.pillaged) slash(ctx, 0, 4);
+        });
+        if (t.resource && v.lens.resources && resourceVisible(s, v.player, t)) at(tx + 0.74, h, ty + 0.3, () => badge(ctx, 0, 0, RES_CODE[t.resource!], RES_COLOR[RESOURCE_KIND[t.resource!]], '#fff'));
+        if (t.ruin) at(tx + 0.27, h, ty + 0.74, () => badge(ctx, 0, 0, 'Ru', '#d8cfc0', INK));
+        if (t.lair) at(tx + 0.27, h, ty + 0.74, () => badge(ctx, 0, 0, 'La', RAIDER_COLOR, '#fff'));
+        if (t.improvement && !concealed) at(tx + 0.3, h, ty + 0.3, () => { badge(ctx, 0, 0, IMP_CODE[t.improvement!], t.pillaged ? '#b7ab95' : '#fffaf0', INK, true); if (t.pillaged) slash(ctx, 0, 0); });
+      }
+      if (v.lens.yields && detail && v.vis[i]) at(tx + 0.5, h, ty + 0.8, () => {
+        const y = tileYield(s, v.player, concealed ? { ...t, improvement: undefined, quarter: undefined } : t);
+        const parts = ([[y.food, '#3f7d2c'], [y.production, '#9a5a1c'], [y.gold, '#a8801c'], [y.mana, '#6b3fa0']] as [number, string][]).filter((q) => q[0] > 0);
+        ctx.font = '700 12px -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        parts.forEach(([n, cl], q) => {
+          const x = (q - (parts.length - 1) / 2) * 15;
+          ctx.fillStyle = 'rgba(255,250,235,0.92)'; ctx.beginPath(); ctx.arc(x, 0, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = cl; ctx.fillText(String(n), x, 0.5);
+        });
+      });
+      if (i === v.selected) {
+        ctx.strokeStyle = INK; ctx.lineWidth = 6 * k; path(tx, ty, h, 0.04); ctx.stroke();
+        ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 3 * k; ctx.stroke();
+      }
+    });
+    for (const q of shown) {
+      const { u } = q;
+      if (v.unitTargets.has(u.id)) {
+        const hot = v.pending?.unit === u.id, k = scale(q.tx, q.ty);
+        ctx.strokeStyle = hot ? '#ff5a3c' : '#e0492f'; ctx.lineWidth = (hot ? 5 : 3 + pulse) * k; path(q.tx, q.ty, q.y + 0.01, 0.09); ctx.stroke();
+      }
+      const mine = u.owner === v.player, cv = isCivilian(u);
+      if (u.hp < 100 || (u.fortified > 0 && !cv) || (mine && u.promos.length < [15, 45, 90].filter((x) => u.xp >= x).length)) at(q.x, q.y, q.z + 0.3 * q.sc, () => {
+        ctx.scale(q.sc, q.sc);
+        if (u.hp < 100) {
+          ctx.fillStyle = INK; ctx.fillRect(-16, -3, 32, 6);
+          ctx.fillStyle = u.hp > 60 ? '#5f9e4a' : u.hp > 30 ? '#d6a21f' : '#c2452f';
+          ctx.fillRect(-15, -2, (30 * Math.max(0, u.hp)) / 100, 4);
+        }
+        if (u.fortified > 0 && !cv) { ctx.fillStyle = '#e9e2cf'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-26, -6); ctx.lineTo(-18, -6); ctx.lineTo(-18, 1); ctx.quadraticCurveTo(-18, 5, -22, 7); ctx.quadraticCurveTo(-26, 5, -26, 1); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        if (mine && u.promos.length < [15, 45, 90].filter((x) => u.xp >= x).length) { ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(22, -8); ctx.lineTo(28, 4); ctx.lineTo(16, 4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      });
+    }
+    each((tx, ty, i) => {
+      const cty = cityAtI.get(i);
+      if (cty && known(i) && !(v.hidden && v.hidden[i])) at(tx + 0.5, height(s.tiles[i]), ty + 1.02, () => cityBanner(ctx, s, cty, -TILE / 2, -TILE + 6));
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const e of v.effects) {
+      const kk = (v.now - e.t0) / 900;
+      if (kk < 0 || kk > 1) continue;
+      each((tx, ty, i) => {
+        if (i !== e.i) return;
+        at(tx + 0.5, 0.75 + kk * 0.5, ty + 0.5, () => {
+          ctx.globalAlpha = 1 - kk * kk; ctx.font = '700 22px Georgia, serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#10191b'; ctx.fillStyle = e.color;
+          ctx.strokeText(e.text, 0, 0); ctx.fillText(e.text, 0, 0);
+        });
+      });
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  return {
+    draw,
+    resize(w, h, dpr) { W = w; Hh = h; renderer.setPixelRatio(dpr); renderer.setSize(Math.max(1, W), Math.max(1, Hh), false); },
+    dispose() {
+      for (const bt of batches) { bt.mesh.geometry.dispose(); (bt.mesh.material as THREE.Material).dispose(); }
+      for (const m of plain.values()) m.dispose();
+      for (const m of faces.values()) { m.map?.dispose(); m.dispose(); }
+      renderer.dispose();
+    },
+  };
+}

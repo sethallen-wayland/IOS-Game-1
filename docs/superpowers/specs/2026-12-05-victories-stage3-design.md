@@ -71,3 +71,11 @@ original dark framed style rather than a copy of any one game.
   it. Land has a bank and surf where water lies in front of it.
 - The world still wraps both ways, but the zoom now stops before the screen
   could show the same place twice.
+- Full 3D map (replaces the 2.5D drawing where the device supports it):
+  a real scene with a perspective camera looking north at 52 degrees.
+  Tiles are octagonal columns with height (sea lowest, hills and mountains
+  raised); peaks, pines, hills, houses, walls and quarters are simple solid
+  models; units are standing coin pieces on a base in their realm's colour.
+  Borders, labels, badges, health bars and markers are drawn flat on top.
+  Adds the three.js library. The 2.5D drawing remains as the fallback when
+  3D graphics are unavailable, and can be forced with `?flat` in the address.

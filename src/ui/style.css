@@ -72,6 +72,7 @@ button.toggle.on b { color: var(--good); }
 
 /* match */
 .match { position: fixed; inset: 0; display: flex; flex-direction: column; background: #0e1516; }
+canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; }
 canvas.map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .topbar { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: calc(6px + var(--safe-t)) 8px 6px 12px; background: var(--paper); border-bottom: 1.5px solid var(--edge); }
 .turn { font: 600 13px Georgia, serif; flex: 1; line-height: 1.15; }

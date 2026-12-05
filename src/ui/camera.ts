@@ -1,8 +1,9 @@
 import { TILE, TILT, type Camera } from './render';
+import { ground, leastZoom } from './view3d';
 
 /** Keeps the zoom close enough that the screen never shows more than one copy of the wrapping world. */
-export function fitZoom(cam: Camera, vw: number, vh: number, w: number, h: number): void {
-  const least = Math.max(0.3, vw / (w * TILE), vh / (h * TILE * TILT));
+export function fitZoom(cam: Camera, vw: number, vh: number, w: number, h: number, three = false): void {
+  const least = Math.max(0.3, three ? leastZoom(vw, vh, w, h) : Math.max(vw / (w * TILE), vh / (h * TILE * TILT)));
   cam.zoom = Math.min(Math.max(1.8, least), Math.max(least, cam.zoom));
 }
 
@@ -13,18 +14,20 @@ export function attachCamera(
   world: () => { w: number; h: number },
   onTap: (tx: number, ty: number, quick: boolean) => void,
   onChange: () => void,
+  three: () => boolean = () => false,
 ): () => void {
   const pts = new Map<number, { x: number; y: number }>();
   let moved = 0, pinch = 0, tapOk = false;
   const settle = () => {
     const b = world();
-    fitZoom(cam, el.clientWidth, el.clientHeight, b.w, b.h);
+    fitZoom(cam, el.clientWidth, el.clientHeight, b.w, b.h, three());
     const W = b.w * TILE, H = b.h * TILE;
     cam.x = ((cam.x % W) + W) % W;
     cam.y = ((cam.y % H) + H) % H;
   };
   const toWorld = (cx: number, cy: number) => {
     const r = el.getBoundingClientRect();
+    if (three()) return ground(cam, r.width, r.height, cx - r.left, cy - r.top);
     return { x: cam.x + (cx - r.left - r.width / 2) / cam.zoom, y: cam.y + (cy - r.top - r.height / 2) / cam.zoom / TILT };
   };
   const down = (e: PointerEvent) => {
@@ -41,7 +44,11 @@ export function attachCamera(
     p.x = e.clientX; p.y = e.clientY;
     if (pts.size === 1) {
       moved += Math.abs(dx) + Math.abs(dy);
-      if (moved > 10) { cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom / TILT; settle(); onChange(); }
+      if (moved > 10) {
+        if (three()) { const a = toWorld(p.x - dx, p.y - dy), b = toWorld(p.x, p.y); cam.x -= b.x - a.x; cam.y -= b.y - a.y; }
+        else { cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom / TILT; }
+        settle(); onChange();
+      }
     } else if (pts.size === 2) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);

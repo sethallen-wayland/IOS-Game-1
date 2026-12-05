@@ -13,6 +13,7 @@ import {
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
 import { attachCamera, fitZoom } from './camera';
+import { createStage } from './render3d';
 import { confirmButton, h, sleep } from './dom';
 import { draw, TILE, type Camera, type Effect, type Lens, type View } from './render';
 import { sfx } from './sound';
@@ -38,6 +39,10 @@ const YIELDS: YieldKey[] = ['food', 'production', 'gold', 'lore', 'culture', 'ma
 export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => void {
   const canvas = h('canvas.map');
   const ctx = canvas.getContext('2d')!;
+  // the 3D scene sits behind the flat canvas, which then carries only labels and markers
+  const glCanvas = h('canvas.gl');
+  const stage = /[?&]flat\b/.test(location.search) ? null : createStage(glCanvas);
+  const render = () => (stage ? stage.draw(s, view(), ctx) : draw(ctx, s, view()));
   const elTurn = h('div.turn'), elStats = h('div.statrow');
   const elHint = h('div.hint'), elSheet = h('div.sheet'), elToast = h('div.toast'), elBanner = h('div.banner'), elLens = h('div.lenses');
   const btnNotes = h('button.bell', { id: 'notes', onclick: () => openNotes() });
@@ -47,7 +52,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   const overlay = h('div.overlay.hidden');
   root.replaceChildren(
     h('div.match', null,
-      canvas,
+      stage ? glCanvas : null, canvas,
       h('div.topbar', null, elTurn, elStats, btnNotes,
         h('button.icon', { 'aria-label': T.match.menuLabel, id: 'menu', onclick: () => openMenu() }, h('span'), h('span'), h('span'))),
       elLens, elHint, elBanner, elToast,
@@ -93,10 +98,11 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     return o ? idx(s, o.x, o.y) : null;
   }
   function resize() {
-    fitZoom(cam, canvas.clientWidth, canvas.clientHeight, s.w, s.h);
+    fitZoom(cam, canvas.clientWidth, canvas.clientHeight, s.w, s.h, !!stage);
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     canvas.width = Math.round(canvas.clientWidth * dpr);
     canvas.height = Math.round(canvas.clientHeight * dpr);
+    stage?.resize(canvas.clientWidth, canvas.clientHeight, Math.min(2, dpr));
     paint();
   }
   function paint() {
@@ -106,7 +112,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (!alive) return;
       const now = performance.now();
       for (let i = effects.length - 1; i >= 0; i--) if (now - effects[i].t0 > 900) effects.splice(i, 1);
-      draw(ctx, s, view());
+      render();
       if (effects.length || unitTargets.size || cityTargets.size) paint();
     });
   }
@@ -336,7 +342,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     alive = false;
     clearTimeout(saveTimer);
     setTimeout(() => host.finished(s), 700);
-    draw(ctx, s, view());
+    render();
   }
 
   // ---------- refreshing ----------
@@ -872,7 +878,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
 
   // ---------- start ----------
-  const detach = attachCamera(canvas, cam, () => ({ w: s.w, h: s.h }), onTap, paint);
+  const detach = attachCamera(canvas, cam, () => ({ w: s.w, h: s.h }), onTap, paint, () => !!stage);
   const onResize = () => resize();
   const onKey = (e: KeyboardEvent) => {
     if (!alive || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -893,7 +899,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   function destroy() {
     alive = false; detach(); clearTimeout(saveTimer);
     window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide);
-    cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf); stage?.dispose();
   }
 
   resetAiMemo();
