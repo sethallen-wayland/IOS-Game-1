@@ -72,9 +72,9 @@ export function startTurn(s: State, pid: number): void {
       if (u.hp > before) u.healed = u.hp - before; else delete u.healed;
       if (!isCivilian(u)) u.fortified = Math.min(2, u.fortified + 1);
     } else { u.fortified = 0; delete u.healed; }
-    if (u.resting && u.hp >= 100) { delete u.resting; delete u.asleep; }
+    if (u.resting && u.hp >= 100) { delete u.resting; delete u.asleep; delete u.guard; }
     u.moved = false; u.attacked = false;
-    if (u.asleep && s.units.some((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) delete u.asleep;
+    if (u.asleep && u.guard && s.units.some((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { delete u.asleep; delete u.guard; delete u.resting; }
     u.attacksLeft = d.attacks ?? 1;
     u.moves = u.embarked ? EMBARKED_MOVE : d.move + promoSum(u, 'move');
     markExplored(s, pid, u.x, u.y, unitSight(s, u));

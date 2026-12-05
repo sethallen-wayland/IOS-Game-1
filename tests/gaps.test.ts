@@ -25,12 +25,16 @@ describe('holding a post', () => {
     expect(JSON.parse(JSON.stringify(s)).units.find((x: { id: number }) => x.id === u.id).asleep).toBe(true);
     applyAction(s, { type: 'move', unit: u.id, x: 8, y: 9 });
     expect(u.asleep).toBeUndefined();
-    applyAction(s, { type: 'sleep', unit: u.id });
+    expect(canDo(s, { type: 'sleep', unit: b.id, guard: true })).toBeTruthy();
+    const z = unit(s, 0, 'warrior', 8, 10);
+    applyAction(s, { type: 'sleep', unit: z.id });
+    applyAction(s, { type: 'sleep', unit: u.id, guard: true });
     startTurn(s, 0);
     expect(u.asleep).toBe(true);
-    unit(s, 1, 'warrior', 8, 11);
+    unit(s, 1, 'warrior', 8, 12);
     startTurn(s, 0);
-    expect(u.asleep).toBeUndefined();
+    expect(u.asleep).toBeUndefined(); expect(u.guard).toBeUndefined();
+    expect(z.asleep).toBe(true);
   });
 });
 

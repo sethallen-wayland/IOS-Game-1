@@ -183,7 +183,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   /** Skip a unit for this turn only. */
   function hold(u: Unit) { skipped.add(u.id); }
   /** Put a unit to sleep until it is woken, moved, or an enemy comes near. */
-  function sleepUnit(u: Unit) { if (myTurn() && act({ type: 'sleep', unit: u.id })) { sfx.tap(); selectNext(true); } }
+  function sleepUnit(u: Unit, guard = false) { if (myTurn() && act(guard ? { type: 'sleep', unit: u.id, guard: true } : { type: 'sleep', unit: u.id })) { sfx.tap(); selectNext(true); } }
   /** The player's units and city on one tile, in the order Swap steps through them. */
   function stack(i: number): Exclude<Sel, null>[] {
     const here = s.units.filter((u) => u.owner === ME && idx(s, u.x, u.y) === i);
@@ -517,7 +517,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       kids.push(h('p.stats', null, bits.join(' · ')));
       if (u.owner === ME && mine) {
         const st = T.match.status;
-        const tip = u.resting ? null : u.asleep ? st.asleep : u.exploring ? T.match.exploring : u.moves <= 0 ? st.spent : skipped.has(u.id) ? st.skipped
+        const tip = u.resting ? null : u.asleep ? (u.guard ? st.guarding : st.asleep) : u.exploring ? T.match.exploring : u.moves <= 0 ? st.spent : skipped.has(u.id) ? st.skipped
           : u.type === 'settler' ? st.settler : u.type === 'builder' ? st.builder : st.orders;
         if (tip) kids.push(h('p.tip', { id: 'unit-tip', class: canAct(u) ? 'todo' : '' }, tip));
       }
@@ -569,7 +569,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
           } }, u.exploring ? T.match.stopExplore : T.match.explore));
           if (u.hp < 100 && !u.resting) row.push(h('button.act', { id: 'rest', title: T.match.tip.rest, onclick: () => { if (act({ type: 'rest', unit: u.id })) { sfx.tap(); selectNext(true); } } }, T.match.rest(unitHealing(s, u).amount)));
           if (u.asleep) row.push(h('button.act', { id: 'wake', title: T.match.tip.wake, onclick: () => { if (act({ type: 'wake', unit: u.id })) { sfx.tap(); refresh(); } } }, T.match.wake));
-          else row.push(h('button.act', { id: 'sleep', title: T.match.tip.sleep, onclick: () => sleepUnit(u) }, T.match.sleep));
+          else { if (!isCivilian(u)) row.push(h('button.act', { id: 'fortify', title: T.match.tip.fortify, onclick: () => sleepUnit(u, true) }, T.match.fortify)); }
+          if (!u.asleep) row.push(h('button.act', { id: 'sleep', title: T.match.tip.sleep, onclick: () => sleepUnit(u) }, T.match.sleep));
           if (canAct(u)) row.push(h('button.act', { id: 'skip-unit', title: T.match.tip.skip, onclick: () => { hold(u); sfx.tap(); selectNext(true); } }, T.match.skipUnit));
           const sw = swapButton(); if (sw) row.push(sw);
           row.push(confirmButton('act', T.match.disband, T.match.disbandConfirm, () => { if (act({ type: 'disband', unit: u.id })) { sel = null; afterAction(); } }));
@@ -962,7 +963,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     else if (e.key === 'Enter') endTurn(e.shiftKey);
     else if (e.key === 'n' || e.key === 'N') selectNext(true);
     else if (e.key === 'r' || e.key === 'R') openTech();
-    else if (e.key === 'f' || e.key === 'F') { const u = sel?.kind === 'unit' ? unitById(s, sel.id) : undefined; if (u && u.owner === ME && !u.asleep) sleepUnit(u); }
+    else if (e.key === 'f' || e.key === 'F') { const u = sel?.kind === 'unit' ? unitById(s, sel.id) : undefined; if (u && u.owner === ME && !u.asleep) sleepUnit(u, !isCivilian(u)); }
     else return;
     e.preventDefault();
   };

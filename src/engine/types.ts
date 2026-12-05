@@ -66,6 +66,8 @@ export interface Unit {
   /** Told to explore on its own: it moves toward unknown land at the start of each of its owner's turns. */
   exploring?: boolean;
   /** Resting until healed: asleep, and woken at full health. */
+  /** Fortified on watch: asleep, but wakes when an enemy soldier comes within two tiles. */
+  guard?: boolean;
   resting?: boolean;
   /** Health regained at the start of its owner's current turn, for the interface to show. */
   healed?: number;
@@ -218,7 +220,7 @@ export type Action =
   | { type: 'move'; unit: number; x: number; y: number }
   | { type: 'attack'; unit: number; target: number }
   | { type: 'attackCity'; unit: number; city: number }
-  | { type: 'sleep'; unit: number }
+  | { type: 'sleep'; unit: number; guard?: boolean }
   | { type: 'wake'; unit: number }
   | { type: 'rest'; unit: number }
   | { type: 'explore'; unit: number; on: boolean }

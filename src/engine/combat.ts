@@ -15,7 +15,7 @@ export function fought(s: State, ...owners: number[]): void {
   for (const o of owners) if (o !== NEUTRAL) s.players[o].foughtTurn = s.turn;
 }
 function spendAttack(u: Unit, d: UnitDef): void {
-  u.attacked = true; u.fortified = 0; delete u.asleep;
+  u.attacked = true; u.fortified = 0; delete u.asleep; delete u.guard;
   u.attacksLeft--;
   if (u.attacksLeft <= 0 || d.ranged === 0) u.moves = u.attacksLeft > 0 ? Math.max(0, u.moves - 1) : 0;
 }

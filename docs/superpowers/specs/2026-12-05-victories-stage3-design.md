@@ -164,3 +164,5 @@ There was never a clock on a turn; the only timer was the turn limit shown in th
 - **Swap.** When a unit or city of yours shares its tile with others of yours, a Swap button steps through them (soldiers, then civilians, then the city).
 - **Production on the map.** Each of your cities shows what it is producing and the turns left under its name; a gold "Choose production" tag when idle.
 - **Rest.** The Heal button from the healing pass is now "Rest · +N", N being what the unit regains each turn where it stands. It rests until back to full health, then wakes. Healing already costs the turn: a unit that moves or attacks does not heal.
+
+**Fortify kept (asked for after the first pass).** Soldiers have both orders. Fortify digs in and keeps watch: the unit wakes when an enemy soldier comes within two tiles. Sleep stays asleep even then, until woken or moved. Civilians have Sleep only. Resting units keep watch like fortified ones. Both orders build the same defence bonus, since that comes from standing still.
