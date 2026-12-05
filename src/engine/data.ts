@@ -194,8 +194,8 @@ export interface GovernmentDef { id: string; name: string; desc: string }
 export const GOVERNMENTS: GovernmentDef[] = [
   { id: 'monarchy', name: 'Monarchy', desc: '+3 food, production, gold and culture in the capital' },
   { id: 'republic', name: 'Republic', desc: '+1 gold and +1 lore in every city' },
-  { id: 'warhost', name: 'Warhost', desc: 'Soldiers cost 15% less to train' },
-  { id: 'magocracy', name: 'Magocracy', desc: '+1 mana in every city, +1 spell cast a turn' },
+  { id: 'warhost', name: 'Warhost', desc: 'Soldiers cost 15% less to train; +1 food and +1 production in every city' },
+  { id: 'magocracy', name: 'Magocracy', desc: '+1 mana and +1 lore in every city, +1 spell cast a turn' },
 ];
 export const GOVERNMENT_BY_ID: Record<string, GovernmentDef> = Object.fromEntries(GOVERNMENTS.map((g) => [g.id, g]));
 export const GOVERNMENT_AGE = 1;
@@ -391,7 +391,7 @@ export const RACES: Record<RaceId, RaceDef> = {
       archer: { name: 'Skink skirmisher', move: 3, note: 'Archer with 3 moves' },
       swordsman: { name: 'Saurian', strength: 40, needs: {}, wetHeal: 10, note: 'Swordsman with strength 40, no iron, heals 10 more in marsh or coast' },
     },
-    building: { replaces: 'granary', name: 'Spawning pool', desc: '+2 food, +3 housing', yields: { food: 2 }, housing: 3 },
+    building: { replaces: 'granary', name: 'Spawning pool', desc: '+2 food, +2 housing', yields: { food: 2 }, housing: 2 },
     cities: ['Sszathra', 'Xlotl', 'Tzunak', 'Mirefang', 'Quetzara', 'Oxyl', 'Itzapan', 'Hssk', 'Chotec', 'Zlatan', 'Teptoq', 'Yaxil'],
   },
   halflings: {
@@ -411,7 +411,7 @@ export const RACES: Record<RaceId, RaceDef> = {
       drakerider: { name: 'Drake rider', note: 'Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana.' },
       scout: { name: 'Skywatcher', sight: 4, note: 'Scout that sees 4 tiles' },
     },
-    building: { replaces: 'barracks', name: 'Eyrie', desc: '+1 mana; raises the Drake rider limit by one', yields: { mana: 1 } },
+    building: { replaces: 'barracks', name: 'Eyrie', desc: '+1 mana, +2 production; raises the Drake rider limit by one', yields: { mana: 1, production: 2 } },
     cities: ['Drakkmar', 'Skyreach', 'Vyrnhold', 'Ashwing', 'Talonspire', 'Cindergard', 'Wyrmrest', 'Karthuun', 'Emberclaw', 'Stormeyrie', 'Scalehaven', 'Fyrnok'],
   },
 };

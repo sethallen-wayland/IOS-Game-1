@@ -177,7 +177,7 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
       const spots = quarterSpots(s, c, type);
       if (!spots.length) continue;
       let w = QUARTER_WEIGHT[type];
-      if (type === 'sanctum' && (p.race === 'darkelves' || p.race === 'drakkull')) w += 4;
+      if (type === 'sanctum') w += p.race === 'darkelves' ? 4 : p.race === 'drakkull' ? 2 : 0;
       if (type === 'market' && inc.gold < 5) w += 5;
       if (type === 'garrison' && p.race === 'orcs') w += 2;
       let bi = spots[0], bv = -1;
@@ -616,7 +616,7 @@ function nearSite(s: State, m: Memo, u: Unit, cities: City[]): number {
   return best;
 }
 const POLICY_ORDER: Record<string, string[]> = {
-  orcs: ['discipline', 'frontier', 'tradition', 'commerce'], drakkull: ['discipline', 'tradition', 'frontier', 'learning'],
+  orcs: ['tradition', 'frontier', 'discipline', 'commerce'], drakkull: ['tradition', 'frontier', 'learning', 'discipline'],
   darkelves: ['tradition', 'learning', 'masons', 'commerce'], halflings: ['commerce', 'caravans', 'tradition', 'patronage'],
 };
 const GOV_OF: Record<string, string> = { orcs: 'warhost', drakkull: 'warhost', darkelves: 'magocracy', dwarves: 'monarchy', elves: 'monarchy' };

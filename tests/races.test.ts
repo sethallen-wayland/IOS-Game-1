@@ -147,7 +147,7 @@ describe('Lizardfolk', () => {
     startTurn(s, 0); expect(sa.hp).toBe(70);
     expect(unitDef(s, unit(s, 0, 'archer', 1, 1)).move).toBe(3);
     c.buildings.push('granary');
-    expect(housing(s, c).lines).toContainEqual(['Spawning pool', 3]);
+    expect(housing(s, c).lines).toContainEqual(['Spawning pool', 2]);
     expect(cityYields(s, c).lines.food).toContainEqual(['Spawning pool', 2]);
   });
 });

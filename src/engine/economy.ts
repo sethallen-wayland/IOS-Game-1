@@ -246,7 +246,8 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
     // government, policies, wonders
     if (hasGov(s, c.owner, 'monarchy') && c.capital) { for (const k of ['food', 'production', 'gold', 'culture'] as YieldKey[]) add(k, 'Monarchy', 3); }
     if (hasGov(s, c.owner, 'republic')) { add('gold', 'Republic', 1); add('lore', 'Republic', 1); }
-    if (hasGov(s, c.owner, 'magocracy')) add('mana', 'Magocracy', 1);
+    if (hasGov(s, c.owner, 'magocracy')) { add('mana', 'Magocracy', 1); add('lore', 'Magocracy', 1); }
+    if (hasGov(s, c.owner, 'warhost')) { add('food', 'Warhost', 1); add('production', 'Warhost', 1); }
     if (c.capital && hasPolicy(s, c.owner, 'tradition')) { add('food', 'Tradition', 2); add('culture', 'Tradition', 2); }
     if (hasPolicy(s, c.owner, 'commerce') && activeQuarter(c, 'market')) add('gold', 'Commerce', 2);
     if (hasPolicy(s, c.owner, 'learning') && activeQuarter(c, 'academy')) add('lore', 'Learning', 2);
