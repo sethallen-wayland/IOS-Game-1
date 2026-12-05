@@ -1,4 +1,10 @@
-import { TILE, type Camera } from './render';
+import { TILE, TILT, type Camera } from './render';
+
+/** Keeps the zoom close enough that the screen never shows more than one copy of the wrapping world. */
+export function fitZoom(cam: Camera, vw: number, vh: number, w: number, h: number): void {
+  const least = Math.max(0.3, vw / (w * TILE), vh / (h * TILE * TILT));
+  cam.zoom = Math.min(Math.max(1.8, least), Math.max(least, cam.zoom));
+}
 
 /** Pan with one finger, pinch with two, tap to pick a tile. Mouse wheel zooms; right-click is the quick action. The map has no edges. */
 export function attachCamera(
@@ -12,14 +18,14 @@ export function attachCamera(
   let moved = 0, pinch = 0, tapOk = false;
   const settle = () => {
     const b = world();
-    cam.zoom = Math.min(1.8, Math.max(0.3, cam.zoom));
+    fitZoom(cam, el.clientWidth, el.clientHeight, b.w, b.h);
     const W = b.w * TILE, H = b.h * TILE;
     cam.x = ((cam.x % W) + W) % W;
     cam.y = ((cam.y % H) + H) % H;
   };
   const toWorld = (cx: number, cy: number) => {
     const r = el.getBoundingClientRect();
-    return { x: cam.x + (cx - r.left - r.width / 2) / cam.zoom, y: cam.y + (cy - r.top - r.height / 2) / cam.zoom };
+    return { x: cam.x + (cx - r.left - r.width / 2) / cam.zoom, y: cam.y + (cy - r.top - r.height / 2) / cam.zoom / TILT };
   };
   const down = (e: PointerEvent) => {
     if (e.button === 2) return;
@@ -35,7 +41,7 @@ export function attachCamera(
     p.x = e.clientX; p.y = e.clientY;
     if (pts.size === 1) {
       moved += Math.abs(dx) + Math.abs(dy);
-      if (moved > 10) { cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom; settle(); onChange(); }
+      if (moved > 10) { cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom / TILT; settle(); onChange(); }
     } else if (pts.size === 2) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);

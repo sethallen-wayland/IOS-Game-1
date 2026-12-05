@@ -4,6 +4,8 @@ import {
 } from '../engine';
 
 export const TILE = 64;
+/** The map is seen from above and a little to the south: the ground is foreshortened, things on it stand upright. */
+export const TILT = 0.72;
 /** How much of each corner an octagon gives up; the gaps form small squares between four tiles. */
 export const CUT = TILE / (2 + Math.SQRT2);
 export interface Camera { x: number; y: number; zoom: number }
@@ -62,21 +64,40 @@ function shade(ctx: CanvasRenderingContext2D): CanvasGradient {
   g.addColorStop(0, 'rgba(255,255,235,0.22)'); g.addColorStop(0.45, 'rgba(255,255,235,0)'); g.addColorStop(1, 'rgba(10,25,30,0.24)');
   return (SHADE = g);
 }
-function drawTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, ox: number, oy: number) {
+/** Paints a tile's ground, or with `tall` only what stands up from it (peaks and trees). */
+function trees(ctx: CanvasRenderingContext2D, i: number, px: number, py: number) {
+  const list: [number, number][] = [];
+  for (let k = 0; k < 6; k++) list.push([px + 12 + jit(i, k) * 40, py + 22 + jit(i, k + 9) * 34]);
+  list.sort((a, b) => a[1] - b[1]);
+  for (const [x, y] of list) {
+    ctx.fillStyle = 'rgba(10,25,15,0.3)';
+    ctx.beginPath(); ctx.ellipse(x + 3, y + 1, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5a4126'; ctx.fillRect(x - 1, y - 5, 2.4, 6);
+    ctx.fillStyle = '#245a31';
+    ctx.beginPath(); ctx.moveTo(x - 7, y - 4); ctx.lineTo(x, y - 17); ctx.lineTo(x + 7, y - 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2f7340';
+    ctx.beginPath(); ctx.moveTo(x - 5.5, y - 10); ctx.lineTo(x, y - 21); ctx.lineTo(x + 5.5, y - 10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#4c9a52';
+    ctx.beginPath(); ctx.moveTo(x - 5.5, y - 10); ctx.lineTo(x, y - 21); ctx.lineTo(x - 0.5, y - 10); ctx.closePath(); ctx.fill();
+  }
+}
+function drawTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, ox: number, oy: number, tall = false) {
   ctx.translate(ox, oy);
-  paintTerrain(ctx, t, i, 0, 0);
+  paintTerrain(ctx, t, i, 0, 0, tall);
   ctx.translate(-ox, -oy);
 }
-function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: number, py: number) {
-  ctx.fillStyle = TERRAIN[t.terrain];
-  octagon(ctx, px, py); ctx.fill();
-  ctx.fillStyle = shade(ctx); ctx.fill();
+function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: number, py: number, tall: boolean) {
+  if (!tall) {
+    ctx.fillStyle = TERRAIN[t.terrain];
+    octagon(ctx, px, py); ctx.fill();
+    ctx.fillStyle = shade(ctx); ctx.fill();
+  }
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.2;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   if (t.terrain === 'mountain') {
-    for (let k = 0; k < 2; k++) {
+    if (tall) for (let k = 0; k < 2; k++) {
       const x = px + 6 + k * 20 + jit(i, k) * 6, y = py + 52 - k * 5, w = 30, hgt = 34 - k * 4;
       ctx.fillStyle = 'rgba(10,20,22,0.25)';
       ctx.beginPath(); ctx.ellipse(x + w / 2 + 4, y, w / 2 + 3, 4, 0, 0, Math.PI * 2); ctx.fill();
@@ -91,6 +112,7 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
     return;
   }
   if (t.terrain === 'coast' || t.terrain === 'ocean') {
+    if (tall) return;
     ctx.strokeStyle = '#ffffff';
     ctx.globalAlpha = t.terrain === 'ocean' ? 0.16 : 0.3;
     for (let k = 0; k < 2; k++) {
@@ -98,6 +120,10 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
       ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 5, y - 5, x + 10, y); ctx.quadraticCurveTo(x + 15, y + 5, x + 20, y); ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    return;
+  }
+  if (tall) {
+    if (t.feature === 'forest') trees(ctx, i, px, py);
     return;
   }
   if (t.terrain === 'desert') {
@@ -127,15 +153,7 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
     }
   }
   if (t.feature === 'forest') {
-    for (let k = 0; k < 5; k++) {
-      const x = px + 13 + jit(i, k) * 38, y = py + 18 + jit(i, k + 9) * 32;
-      ctx.fillStyle = 'rgba(10,25,15,0.3)';
-      ctx.beginPath(); ctx.ellipse(x + 2, y + 5, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#2f6b3a';
-      ctx.beginPath(); ctx.arc(x, y - 4, 7.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#4c8f4a';
-      ctx.beginPath(); ctx.arc(x - 2, y - 6, 4.5, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.fillStyle = 'rgba(20,60,30,0.28)'; octagon(ctx, px, py, 5); ctx.fill();
   } else if (t.feature === 'marsh') {
     ctx.fillStyle = 'rgba(40,110,120,0.4)';
     octagon(ctx, px, py, 6); ctx.fill();
@@ -349,10 +367,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   const dpr = ctx.canvas.width / Math.max(1, v.width);
   const z = v.cam.zoom * dpr;
-  ctx.setTransform(z, 0, 0, z, (v.width / 2) * dpr - v.cam.x * z, (v.height / 2) * dpr - v.cam.y * z);
+  ctx.setTransform(z, 0, 0, z * TILT, (v.width / 2) * dpr - v.cam.x * z, (v.height / 2) * dpr - v.cam.y * z * TILT);
+  /** Draws something standing on a tile: full height, feet on the tile's lower edge. */
+  const up = (py: number, f: () => void) => {
+    ctx.save(); ctx.translate(0, py + TILE); ctx.scale(1, 1 / TILT); ctx.translate(0, -(py + TILE));
+    f(); ctx.restore();
+  };
 
   const x0 = Math.floor((v.cam.x - v.width / 2 / v.cam.zoom) / TILE), x1 = Math.floor((v.cam.x + v.width / 2 / v.cam.zoom) / TILE);
-  const y0 = Math.floor((v.cam.y - v.height / 2 / v.cam.zoom) / TILE), y1 = Math.floor((v.cam.y + v.height / 2 / v.cam.zoom) / TILE);
+  const y0 = Math.floor((v.cam.y - v.height / 2 / v.cam.zoom / TILT) / TILE), y1 = Math.floor((v.cam.y + v.height / 2 / v.cam.zoom / TILT) / TILE) + 1;
   const owners = new Map<number, number>();
   for (const c of s.cities) owners.set(c.id, c.owner);
   const known = (i: number) => p.explored[i] === 1;
@@ -398,6 +421,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     }
     ctx.strokeStyle = 'rgba(8,20,22,0.22)'; ctx.lineWidth = 1;
     octagon(ctx, px, py, 0.5); ctx.stroke();
+    if (detail && (t.terrain === 'coast' || t.terrain === 'ocean')) {
+      const ni = idx(s, tx, ty - 1), nt = s.tiles[ni];
+      if (known(ni) && nt.terrain !== 'coast' && nt.terrain !== 'ocean') {
+        // the land behind stands above the water: a bank and a line of surf
+        ctx.fillStyle = '#5b4a33'; ctx.fillRect(px + CUT, py, TILE - 2 * CUT, 7);
+        ctx.fillStyle = 'rgba(10,30,40,0.3)'; ctx.fillRect(px + CUT, py + 7, TILE - 2 * CUT, 5);
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(px + CUT + 2, py + 7, TILE - 2 * CUT - 4, 1.6);
+      }
+    }
   });
   // rivers and roads
   const link = (flag: (t: Tile) => boolean | undefined, style: () => void, diag: boolean) => {
@@ -424,13 +456,14 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
 
   const cityAtI = new Map<number, City>();
   for (const c of s.cities) cityAtI.set(idx(s, c.x, c.y), c);
+  if (detail) each((tx, ty, i, px, py) => { if (known(i) && !cityAtI.has(i) && !s.tiles[i].quarter) up(py, () => drawTerrain(ctx, s.tiles[i], i, px, py, true)); });
   // resources, improvements, quarters, borders
   each((tx, ty, i, px, py) => {
     if (!known(i)) return;
     const t = s.tiles[i];
     const concealed = !!(v.hidden && v.hidden[i]);
     const o = ownerAt(tx, ty);
-    if (detail && !cityAtI.has(i)) {
+    if (detail && !cityAtI.has(i)) up(py, () => {
       if (t.quarter && !concealed && o !== undefined) { const r = o === NEUTRAL ? null : RACES[s.players[o].race]; drawQuarter(ctx, t, r ? r.color : NEUTRAL_COLOR, r ? r.ink : '#fff', px, py); }
       if (t.resource && v.lens.resources && resourceVisible(s, v.player, t))
         badge(ctx, px + TILE - 19, py + 19, RES_CODE[t.resource], RES_COLOR[RESOURCE_KIND[t.resource]], '#fff');
@@ -440,8 +473,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
         badge(ctx, px + 19, py + 19, IMP_CODE[t.improvement], t.pillaged ? '#b7ab95' : '#fffaf0', INK, true);
         if (t.pillaged) slash(ctx, px + 19, py + 19);
       }
-    }
-    if (v.lens.yields && detail && v.vis[i]) {
+    });
+    if (v.lens.yields && detail && v.vis[i]) up(py, () => {
       const y = tileYield(s, v.player, v.hidden && v.hidden[i] ? { ...t, improvement: undefined, quarter: undefined } : t);
       const parts: [number, string][] = [[y.food, '#3f7d2c'], [y.production, '#9a5a1c'], [y.gold, '#a8801c'], [y.mana, '#6b3fa0']];
       let k = 0;
@@ -452,7 +485,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
         ctx.fillStyle = 'rgba(255,250,235,0.9)'; ctx.beginPath(); ctx.arc(x, yy, 7, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = col; ctx.fillText(String(n), x, yy + 0.5); k++;
       }
-    }
+    });
     if (o === undefined || !v.lens.borders) return;
     ctx.strokeStyle = colorOf(o);
     ctx.lineWidth = 3.5; ctx.lineCap = 'round';
@@ -471,7 +504,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   });
   each((tx, ty, i, px, py) => {
     const c = cityAtI.get(i);
-    if (c && known(i) && !(v.hidden && v.hidden[i])) drawCity(ctx, s, c, px, py);
+    if (c && known(i) && !(v.hidden && v.hidden[i])) up(py, () => drawCity(ctx, s, c, px, py));
   });
   // haze over land that is known but not in sight
   ctx.fillStyle = 'rgba(8,16,20,0.38)';
@@ -494,7 +527,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     ctx.fillStyle = 'rgba(240,199,94,0.55)'; octagon(ctx, px, py, 4); ctx.fill();
     ctx.strokeStyle = INK; ctx.lineWidth = 2; octagon(ctx, px, py, 4); ctx.stroke();
     ctx.fillStyle = INK; ctx.font = '700 20px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (n >= 0) ctx.fillText(`+${n}`, px + TILE / 2, py + TILE / 2);
+    if (n >= 0) up(py, () => ctx.fillText(`+${n}`, px + TILE / 2, py + TILE / 2));
   });
   // units
   const mil = new Map<number, Unit>(), civ = new Map<number, Unit>();
@@ -505,6 +538,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     const inCity = cityAtI.has(i);
     const veiled = inCity && !!(v.hidden && v.hidden[i]);
     const c = veiled ? undefined : civ.get(i), m = veiled ? undefined : mil.get(i);
+    up(py, () => {
     if (c) drawUnit(ctx, s, c, px, py, c.owner === v.player, inCity);
     if (m) drawUnit(ctx, s, m, px, py, m.owner === v.player, inCity);
     if (m && v.unitTargets.has(m.id)) {
@@ -512,6 +546,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
       ctx.strokeStyle = hot ? '#8c1c1c' : '#c2452f'; ctx.lineWidth = hot ? 5 : 3 + pulse;
       ctx.beginPath(); ctx.arc(px + TILE / 2 + (inCity ? 14 : 0), py + TILE / 2 + (inCity ? -15 : 0), inCity ? 20 : 25, 0, Math.PI * 2); ctx.stroke();
     }
+    });
     const city = cityAtI.get(i);
     if (city && v.cityTargets.has(city.id)) {
       const hot = v.pending?.city === city.id;
@@ -534,7 +569,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
       ctx.globalAlpha = 1 - k * k;
       ctx.font = '700 22px Georgia, serif';
       ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = e.color;
-      ctx.strokeText(e.text, px + TILE / 2, py + 8 - k * 26); ctx.fillText(e.text, px + TILE / 2, py + 8 - k * 26);
+      up(py, () => { ctx.strokeText(e.text, px + TILE / 2, py + 8 - k * 26); ctx.fillText(e.text, px + TILE / 2, py + 8 - k * 26); });
     });
   }
   ctx.globalAlpha = 1;

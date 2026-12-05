@@ -66,3 +66,8 @@ original dark framed style rather than a copy of any one game.
   tokens, dark city banners, a gold selection ring.
 - No rules changed. Everything is still drawn in code; there are no image
   files.
+- 2.5D view: the ground is foreshortened (seen from the south, tilt 0.72)
+  while peaks, trees, cities, quarters, units and labels stand upright on
+  it. Land has a bank and surf where water lies in front of it.
+- The world still wraps both ways, but the zoom now stops before the screen
+  could show the same place twice.

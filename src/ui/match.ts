@@ -12,7 +12,7 @@ import {
   type Action, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
-import { attachCamera } from './camera';
+import { attachCamera, fitZoom } from './camera';
 import { confirmButton, h, sleep } from './dom';
 import { draw, TILE, type Camera, type Effect, type Lens, type View } from './render';
 import { sfx } from './sound';
@@ -93,6 +93,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     return o ? idx(s, o.x, o.y) : null;
   }
   function resize() {
+    fitZoom(cam, canvas.clientWidth, canvas.clientHeight, s.w, s.h);
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     canvas.width = Math.round(canvas.clientWidth * dpr);
     canvas.height = Math.round(canvas.clientHeight * dpr);
