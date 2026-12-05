@@ -258,3 +258,45 @@ describe('exploring on its own', () => {
     expect(exploreStep(s, u)).toBeNull();
   });
 });
+
+describe('healing', () => {
+  it('heals a resting unit by where it stands, most of all in a city with a Garrison', async () => {
+    const { unitHealing, startTurn } = await import('../src/engine');
+    const s = world(); const c = city(s, 0, 5, 5);
+    const u = unit(s, 0, 'warrior', 5, 5), f = unit(s, 0, 'warrior', 15, 15);
+    expect(unitHealing(s, u)).toEqual({ amount: 20, where: 'city' });
+    expect(unitHealing(s, f)).toEqual({ amount: 10, where: 'field' });
+    c.quarters.push({ type: 'garrison', x: 6, y: 5 } as any);
+    expect(unitHealing(s, u)).toEqual({ amount: 30, where: 'garrison' });
+    u.hp = 50; f.hp = 50; f.moved = true;
+    startTurn(s, 0);
+    expect(u.hp).toBe(80); expect(u.healed).toBe(30);
+    expect(f.hp).toBe(50); expect(f.healed).toBeUndefined();
+  });
+  it('rests a unit until it is whole, then wakes it', async () => {
+    const { startTurn } = await import('../src/engine');
+    const s = world(); const u = unit(s, 0, 'warrior', 15, 15);
+    expect(canDo(s, { type: 'rest', unit: u.id })).toMatch(/full health/);
+    u.hp = 85;
+    applyAction(s, { type: 'rest', unit: u.id });
+    expect(u.asleep).toBe(true); expect(u.resting).toBe(true);
+    startTurn(s, 0);
+    expect(u.hp).toBe(95); expect(u.asleep).toBe(true);
+    startTurn(s, 0);
+    expect(u.hp).toBe(100); expect(u.asleep).toBeUndefined(); expect(u.resting).toBeUndefined();
+  });
+  it('repairs a city faster behind Walls and with soldiers inside, and not while under attack', async () => {
+    const { cityRepair, startTurn, underAttack } = await import('../src/engine');
+    const s = world(); const c = city(s, 0, 5, 5);
+    expect(cityRepair(s, c)).toBe(20);
+    c.buildings.push('walls'); unit(s, 0, 'warrior', 5, 5);
+    expect(cityRepair(s, c)).toBe(40);
+    c.hp = 100; c.hitTurn = s.turn;
+    expect(underAttack(s, c)).toBe(true);
+    startTurn(s, 0);
+    expect(c.hp).toBe(100);
+    c.hitTurn = s.turn - 2;
+    startTurn(s, 0);
+    expect(c.hp).toBe(140); expect(c.repaired).toBe(40);
+  });
+});

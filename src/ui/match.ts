@@ -8,7 +8,7 @@ import {
   unitById, unitDef, unitDefFor, UNITS, unitRange, upgradeBlock, upgradeCost, visibleTiles, waitBlock, XP_LEVELS, ruleOf, promoSum,
   adoptBlock, ALLY_AT, armyStrength, atWar, cityStates, declareBlock, FRIEND_AT, giftBlock, giftCost, giftInfluence, governBlock, GOVERNMENT_AGE, GOVERNMENTS,
   hasMet, hostile, offerFrom, peaceBlock, POLICIES, policyCost, routeCapacity, routeFrom, routesOf, routeTargets, routeYield, standing, STATE_KINDS,
-  truceUntil, warOf, WONDER_FAME, wonderCity, WONDERS, GREAT_WORK, WONDER_BY_ID, EARLY_VICTORIES, victoryProgress,
+  truceUntil, warOf, unitHealing, cityRepair, underAttack, WONDER_FAME, wonderCity, WONDERS, GREAT_WORK, WONDER_BY_ID, EARLY_VICTORIES, victoryProgress,
   type Action, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
@@ -353,6 +353,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     skipped.clear(); endArmed = false;
     const mine = s.log.filter((l) => l.turn === s.turn && l.player === ME);
     if (mine.length && s.turn > 1) toast(mine.slice(-2).map((l) => l.text).join(' · '));
+    // show what rest and repairs gave back
+    const now = performance.now();
+    for (const u of s.units) if (u.owner === ME && u.healed) effects.push({ i: idx(s, u.x, u.y), text: `+${u.healed}`, color: '#7ddc6a', t0: now });
+    for (const c of s.cities) if (c.owner === ME && c.repaired) effects.push({ i: idx(s, c.x, c.y), text: `+${c.repaired}`, color: '#7ddc6a', t0: now + 150 });
     runExplorers();
     selectNext(false);
     refresh();
@@ -479,6 +483,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (u.embarked) bits.push(T.match.embarked);
       if (u.fortified && d.cls !== 'civilian') bits.push(T.match.fortified(u.fortified * 3));
       kids.push(h('p.stats', null, bits.join(' · ')));
+      if (u.owner === ME && u.hp < 100) { const hl = unitHealing(s, u); kids.push(h('p.note', null, (u.resting ? `${T.match.resting} ` : '') + T.match.heals(hl.amount, T.match.healWhere[hl.where]))); }
       if (u.owner === ME && d.cls !== 'civilian') {
         const lvl = levelEarned(u);
         kids.push(h('p.stats', null, T.match.xp(u.xp, lvl, XP_LEVELS[lvl] ?? null) + (u.promos.length ? ` · ${u.promos.map((id) => PROMO_BY_ID[id].name).join(', ')}` : '')));
@@ -524,6 +529,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
             sfx.tap();
             if (u.exploring) { runExplorers(); selectNext(true); } else refresh();
           } }, u.exploring ? T.match.stopExplore : T.match.explore));
+          if (u.hp < 100 && !u.resting) row.push(h('button.act', { id: 'rest', onclick: () => { if (act({ type: 'rest', unit: u.id })) { sfx.tap(); selectNext(true); } } }, T.match.rest));
           if (u.moves > 0) row.push(h('button.act', { id: 'skip-unit', onclick: () => { hold(u); sfx.tap(); selectNext(true); } }, d.cls === 'civilian' ? T.match.skipUnit : T.match.fortify));
           row.push(confirmButton('act', T.match.disband, T.match.disbandConfirm, () => { if (act({ type: 'disband', unit: u.id })) { sel = null; afterAction(); } }));
           kids.push(h('div.row', null, row));
@@ -533,7 +539,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const c = cityById(s, sel.id)!;
       kids.push(h('div.head', null, h('h3', null, c.name), c.dark ? sideTag(T.match.shadow, '#2a1838') : raceTag(c.owner, c.owner === ME || vis[idx(s, c.x, c.y)] ? ` · ${T.match.size} ${c.size}` : '')));
       const str = cityStrength(s, c).reduce((n, l) => n + l[1], 0);
-      if (c.owner === ME || vis[idx(s, c.x, c.y)]) kids.push(h('p.stats', null, `${T.match.cityHealth(c.hp, cityMaxHp(c))} · ${T.match.cityStrength(str)}${c.capital ? ` · ${T.match.capital}` : ''}`));
+      if (c.owner === ME || vis[idx(s, c.x, c.y)]) kids.push(h('p.stats', null, `${T.match.cityHealth(c.hp, cityMaxHp(c)) + (c.owner === ME && c.hp < cityMaxHp(c) ? ` (${underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c))})` : '')} · ${T.match.cityStrength(str)}${c.capital ? ` · ${T.match.capital}` : ''}`));
       if (c.dark) kids.push(h('p.note', null, T.match.citadelNote));
       if (c.state && c.owner === NEUTRAL) {
         const k = STATE_KINDS[c.state.kind];
@@ -612,7 +618,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const turnsFor = (item: QueueItem, ahead = 0) => Math.max(1, Math.ceil((itemCost(s, c, item) - (c.progress[itemKey(item)] ?? 0) + ahead) / prod));
     const kids: Node[] = [];
     kids.push(h('div.panelhead', null, h('h2', null, c.name), h('button.act', { id: 'close-city', onclick: closeOverlay }, T.match.close)));
-    kids.push(h('p.stats', null, `${T.match.size} ${c.size}${c.capital ? ` · ${T.match.capital}` : ''} · ${T.match.cityHealth(c.hp, cityMaxHp(c))}`));
+    kids.push(h('p.stats', null, `${T.match.size} ${c.size}${c.capital ? ` · ${T.match.capital}` : ''} · ${T.match.cityHealth(c.hp, cityMaxHp(c)) + (c.owner === ME && c.hp < cityMaxHp(c) ? ` (${underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c))})` : '')}`));
     // yields with a breakdown
     kids.push(h('div.yields', null, YIELDS.map((k) => h('button.yield', { id: `yield-${k}`, class: shownYield === k ? 'sel' : '', onclick: () => { shownYield = shownYield === k ? null : k; renderCity(); } },
       h('span', null, T.match.yieldName[k]), h('div.yv', null, icon(k as IconKind, 16), h('b', null, String(y.total[k])))))));

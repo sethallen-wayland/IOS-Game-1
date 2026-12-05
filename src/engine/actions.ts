@@ -171,6 +171,7 @@ export function canDo(s: State, a: Action): string | null {
     }
     case 'disband': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : null; }
     case 'explore': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : isCivilian(u) ? 'Settlers and builders do not explore' : null; }
+    case 'rest': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : u.hp >= 100 ? 'Already at full health' : null; }
     case 'sleep': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : isCivilian(u) ? 'Only soldiers hold a post' : null; }
     case 'queue': {
       const c = ownCity(s, a.city); if (typeof c === 'string') return c;
@@ -237,7 +238,7 @@ export function applyAction(s: State, a: Action): State {
       const u = unitById(s, a.unit)!;
       const i = idx(s, a.x, a.y);
       const left = reachable(s, u).get(i)!;
-      u.moves = left; u.moved = true; u.fortified = 0; delete u.asleep;
+      u.moves = left; u.moved = true; u.fortified = 0; delete u.asleep; delete u.resting;
       enter(s, u, i);
       break;
     }
@@ -313,7 +314,8 @@ export function applyAction(s: State, a: Action): State {
     }
     case 'disband': { removeUnit(s, unitById(s, a.unit)!, true); checkEliminated(s, s.current); break; }
     case 'sleep': unitById(s, a.unit)!.asleep = true; break;
-    case 'explore': { const u = unitById(s, a.unit)!; if (a.on) { u.exploring = true; delete u.asleep; } else delete u.exploring; break; }
+    case 'rest': { const u = unitById(s, a.unit)!; u.asleep = true; u.resting = true; delete u.exploring; break; }
+    case 'explore': { const u = unitById(s, a.unit)!; if (a.on) { u.exploring = true; delete u.asleep; delete u.resting; } else delete u.exploring; break; }
     case 'cast': castSpell(s, s.current, a.spell, a.x, a.y); for (const pl of s.players) checkEliminated(s, pl.id); break;
     case 'queue': {
       const c = cityById(s, a.city)!;

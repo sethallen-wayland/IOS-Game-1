@@ -119,3 +119,19 @@ Final 120 Small matches: Humans 15, Elves 17, Dwarves 20, Orcs 14,
 Dark Elves 14, Lizardfolk 17, Halflings 12, Drakkull 11 wins of 60 seats
 each (all within 12.5% to 50%). Victories: fame 79, wonders 22, lore 13,
 league 6, conquest 0.
+
+## Healing
+
+Units and cities already healed quietly; this makes it a visible system and
+adds to it.
+
+- A unit that neither moves nor attacks in a turn heals at the start of its
+  next: +10 in the field, +15 in its own lands, +20 in its own city, +30 in a
+  city with a Garrison quarter. Promotions, the Horn of the Vale and the
+  Saurian's wet ground add on top, as before.
+- Heal order: the unit rests (is skipped) until it is at full health, then
+  wakes and asks for orders. An enemy within 2 tiles also wakes it.
+- A city repairs +20 a turn, +10 behind Walls, +10 with a soldier inside.
+  It repairs nothing in a turn after it was attacked.
+- The unit and city views say how much will be regained and why; green
+  numbers rise over healed units and repaired cities at the start of a turn.

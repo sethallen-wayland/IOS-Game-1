@@ -8,7 +8,7 @@ import {
 } from './economy';
 import { dist, idx } from './grid';
 import { markExplored, unitSight } from './rules';
-import { NEUTRAL, type State, type TechId } from './types';
+import { NEUTRAL, type City, type State, type TechId, type Unit } from './types';
 
 /** Unresearched techs needed to reach `goal`, in a valid order, ending with it. */
 export function techPath(s: State, pid: number, goal: TechId): TechId[] {
@@ -41,6 +41,24 @@ function research(s: State, pid: number): void {
 }
 
 /** Everything that happens to a player's realm as their turn begins. */
+/** What a unit regains each turn it neither moves nor attacks, and why. */
+export function unitHealing(s: State, u: Unit): { amount: number; where: 'garrison' | 'city' | 'home' | 'field' } {
+  const d = unitDef(s, u), t = s.tiles[idx(s, u.x, u.y)];
+  const c = s.cities.find((x) => x.owner === u.owner && x.x === u.x && x.y === u.y);
+  const drilled = !!c && c.quarters.some((q) => q.type === 'garrison' && !q.pillaged);
+  const where = drilled ? 'garrison' : c ? 'city' : tileOwner(s, t) === u.owner ? 'home' : 'field';
+  let amount = where === 'garrison' ? 30 : where === 'city' ? 20 : where === 'home' ? 15 : 10;
+  amount += promoSum(u, 'heal');
+  if (d.wetHeal && (t.feature === 'marsh' || t.terrain === 'coast')) amount += d.wetHeal;
+  return { amount, where };
+}
+/** What a city repairs each turn it is not under attack: more behind Walls and with soldiers inside. */
+export function cityRepair(s: State, c: City): number {
+  const manned = c.owner !== NEUTRAL && s.units.some((u) => u.owner === c.owner && u.x === c.x && u.y === c.y && !isCivilian(u));
+  return 20 + (c.buildings.includes('walls') ? 10 : 0) + (manned ? 10 : 0);
+}
+/** True while a city was attacked too recently to repair. */
+export const underAttack = (s: State, c: City) => c.hitTurn >= s.turn - 1;
 export function startTurn(s: State, pid: number): void {
   const p = s.players[pid];
   // units rest, then get their moves back
@@ -49,14 +67,12 @@ export function startTurn(s: State, pid: number): void {
     const d = unitDef(s, u);
     const t = s.tiles[idx(s, u.x, u.y)];
     if (!u.moved && !u.attacked) {
-      const own = tileOwner(s, t) === pid;
-      const inCity = s.cities.some((c) => c.owner === pid && c.x === u.x && c.y === u.y);
-      let heal = inCity ? 20 : own ? 15 : 10;
-      heal += promoSum(u, 'heal');
-      if (d.wetHeal && (t.feature === 'marsh' || t.terrain === 'coast')) heal += d.wetHeal;
-      u.hp = Math.min(100, u.hp + heal);
+      const before = u.hp;
+      u.hp = Math.min(100, u.hp + unitHealing(s, u).amount);
+      if (u.hp > before) u.healed = u.hp - before; else delete u.healed;
       if (!isCivilian(u)) u.fortified = Math.min(2, u.fortified + 1);
-    } else u.fortified = 0;
+    } else { u.fortified = 0; delete u.healed; }
+    if (u.resting && u.hp >= 100) { delete u.resting; delete u.asleep; }
     u.moved = false; u.attacked = false;
     if (u.asleep && s.units.some((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) delete u.asleep;
     u.attacksLeft = d.attacks ?? 1;
@@ -70,7 +86,7 @@ export function startTurn(s: State, pid: number): void {
     if (c.owner !== pid) continue;
     const y = cityYields(s, c, cm);
     gold += y.total.gold; lore += y.total.lore; mana += y.total.mana;
-    if (c.hitTurn < s.turn - 1) c.hp = Math.min(cityMaxHp(c), c.hp + 20);
+    { const before = c.hp; if (!underAttack(s, c)) c.hp = Math.min(cityMaxHp(c), c.hp + cityRepair(s, c)); if (c.hp > before) c.repaired = c.hp - before; else delete c.repaired; }
     c.struck = false;
     if (!y.unrest) {
       const cap = housing(s, c).total;

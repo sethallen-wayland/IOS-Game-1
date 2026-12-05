@@ -65,6 +65,10 @@ export interface Unit {
   asleep?: boolean;
   /** Told to explore on its own: it moves toward unknown land at the start of each of its owner's turns. */
   exploring?: boolean;
+  /** Resting until healed: asleep, and woken at full health. */
+  resting?: boolean;
+  /** Health regained at the start of its owner's current turn, for the interface to show. */
+  healed?: number;
   /** Builder charges left. */
   charges?: number;
   /** Trained at a Barracks: earns 25% more experience. */
@@ -109,6 +113,8 @@ export interface City {
   hp: number;
   /** Turn on which the city was last attacked. */
   hitTurn: number;
+  /** Health repaired at the start of its owner's current turn, for the interface to show. */
+  repaired?: number;
   struck: boolean;
   bestRanged: number;
   /** The dark power's stronghold. */
@@ -209,6 +215,7 @@ export type Action =
   | { type: 'attack'; unit: number; target: number }
   | { type: 'attackCity'; unit: number; city: number }
   | { type: 'sleep'; unit: number }
+  | { type: 'rest'; unit: number }
   | { type: 'explore'; unit: number; on: boolean }
   | { type: 'cast'; spell: SpellId; x: number; y: number }
   | { type: 'strike'; city: number; target: number }
