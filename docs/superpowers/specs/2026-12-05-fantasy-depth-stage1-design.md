@@ -459,3 +459,41 @@ races sold as add-on packs there, and no ads on Steam.
 - A quarter placed on forest or marsh removes the feature, except for
   Wood Elves.
 - Food stores never go below zero; cities do not starve.
+
+## Builder's adjustments (recorded during the build)
+
+Numbers tuned after computer-only simulations, because the first values
+left cities at about 10 population by turn 120:
+
+- A city centre yields at least 3 food and 2 production (was 2 and 1).
+- Growth needs 8 + 4 × size food (was 12 + 6 × size).
+- The Academy quarter gives 2 lore (was 1), and each city gives
+  +1 lore per 2 population.
+- Quarter limit is 1 + (size − 1) ÷ 3, rounded down (÷ 2 for Humans).
+- Unit upkeep equals the unit's tier.
+- Orc Brutes have strength 28 (was 26); the Drakkull Eyrie also gives
+  +1 mana. Both followed a 200-match balance run.
+
+Rules settled where the design was silent:
+
+- Rushing completes the first item in the queue at once, for 3 gold
+  per missing production (4 for a quarter). Settlers cannot be rushed.
+- Production in a city with an empty queue is lost.
+- A Builder's repair of a pillaged tile costs no charge.
+- A captured city is set to half its full defences.
+- A military unit moving onto an enemy civilian captures it.
+- Free-town warriors become spearmen from the Steel age.
+- A captured city becomes the capital if its new owner has none.
+
+Known limits of the computer players in this stage:
+
+- They build no ships, do not use fishing boats, and do not plan routes
+  across water. They still embark when a path forces it.
+- They do not buy tiles.
+
+Interface notes:
+
+- Saving a match is delayed about a second after each action, and done
+  at once on end of turn, on leaving, and when the app is hidden.
+- The research tree scrolls sideways on a phone.
+- The daily challenge is played on a Small world.
