@@ -56,6 +56,7 @@ export function startTurn(s: State, pid: number): void {
       if (!isCivilian(u)) u.fortified = Math.min(2, u.fortified + 1);
     } else u.fortified = 0;
     u.moved = false; u.attacked = false;
+    if (u.asleep && s.units.some((e) => e.owner !== pid && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) delete u.asleep;
     u.attacksLeft = d.attacks ?? 1;
     u.moves = u.embarked ? EMBARKED_MOVE : d.move + promoSum(u, 'move');
     markExplored(s, pid, u.x, u.y, unitSight(s, u));

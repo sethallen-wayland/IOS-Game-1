@@ -53,6 +53,8 @@ export interface Unit {
   promos: string[];
   /** Turns spent without moving or attacking (0, 1 or 2). */
   fortified: number;
+  /** Told to hold: left out of the player's to-do count until it moves or an enemy comes near. */
+  asleep?: boolean;
   /** Builder charges left. */
   charges?: number;
   /** Trained at a Barracks: earns 25% more experience. */
@@ -150,6 +152,7 @@ export type Action =
   | { type: 'move'; unit: number; x: number; y: number }
   | { type: 'attack'; unit: number; target: number }
   | { type: 'attackCity'; unit: number; city: number }
+  | { type: 'sleep'; unit: number }
   | { type: 'strike'; city: number; target: number }
   | { type: 'found'; unit: number }
   | { type: 'work'; unit: number; job: BuilderJob }

@@ -91,6 +91,14 @@ export function pillageBlock(s: State, u: Unit): string | null {
   if ((!t.improvement && !t.quarter) || t.pillaged) return 'Nothing to pillage';
   return null;
 }
+/** Why this city cannot claim the tile for gold, leaving the price aside; or null. */
+export function claimBlock(s: State, c: City, x: number, y: number): string | null {
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return 'No such tile';
+  const i = idx(s, x, y);
+  if (s.tiles[i].city !== undefined) return 'Already owned';
+  if (dist(s, c.x, c.y, x, y) > 3) return 'Too far from the city';
+  return neighbors(s, i).some((n) => s.tiles[n].city === c.id) ? null : 'Must touch the city’s land';
+}
 export function rushCost(s: State, c: City): number | null {
   const item = c.queue[0];
   if (!item || (item.kind === 'unit' && item.id === 'settler')) return null;
@@ -154,6 +162,7 @@ export function canDo(s: State, a: Action): string | null {
       return promoChoices(s, u).some((x) => x.id === a.promo) ? null : 'Not offered';
     }
     case 'disband': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : null; }
+    case 'sleep': { const u = ownUnit(s, a.unit); return typeof u === 'string' ? u : isCivilian(u) ? 'Only soldiers hold a post' : null; }
     case 'queue': {
       const c = ownCity(s, a.city); if (typeof c === 'string') return c;
       if (c.queue.length >= 5) return 'The queue is full';
@@ -187,11 +196,8 @@ export function canDo(s: State, a: Action): string | null {
     }
     case 'buyTile': {
       const c = ownCity(s, a.city); if (typeof c === 'string') return c;
-      if (!Number.isInteger(a.x) || !Number.isInteger(a.y)) return 'No such tile';
+      const why = claimBlock(s, c, a.x, a.y); if (why) return why;
       const i = idx(s, a.x, a.y);
-      if (s.tiles[i].city !== undefined) return 'Already owned';
-      if (dist(s, c.x, c.y, a.x, a.y) > 3) return 'Too far from the city';
-      if (!neighbors(s, i).some((n) => s.tiles[n].city === c.id)) return 'Must touch the city’s land';
       return p.gold < tilePrice(s, c, i) ? `Needs ${tilePrice(s, c, i)} gold` : null;
     }
     case 'research':
@@ -209,7 +215,7 @@ function fought(s: State, ...owners: number[]): void {
   for (const o of owners) if (o !== NEUTRAL) s.players[o].foughtTurn = s.turn;
 }
 function spendAttack(u: Unit, d: UnitDef): void {
-  u.attacked = true; u.fortified = 0;
+  u.attacked = true; u.fortified = 0; delete u.asleep;
   u.attacksLeft--;
   if (u.attacksLeft <= 0 || d.ranged === 0) u.moves = u.attacksLeft > 0 ? Math.max(0, u.moves - 1) : 0;
 }
@@ -239,7 +245,7 @@ export function applyAction(s: State, a: Action): State {
       const u = unitById(s, a.unit)!;
       const i = idx(s, a.x, a.y);
       const left = reachable(s, u).get(i)!;
-      u.moves = left; u.moved = true; u.fortified = 0;
+      u.moves = left; u.moved = true; u.fortified = 0; delete u.asleep;
       enter(s, u, i);
       break;
     }
@@ -345,6 +351,7 @@ export function applyAction(s: State, a: Action): State {
       break;
     }
     case 'disband': { removeUnit(s, unitById(s, a.unit)!); checkEliminated(s, s.current); break; }
+    case 'sleep': unitById(s, a.unit)!.asleep = true; break;
     case 'queue': {
       const c = cityById(s, a.city)!;
       const item = a.item.kind === 'quarter' ? { ...a.item, x: idx(s, a.item.x, a.item.y) % s.w, y: Math.floor(idx(s, a.item.x, a.item.y) / s.w) } : { ...a.item };

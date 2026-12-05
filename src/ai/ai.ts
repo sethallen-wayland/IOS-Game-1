@@ -3,7 +3,7 @@ import {
   hasTech, housing, idx, income, isCivilian, isOpenLand, isRestless, isWater, itemBlock, jobBlock, MAP_SIZES, neighbors, NEUTRAL, occupancy,
   pillageBlock, previewAttack, previewCityAttack, previewStrike, promoChoices, promoOwed, QUARTER_LIST, quarterLimit, quarterSpots, reachable,
   RESOURCE_IMPROVEMENT, RESOURCE_KIND, resourceVisible, ruleOf, rushCost, strikeBlock, techCost, TECHS, tileOwner, tileYield, unitDef, unitDefFor,
-  unitRange, upgradeBlock, upgradeCost, upkeep, within, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
+  unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
   type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type State, type TechId, type Unit, type UnitType,
 } from '../engine';
 
@@ -20,6 +20,7 @@ interface Memo {
   goals: Map<number, number>;
   garrisons?: Map<number, number>;
   guard: number;
+  bought?: boolean;
 }
 let memo: Memo | null = null;
 const noSite = new Map<string, number>();
@@ -52,8 +53,9 @@ function choose<T>(s: State, m: Memo, list: { v: number; x: T }[]): T | undefine
 type Walk = 'land' | 'dwarf' | 'lizard';
 const walkOf = (s: State, pid: number): Walk => (ruleOf(s, pid) === 'mountains' ? 'dwarf' : ruleOf(s, pid) === 'amphibious' ? 'lizard' : 'land');
 /** Steps from every tile to `target` over ground this race can walk; -1 where it cannot. */
-function field(s: State, m: Memo, target: number, walk: Walk): Int16Array {
-  const key = `${target}:${walk}`;
+function field(s: State, m: Memo, target: number, walk: Walk, sea = false): Int16Array {
+  const key = `${target}:${walk}:${sea ? 1 : 0}`;
+  const deep = sea && hasTech(s, s.current, 'cartography');
   let f = m.fields.get(key);
   if (f) return f;
   f = new Int16Array(s.w * s.h).fill(-1);
@@ -64,7 +66,8 @@ function field(s: State, m: Memo, target: number, walk: Walk): Int16Array {
     for (const c of frontier) for (const n of neighbors(s, c)) {
       if (f[n] >= 0) continue;
       const t = s.tiles[n];
-      const ok = isOpenLand(t) || (walk === 'dwarf' && t.terrain === 'mountain') || (walk === 'lizard' && t.terrain === 'coast');
+      const ok = isOpenLand(t) || (walk === 'dwarf' && t.terrain === 'mountain') || (walk === 'lizard' && t.terrain === 'coast')
+        || (sea && isWater(t) && (deep || t.terrain !== 'ocean'));
       if (!ok) continue;
       f[n] = f[c] + 1; next.push(n);
     }
@@ -79,7 +82,10 @@ function stepToward(s: State, m: Memo, u: Unit, goal: number, occ: Occupancy, ke
   const d = unitDef(s, u);
   const here = idx(s, u.x, u.y);
   const gx = goal % s.w, gy = Math.floor(goal / s.w);
-  const f = d.flying ? null : field(s, m, goal, walkOf(s, u.owner));
+  let f = d.flying ? null : field(s, m, goal, walkOf(s, u.owner));
+  // no way by land: take to the boats
+  const sea = !!f && (f[here] < 0 || u.embarked) && hasTech(s, u.owner, 'sailing');
+  if (sea) f = field(s, m, goal, walkOf(s, u.owner), true);
   const score = (i: number) => {
     const raw = f ? f[i] : dist(s, i % s.w, Math.floor(i / s.w), gx, gy);
     if (raw < 0) return 9999;
@@ -87,7 +93,7 @@ function stepToward(s: State, m: Memo, u: Unit, goal: number, occ: Occupancy, ke
   };
   let best = here, bv = score(here);
   for (const [i, left] of reachable(s, u, occ)) {
-    if (!d.flying && isWater(s.tiles[i]) && !(walkOf(s, u.owner) === 'lizard' && s.tiles[i].terrain === 'coast')) continue;
+    if (!d.flying && !sea && i !== goal && isWater(s.tiles[i]) && !(walkOf(s, u.owner) === 'lizard' && s.tiles[i].terrain === 'coast')) continue;
     const v = score(i) - left * 0.01;
     if (v < bv - 1e-9) { bv = v; best = i; }
   }
@@ -122,6 +128,7 @@ const ANTICAV_LINE: UnitType[] = ['pikeman', 'spearman'];
 const CAV_LINE: UnitType[] = ['drakerider', 'knight', 'horseman'];
 const SIEGE_LINE: UnitType[] = ['trebuchet', 'catapult'];
 const ARCANE_LINE: UnitType[] = ['archmage', 'mage'];
+const NAVAL_LINE: UnitType[] = ['manofwar', 'warship', 'galley'];
 
 function bestOf(s: State, c: City, line: UnitType[]): UnitType | undefined {
   return line.find((t) => !itemBlock(s, c, { kind: 'unit', id: t }));
@@ -220,6 +227,12 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     ];
     for (const [gap, t] of picks) if (t && gap > -0.5) list.push({ v: 9 + gap * 10 + (soldiers < want / 2 ? 6 : 0), x: { kind: 'unit', id: t } });
   }
+  // 7. a few ships for a city with a harbour
+  if (a >= 1 && inc.gold >= 2 && activeQuarter(c, 'harbour')) {
+    const navy = s.units.filter((u) => u.owner === pid && unitDef(s, u).cls === 'naval').length + queued((q) => q.kind === 'unit' && unitDefFor(p.race, q.id).cls === 'naval');
+    const ship = bestOf(s, c, NAVAL_LINE);
+    if (ship && navy < Math.min(3, mine.filter((x) => activeQuarter(x, 'harbour')).length + (threatened ? 1 : 0))) list.push({ v: 9, x: { kind: 'unit', id: ship } });
+  }
   return choose(s, m, list);
 }
 
@@ -234,8 +247,9 @@ function builderGoal(s: State, pid: number, c: City): number {
 }
 function jobValue(s: State, pid: number, i: number): { v: number; job: BuilderJob | null } {
   const t = s.tiles[i];
-  if (t.city === undefined || tileOwner(s, t) !== pid || t.quarter || isWater(t)) return { v: 0, job: null };
+  if (t.city === undefined || tileOwner(s, t) !== pid || t.quarter) return { v: 0, job: null };
   if (t.improvement) return t.pillaged ? { v: 3, job: 'repair' } : { v: 0, job: null };
+  if (isWater(t)) return t.resource && RESOURCE_IMPROVEMENT[t.resource] === 'boats' && !jobBlock(s, pid, i, 'boats') ? { v: 5, job: 'boats' } : { v: 0, job: null };
   const res = t.resource && resourceVisible(s, pid, t) ? t.resource : undefined;
   if (res) {
     const job = RESOURCE_IMPROVEMENT[res];
@@ -284,6 +298,20 @@ function cityPhase(s: State, m: Memo): Action | null {
     }
     m.cityDone.add(c.id);
   }
+  if (!m.bought && p.gold >= (p.difficulty === 'hard' ? 160 : 220)) {
+    // spare gold claims a resource the borders have not reached
+    m.bought = true;
+    let best: Action | null = null, bp = p.gold - 120;
+    for (const c of mine) for (const i of within(s, c.x, c.y, 3)) {
+      const t = s.tiles[i];
+      if (t.city !== undefined || !t.resource || !resourceVisible(s, pid, t)) continue;
+      const x = i % s.w, y = Math.floor(i / s.w);
+      if (claimBlock(s, c, x, y)) continue;
+      const price = tilePrice(s, c, i);
+      if (price <= bp) { bp = price; best = { type: 'buyTile', city: c.id, x, y }; }
+    }
+    if (best && !canDo(s, best)) return best;
+  }
   return null;
 }
 
@@ -320,6 +348,15 @@ function settlerAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | nul
       const v = siteScore(s, pid, i) - f[i] * 0.6;
       if (v > bv) { bv = v; goal = i; }
     }
+    if (goal < 0 && !first && hasTech(s, pid, 'sailing')) {
+      const fs = field(s, m, here, walkOf(s, pid), true);
+      for (const i of within(s, u.x, u.y, 12)) {
+        if (fs[i] < 0 || fs[i] > 20 || isWater(s.tiles[i])) continue;
+        if (enemiesNear(s, pid, i % s.w, Math.floor(i / s.w), 2).length) continue;
+        const v = siteScore(s, pid, i) - fs[i] * 0.8;
+        if (v > bv) { bv = v; goal = i; }
+      }
+    }
     m.goals.set(u.id, goal);
     if (goal < 0) noSite.set(`${s.seed}:${pid}`, s.turn + 15);
   }
@@ -339,9 +376,11 @@ function builderAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | nul
     for (const c of s.cities) {
       if (c.owner !== pid || dist(s, c.x, c.y, u.x, u.y) > 12) continue;
       for (const i of within(s, c.x, c.y, 3)) {
-        if (f[i] < 0 || taken.has(i)) continue;
+        let far = f[i];
+        if (far < 0 && isWater(s.tiles[i])) for (const n of neighbors(s, i)) if (f[n] >= 0 && (far < 0 || f[n] + 2 < far)) far = f[n] + 2;
+        if (far < 0 || taken.has(i)) continue;
         if (occ.civ.has(i) && i !== here) continue;
-        const v = jobValue(s, pid, i).v - f[i] * 0.4;
+        const v = jobValue(s, pid, i).v - far * 0.4;
         if (v > bv) { bv = v; goal = i; }
       }
     }
@@ -377,6 +416,10 @@ function pickTarget(s: State, m: Memo): City | null {
     const f = field(s, m, idx(s, c.x, c.y), walk);
     let near = Infinity;
     for (const o of mine) { const d = f[idx(s, o.x, o.y)]; if (d >= 0 && d < near) near = d; }
+    if (near === Infinity && a >= 1 && hasTech(s, pid, 'sailing')) {
+      const fs = field(s, m, idx(s, c.x, c.y), walk, true);
+      for (const o of mine) { const d = fs[idx(s, o.x, o.y)]; if (d >= 0 && d * 1.5 + 4 < near) near = d * 1.5 + 4; }
+    }
     if (near === Infinity) continue;
     const walls = c.buildings.includes('walls');
     const need = (c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
@@ -478,6 +521,36 @@ function soldierAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | nul
   if (home && dist(s, home.x, home.y, u.x, u.y) > 2) return stepToward(s, m, u, idx(s, home.x, home.y), occ, 2);
   return null;
 }
+function navalAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | null {
+  const pid = u.owner, p = s.players[pid];
+  if (!upgradeBlock(s, u) && p.gold - upgradeCost(s, u)! >= 60) return { type: 'upgrade', unit: u.id };
+  const atk = bestAttack(s, u, null, false);
+  if (atk) return atk;
+  if (u.moves <= 0 || m.moved.has(u.id)) return null;
+  const mine = s.cities.filter((c) => c.owner === pid);
+  const home = mine.slice().sort((a, b) => dist(s, a.x, a.y, u.x, u.y) - dist(s, b.x, b.y, u.x, u.y))[0];
+  const e = p.explored;
+  const range = unitRange(s, u);
+  // hunt what threatens the coast, else chart unknown water, else stay near home
+  let foe: Unit | undefined, fd = 99;
+  for (const c of mine) for (const x of enemiesNear(s, pid, c.x, c.y, 5)) {
+    const dd = dist(s, x.x, x.y, u.x, u.y);
+    if (dd < fd && dd <= 12 && (isWater(s.tiles[idx(s, x.x, x.y)]) || range > 1)) { fd = dd; foe = x; }
+  }
+  let best = -1, bv = foe ? -Math.abs(fd - range) : 0;
+  for (const [i] of reachable(s, u, occ)) {
+    const x = i % s.w, y = Math.floor(i / s.w);
+    let v: number;
+    if (foe) v = -Math.abs(dist(s, x, y, foe.x, foe.y) - range);
+    else {
+      v = aiRand(m) * 0.5;
+      for (const k of within(s, x, y, 2)) if (!e[k]) v += 1;
+      if (v < 1) v = home && dist(s, home.x, home.y, u.x, u.y) > 4 ? 0.9 - dist(s, home.x, home.y, x, y) * 0.01 : 0;
+    }
+    if (v > bv + 1e-9) { bv = v; best = i; }
+  }
+  return best < 0 ? null : { type: 'move', unit: u.id, x: best % s.w, y: Math.floor(best / s.w) };
+}
 function explore(s: State, m: Memo, u: Unit, occ: Occupancy, leash?: City): Action | null {
   const e = s.players[u.owner].explored;
   const sight = unitDef(s, u).sight;
@@ -527,7 +600,8 @@ export function aiNextAction(s: State): Action {
     let a: Action | null = null;
     if (u.type === 'settler') a = settlerAction(s, m, u, occ);
     else if (u.type === 'builder') a = builderAction(s, m, u, occ);
-    else if (unitDef(s, u).cls !== 'naval') a = soldierAction(s, m, u, occ);
+    else if (unitDef(s, u).cls === 'naval') a = navalAction(s, m, u, occ);
+    else a = soldierAction(s, m, u, occ);
     if (a && !canDo(s, a)) {
       if (a.type === 'move') m.moved.add(u.id);
       return a;

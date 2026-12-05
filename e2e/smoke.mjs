@@ -93,13 +93,20 @@ try {
   await page.waitForFunction(() => window.__meridian.state.turn === 2 && window.__meridian.state.current === 0, null, { timeout: 30000 });
   step('end a turn and let the computers play');
 
+  // fortify is part of the saved match
+  await page.keyboard.press('Escape');
+  await page.evaluate((id) => { const { state: s, tap } = window.__meridian; const u = s.units.find((x) => x.id === id); tap(u.x, u.y); }, move.id);
+  await page.waitForSelector('#skip-unit');
+  await page.keyboard.press('f');
+  assert.equal(await page.evaluate((id) => window.__meridian.state.units.find((x) => x.id === id).asleep, move.id), true);
   await page.waitForTimeout(1500);
   await page.reload();
   await page.click('#continue');
   await page.waitForSelector('canvas.map');
   assert.equal(await game(() => window.__meridian.state.turn), 2);
   assert.deepEqual(await where(move.id), [move.x, move.y]);
-  step('reload and continue');
+  assert.equal(await page.evaluate((id) => window.__meridian.state.units.find((x) => x.id === id).asleep, move.id), true);
+  step('reload and continue, fortify kept');
 
   for (let t = 0; t < 4; t++) {
     const turn = await game(() => window.__meridian.state.turn);

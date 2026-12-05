@@ -492,13 +492,21 @@ Rules settled where the design was silent:
 - Free-town warriors become spearmen from the Steel age.
 - A captured city becomes the capital if its new owner has none.
 
-Known limits of the computer players in this stage:
+Computer players and the sea (added after the first preview):
 
-- They build no ships, do not use fishing boats, and do not plan routes
-  across water. They still embark when a path forces it.
-- They do not buy tiles.
-- Fortified soldiers stay out of the "needs you" count until moved or
-  an enemy comes within 2 tiles; this is forgotten when the app reloads.
+- With Sailing they embark when a goal cannot be reached by land:
+  settlers look for sites across water once none is left at home, and
+  armies may march on a city overseas from the Steel age.
+- Builders raise fishing boats on owned fish and pearls.
+- A city with a Harbour keeps up to three ships between all harbour
+  cities; ships hunt enemies near the coast, chart unknown water, and
+  otherwise stay near home.
+- With 220 spare gold (160 on Hard) they buy one resource tile a turn
+  that their borders have not reached.
+
+Fortify is a stored order ("hold this post"): the soldier stays out of
+the "needs you" count until it moves, attacks, or an enemy soldier comes
+within 2 tiles.
 
 Interface notes:
 
