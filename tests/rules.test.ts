@@ -236,3 +236,25 @@ describe('cities in combat', () => {
     expect(s.players[1].alive).toBe(false); expect(s.over).toBe(true); expect(s.winner).toBe(0);
   });
 });
+
+describe('exploring on its own', () => {
+  it('is an order for soldiers and scouts, not for settlers', async () => {
+    const s = world(); const u = unit(s, 0, 'scout', 5, 5); const st = unit(s, 0, 'settler', 8, 8);
+    expect(canDo(s, { type: 'explore', unit: st.id, on: true })).toMatch(/do not explore/);
+    u.asleep = true;
+    applyAction(s, { type: 'explore', unit: u.id, on: true });
+    expect(u.exploring).toBe(true); expect(u.asleep).toBeUndefined();
+    applyAction(s, { type: 'explore', unit: u.id, on: false });
+    expect(u.exploring).toBeUndefined();
+  });
+  it('steps toward land the realm has not seen', async () => {
+    const { exploreStep, resetAiMemo } = await import('../src/ai/ai');
+    resetAiMemo();
+    const s = world(); const u = unit(s, 0, 'scout', 5, 5);
+    const a = exploreStep(s, u);
+    expect(a?.type).toBe('move');
+    expect(canDo(s, a!)).toBeNull();
+    for (let i = 0; i < s.tiles.length; i++) s.players[0].explored[i] = 1;
+    expect(exploreStep(s, u)).toBeNull();
+  });
+});

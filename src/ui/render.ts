@@ -2,7 +2,7 @@ import {
   canSeeUnit, cityMaxHp, idx, isCivilian, NEUTRAL, RACES, UNITS, unitDef, QUARTERS, RESOURCE_KIND, RESOURCE_NAME, resourceVisible, tileYield,
   type City, type Resource, type State, type Tile, type Unit, type UnitType,
 } from '../engine';
-import { drawYields } from './icons';
+import { drawGlyph, drawIcon, drawYields, QUARTER_ICON } from './icons';
 
 export const TILE = 64;
 /** The map is seen from above and a little to the south: the ground is foreshortened, things on it stand upright. */
@@ -179,8 +179,15 @@ export function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text:
   ctx.beginPath();
   if (square) ctx.roundRect(x - 9, y - 8, 18, 16, 3); else ctx.arc(x, y, 9.5, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
+  if (drawGlyph(ctx, text, x, y, 13, ink, fill)) return;
   ctx.fillStyle = ink; ctx.font = '700 10px -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 0.5);
+}
+/** The sign over a quarter: the icon of what it makes. */
+export function quarterSign(ctx: CanvasRenderingContext2D, type: string, x: number, y: number) {
+  ctx.fillStyle = 'rgba(16,25,27,0.85)'; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill();
+  const k = QUARTER_ICON[type];
+  if (k) drawIcon(ctx, k, x, y, 14); else drawGlyph(ctx, type, x, y, 13, '#f2ead6', '#10191b');
 }
 export function slash(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.strokeStyle = '#b3261e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 9, y + 9); ctx.lineTo(x + 9, y - 9); ctx.stroke();
@@ -364,8 +371,7 @@ function drawQuarter(ctx: CanvasRenderingContext2D, t: Tile, color: string, ink:
   ctx.fillRect(x - 15, y - 6, 30, 20); ctx.strokeRect(x - 15, y - 6, 30, 20);
   ctx.fillStyle = t.pillaged ? '#8f8674' : color;
   ctx.beginPath(); ctx.moveTo(x - 19, y - 6); ctx.lineTo(x, y - 22); ctx.lineTo(x + 19, y - 6); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = INK; ctx.font = '700 12px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(QUARTERS[t.quarter!].name.slice(0, 2), x, y + 5);
+  quarterSign(ctx, t.quarter!, x, y + 4);
   ctx.fillStyle = ink;
   if (t.pillaged) slash(ctx, x, y);
 }
@@ -476,11 +482,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     if (detail && !cityAtI.has(i)) up(py, () => {
       if (t.quarter && !concealed && o !== undefined) { const r = o === NEUTRAL ? null : RACES[s.players[o].race]; drawQuarter(ctx, t, r ? r.color : NEUTRAL_COLOR, r ? r.ink : '#fff', px, py); }
       if (t.resource && v.lens.resources && resourceVisible(s, v.player, t))
-        badge(ctx, px + TILE - 19, py + 19, RES_CODE[t.resource], RES_COLOR[RESOURCE_KIND[t.resource]], '#fff');
-      if (t.ruin) badge(ctx, px + 17, py + TILE - 17, 'Ru', '#d8cfc0', INK);
-      if (t.lair) badge(ctx, px + 17, py + TILE - 17, 'La', RAIDER_COLOR, '#fff');
+        badge(ctx, px + TILE - 19, py + 19, t.resource, RES_COLOR[RESOURCE_KIND[t.resource]], '#fff');
+      if (t.ruin) badge(ctx, px + 17, py + TILE - 17, 'ruin', '#d8cfc0', INK);
+      if (t.lair) badge(ctx, px + 17, py + TILE - 17, 'lair', RAIDER_COLOR, '#fff');
       if (t.improvement && !concealed) {
-        badge(ctx, px + 19, py + 19, IMP_CODE[t.improvement], t.pillaged ? '#b7ab95' : '#fffaf0', INK, true);
+        badge(ctx, px + 19, py + 19, t.improvement, t.pillaged ? '#b7ab95' : '#fffaf0', INK, true);
         if (t.pillaged) slash(ctx, px + 19, py + 19);
       }
     });

@@ -63,6 +63,8 @@ export interface Unit {
   fortified: number;
   /** Told to hold: left out of the player's to-do count until it moves or an enemy comes near. */
   asleep?: boolean;
+  /** Told to explore on its own: it moves toward unknown land at the start of each of its owner's turns. */
+  exploring?: boolean;
   /** Builder charges left. */
   charges?: number;
   /** Trained at a Barracks: earns 25% more experience. */
@@ -207,6 +209,7 @@ export type Action =
   | { type: 'attack'; unit: number; target: number }
   | { type: 'attackCity'; unit: number; city: number }
   | { type: 'sleep'; unit: number }
+  | { type: 'explore'; unit: number; on: boolean }
   | { type: 'cast'; spell: SpellId; x: number; y: number }
   | { type: 'strike'; city: number; target: number }
   | { type: 'found'; unit: number }

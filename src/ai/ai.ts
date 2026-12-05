@@ -725,6 +725,13 @@ function explore(s: State, m: Memo, u: Unit, occ: Occupancy, leash?: City): Acti
   return best < 0 ? null : { type: 'move', unit: u.id, x: best % s.w, y: Math.floor(best / s.w) };
 }
 
+/** The next move of a unit exploring on its own, or null when it finds nothing new to head for. */
+export function exploreStep(s: State, u: Unit): Action | null {
+  const e = s.players[u.owner].explored;
+  if (!s.tiles.some((t, i) => !e[i] && isOpenLand(t))) return null;
+  return explore(s, getMemo(s), u, occupancy(s));
+}
+
 /** One legal action for the player whose turn it is; `endTurn` when there is nothing better to do. */
 export function aiNextAction(s: State): Action {
   const m = getMemo(s);

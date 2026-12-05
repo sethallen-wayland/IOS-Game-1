@@ -1,4 +1,4 @@
-import { aiNextAction, resetAiMemo } from '../ai/ai';
+import { aiNextAction, exploreStep, resetAiMemo } from '../ai/ai';
 import {
   adjacency, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
@@ -178,12 +178,30 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
 
   function select(next: Sel) { sel = next; pending = null; casting = null; refresh(); }
   function canAct(u: Unit): boolean {
-    return u.owner === ME && !skipped.has(u.id) && !u.asleep && u.moves > 0;
+    return u.owner === ME && !skipped.has(u.id) && !u.asleep && !u.exploring && u.moves > 0;
   }
   /** Skip a unit this turn; a soldier keeps its post on later turns too. */
   function hold(u: Unit) {
     skipped.add(u.id);
     if (!isCivilian(u) && myTurn() && !canDo(s, { type: 'sleep', unit: u.id })) { applyAction(s, { type: 'sleep', unit: u.id }); save(); }
+  }
+  /** Moves every unit that was told to explore on its own. */
+  function runExplorers() {
+    if (!myTurn()) return;
+    let any = false;
+    for (const u of s.units.slice()) {
+      if (u.owner !== ME || !u.exploring) continue;
+      const name = unitDef(s, u).name;
+      const stop = (text: string) => { applyAction(s, { type: 'explore', unit: u.id, on: false }); toast(text); };
+      for (let k = 0; k < 6 && u.moves > 0 && unitById(s, u.id); k++) {
+        const foe = s.units.some((o) => hostile(s, ME, o.owner) && canSeeUnit(s, ME, o) && dist(s, u.x, u.y, o.x, o.y) <= 2);
+        if (foe) { stop(T.match.exploreFoe(name)); break; }
+        const a = exploreStep(s, u);
+        if (!a || canDo(s, a)) { if (k === 0) stop(T.match.exploreDone(name)); break; }
+        applyAction(s, a); any = true;
+      }
+    }
+    if (any) save();
   }
   function selectNext(pan: boolean) {
     const mine = s.units.filter(canAct);
@@ -335,6 +353,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     skipped.clear(); endArmed = false;
     const mine = s.log.filter((l) => l.turn === s.turn && l.player === ME);
     if (mine.length && s.turn > 1) toast(mine.slice(-2).map((l) => l.text).join(' · '));
+    runExplorers();
     selectNext(false);
     refresh();
   }
@@ -500,6 +519,11 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
           if (d.upgradesTo && next && (!next.tech || p.techs.includes(next.tech)))
             row.push(h('button.act', { class: up ? 'off' : '', id: 'upgrade', onclick: () => { if (up) return toast(up); if (act({ type: 'upgrade', unit: u.id })) refresh(); } },
               T.match.upgrade(unitDefFor(p.race, d.upgradesTo).name, upgradeCost(s, u)!)));
+          if (!isCivilian(u)) row.push(h('button.act', { id: 'explore', class: u.exploring ? 'armed' : '', onclick: () => {
+            if (!act({ type: 'explore', unit: u.id, on: !u.exploring })) return;
+            sfx.tap();
+            if (u.exploring) { runExplorers(); selectNext(true); } else refresh();
+          } }, u.exploring ? T.match.stopExplore : T.match.explore));
           if (u.moves > 0) row.push(h('button.act', { id: 'skip-unit', onclick: () => { hold(u); sfx.tap(); selectNext(true); } }, d.cls === 'civilian' ? T.match.skipUnit : T.match.fortify));
           row.push(confirmButton('act', T.match.disband, T.match.disbandConfirm, () => { if (act({ type: 'disband', unit: u.id })) { sel = null; afterAction(); } }));
           kids.push(h('div.row', null, row));

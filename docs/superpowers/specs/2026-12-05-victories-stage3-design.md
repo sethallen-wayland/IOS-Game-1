@@ -83,3 +83,10 @@ original dark framed style rather than a copy of any one game.
   production a hammer, gold a coin, lore an open book, culture a temple
   front, mana a cut crystal, fame a star. They appear in the top bar, the
   city yield tiles, a city's summary line and the map's Yields lens.
+- Map badges are pictures, not letters: one glyph per resource, improvement,
+  ruin and lair; a quarter shows the icon of the yield it makes (Garrison a
+  shield, Harbour an anchor).
+- Explore order: any soldier or scout can be told to explore on its own.
+  At the start of each turn it moves toward land the realm has not seen.
+  It stops by itself when an enemy comes within 2 tiles or when no unknown
+  land is left, and says so. Exploring units are left out of "Next unit".

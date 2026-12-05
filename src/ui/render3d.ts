@@ -4,7 +4,7 @@ import {
   type City, type State, type Tile, type Unit,
 } from '../engine';
 import {
-  badge, cityBanner, CUT, DARK_COLOR, IMP_CODE, INK, jit, NEUTRAL_COLOR, RAIDER_COLOR, RES_CODE, RES_COLOR, slash, TERRAIN, TILE, tokenCanvas, type View,
+  badge, cityBanner, CUT, DARK_COLOR, INK, jit, NEUTRAL_COLOR, RAIDER_COLOR, RES_COLOR, quarterSign, slash, TERRAIN, TILE, tokenCanvas, type View,
 } from './render';
 import { drawYields } from './icons';
 import { FOV, ground, project, rig, type Rig } from './view3d';
@@ -304,16 +304,14 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
         ctx.strokeStyle = hot ? '#ff5a3c' : '#e0492f'; ctx.lineWidth = (hot ? 5 : 3 + pulse) * k; path(tx, ty, h, 0.05); ctx.stroke();
       }
       if (detail && !cty) {
-        if (t.quarter && !concealed && o !== undefined) at(tx + 0.5, h + 0.2, ty + 0.5, () => {
-          ctx.fillStyle = INK; ctx.font = '700 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,236,214,0.9)'; const tx2 = QUARTERS[t.quarter!].name.slice(0, 2);
-          ctx.strokeText(tx2, 0, 10); ctx.fillText(tx2, 0, 10);
+        if (t.quarter && !concealed && o !== undefined) at(tx + 0.5, h + 0.34, ty + 0.5, () => {
+          quarterSign(ctx, t.quarter!, 0, -6);
           if (t.pillaged) slash(ctx, 0, 4);
         });
-        if (t.resource && v.lens.resources && resourceVisible(s, v.player, t)) at(tx + 0.74, h, ty + 0.3, () => badge(ctx, 0, 0, RES_CODE[t.resource!], RES_COLOR[RESOURCE_KIND[t.resource!]], '#fff'));
-        if (t.ruin) at(tx + 0.27, h, ty + 0.74, () => badge(ctx, 0, 0, 'Ru', '#d8cfc0', INK));
-        if (t.lair) at(tx + 0.27, h, ty + 0.74, () => badge(ctx, 0, 0, 'La', RAIDER_COLOR, '#fff'));
-        if (t.improvement && !concealed) at(tx + 0.3, h, ty + 0.3, () => { badge(ctx, 0, 0, IMP_CODE[t.improvement!], t.pillaged ? '#b7ab95' : '#fffaf0', INK, true); if (t.pillaged) slash(ctx, 0, 0); });
+        if (t.resource && v.lens.resources && resourceVisible(s, v.player, t)) at(tx + 0.74, h, ty + 0.3, () => badge(ctx, 0, 0, t.resource!, RES_COLOR[RESOURCE_KIND[t.resource!]], '#fff'));
+        if (t.ruin) at(tx + 0.27, h, ty + 0.74, () => badge(ctx, 0, 0, 'ruin', '#d8cfc0', INK));
+        if (t.lair) at(tx + 0.27, h, ty + 0.74, () => badge(ctx, 0, 0, 'lair', RAIDER_COLOR, '#fff'));
+        if (t.improvement && !concealed) at(tx + 0.3, h, ty + 0.3, () => { badge(ctx, 0, 0, t.improvement!, t.pillaged ? '#b7ab95' : '#fffaf0', INK, true); if (t.pillaged) slash(ctx, 0, 0); });
       }
       if (v.lens.yields && detail && v.vis[i]) at(tx + 0.5, h, ty + 0.8, () => {
         const y = tileYield(s, v.player, concealed ? { ...t, improvement: undefined, quarter: undefined } : t);
