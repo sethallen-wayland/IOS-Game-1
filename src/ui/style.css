@@ -258,3 +258,8 @@ button.yield .yv { display: flex; align-items: center; gap: 3px; }
 /* installed app */
 html { -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
 html.native, html.native body { position: fixed; inset: 0; overflow: hidden; }
+
+/* what the selected unit or city needs */
+.tip { font-size: 13px; margin: 2px 0 4px; padding: 3px 8px; border-left: 3px solid var(--edge); color: var(--ink2); }
+.tip.todo { border-left-color: #e2b64a; color: var(--ink); }
+button.gone { display: none; }

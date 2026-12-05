@@ -31,8 +31,7 @@ try {
   step('start a match');
 
   const endTurn = async () => {
-    await page.click('#end-turn');
-    if ((await page.textContent('#end-turn')).includes('End?')) await page.click('#end-turn');
+    await page.click((await page.locator('#end-anyway').isVisible()) ? '#end-anyway' : '#end-turn');
   };
   // found the capital with the settler
   await game(() => { const { state: s, tap } = window.__meridian; const u = s.units.find((x) => x.owner === 0 && x.type === 'settler'); if (!document.querySelector('#found-city')) tap(u.x, u.y); if (!document.querySelector('#found-city')) tap(u.x, u.y); });
@@ -152,7 +151,7 @@ try {
 
   for (let t = 0; t < 4; t++) {
     const turn = await game(() => window.__meridian.state.turn);
-    await endTurn(); if ((await page.textContent('#end-turn')).includes('End?')) await page.click('#end-turn');
+    await endTurn();
     await page.waitForFunction((n) => window.__meridian.state.turn === n + 1 && window.__meridian.state.current === 0, turn, { timeout: 30000 });
   }
   step('play several turns');

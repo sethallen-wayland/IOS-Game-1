@@ -31,6 +31,8 @@ export interface View {
   lens: Lens;
   effects: Effect[];
   now: number;
+  /** What each of the player's cities is building, shown under its name. */
+  building?: Map<number, { text: string; idle: boolean }>;
 }
 
 export const INK = '#18211c';
@@ -308,7 +310,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, s: State, u: Unit, px: number, 
   ctx.restore();
 }
 
-function drawCity(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, py: number) {
+function drawCity(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, py: number, making?: { text: string; idle: boolean }) {
   const race = raceOfOwner(s, c.owner);
   const color = race ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
   ctx.save();
@@ -327,10 +329,10 @@ function drawCity(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, 
     ctx.beginPath(); ctx.moveTo(hx - 2, hy); ctx.lineTo(hx + hw / 2, hy - 9); ctx.lineTo(hx + hw + 2, hy); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
-  cityBanner(ctx, s, c, px, py);
+  cityBanner(ctx, s, c, px, py, making);
 }
 /** The name plate under a city, with its size, health and capital star. */
-export function cityBanner(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, py: number) {
+export function cityBanner(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, py: number, making?: { text: string; idle: boolean }) {
   const race = raceOfOwner(s, c.owner);
   const color = race ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
   ctx.save();
@@ -354,6 +356,16 @@ export function cityBanner(ctx: CanvasRenderingContext2D, s: State, c: City, px:
     ctx.fillStyle = INK; ctx.fillRect(lx + 4, ly - 7, w - 8, 6);
     ctx.fillStyle = c.hp > max * 0.6 ? '#5f9e4a' : c.hp > max * 0.3 ? '#d6a21f' : '#c2452f';
     ctx.fillRect(lx + 5, ly - 6, ((w - 10) * Math.max(0, c.hp)) / max, 4);
+  }
+  if (making) {
+    ctx.font = '600 10px system-ui, sans-serif';
+    const mw = ctx.measureText(making.text).width + 14, mx = px + TILE / 2 - mw / 2, my = ly + 17;
+    ctx.lineWidth = 1.2;
+    ctx.fillStyle = making.idle ? '#e2b64a' : 'rgba(18,28,30,0.9)';
+    ctx.beginPath(); ctx.roundRect(mx, my, mw, 13, 6.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = making.idle ? '#2a2110' : '#cfd8cf';
+    ctx.fillText(making.text, px + TILE / 2, my + 7);
+    ctx.lineWidth = 1.8;
   }
   if (c.capital) {
     ctx.fillStyle = '#d9a514'; ctx.lineWidth = 1;
@@ -512,7 +524,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   });
   each((tx, ty, i, px, py) => {
     const c = cityAtI.get(i);
-    if (c && known(i) && !(v.hidden && v.hidden[i])) up(py, () => drawCity(ctx, s, c, px, py));
+    if (c && known(i) && !(v.hidden && v.hidden[i])) up(py, () => drawCity(ctx, s, c, px, py, v.building?.get(c.id)));
   });
   // haze over land that is known but not in sight
   ctx.fillStyle = 'rgba(8,16,20,0.38)';

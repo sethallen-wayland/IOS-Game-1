@@ -219,6 +219,7 @@ export type Action =
   | { type: 'attack'; unit: number; target: number }
   | { type: 'attackCity'; unit: number; city: number }
   | { type: 'sleep'; unit: number }
+  | { type: 'wake'; unit: number }
   | { type: 'rest'; unit: number }
   | { type: 'explore'; unit: number; on: boolean }
   | { type: 'cast'; spell: SpellId; x: number; y: number }

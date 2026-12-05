@@ -366,7 +366,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     }
     each((tx, ty, i) => {
       const cty = cityAtI.get(i);
-      if (cty && known(i) && !(v.hidden && v.hidden[i])) at(tx + 0.5, height(s.tiles[i]), ty + 1.02, () => cityBanner(ctx, s, cty, -TILE / 2, -TILE + 6));
+      if (cty && known(i) && !(v.hidden && v.hidden[i])) at(tx + 0.5, height(s.tiles[i]), ty + 1.02, () => cityBanner(ctx, s, cty, -TILE / 2, -TILE + 6, v.building?.get(cty.id)));
     });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const e of v.effects) {

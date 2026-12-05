@@ -17,7 +17,10 @@ describe('holding a post', () => {
   it('is stored on the unit, ends when it moves, and ends when an enemy comes near', () => {
     const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
     const u = unit(s, 0, 'warrior', 8, 8), b = unit(s, 0, 'builder', 9, 9);
-    expect(canDo(s, { type: 'sleep', unit: b.id })).toBeTruthy();
+    expect(canDo(s, { type: 'sleep', unit: b.id })).toBeNull();
+    expect(canDo(s, { type: 'wake', unit: b.id })).toBeTruthy();
+    applyAction(s, { type: 'sleep', unit: b.id }); expect(b.asleep).toBe(true);
+    applyAction(s, { type: 'wake', unit: b.id }); expect(b.asleep).toBeUndefined();
     applyAction(s, { type: 'sleep', unit: u.id });
     expect(JSON.parse(JSON.stringify(s)).units.find((x: { id: number }) => x.id === u.id).asleep).toBe(true);
     applyAction(s, { type: 'move', unit: u.id, x: 8, y: 9 });

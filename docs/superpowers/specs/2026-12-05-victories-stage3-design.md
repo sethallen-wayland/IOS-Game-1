@@ -155,3 +155,12 @@ There was never a clock on a turn; the only timer was the turn limit shown in th
 - `maxTurns` stays in the state because it paces the five ages and the dark power's arrival. After the fifth age the match stays in it.
 - Fame stays as the running score in the top bar and the standings, but no longer decides a played match.
 - Computer-only matches (the simulation and balance tests) keep the limit and the Fame ending, so the balance figures above still describe them. Balance without the limit has not been measured.
+
+## Orders, tips and the End Turn button (my calls, on the playtest list)
+
+- **Status tips.** The sheet for a selected unit of yours says what it needs in one line: needs orders (with a settler and a builder version), no moves left, skipped, asleep, exploring. A city's sheet says what it is producing and how long is left, or that nothing is in production. Buttons carry hover text on desktop.
+- **End Turn guides you.** While anything still needs you, the End Turn button names the next thing ("Unit needs orders", "Choose research", "Choose production", "City can strike", "Promotion ready", "Choose a policy", "Choose government") and takes you to it: units first, then the rest. It reads "End Turn" only when nothing is left. An "End anyway" button sits beside it while something is waiting (Shift+Enter on a keyboard). This replaces the old "N need you · End?" second tap and the Next unit button (N still steps through units).
+- **Sleep.** Every unit, builders and settlers included, has Sleep: it stays put and stops asking for orders until you wake it, move it, or an enemy soldier comes within two tiles. A sleeping soldier digs in as before, so Sleep replaces the Fortify button. Wake is a new `wake` action. "Skip turn" passes for this turn only.
+- **Swap.** When a unit or city of yours shares its tile with others of yours, a Swap button steps through them (soldiers, then civilians, then the city).
+- **Production on the map.** Each of your cities shows what it is producing and the turns left under its name; a gold "Choose production" tag when idle.
+- **Rest.** The Heal button from the healing pass is now "Rest · +N", N being what the unit regains each turn where it stands. It rests until back to full health, then wakes. Healing already costs the turn: a unit that moves or attacks does not heal.

@@ -48,7 +48,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   const elHint = h('div.hint'), elSheet = h('div.sheet'), elToast = h('div.toast'), elBanner = h('div.banner'), elLens = h('div.lenses');
   const btnNotes = h('button.bell', { id: 'notes', onclick: () => openNotes() });
   const btnTech = h('button.bar.techbtn', { id: 'tech', onclick: () => openTech() });
-  const btnNext = h('button.bar', { id: 'next-unit', onclick: () => { sfx.tap(); selectNext(true); } }, T.match.next);
+  const btnNext = h('button.bar', { id: 'end-anyway', title: T.match.tip.endAnyway, onclick: () => endTurn(true) }, T.match.endAnyway);
   const btnEnd = h('button.bar.primary', { id: 'end-turn', onclick: () => endTurn() }, T.match.endTurn);
   const overlay = h('div.overlay.hidden');
   root.replaceChildren(
@@ -74,14 +74,15 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   let worked: Set<number> | null = null;
   let vis = visibleTiles(s, ME);
   let hidden: Uint8Array | null = null;
-  let busy = false, skipAI = false, endArmed = false, alive = true, raf = 0, toastTimer = 0, saveTimer = 0;
+  let busy = false, skipAI = false, alive = true, raf = 0, toastTimer = 0, saveTimer = 0;
   const lens: Lens = { yields: false, borders: true, resources: true };
   const skipped = new Set<number>();
+  let building = new Map<number, { text: string; idle: boolean }>();
   const effects: Effect[] = [];
   const cam: Camera = { x: 0, y: 0, zoom: 1 };
   const view = (): View => ({
     cam, width: canvas.clientWidth, height: canvas.clientHeight, player: ME, vis, hidden,
-    selected: selTile(), moves, unitTargets, cityTargets, pending, spots, worked, lens, effects, now: performance.now(),
+    selected: selTile(), moves, unitTargets, cityTargets, pending, spots, worked, lens, effects, now: performance.now(), building,
   });
   const raceName = (owner: number) => (owner === NEUTRAL ? T.match.freeTown : RACES[s.players[owner].race].name);
   const unitSide = (u: Unit) => (u.roams === 'thrall' ? T.match.thralls : u.roams || (u.owner === NEUTRAL && s.tiles[idx(s, u.x, u.y)].lair) ? T.match.raiders : raceName(u.owner));
@@ -153,7 +154,6 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       default: break;
     }
     if (s.players[ME].techs.length > techs) sfx.learn();
-    endArmed = false;
     if (s.over || !s.players[ME].alive) { refresh(); finish(); return true; }
     save();
     return true;
@@ -180,10 +180,33 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   function canAct(u: Unit): boolean {
     return u.owner === ME && !skipped.has(u.id) && !u.asleep && !u.exploring && u.moves > 0;
   }
-  /** Skip a unit this turn; a soldier keeps its post on later turns too. */
-  function hold(u: Unit) {
-    skipped.add(u.id);
-    if (!isCivilian(u) && myTurn() && !canDo(s, { type: 'sleep', unit: u.id })) { applyAction(s, { type: 'sleep', unit: u.id }); save(); }
+  /** Skip a unit for this turn only. */
+  function hold(u: Unit) { skipped.add(u.id); }
+  /** Put a unit to sleep until it is woken, moved, or an enemy comes near. */
+  function sleepUnit(u: Unit) { if (myTurn() && act({ type: 'sleep', unit: u.id })) { sfx.tap(); selectNext(true); } }
+  /** The player's units and city on one tile, in the order Swap steps through them. */
+  function stack(i: number): Exclude<Sel, null>[] {
+    const here = s.units.filter((u) => u.owner === ME && idx(s, u.x, u.y) === i);
+    const out: Exclude<Sel, null>[] = [...here.filter((u) => !isCivilian(u)), ...here.filter((u) => isCivilian(u))].map((u) => ({ kind: 'unit', id: u.id }));
+    const c = s.cities.find((x) => x.owner === ME && idx(s, x.x, x.y) === i);
+    if (c) out.push({ kind: 'city', id: c.id });
+    return out;
+  }
+  function swapButton(): Node | null {
+    const i = selTile();
+    if (i === null || !sel || sel.kind === 'tile') return null;
+    const all = stack(i);
+    const at = all.findIndex((o) => o.kind === sel!.kind && (o as { id: number }).id === (sel as { id: number }).id);
+    if (at < 0 || all.length < 2) return null;
+    return h('button.act', { id: 'swap', title: T.match.tip.swap, onclick: () => { sfx.tap(); select(all[(at + 1) % all.length]); } }, T.match.swap(all.length - 1));
+  }
+  /** What a city is producing and how long it will take, for its label on the map. */
+  function making(c: City): { text: string; idle: boolean; name: string | null; turns: number | null } {
+    const item = c.queue[0];
+    if (!item) return { text: T.match.makingIdle, idle: true, name: null, turns: null };
+    const name = itemName(s, c, item);
+    const turns = waitBlock(s, c, item) ? null : Math.max(1, Math.ceil((itemCost(s, c, item) - (c.progress[itemKey(item)] ?? 0)) / Math.max(1, cityYields(s, c).total.production)));
+    return { text: T.match.making(name, turns), idle: false, name, turns };
   }
   /** Moves every unit that was told to explore on its own. */
   function runExplorers() {
@@ -213,28 +236,33 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
 
   // ---------- notifications ----------
-  interface Note { text: string; go(): void; blocking: boolean }
+  interface Note { text: string; go(): void; blocking: boolean; need?: string }
   function notes(): Note[] {
     const out: Note[] = [];
     const p = s.players[ME];
-    if (!p.research && availableTechs(s, ME).length) out.push({ text: T.match.note.research, go: openTech, blocking: true });
+    if (!p.research && availableTechs(s, ME).length) out.push({ text: T.match.note.research, go: openTech, blocking: true, need: T.match.need.research });
     for (const c of s.cities) {
       if (c.owner !== ME) continue;
       const open = () => { centre(c.x, c.y); openCity(c.id); };
-      if (!c.queue.length) out.push({ text: T.match.note.queue(c.name), go: open, blocking: true });
+      if (!c.queue.length) out.push({ text: T.match.note.queue(c.name), go: open, blocking: true, need: T.match.need.queue });
       if (cityYields(s, c).unrest) out.push({ text: T.match.note.unrest(c.name), go: open, blocking: false });
-      if (canStrike(c) && s.units.some((u) => !strikeBlock(s, c, u))) out.push({ text: T.match.note.strike(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: true });
+      if (canStrike(c) && s.units.some((u) => !strikeBlock(s, c, u))) out.push({ text: T.match.note.strike(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: true, need: T.match.need.strike });
       if (c.hitTurn >= s.turn - 1 && c.hitTurn >= 0 && s.units.some((e) => hostile(s, e.owner, ME) && !isCivilian(e) && dist(s, c.x, c.y, e.x, e.y) <= 3)) out.push({ text: T.match.note.attacked(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: false });
     }
     for (const u of s.units) if (u.owner === ME && promoChoices(s, u).length)
-      out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true });
-    if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) out.push({ text: T.match.note.policy, go: () => openRealm(), blocking: true });
-    if (!p.government && age(s) >= GOVERNMENT_AGE) out.push({ text: T.match.note.government, go: () => openRealm(), blocking: true });
+      out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true, need: T.match.need.promo });
+    if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) out.push({ text: T.match.note.policy, go: () => openRealm(), blocking: true, need: T.match.need.policy });
+    if (!p.government && age(s) >= GOVERNMENT_AGE) out.push({ text: T.match.note.government, go: () => openRealm(), blocking: true, need: T.match.need.government });
     for (const o of s.offers) if (o.to === ME && !o.refused) out.push({ text: T.match.note.offer(RACES[s.players[o.from].race].name), go: () => openRealm(), blocking: false });
     for (const f of p.fallen) out.push({ text: T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.max(1, f.back - s.turn)), go: () => closeOverlay(), blocking: false });
     return out;
   }
-  const waiting = () => s.units.filter(canAct).length + notes().filter((n) => n.blocking).length;
+  /** The next thing that needs the player before the turn can end: its label and how to get there. */
+  function nextNeed(): { label: string; go(): void } | null {
+    if (s.units.some(canAct)) return { label: T.match.need.unit, go: () => { closeOverlay(); selectNext(true); } };
+    const n = notes().find((x) => x.blocking);
+    return n ? { label: n.need ?? n.text, go: n.go } : null;
+  }
 
   // ---------- the map ----------
   function onTap(tx: number, ty: number, quick: boolean) {
@@ -308,11 +336,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
   function afterAction() { refresh(); }
 
-  function endTurn() {
+  function endTurn(anyway = false) {
     if (!myTurn()) return;
-    const n = waiting();
-    if (n > 0 && !endArmed) { endArmed = true; sfx.tap(); refreshBars(); return; }
-    endArmed = false;
+    const need = anyway ? null : nextNeed();
+    if (need) { sfx.tap(); need.go(); return; }
     tutorial(4);
     sel = null; pending = null; placing = null; casting = null;
     closeOverlay();
@@ -350,7 +377,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     beginTurn();
   }
   function beginTurn() {
-    skipped.clear(); endArmed = false;
+    skipped.clear();
     const mine = s.log.filter((l) => l.turn === s.turn && l.player === ME);
     if (mine.length && s.turn > 1) toast(mine.slice(-2).map((l) => l.text).join(' · '));
     // show what rest and repairs gave back
@@ -378,6 +405,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].city !== undefined && detailHidden(s, ME, i)) hidden[i] = 1;
     }
     moves = null; unitTargets = new Set(); cityTargets = new Set(); spots = null; worked = null;
+    building = new Map();
+    for (const c of s.cities) if (c.owner === ME) building.set(c.id, making(c));
     if (sel?.kind === 'unit') {
       const u = unitById(s, sel.id);
       if (!u || !canSeeUnit(s, ME, u)) sel = null;
@@ -435,8 +464,11 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     btnNotes.textContent = list.length ? String(list.length) : '';
     btnNotes.classList.toggle('on', list.some((n) => n.blocking));
     btnNotes.setAttribute('aria-label', T.match.notes);
-    btnEnd.textContent = endArmed ? T.match.endTurnConfirm(waiting()) : T.match.endTurn;
-    btnEnd.classList.toggle('armed', endArmed);
+    const need = myTurn() ? nextNeed() : null;
+    btnEnd.textContent = need ? need.label : T.match.endTurn;
+    btnEnd.title = need ? T.match.tip.endNeed : T.match.tip.end;
+    btnEnd.classList.toggle('armed', !!need);
+    btnNext.classList.toggle('gone', !need);
     btnEnd.disabled = btnNext.disabled = btnTech.disabled = busy;
     const lensKids: Node[] = (Object.keys(lens) as (keyof Lens)[]).map((k) =>
       h('button', { id: `lens-${k}`, class: lens[k] ? 'on' : '', onclick: () => { lens[k] = !lens[k]; sfx.tap(); refreshBars(); paint(); } }, T.match.lens[k]));
@@ -483,6 +515,12 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (u.embarked) bits.push(T.match.embarked);
       if (u.fortified && d.cls !== 'civilian') bits.push(T.match.fortified(u.fortified * 3));
       kids.push(h('p.stats', null, bits.join(' · ')));
+      if (u.owner === ME && mine) {
+        const st = T.match.status;
+        const tip = u.resting ? null : u.asleep ? st.asleep : u.exploring ? T.match.exploring : u.moves <= 0 ? st.spent : skipped.has(u.id) ? st.skipped
+          : u.type === 'settler' ? st.settler : u.type === 'builder' ? st.builder : st.orders;
+        if (tip) kids.push(h('p.tip', { id: 'unit-tip', class: canAct(u) ? 'todo' : '' }, tip));
+      }
       if (u.owner === ME && u.hp < 100) { const hl = unitHealing(s, u); kids.push(h('p.note', null, (u.resting ? `${T.match.resting} ` : '') + T.match.heals(hl.amount, T.match.healWhere[hl.where]))); }
       if (u.owner === ME && d.cls !== 'civilian') {
         const lvl = levelEarned(u);
@@ -524,13 +562,16 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
           if (d.upgradesTo && next && (!next.tech || p.techs.includes(next.tech)))
             row.push(h('button.act', { class: up ? 'off' : '', id: 'upgrade', onclick: () => { if (up) return toast(up); if (act({ type: 'upgrade', unit: u.id })) refresh(); } },
               T.match.upgrade(unitDefFor(p.race, d.upgradesTo).name, upgradeCost(s, u)!)));
-          if (!isCivilian(u)) row.push(h('button.act', { id: 'explore', class: u.exploring ? 'armed' : '', onclick: () => {
+          if (!isCivilian(u)) row.push(h('button.act', { id: 'explore', title: T.match.tip.explore, class: u.exploring ? 'armed' : '', onclick: () => {
             if (!act({ type: 'explore', unit: u.id, on: !u.exploring })) return;
             sfx.tap();
             if (u.exploring) { runExplorers(); selectNext(true); } else refresh();
           } }, u.exploring ? T.match.stopExplore : T.match.explore));
-          if (u.hp < 100 && !u.resting) row.push(h('button.act', { id: 'rest', onclick: () => { if (act({ type: 'rest', unit: u.id })) { sfx.tap(); selectNext(true); } } }, T.match.rest));
-          if (u.moves > 0) row.push(h('button.act', { id: 'skip-unit', onclick: () => { hold(u); sfx.tap(); selectNext(true); } }, d.cls === 'civilian' ? T.match.skipUnit : T.match.fortify));
+          if (u.hp < 100 && !u.resting) row.push(h('button.act', { id: 'rest', title: T.match.tip.rest, onclick: () => { if (act({ type: 'rest', unit: u.id })) { sfx.tap(); selectNext(true); } } }, T.match.rest(unitHealing(s, u).amount)));
+          if (u.asleep) row.push(h('button.act', { id: 'wake', title: T.match.tip.wake, onclick: () => { if (act({ type: 'wake', unit: u.id })) { sfx.tap(); refresh(); } } }, T.match.wake));
+          else row.push(h('button.act', { id: 'sleep', title: T.match.tip.sleep, onclick: () => sleepUnit(u) }, T.match.sleep));
+          if (canAct(u)) row.push(h('button.act', { id: 'skip-unit', title: T.match.tip.skip, onclick: () => { hold(u); sfx.tap(); selectNext(true); } }, T.match.skipUnit));
+          const sw = swapButton(); if (sw) row.push(sw);
           row.push(confirmButton('act', T.match.disband, T.match.disbandConfirm, () => { if (act({ type: 'disband', unit: u.id })) { sel = null; afterAction(); } }));
           kids.push(h('div.row', null, row));
         }
@@ -558,8 +599,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
           const t = unitById(s, pending.unit)!;
           kids.push(...previewBox(previewStrike(s, c, t), unitDef(s, t).name, () => doAttack({ type: 'strike', city: c.id, target: t.id }), T.match.strike));
         } else {
-          if (unitTargets.size) kids.push(h('p.note', null, T.match.strikeReady));
-          kids.push(h('div.row', null, h('button.act.primary', { id: 'open-city', onclick: () => openCity(c.id) }, T.match.manage)));
+          const mk = making(c);
+          kids.push(h('p.tip', { id: 'city-tip', class: mk.idle ? 'todo' : '' }, mk.idle ? T.match.status.cityIdle : T.match.status.cityMaking(mk.name!, mk.turns === null ? T.match.city.waiting : T.match.turns(mk.turns))));
+          if (unitTargets.size) kids.push(h('p.tip.todo', null, T.match.status.cityStrike));
+          kids.push(h('div.row', null, h('button.act.primary', { id: 'open-city', onclick: () => openCity(c.id) }, T.match.manage), swapButton()));
         }
       }
     } else {
@@ -916,10 +959,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const open = !overlay.classList.contains('hidden');
     if (e.key === 'Escape') { if (casting) { casting = null; refresh(); } else if (placing) { const id = placing.city; placing = null; openCity(id); } else if (open) { closeOverlay(); refresh(); } else select(null); }
     else if (open) return;
-    else if (e.key === 'Enter') endTurn();
+    else if (e.key === 'Enter') endTurn(e.shiftKey);
     else if (e.key === 'n' || e.key === 'N') selectNext(true);
     else if (e.key === 'r' || e.key === 'R') openTech();
-    else if (e.key === 'f' || e.key === 'F') { const u = sel?.kind === 'unit' ? unitById(s, sel.id) : undefined; if (u && u.owner === ME) { hold(u); selectNext(true); } }
+    else if (e.key === 'f' || e.key === 'F') { const u = sel?.kind === 'unit' ? unitById(s, sel.id) : undefined; if (u && u.owner === ME && !u.asleep) sleepUnit(u); }
     else return;
     e.preventDefault();
   };
