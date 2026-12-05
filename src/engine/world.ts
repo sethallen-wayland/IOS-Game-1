@@ -102,8 +102,9 @@ export function hasHero(s: State, pid: number, type: UnitType, queued = true): b
     || (queued && s.cities.some((c) => c.owner === pid && c.queue.some((q) => q.kind === 'unit' && q.id === type)));
 }
 function freeTileNear(s: State, x: number, y: number): number {
-  const taken = new Set(s.units.filter((u) => !isCivilian(u)).map((u) => idx(s, u.x, u.y)));
-  for (let r = 0; r <= 3; r++) for (const i of within(s, x, y, r)) if (!taken.has(i) && isOpenLand(s.tiles[i]) && (r === 0 || !cityAtI(s, i))) return i;
+  const pid = cityAtI(s, idx(s, x, y))?.owner;
+  const taken = new Set(s.units.filter((u) => !isCivilian(u) || u.owner !== pid).map((u) => idx(s, u.x, u.y)));
+  for (let r = 0; r <= 8; r++) for (const i of within(s, x, y, r)) if (!taken.has(i) && isOpenLand(s.tiles[i]) && !s.tiles[i].lair && (r === 0 || !cityAtI(s, i))) return i;
   return idx(s, x, y);
 }
 /** Fallen heroes whose time has come walk out of the capital again. */
@@ -118,6 +119,7 @@ export function returnHeroes(s: State, pid: number): void {
     u.xp = f.xp; u.promos = f.promos; u.hp = 60;
     if (f.items.length) u.items = f.items;
     pushLog(s, `${unitDef(s, u).name} has returned to ${home.name}`, u.x, u.y, pid);
+    arrive(s, u, idx(s, u.x, u.y));
   }
 }
 /** Called when a unit is destroyed: a hero is carried home instead of lost. */
@@ -142,7 +144,7 @@ function raiseCitadel(s: State): void {
     const v = Math.min(near, 14) + rand(s) * 0.5;
     if (near >= 5 && v > bv) { bv = v; best = i; }
   }
-  if (best < 0) { s.dark.fallen = true; return; }
+  if (best < 0) { s.dark.fallen = true; everyone(s, 'The shadow found no ground to stand on and has dispersed.'); return; }
   const [x, y] = xy(s, best);
   delete s.tiles[best].ruin; delete s.tiles[best].feature; delete s.tiles[best].hills;
   const c = foundCity(s, NEUTRAL, x, y);
@@ -239,9 +241,10 @@ export function neutralRound(s: State): void {
   for (let i = 0; i < s.tiles.length; i++) {
     if (!s.tiles[i].lair) continue;
     const [x, y] = xy(s, i);
-    if (!s.units.some((u) => u.x === x && u.y === y)) {
+    const on = s.units.filter((u) => u.x === x && u.y === y);
+    if (!on.length) {
       if ((s.turn + i) % 4 === 0) makeUnit(s, NEUTRAL, RAIDER_BY_AGE[a], x, y).fortified = 2;
-    } else if (s.turn >= 15 && (s.turn + i) % LAIR_EVERY === 0
+    } else if (on.some((u) => u.owner === NEUTRAL && !u.roams) && s.turn >= 15 && (s.turn + i) % LAIR_EVERY === 0
       && s.units.filter((u) => u.roams === 'raider' && dist(s, u.x, u.y, x, y) <= 6).length < 1) spawnNear(s, x, y, RAIDER_BY_AGE[a], 'raider');
   }
   if (!s.dark.fallen) {
@@ -276,11 +279,27 @@ function inReach(s: State, pid: number, x: number, y: number): boolean {
   }
   return s.units.some((u) => u.owner === pid && UNITS[u.type].hero && dist(s, u.x, u.y, x, y) <= SPELL_RANGE);
 }
+/** Every tile this player's spells can reach. */
+export function reachTiles(s: State, pid: number): Set<number> {
+  const out = new Set<number>();
+  const add = (x: number, y: number) => { for (const i of within(s, x, y, SPELL_RANGE)) out.add(i); };
+  for (const c of s.cities) {
+    if (c.owner !== pid) continue;
+    add(c.x, c.y);
+    for (const q of c.quarters) if (q.type === 'sanctum' && !q.pillaged) add(q.x, q.y);
+  }
+  for (const u of s.units) if (u.owner === pid && UNITS[u.type].hero) add(u.x, u.y);
+  return out;
+}
 /** The unit a spell would fall on at this tile, if any. */
 export function spellUnit(s: State, pid: number, spell: SpellId, x: number, y: number): Unit | undefined {
   const d = SPELL_BY_ID[spell];
   const here = s.units.filter((u) => u.x === x && u.y === y);
-  if (d.target === 'ownUnit') return here.find((u) => u.owner === pid && !isCivilian(u)) ?? here.find((u) => u.owner === pid);
+  if (d.target === 'ownUnit') {
+    const mine = here.filter((u) => u.owner === pid);
+    if (spell === 'mend') return mine.filter((u) => u.hp < 100).sort((a, b) => a.hp - b.hp)[0] ?? mine[0];
+    return mine.find((u) => !isCivilian(u)) ?? mine[0];
+  }
   if (d.target === 'enemyUnit') return cityAtI(s, idx(s, x, y)) ? undefined : here.find((u) => u.owner !== pid && !isCivilian(u) && canSeeUnit(s, pid, u));
   if (d.target === 'roamer') return here.find((u) => !!u.roams && canSeeUnit(s, pid, u));
   return undefined;

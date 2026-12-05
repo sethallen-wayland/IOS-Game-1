@@ -502,16 +502,19 @@ function soldierAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | nul
   const home = mine.slice().sort((a, b) => dist(s, a.x, a.y, u.x, u.y) - dist(s, b.x, b.y, u.x, u.y))[0];
   // the wounded fall back
   if (u.hp < 40 && home) return dist(s, home.x, home.y, u.x, u.y) <= 1 ? null : stepToward(s, m, u, idx(s, home.x, home.y), occ, 1);
-  // ruins are worth a detour, and a lair near home is worth clearing
-  const site = nearSite(s, u, d.cls !== 'scout' && u.hp >= 60 ? mine : []);
-  if (site >= 0 && !enemiesNear(s, pid, site % s.w, Math.floor(site / s.w), 1).some((e) => e.roams)) return stepToward(s, m, u, site, occ);
-  if (d.cls === 'scout' || (!mine.length && !target)) return explore(s, m, u, occ);
   // defend the realm
   let foe: Unit | undefined, fd = 99;
-  for (const c of mine) for (const e of enemiesNear(s, pid, c.x, c.y, 4)) {
+  if (d.cls !== 'scout') for (const c of mine) for (const e of enemiesNear(s, pid, c.x, c.y, 4)) {
     const dd = dist(s, e.x, e.y, u.x, u.y);
     if (dd < fd && dd <= 10) { fd = dd; foe = e; }
   }
+  // ruins are worth a detour, and a lair near home is worth clearing
+  const site = foe ? -1 : nearSite(s, m, u, d.cls !== 'scout' && u.hp >= 60 ? mine : []);
+  if (site >= 0 && !enemiesNear(s, pid, site % s.w, Math.floor(site / s.w), 1).some((e) => e.roams)) {
+    const step = stepToward(s, m, u, site, occ);
+    if (step) return step;
+  }
+  if (d.cls === 'scout' || (!mine.length && !target)) return explore(s, m, u, occ);
   if (foe) return stepToward(s, m, u, idx(s, foe.x, foe.y), occ, d.ranged > 0 ? 2 : 1);
   if (target) {
     const ti = idx(s, target.x, target.y);
@@ -562,14 +565,23 @@ function navalAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | null 
   return best < 0 ? null : { type: 'move', unit: u.id, x: best % s.w, y: Math.floor(best / s.w) };
 }
 /** The nearest known ruin within 6 tiles, or a known lair within 6 tiles that lies within 7 of one of `cities`; else -1. */
-function nearSite(s: State, u: Unit, cities: City[]): number {
+function nearSite(s: State, m: Memo, u: Unit, cities: City[]): number {
   const e = s.players[u.owner].explored;
+  const here = idx(s, u.x, u.y);
+  const flying = !!unitDef(s, u).flying;
   let best = -1, bd = 99;
   for (const i of within(s, u.x, u.y, 6)) {
     const t = s.tiles[i];
-    if (!e[i] || !(t.ruin || t.lair)) continue;
+    if (i === here || !e[i] || !(t.ruin || t.lair)) continue;
     const x = i % s.w, y = Math.floor(i / s.w);
     if (!t.ruin && !cities.some((c) => dist(s, c.x, c.y, x, y) <= 7)) continue;
+    if (!flying && field(s, m, i, walkOf(s, u.owner))[here] < 0) continue;
+    // a guard this soldier would lose to is left for someone stronger
+    const guard = s.units.find((g) => g.x === x && g.y === y && g.owner !== u.owner && !isCivilian(g));
+    if (guard) {
+      const pv = previewAttack(s, u, guard);
+      if (pv.dies || pv.toDefender < pv.toAttacker) continue;
+    }
     const dd = dist(s, u.x, u.y, x, y) + (t.ruin ? 0 : 2);
     if (dd < bd) { bd = dd; best = i; }
   }

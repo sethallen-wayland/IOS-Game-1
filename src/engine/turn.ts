@@ -112,7 +112,7 @@ export function startTurn(s: State, pid: number): void {
     };
     const mine = s.cities.filter((c) => c.owner === pid);
     const far = (u: (typeof s.units)[number]) => (mine.length ? Math.min(...mine.map((c) => dist(s, c.x, c.y, u.x, u.y))) : 0);
-    const pool = s.units.filter((u) => u.owner === pid && share(u) > 0).sort((a, b) => share(b) - share(a) || far(b) - far(a) || a.id - b.id);
+    const pool = s.units.filter((u) => u.owner === pid && share(u) > 0 && !unitDef(s, u).hero).sort((a, b) => share(b) - share(a) || far(b) - far(a) || a.id - b.id);
     while (net < 0 && pool.length) {
       const u = pool.shift()!;
       net += share(u);
@@ -169,15 +169,18 @@ function newRound(s: State): void {
 }
 
 export function endTurn(s: State): void {
-  const n = s.players.length;
+  const n = s.players.length, from = s.current;
+  let rounded = false;
   for (let k = 1; k <= n; k++) {
-    const next = (s.current + k) % n;
-    if (next <= s.current && k <= n) { /* wrapped past the last seat */ }
+    const next = (from + k) % n;
     if (!s.players[next].alive) continue;
-    const wrapped = next <= s.current;
     s.current = next;
-    if (wrapped) newRound(s);
-    if (!s.over) { startTurn(s, next); for (const p of s.players) checkEliminated(s, p.id); }
+    if (next <= from && !rounded) { rounded = true; newRound(s); }
+    if (s.over) return;
+    // the world's own round may have finished this player off
+    if (!s.players[next].alive) continue;
+    startTurn(s, next);
+    for (const p of s.players) checkEliminated(s, p.id);
     return;
   }
 }

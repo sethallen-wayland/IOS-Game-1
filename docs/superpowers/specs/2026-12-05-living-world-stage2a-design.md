@@ -70,7 +70,8 @@ Three heroes, called at the capital for 90 production, no tech needed,
 Heroes earn experience and promotions like other units and gain +4
 strength per level. A hero who is struck down is not lost: it returns at
 the capital 8 turns later at 60 health with its experience and
-artifacts. A disbanded hero is gone.
+artifacts. A disbanded hero is gone, and its artifacts can be found again.
+Heroes never desert over unpaid upkeep.
 
 ### Artifacts
 Eight, one of each in the world, two per hero at most: Dawnblade (+6
@@ -129,3 +130,12 @@ lowered from 25 to 23 to match the harsher world.
 
 - Computer players rarely take the Citadel.
 - Saves from before this stage are discarded (state version 3).
+
+## After review
+
+- The Citadel's +15 dark stone applies with or without its garrison.
+- A unit that appears on a ruin (a returning hero, a newly trained unit) claims it.
+- A lair sends raiders only while its own guard stands; a visitor does not count.
+- Mend heals the most wounded of your units on the tile.
+- Computer players defend home before chasing sites, and skip sites they
+  cannot reach or guards they would lose to.

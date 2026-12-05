@@ -8,7 +8,7 @@ import { activeQuarter, hasFreshWater, quarterLimit } from './economy';
 import { dist, idx, neighbors, within } from './grid';
 import { rand } from './rng';
 import { embarksOn, markExplored } from './rules';
-import { hasHero, heroCount, heroFalls, heroLimit } from './world';
+import { arrive, hasHero, heroCount, heroFalls, heroLimit } from './world';
 import { NEUTRAL, type City, type QuarterType, type QueueItem, type State, type Strategic, type Unit, type UnitType } from './types';
 
 export const itemKey = (item: QueueItem) => `${item.kind}:${item.id}`;
@@ -209,6 +209,7 @@ export function completeItem(s: State, c: City): void {
     if (d.manaCost) p.mana -= d.manaCost;
     if (item.id === 'settler') c.size -= 1;
     const u = makeUnit(s, c.owner, item.id, i % s.w, Math.floor(i / s.w));
+    arrive(s, u, i);
     if (d.cls !== 'civilian' && d.cls !== 'naval' && c.buildings.includes('barracks') && activeQuarter(c, 'garrison')) {
       if (p.race === 'orcs') u.xp = 15;
       else if (p.race !== 'drakkull') u.drilled = true;
@@ -263,6 +264,7 @@ export function removeUnit(s: State, u: Unit, forGood = false): void {
   if (k < 0) return;
   s.units.splice(k, 1);
   if (!forGood) heroFalls(s, u);
+  else if (u.items) s.found = s.found.filter((id) => !u.items!.includes(id));
 }
 export function ensureCapital(s: State, pid: number): void {
   const mine = s.cities.filter((c) => c.owner === pid);
@@ -276,6 +278,9 @@ export function checkEliminated(s: State, pid: number): void {
   if (!p.alive) return;
   if (s.cities.some((c) => c.owner === pid) || s.units.some((u) => u.owner === pid && u.type === 'settler')) return;
   p.alive = false;
+  const lost = [...s.units.filter((u) => u.owner === pid).flatMap((u) => u.items ?? []), ...p.fallen.flatMap((f) => f.items)];
+  s.found = s.found.filter((id) => !lost.includes(id));
+  p.fallen = [];
   s.units = s.units.filter((u) => u.owner !== pid);
   pushLog(s, `The ${p.race === 'humans' ? 'Humans' : raceLabel(p.race)} have fallen`, undefined, undefined, pid);
   const alive = s.players.filter((x) => x.alive);

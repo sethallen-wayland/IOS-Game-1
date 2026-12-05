@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyAction, canDo, castsAllowed, CITADEL_NAME, cityYields, createGame, fame, fameBreakdown, itemBlock, neutralRound, NEUTRAL, previewAttack,
-  spellCost, startTurn, unitDef, type State,
+  applyAction, canDo, castsAllowed, CITADEL_NAME, cityStrength, cityYields, createGame, fame, fameBreakdown, itemBlock, neutralRound, NEUTRAL, previewAttack,
+  removeUnit, returnHeroes, spellCost, startTurn, unitDef, type State,
 } from '../src/engine';
 import { city, tech, tile, unit, world } from './helpers';
 
@@ -150,5 +150,58 @@ describe('the dark power', () => {
     expect(h.items?.length).toBe(1);
     expect(fameBreakdown(s, 0).shadow).toBe(0);
     expect(unitDef(s, h).hero).toBe(true);
+  });
+});
+
+describe('review fixes', () => {
+  const total = (l: [string, number][]) => l.reduce((a, [, v]) => a + v, 0);
+  it('keeps the Citadel\'s dark stone when its garrison is the stronger line', () => {
+    const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
+    const c = city(s, NEUTRAL, 12, 9); c.dark = true; c.size = 6;
+    const bare = total(cityStrength(s, c));
+    unit(s, NEUTRAL, 'swordsman', 12, 9);
+    expect(cityStrength(s, c).some(([n]) => n === 'Dark stone')).toBe(true);
+    expect(total(cityStrength(s, c))).toBeGreaterThan(bare);
+  });
+  it('lets a returning hero claim a ruin it appears on, and never puts it on a lair', () => {
+    const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
+    unit(s, 0, 'warrior', 5, 5);
+    s.players[0].fallen.push({ type: 'warlord', xp: 0, promos: [], items: [], back: s.turn });
+    returnHeroes(s, 0);
+    const hero = s.units.find((u) => u.type === 'warlord')!;
+    expect(tile(s, hero.x, hero.y).lair).toBeUndefined();
+    const s2 = world(); city(s2, 0, 5, 5); city(s2, 1, 18, 15);
+    unit(s2, 0, 'warrior', 5, 5);
+    for (const t of s2.tiles) if (t.city === undefined) t.ruin = true;
+    for (const t of s2.tiles) if (t.city !== undefined) t.ruin = true;
+    tile(s2, 5, 5).ruin = undefined;
+    s2.players[0].fallen.push({ type: 'warlord', xp: 0, promos: [], items: [], back: s2.turn });
+    returnHeroes(s2, 0);
+    const h2 = s2.units.find((u) => u.type === 'warlord')!;
+    expect(tile(s2, h2.x, h2.y).ruin).toBeUndefined();
+  });
+  it('does not count a visitor on a lair as its guard', () => {
+    const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
+    tile(s, 10, 5).lair = true;
+    unit(s, 0, 'builder', 10, 5);
+    s.turn = 20;
+    for (let k = 0; k < 12; k++) { s.turn++; neutralRound(s); }
+    expect(s.units.some((u) => u.roams === 'raider')).toBe(false);
+  });
+  it('frees a disbanded hero\'s artifacts to be found again', () => {
+    const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
+    const hero = unit(s, 0, 'warlord', 6, 6);
+    hero.items = ['x1']; s.found = ['x1', 'x2'];
+    removeUnit(s, hero, true);
+    expect(s.found).toEqual(['x2']);
+  });
+  it('mends the wounded unit on a shared tile', () => {
+    const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
+    tech(s, 0, 'rites'); s.players[0].mana = 100;
+    unit(s, 0, 'warrior', 6, 5);
+    const b = unit(s, 0, 'builder', 6, 5); b.hp = 50;
+    expect(canDo(s, { type: 'cast', spell: 'mend', x: 6, y: 5 })).toBeNull();
+    applyAction(s, { type: 'cast', spell: 'mend', x: 6, y: 5 });
+    expect(b.hp).toBe(90);
   });
 });

@@ -221,7 +221,7 @@ export function cityStrength(s: State, c: City): Lines {
   const own = 10 + 2 * c.size;
   if (g) {
     const gs = unitDef(s, g).strength + wounded(g.hp);
-    if (gs > own) { l.push([`Garrison: ${unitDef(s, g).name}`, gs]); return l; }
+    if (gs > own) { l.push([`Garrison: ${unitDef(s, g).name}`, gs]); if (c.dark) l.push(['Dark stone', 15]); return l; }
   }
   l.push([`${c.name} (size ${c.size})`, own]);
   if (c.dark) l.push(['Dark stone', 15]);

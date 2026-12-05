@@ -1,6 +1,6 @@
 import { aiNextAction, resetAiMemo } from '../ai/ai';
 import {
-  adjacency, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
+  adjacency, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
@@ -165,7 +165,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     for (const e of fx.cities) { const lost = e.hp - e.c.hp; if (lost > 0) effects.push({ i: idx(s, e.c.x, e.c.y), text: `-${lost}`, color: '#b3261e', t0: now }); }
   }
 
-  function select(next: Sel) { sel = next; pending = null; refresh(); }
+  function select(next: Sel) { sel = next; pending = null; casting = null; refresh(); }
   function canAct(u: Unit): boolean {
     return u.owner === ME && !skipped.has(u.id) && !u.asleep && u.moves > 0;
   }
@@ -364,9 +364,9 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const c = cityById(s, placing.city);
       if (c) { spots = new Map(); for (const i of quarterSpots(s, c, placing.type)) spots.set(i, adjacency(s, c, placing.type, i)); }
     }
-    if (casting) {
+    if (casting && !placing) {
       spots = new Map();
-      for (let i = 0; i < s.tiles.length; i++) if (!castBlock(s, ME, casting, i % s.w, Math.floor(i / s.w))) spots.set(i, -1);
+      for (const i of reachTiles(s, ME)) if (!castBlock(s, ME, casting, i % s.w, Math.floor(i / s.w))) spots.set(i, -1);
       if (!spots.size) { casting = null; spots = null; }
     }
     if (pending?.unit !== undefined && !unitTargets.has(pending.unit)) pending = null;
@@ -546,7 +546,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   function openCity(id: number) {
     const c = cityById(s, id);
     if (!c || c.owner !== ME) return;
-    panelCity = id; sel = { kind: 'city', id }; pending = null;
+    panelCity = id; sel = { kind: 'city', id }; pending = null; casting = null;
     refresh();
     show(h('div.panel.citypanel'), true);
     renderCity();
@@ -649,7 +649,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const base = Object.entries(d.base).map(([k, v]) => `+${v} ${T.match.yieldName[k as YieldKey].toLowerCase()}`).join(', ') || T.match.city.garrisonNote;
       return option(item, `${base} · ${d.adjacency === 'none' ? T.match.city.noAdjacency : d.adjacency}`, `build-${q}`, () => {
         if (!free.length) return toast(T.match.city.noSpots);
-        placing = { city: c.id, type: q };
+        placing = { city: c.id, type: q }; casting = null;
         const keep = c.id;
         closeOverlay(); sel = { kind: 'city', id: keep }; centre(c.x, c.y);
         refresh();
@@ -665,6 +665,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
 
   function openTech() {
     if (busy) return;
+    casting = null;
     sfx.tap();
     const p = s.players[ME];
     const avail = new Set(availableTechs(s, ME));
@@ -726,6 +727,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
   function openNotes() {
     if (busy) return;
+    casting = null;
     sfx.tap();
     const list = notes();
     show(h('div.panel.menu', null,
