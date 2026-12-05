@@ -7,6 +7,7 @@ import {
   badge, cityBanner, CUT, DARK_COLOR, INK, jit, NEUTRAL_COLOR, RAIDER_COLOR, RES_COLOR, quarterSign, slash, TERRAIN, TILE, tokenCanvas, type View,
 } from './render';
 import { drawYields } from './icons';
+import { disposeFigures, figureFor, type Folk } from './figures';
 import { FOV, ground, project, rig, type Rig } from './view3d';
 
 export interface Stage {
@@ -48,6 +49,20 @@ class Batch {
   }
 }
 
+/** How each people builds. `roof`: pyr = pitched, spire = tall and thin, flat = slab, mound = turf burrow, step = stepped pyramid. */
+interface Style { wall: number; roof: 'pyr' | 'spire' | 'flat' | 'mound' | 'step'; tint: number; keep: number; own: number }
+const STYLES: Record<string, Style> = {
+  humans: { wall: 0xf1e6cc, roof: 'pyr', tint: 0xb5482e, keep: 0.36, own: 0.75 },
+  elves: { wall: 0xa8875a, roof: 'spire', tint: 0x3f8a4a, keep: 0.42, own: 0.35 },
+  dwarves: { wall: 0x9a9a9c, roof: 'flat', tint: 0x6d6f73, keep: 0.3, own: 0.6 },
+  orcs: { wall: 0x6e5236, roof: 'pyr', tint: 0x7a5a3a, keep: 0.3, own: 0.3 },
+  darkelves: { wall: 0x5d566e, roof: 'spire', tint: 0x2c2440, keep: 0.5, own: 0.45 },
+  lizardfolk: { wall: 0xd8c08a, roof: 'step', tint: 0xc9a968, keep: 0.34, own: 0.5 },
+  halflings: { wall: 0xe9dcbb, roof: 'mound', tint: 0x6fae4c, keep: 0.22, own: 0.2 },
+  drakkull: { wall: 0xd9d3c8, roof: 'spire', tint: 0x8c1c1c, keep: 0.52, own: 0.6 },
+  neutral: { wall: 0xe4dac4, roof: 'pyr', tint: 0x8a8170, keep: 0.3, own: 0.5 },
+  dark: { wall: 0x3a3348, roof: 'spire', tint: 0x1c1626, keep: 0.6, own: 0.3 },
+};
 const HOUSES: [number, number][] = [[-0.2, -0.12], [0.06, -0.22], [0.24, -0.04], [-0.26, 0.12], [0.2, 0.2], [-0.04, 0.26], [0, 0.02]];
 
 /** Builds the 3D map view on a canvas, or returns null when the device cannot draw one. */
@@ -77,39 +92,29 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
   const boxes = new Batch(scene, box, lambert(), 4000);
   const roofs = new Batch(scene, cone(4, Math.PI / 4), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 3000);
   const strips = new Batch(scene, box, lambert(), 6000);
-  const batches = [land, water, fill, trees, peaks, bumps, boxes, roofs, strips];
+  const spires = new Batch(scene, cone(8), lambert(), 2500);
+  const batches = [land, water, fill, trees, peaks, bumps, boxes, roofs, strips, spires];
 
-  // unit pieces: a base, a standing coin and its painted face
-  const baseGeo = new THREE.CylinderGeometry(0.25, 0.29, 0.07, 20).translate(0, 0.035, 0);
-  const coinGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.06, 28).rotateX(Math.PI / 2);
-  const faceGeo = new THREE.CircleGeometry(0.25, 28).translate(0, 0, 0.032);
-  const hullGeo = new THREE.BoxGeometry(0.7, 0.1, 0.34).translate(0, 0.02, 0);
+  // unit pieces: a modelled figure on a disc in its realm's colour
+  const baseGeo = new THREE.CylinderGeometry(0.27, 0.3, 0.035, 24).translate(0, 0.018, 0);
+  const hullGeo = new THREE.BoxGeometry(0.62, 0.12, 0.4).translate(0, 0.0, 0);
   const hullMat = new THREE.MeshLambertMaterial({ color: 0x6b4f2e });
-  const plain = new Map<string, THREE.MeshLambertMaterial>(), faces = new Map<string, THREE.MeshBasicMaterial>();
+  const figMat = new THREE.MeshLambertMaterial({ vertexColors: true }), figSpent = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x7a8082 });
+  const plain = new Map<string, THREE.MeshLambertMaterial>();
   const plainMat = (color: string) => {
     let m = plain.get(color);
     if (!m) plain.set(color, (m = new THREE.MeshLambertMaterial({ color })));
     return m;
   };
-  const faceMat = (type: Unit['type'], color: string, ink: string, spent: boolean) => {
-    const key = `${type}|${color}|${ink}|${spent}`;
-    let m = faces.get(key);
-    if (!m) {
-      const tex = new THREE.CanvasTexture(tokenCanvas(type, color, ink, 96));
-      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-      faces.set(key, (m = new THREE.MeshBasicMaterial({ map: tex, color: spent ? 0x7d8587 : 0xffffff })));
-    }
-    return m;
-  };
-  interface Piece { g: THREE.Group; base: THREE.Mesh; coin: THREE.Mesh; face: THREE.Mesh; hull: THREE.Mesh }
+  interface Piece { g: THREE.Group; base: THREE.Mesh; fig: THREE.Mesh; hull: THREE.Mesh }
   const pieces: Piece[] = [];
   const piece = (k: number): Piece => {
     while (pieces.length <= k) {
-      const g = new THREE.Group(), tilt = new THREE.Group();
-      const base = new THREE.Mesh(baseGeo), coin = new THREE.Mesh(coinGeo), face = new THREE.Mesh(faceGeo), hull = new THREE.Mesh(hullGeo, hullMat);
-      tilt.add(coin, face); tilt.position.y = 0.32; tilt.rotation.x = -0.5;
-      g.add(base, tilt, hull); scene.add(g);
-      pieces.push({ g, base, coin, face, hull });
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(baseGeo), fig = new THREE.Mesh(undefined, figMat), hull = new THREE.Mesh(hullGeo, hullMat);
+      fig.position.y = 0.035; fig.rotation.y = 0.35;
+      g.add(base, fig, hull); scene.add(g);
+      pieces.push({ g, base, fig, hull });
     }
     return pieces[k];
   };
@@ -188,17 +193,31 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       if (t.road) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]]) { const n = idx(s, tx + dx, ty + dy); if (s.tiles[n].road || cityAtI.has(n)) strip(dx, dy, 0.07, ROAD, 0.012); }
       if (cty && !concealed) {
         const race = cty.owner === NEUTRAL ? null : RACES[s.players[cty.owner].race];
-        const roof = col2.set(race ? race.color : cty.dark ? DARK_COLOR : NEUTRAL_COLOR).multiplyScalar(k);
-        const wall = cty.dark ? new THREE.Color(0x4a4058) : CREAM;
-        const n = Math.min(HOUSES.length, 2 + Math.floor(cty.size / 2));
-        for (let q = 0; q < n; q++) {
-          const [ox, oz] = HOUSES[q], big = q === HOUSES.length - 1 || (q === n - 1 && cty.capital);
-          const wv = big ? 0.2 : 0.16, hv = big ? 0.36 : 0.13 + jit(i, q) * 0.06;
-          boxes.add(cx + ox, h, cz + oz, wv, hv, wv, 0, col.copy(wall).multiplyScalar(k));
-          roofs.add(cx + ox, h + hv, cz + oz, wv * 0.92, big ? 0.24 : 0.13, wv * 0.92, 0, roof);
+        const st = STYLES[cty.dark ? 'dark' : race ? race.id : 'neutral'];
+        const flagC = new THREE.Color(race ? race.color : cty.dark ? DARK_COLOR : NEUTRAL_COLOR);
+        const roofC = new THREE.Color(st.tint).lerp(flagC, st.own).multiplyScalar(k), wallC = new THREE.Color(st.wall).multiplyScalar(k);
+        const n = Math.min(HOUSES.length - 1, 2 + Math.floor(cty.size / 2));
+        const house = (ox: number, oz: number, wv: number, hv: number, tall: number) => {
+          const x = cx + ox, z = cz + oz;
+          if (st.roof === 'mound') { bumps.add(x, h, z, wv * 0.95, hv * 1.1, wv * 0.95, 0, roofC); boxes.add(x, h, z + wv * 0.8, wv * 0.5, hv * 0.55, 0.03, 0, wallC); return; }
+          if (st.roof === 'step') { for (let q = 0; q < 3; q++) boxes.add(x, h + (hv * q) / 2.2, z, wv * (1.5 - q * 0.42), hv / 2.2, wv * (1.5 - q * 0.42), 0, q === 2 ? roofC : wallC); return; }
+          boxes.add(x, h, z, wv, hv, wv, 0, wallC);
+          if (st.roof === 'flat') boxes.add(x, h + hv, z, wv * 1.14, 0.03, wv * 1.14, 0, roofC);
+          else if (st.roof === 'spire') spires.add(x, h + hv, z, wv * 0.62, tall * 1.9, wv * 0.62, 0, roofC);
+          else roofs.add(x, h + hv, z, wv * 0.92, tall, wv * 0.92, 0, roofC);
+        };
+        for (let q = 0; q < n; q++) { const [ox, oz] = HOUSES[q]; house(ox, oz, 0.15, 0.12 + jit(i, q) * 0.06, 0.12); }
+        // the keep, flying the owner's colours
+        const [kx, kz] = HOUSES[HOUSES.length - 1], kh = st.keep * (cty.capital ? 1.2 : 0.9);
+        house(kx, kz, 0.2, kh, 0.2);
+        const top = h + kh + (st.roof === 'spire' ? 0.36 : st.roof === 'pyr' ? 0.2 : st.roof === 'step' ? -kh * 0.1 : 0.03);
+        boxes.add(cx + kx, top, cz + kz, 0.014, 0.2, 0.014, 0, col.set(0x3a3128).multiplyScalar(k));
+        boxes.add(cx + kx + 0.065, top + 0.11, cz + kz, 0.12, 0.08, 0.012, 0, col.copy(flagC).multiplyScalar(k));
+        if (cty.buildings.includes('walls')) {
+          const sc = col.copy(STONE).lerp(new THREE.Color(st.wall), 0.35).multiplyScalar(k);
+          for (const [ox, oz, sx, sz] of [[0, -0.4, 0.8, 0.05], [-0.24, 0.4, 0.32, 0.05], [0.24, 0.4, 0.32, 0.05], [-0.4, 0, 0.05, 0.8], [0.4, 0, 0.05, 0.8]]) boxes.add(cx + ox, h, cz + oz, sx, 0.11, sz, 0, sc);
+          for (const [ox, oz] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) { boxes.add(cx + ox, h, cz + oz, 0.1, 0.17, 0.1, 0, sc); spires.add(cx + ox, h + 0.17, cz + oz, 0.07, 0.09, 0.07, 0, roofC); }
         }
-        if (cty.buildings.includes('walls')) for (const [ox, oz, sx, sz] of [[0, -0.4, 0.86, 0.05], [0, 0.4, 0.86, 0.05], [-0.4, 0, 0.05, 0.86], [0.4, 0, 0.05, 0.86]])
-          boxes.add(cx + ox, h, cz + oz, sx, 0.1, sz, 0, col.copy(STONE).multiplyScalar(k));
       } else if (t.quarter && !concealed && o !== undefined) {
         const race = o === NEUTRAL ? null : RACES[s.players[o].race];
         boxes.add(cx, h, cz, 0.42, 0.18, 0.34, 0, col.copy(t.pillaged ? RUINED : CREAM).multiplyScalar(k));
@@ -237,9 +256,14 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
         const color = race ? race.color : u.roams === 'thrall' ? DARK_COLOR : u.roams ? RAIDER_COLOR : NEUTRAL_COLOR;
         const mine = u.owner === v.player, spent = mine && u.moves <= 0 && (cv || u.attacksLeft <= 0);
         pc.g.visible = true; pc.g.position.set(x, Math.max(h, u.embarked ? -0.06 : h), z); pc.g.scale.setScalar(sc);
-        pc.base.material = plainMat(UNITS[u.type].hero ? '#d9a514' : color);
-        pc.coin.material = plainMat(color);
-        pc.face.material = faceMat(u.type, color, race ? race.ink : '#f4efe2', spent);
+        const def = UNITS[u.type], afloat = def.cls === 'naval', flying = !!def.flying;
+        const folk: Folk = race ? s.players[u.owner].race : u.roams === 'thrall' ? 'thrall' : u.roams || s.tiles[i].lair ? 'raider' : 'neutral';
+        pc.base.material = plainMat(def.hero ? '#d9a514' : color);
+        pc.base.visible = !afloat && !u.embarked;
+        pc.fig.geometry = figureFor(u.type, folk, color);
+        pc.fig.material = spent ? figSpent : figMat;
+        pc.fig.position.y = flying ? 0.2 : u.embarked ? 0.06 : 0.035;
+        pc.fig.scale.setScalar(u.embarked ? 0.8 : 1);
         pc.hull.visible = u.embarked;
         shown.push({ u, x, y: pc.g.position.y, z, sc, tx, ty });
       }
@@ -365,7 +389,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     dispose() {
       for (const bt of batches) { bt.mesh.geometry.dispose(); (bt.mesh.material as THREE.Material).dispose(); }
       for (const m of plain.values()) m.dispose();
-      for (const m of faces.values()) { m.map?.dispose(); m.dispose(); }
+      figMat.dispose(); figSpent.dispose(); disposeFigures();
       renderer.dispose();
     },
   };

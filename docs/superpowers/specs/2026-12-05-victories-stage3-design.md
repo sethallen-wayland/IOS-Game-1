@@ -90,3 +90,15 @@ original dark framed style rather than a copy of any one game.
   At the start of each turn it moves toward land the realm has not seen.
   It stops by itself when an enemy comes within 2 tiles or when no unknown
   land is left, and says so. Exploring units are left out of "Next unit".
+- Units are modelled figures, not coin tokens: axemen, swordsmen with
+  shields, spearmen, hooded archers and scouts, robed mages with staffs,
+  riders and armoured knights on horses, catapults, covered wagons for
+  settlers, builders with hammers, sailing ships and winged drakes. Each
+  wears its realm's colour and stands on a disc of that colour; heroes are
+  larger with a gold disc, crown and cape. Each people has its own skin tone
+  and build (stocky dwarves, tall elves, small halflings, green orcs).
+- Cities are built in each people's style: pitched red roofs (Humans), wooden
+  spires (Elves), flat stone blocks (Dwarves), dark huts (Orcs), dark spires
+  (Dark Elves), stepped pyramids (Lizardfolk), turf burrows (Halflings), pale
+  towers (Drakkull). A city grows more buildings with size, has a keep flying
+  the owner's flag, and shows walls with corner towers when built.

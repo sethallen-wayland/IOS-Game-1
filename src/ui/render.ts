@@ -193,7 +193,7 @@ export function slash(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.strokeStyle = '#b3261e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 9, y + 9); ctx.lineTo(x + 9, y - 9); ctx.stroke();
 }
 
-const GLYPH: Partial<Record<UnitType, UnitType>> = {
+export const GLYPH: Partial<Record<UnitType, UnitType>> = {
   champion: 'swordsman', pikeman: 'spearman', crossbowman: 'archer', trebuchet: 'catapult', ranger: 'scout', archmage: 'mage', galley: 'warship', manofwar: 'warship', warlord: 'swordsman', pathfinder: 'archer', sage: 'mage',
 };
 /** Pictograms for unit tokens, drawn around (0,0) in a 24px box. */
