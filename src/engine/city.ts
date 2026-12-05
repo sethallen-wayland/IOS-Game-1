@@ -65,7 +65,7 @@ export function foundCity(s: State, owner: number, x: number, y: number): City {
   delete t.improvement; delete t.pillaged; delete t.quarter; delete t.ruin; delete t.lair;
   t.city = c.id;
   for (const n of neighbors(s, i)) if (s.tiles[n].city === undefined) s.tiles[n].city = c.id;
-  if (first && s.players[owner].citiesFounded === 1) c.seat = owner;
+  if (owner !== NEUTRAL && s.players[owner].citiesFounded === 1) c.seat = owner;
   s.cities.push(c);
   if (owner !== NEUTRAL) markExplored(s, owner, c.x, c.y, 3);
   return c;
@@ -140,7 +140,7 @@ export function itemBlock(s: State, c: City, item: QueueItem, others: QueueItem[
   }
   if (item.kind === 'wonder') {
     const d = WONDER_BY_ID[item.id];
-    if (!d || !Object.hasOwn(WONDER_BY_ID, item.id)) return 'Unknown wonder';
+    if (!d || !Object.prototype.hasOwnProperty.call(WONDER_BY_ID, item.id)) return 'Unknown wonder';
     const t = needTech(s, c, d.tech); if (t) return t;
     if (item.id === GREAT_WORK.id && p.techs.length < TECH_LIST.length) return `Needs every tech (${p.techs.length} of ${TECH_LIST.length})`;
     const at = wonderCity(s, item.id);
@@ -256,7 +256,7 @@ export function completeItem(s: State, c: City): void {
     (c.wonders ??= []).push(item.id);
     // rivals racing for it get their work back as gold
     refundWonder(s, item.id, c);
-    for (const q of s.players) if (q.alive && q.id !== c.owner) pushLog(s, `The ${RACES[p.race].name} have raised the ${name}`, undefined, undefined, q.id);
+    for (const q of s.players) if (q.alive && q.id !== c.owner) pushLog(s, `The ${RACES[p.race].name} have raised ${name.startsWith('The ') ? name : `the ${name}`}`, undefined, undefined, q.id);
   } else if (item.kind === 'quarter') {
     const i = idx(s, item.x, item.y);
     const t = s.tiles[i];
@@ -317,6 +317,8 @@ export function checkEliminated(s: State, pid: number): void {
   if (!p.alive) return;
   if (s.cities.some((c) => c.owner === pid) || s.units.some((u) => u.owner === pid && u.type === 'settler')) return;
   p.alive = false;
+  for (const o of s.cities) if (o.state) { o.state.influence[pid] = 0; settleAlly(o); }
+  s.offers = s.offers.filter((o) => o.from !== pid && o.to !== pid);
   const lost = [...s.units.filter((u) => u.owner === pid).flatMap((u) => u.items ?? []), ...p.fallen.flatMap((f) => f.items)];
   s.found = s.found.filter((id) => !lost.includes(id));
   p.fallen = [];

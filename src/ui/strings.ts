@@ -76,7 +76,7 @@ export const T = {
         conquest: (n: number) => `Hold all ${n} first cities`, wonders: (n: number) => `Hold ${n} wonders`,
         league: (n: number) => `Be the ally of ${n} city-states`, lore: () => 'Learn every tech, then build the Great Work',
       } as Record<string, (n: number) => string>,
-      closed: 'Not possible yet', youHave: (have: number, need: number) => `You ${have}/${need}`, rivalHas: (name: string, have: number, need: number) => `${name} ${have}/${need}`,
+      closed: 'Not possible yet', closedLeague: 'Too few city-states remain', youHave: (have: number, need: number) => `You ${have}/${need}`, rivalHas: (name: string, have: number, need: number) => `${name} ${have}/${need}`,
       government: 'Government', noGovernment: 'None yet', governLater: 'Governments come with the age of Kingdoms.', current: 'Current',
       policies: 'Policies', culture: (have: number, cost: number, per: number) => `Culture ${have}/${cost} · ${signed(per)} a turn`, allPolicies: 'Every policy is adopted.',
       adopted: 'Adopted', ready: 'Ready to adopt',

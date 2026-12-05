@@ -125,7 +125,7 @@ export interface City {
 export interface Route { owner: number; from: number; to: number; toOwner: number; until: number }
 export interface War { a: number; b: number; since: number }
 export interface Truce { a: number; b: number; until: number }
-/** A peace offer waiting for a human player's answer. `refused` marks one an AI turned down this turn. */
+/** A peace offer waiting for a human player's answer. `refused` marks one turned down or left unanswered; it is remembered for 8 turns. */
 export interface Offer { from: number; to: number; turn: number; refused?: boolean }
 
 export interface Player {

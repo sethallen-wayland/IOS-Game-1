@@ -275,3 +275,32 @@ describe('stage 2b review fixes', () => {
     expect(b.progress['wonder:gardens']).toBeUndefined();
   });
 });
+
+describe('stage 3 review fixes', () => {
+  it('notices a victory handed to a realm by someone else\'s action', () => {
+    const s = world(['humans', 'elves', 'dwarves']); city(s, 0, 5, 5); city(s, 1, 18, 15); city(s, 2, 5, 15);
+    const sts = [state(s, 10, 3), state(s, 10, 9), state(s, 14, 6)];
+    for (const c of sts) c.state!.influence[0] = 70;
+    sts[0].state!.influence[1] = 90; sts[0].state!.ally = 1;
+    const a = unit(s, 1, 'archer', 12, 3); s.current = 1;
+    applyAction(s, { type: 'attackCity', unit: a.id, city: sts[0].id });
+    expect(s.over).toBe(true);
+    expect(s.winner).toBe(0);
+    expect(s.victory).toBe('league');
+  });
+  it('seats a realm whose first founded city comes after a captured one', async () => {
+    const { victoryProgress, foundCity } = await import('../src/engine');
+    const s = world(); city(s, 0, 5, 5);
+    const town = city(s, NEUTRAL, 18, 15); town.owner = 1;
+    const c = foundCity(s, 1, 12, 12);
+    expect(c.seat).toBe(1);
+    expect(victoryProgress(s, 0).conquest.open).toBe(true);
+  });
+  it('does not let the Great Work be rushed', async () => {
+    const { TECH_LIST } = await import('../src/engine');
+    const s = world(); const a = city(s, 0, 5, 5, 4); city(s, 1, 18, 15);
+    tech(s, 0, ...TECH_LIST.map((t) => t.id)); s.players[0].gold = 9999;
+    applyAction(s, { type: 'queue', city: a.id, item: { kind: 'wonder', id: 'greatwork' } });
+    expect(canDo(s, { type: 'rush', city: a.id })).toMatch(/cannot be rushed/);
+  });
+});

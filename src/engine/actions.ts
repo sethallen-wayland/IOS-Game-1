@@ -109,7 +109,7 @@ export function claimBlock(s: State, c: City, x: number, y: number): string | nu
 }
 export function rushCost(s: State, c: City): number | null {
   const item = c.queue[0];
-  if (!item || (item.kind === 'unit' && item.id === 'settler')) return null;
+  if (!item || (item.kind === 'unit' && item.id === 'settler') || (item.kind === 'wonder' && item.id === 'greatwork')) return null;
   const left = itemCost(s, c, item) - (c.progress[itemKey(item)] ?? 0);
   return Math.max(1, left) * (item.kind === 'quarter' || item.kind === 'wonder' ? 4 : 3);
 }
@@ -191,7 +191,7 @@ export function canDo(s: State, a: Action): string | null {
       const c = ownCity(s, a.city); if (typeof c === 'string') return c;
       const cost = rushCost(s, c);
       if (!c.queue.length) return 'Nothing to rush';
-      if (cost === null) return 'Settlers cannot be rushed';
+      if (cost === null) return c.queue[0].kind === 'wonder' ? 'The Great Work cannot be rushed' : 'Settlers cannot be rushed';
       if (a.mana && p.race !== 'darkelves') return 'Only Dark Elves rush with mana';
       const item = c.queue[0];
       const extra = a.mana && item.kind === 'unit' ? unitDefFor(p.race, item.id).manaCost ?? 0 : 0;
@@ -368,7 +368,7 @@ export function applyAction(s: State, a: Action): State {
       break;
     }
   }
-  checkVictory(s, me);
-  if (s.current !== me) checkVictory(s, s.current);
+  // anyone may have been handed a victory by this action; the actor is checked first, then the rest in turn order
+  for (let k = 0; k < s.players.length && !s.over; k++) checkVictory(s, (me + k) % s.players.length);
   return s;
 }

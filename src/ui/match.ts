@@ -781,9 +781,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const rivalsP = s.players.filter((o) => o.id !== ME && o.alive).map((o) => ({ o, pr: victoryProgress(s, o.id) }));
     kids.push(h('div.wonderlist', { id: 'victories' }, EARLY_VICTORIES.map((k) => {
       const me = mineP[k];
-      const lead = rivalsP.slice().sort((a, b) => b.pr[k].have - a.pr[k].have)[0];
-      const known = lead && hasMet(s, ME, lead.o.id);
-      return h('p.log', null, h('b', null, R.kinds[k]), ` · ${R.goals[k](me.need)} · ${me.open ? R.youHave(me.have, me.need) : R.closed}${me.open && lead && known && lead.pr[k].have > 0 ? ` · ${R.rivalHas(RACES[lead.o.race].name, lead.pr[k].have, lead.pr[k].need)}` : ''}`);
+      const lead = rivalsP.filter((x) => hasMet(s, ME, x.o.id)).sort((a, b) => b.pr[k].have - a.pr[k].have)[0];
+      const need = k === 'conquest' && !me.open ? s.players.length : me.need;
+      const show = me.open && lead && lead.pr[k].have > (k === 'conquest' ? 1 : 0);
+      return h('p.log', null, h('b', null, R.kinds[k]), ` · ${R.goals[k](need)} · ${me.open ? R.youHave(me.have, me.need) : k === 'league' ? R.closedLeague : R.closed}${show ? ` · ${R.rivalHas(RACES[lead.o.race].name, lead.pr[k].have, lead.pr[k].need)}` : ''}`);
     })));
     // government
     kids.push(h('h4', null, `${R.government} · ${p.government ? GOVERNMENTS.find((g) => g.id === p.government)!.name : R.noGovernment}`));

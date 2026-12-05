@@ -149,14 +149,14 @@ export function gift(s: State, pid: number, c: City): void {
 // ---------- governments and policies ----------
 export function adoptBlock(s: State, pid: number, id: string): string | null {
   const p = s.players[pid];
-  if (!Object.hasOwn(POLICY_BY_ID, id)) return 'No such policy';
+  if (!Object.prototype.hasOwnProperty.call(POLICY_BY_ID, id)) return 'No such policy';
   if (p.policies.includes(id)) return 'Already adopted';
   const cost = policyCost(p.policies.length);
   return p.culture < cost ? `Needs ${cost} culture (have ${Math.floor(p.culture)})` : null;
 }
 export function governBlock(s: State, pid: number, id: string): string | null {
   const p = s.players[pid];
-  if (!Object.hasOwn(GOVERNMENT_BY_ID, id)) return 'No such government';
+  if (!Object.prototype.hasOwnProperty.call(GOVERNMENT_BY_ID, id)) return 'No such government';
   if (p.government === id) return 'Already your government';
   if (age(s) < GOVERNMENT_AGE) return 'Governments come with the age of Kingdoms';
   if (p.government && s.turn - p.govTurn < GOVERNMENT_COOLDOWN) return `Your government can change again on turn ${p.govTurn + GOVERNMENT_COOLDOWN}`;

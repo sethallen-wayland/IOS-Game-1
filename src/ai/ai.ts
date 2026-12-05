@@ -217,8 +217,6 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     if (inc.gold < 4 && (yl.gold ?? 0)) v *= 2;
     if (v > 0) list.push({ v: (v / d.cost) * 100, x: item });
   }
-  // the Great Work wins the match: nothing matters more
-  if (ok({ kind: 'wonder', id: GREAT_WORK.id }) && !mine.some((x) => x !== c && cityYields(s, x).total.production > y.total.production)) return { kind: 'wonder', id: GREAT_WORK.id };
   // a wonder for the city best placed to raise it
   if (y.total.production >= 8 && !mine.some((x) => x !== c && cityYields(s, x).total.production > y.total.production)) {
     for (const w of WONDERS) {
@@ -304,6 +302,9 @@ function cityPhase(s: State, m: Memo): Action | null {
       const list = s.units.filter((u) => !strikeBlock(s, c, u)).map((u) => { const pv = previewStrike(s, c, u); return { v: pv.toDefender + (pv.kills ? 100 : 0), x: u }; });
       if (list.length) return { type: 'strike', city: c.id, target: list.sort((a, b) => b.v - a.v)[0].x.id };
     }
+    // the Great Work wins the match: it goes to the front of the best city's queue
+    const gw: Action = { type: 'queue', city: c.id, item: { kind: 'wonder', id: GREAT_WORK.id }, front: true };
+    if (!canDo(s, gw) && !mine.some((x) => x !== c && cityYields(s, x).total.production > cityYields(s, c).total.production)) return gw;
     if (c.queue.length < 2) {
       const item = chooseBuild(s, m, c);
       if (item && !canDo(s, { type: 'queue', city: c.id, item })) return { type: 'queue', city: c.id, item };
