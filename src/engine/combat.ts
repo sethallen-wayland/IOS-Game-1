@@ -1,5 +1,6 @@
 import { captureCity, checkEliminated, removeUnit } from './city';
-import { isCivilian, pushLog, unitDef } from './core';
+import { hostile, isCivilian, pushLog, unitDef } from './core';
+import { cityAttacked, roamerSlain } from './realm';
 import type { UnitDef } from './data';
 import { idx } from './grid';
 import { embarksOn, markExplored, previewAttack, previewCityAttack, unitSight } from './rules';
@@ -24,7 +25,7 @@ export function enter(s: State, u: Unit, i: number): void {
   u.embarked = embarksOn(s, u, unitDef(s, u), s.tiles[i]);
   if (u.owner !== NEUTRAL) markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
   for (const o of s.units.slice()) {
-    if (o !== u && o.x === u.x && o.y === u.y && o.owner !== u.owner && isCivilian(o) && !isCivilian(u)) {
+    if (o !== u && o.x === u.x && o.y === u.y && hostile(s, o.owner, u.owner) && isCivilian(o) && !isCivilian(u)) {
       const old = o.owner;
       if (u.owner === NEUTRAL) { removeUnit(s, o); pushLog(s, `${unitDef(s, o).name} lost to raiders`, u.x, u.y, old); }
       else { o.owner = u.owner; o.moves = 0; pushLog(s, `${unitDef(s, o).name} captured`, o.x, o.y, u.owner); }
@@ -43,6 +44,7 @@ export function fightUnit(s: State, u: Unit, t: Unit): void {
   if (t.hp <= 0) {
     removeUnit(s, t);
     gainXp(s, u, 10);
+    if (t.roams) roamerSlain(s, u.owner, t.x, t.y);
     if (ud.killHeal) u.hp = Math.min(100, u.hp + ud.killHeal);
     if (!pv.ranged) { u.moved = true; enter(s, u, ti); }
     checkEliminated(s, t.owner);
@@ -57,6 +59,7 @@ export function fightCity(s: State, u: Unit, c: City): void {
   const ud = unitDef(s, u), pv = previewCityAttack(s, u, c);
   fought(s, u.owner, c.owner);
   spendAttack(u, ud);
+  cityAttacked(s, c, u.owner);
   c.hitTurn = s.turn;
   c.hp = Math.max(0, c.hp - pv.toDefender);
   gainXp(s, u, 5);

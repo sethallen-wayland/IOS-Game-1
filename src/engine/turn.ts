@@ -1,7 +1,8 @@
-import { EMBARKED_MOVE, STOCK_CAP, STRATEGICS, TECH_COST, TECHS } from './data';
-import { ageLength, cityMaxHp, isCivilian, isWater, promoSum, pushLog, tileOwner, unitDef } from './core';
+import { POLICIES, policyCost, EMBARKED_MOVE, STOCK_CAP, STRATEGICS, TECH_COST, TECHS } from './data';
+import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushLog, tileOwner, unitDef } from './core';
 import { checkEliminated, produce, removeUnit } from './city';
 import { neutralRound, returnHeroes } from './world';
+import { realmRound } from './realm';
 import {
   armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, nextClaim, stockIncome, upkeep,
 } from './economy';
@@ -57,14 +58,14 @@ export function startTurn(s: State, pid: number): void {
       if (!isCivilian(u)) u.fortified = Math.min(2, u.fortified + 1);
     } else u.fortified = 0;
     u.moved = false; u.attacked = false;
-    if (u.asleep && s.units.some((e) => e.owner !== pid && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) delete u.asleep;
+    if (u.asleep && s.units.some((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) delete u.asleep;
     u.attacksLeft = d.attacks ?? 1;
     u.moves = u.embarked ? EMBARKED_MOVE : d.move + promoSum(u, 'move');
     markExplored(s, pid, u.x, u.y, unitSight(s, u));
   }
   // cities
   const cm = contentment(s, pid);
-  let gold = 0, lore = 0, mana = 0;
+  let gold = 0, lore = 0, mana = 0, culture = 0;
   for (const c of s.cities.slice()) {
     if (c.owner !== pid) continue;
     const y = cityYields(s, c, cm);
@@ -84,7 +85,7 @@ export function startTurn(s: State, pid: number): void {
       }
       produce(s, c, y.total.production);
     } else pushLog(s, `${c.name} is in unrest: nothing grows or is built`, c.x, c.y, pid);
-    c.culture += y.total.culture;
+    c.culture += y.total.culture; culture += y.total.culture;
     for (let guard = 0; guard < 3 && c.culture >= cultureNeeded(c); guard++) {
       const i = nextClaim(s, c);
       if (i < 0) break;
@@ -97,6 +98,8 @@ export function startTurn(s: State, pid: number): void {
   for (const u of s.units) if (u.owner === pid) mana += unitDef(s, u).manaGift ?? 0;
   p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
   p.casts = 0;
+  p.culture += culture;
+  if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) pushLog(s, 'Your people are ready for a new policy', undefined, undefined, pid);
   returnHeroes(s, pid);
   const inc = stockIncome(s, pid);
   for (const k of STRATEGICS) p.stock[k] = Math.min(STOCK_CAP, p.stock[k] + inc[k]);
@@ -154,6 +157,7 @@ function newRound(s: State): void {
   s.turn++;
   // free towns mend and stand guard
   neutralRound(s);
+  realmRound(s);
   for (const c of s.cities) if (c.owner === NEUTRAL) { if (c.hitTurn < s.turn - 1) c.hp = Math.min(cityMaxHp(c), c.hp + 20); }
   const steel = s.turn > 2 * ageLength(s);
   for (const u of s.units) if (u.owner === NEUTRAL && !u.roams) {

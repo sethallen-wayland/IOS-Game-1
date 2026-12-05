@@ -257,7 +257,7 @@ describe('research, upkeep, stockpiles and Fame', () => {
     const s = world(); const c = city(s, 0, 5, 5, 4); const d = city(s, 1, 15, 5, 2);
     c.buildings.push('granary'); c.quarters.push({ type: 'plaza', x: 6, y: 5, pillaged: false }); tech(s, 0, 'farming', 'mining');
     const taken = city(s, 0, 15, 15, 1); taken.founder = 1;
-    expect(fameBreakdown(s, 0)).toEqual({ population: 10, techs: 10, quarters: 4, buildings: 2, conquest: 30, awards: 0, shadow: 0 });
+    expect(fameBreakdown(s, 0)).toEqual({ population: 10, techs: 10, quarters: 4, buildings: 2, conquest: 30, awards: 0, wonders: 0, allies: 0, policies: 0, shadow: 0 });
     expect(fame(s, 1)).toBe(4);
     s.turn = 24; s.current = 1; endTurn(s);
     expect(s.turn).toBe(25);

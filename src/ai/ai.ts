@@ -4,6 +4,8 @@ import {
   pillageBlock, previewAttack, previewCityAttack, previewStrike, promoChoices, promoOwed, QUARTER_LIST, quarterLimit, quarterSpots, reachable,
   RESOURCE_IMPROVEMENT, RESOURCE_KIND, resourceVisible, ruleOf, rushCost, strikeBlock, techCost, TECHS, tileOwner, tileYield, unitDef, unitDefFor,
   unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, castsAllowed, knownSpells, spellCost, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
+  adoptBlock, armyStrength, atWar, cityStates, declareBlock, giftBlock, governBlock, GOVERNMENT_AGE, hostile, peaceBlock, policiesLeft, routeFrom,
+  routesOf, routeCapacity, routeTargets, routeYield, standing, warOf, WONDERS, giftCost,
   type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type SpellId, type State, type TechId, type Unit, type UnitType,
 } from '../engine';
 
@@ -22,6 +24,7 @@ interface Memo {
   guard: number;
   bought?: boolean;
   spelled?: boolean;
+  realmed?: boolean;
 }
 let memo: Memo | null = null;
 const noSite = new Map<string, number>();
@@ -138,7 +141,7 @@ const QUARTER_WEIGHT: Record<QuarterType, number> = { academy: 5, market: 4, for
 
 function armyOf(s: State, pid: number): Unit[] { return s.units.filter((u) => u.owner === pid && !isCivilian(u)); }
 function enemiesNear(s: State, pid: number, x: number, y: number, r: number): Unit[] {
-  return s.units.filter((u) => u.owner !== pid && !isCivilian(u) && dist(s, u.x, u.y, x, y) <= r && !(u.owner === NEUTRAL && !u.roams));
+  return s.units.filter((u) => hostile(s, u.owner, pid) && !isCivilian(u) && dist(s, u.x, u.y, x, y) <= r && !(u.owner === NEUTRAL && !u.roams));
 }
 function cityTarget(s: State): number { return ({ duel: 5, small: 6, standard: 7, large: 8 } as const)[s.size]; }
 
@@ -212,6 +215,16 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     if (inc.gold < 4 && d.upkeep > 0 && !(yl.gold ?? 0)) v *= 0.5;
     if (inc.gold < 4 && (yl.gold ?? 0)) v *= 2;
     if (v > 0) list.push({ v: (v / d.cost) * 100, x: item });
+  }
+  // a wonder for the city best placed to raise it
+  if (y.total.production >= 8 && !mine.some((x) => x !== c && cityYields(s, x).total.production > y.total.production)) {
+    for (const w of WONDERS) {
+      const item: QueueItem = { kind: 'wonder', id: w.id };
+      if (!ok(item)) continue;
+      const yl = w.yields;
+      const v = (yl.food ?? 0) * 3 + (yl.production ?? 0) * 3.5 + (yl.gold ?? 0) * 2.5 + (yl.lore ?? 0) * 3.5 + (yl.culture ?? 0) * 1.5 + (yl.mana ?? 0) * 1.5 + 10;
+      list.push({ v: (v / w.cost) * 100, x: item });
+    }
   }
   // 6. the army
   const want = Math.round(2 + mine.length * 1.4 + a * 1.5 + (p.difficulty === 'hard' ? 2 : p.difficulty === 'easy' ? -1 : 0));
@@ -412,6 +425,7 @@ function pickTarget(s: State, m: Memo): City | null {
   const a = age(s);
   const fighters = armyOf(s, pid).length - mine.length;
   const restless = ruleOf(s, pid) === 'restless' && s.turn - p.foughtTurn >= 10;
+  const busy = s.wars.some((w) => w.a === pid || w.b === pid);
   let bv = 0;
   for (const c of s.cities) {
     if (c.owner === pid || !p.explored[idx(s, c.x, c.y)]) continue;
@@ -419,7 +433,9 @@ function pickTarget(s: State, m: Memo): City | null {
       const o = s.players[c.owner];
       if (p.difficulty === 'easy' && !o.ai && c.capital && a < 2) continue;
       if (a < 1) continue;
-    }
+      // one war at a time: a rival at peace is a target only when no war is on and none is barred
+      if (!atWar(s, pid, c.owner) && (busy || declareBlock(s, pid, c.owner))) continue;
+    } else if (c.state && standing(s, c, pid) !== 'none') continue;
     const f = field(s, m, idx(s, c.x, c.y), walk);
     let near = Infinity;
     for (const o of mine) { const d = f[idx(s, o.x, o.y)]; if (d >= 0 && d < near) near = d; }
@@ -429,9 +445,9 @@ function pickTarget(s: State, m: Memo): City | null {
     }
     if (near === Infinity) continue;
     const walls = c.buildings.includes('walls');
-    const need = (c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
+    const need = (c.state ? 5 + a : c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
     if (fighters < need) continue;
-    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : 1);
+    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state ? 0.5 : 1);
     if (v > bv) { bv = v; m.target = c; }
   }
   return m.target;
@@ -461,7 +477,7 @@ function bestAttack(s: State, u: Unit, target: City | null, hold: boolean): Acti
   const range = unitRange(s, u);
   let best: Action | null = null, bv = 0;
   for (const e of s.units) {
-    if (e.owner === u.owner || isCivilian(e) || dist(s, u.x, u.y, e.x, e.y) > range) continue;
+    if (!hostile(s, e.owner, u.owner) || isCivilian(e) || dist(s, u.x, u.y, e.x, e.y) > range) continue;
     if (attackBlock(s, u, e)) continue;
     const pv = previewAttack(s, u, e);
     if (pv.dies) continue;
@@ -587,6 +603,65 @@ function nearSite(s: State, m: Memo, u: Unit, cities: City[]): number {
   }
   return best;
 }
+const POLICY_ORDER: Record<string, string[]> = {
+  orcs: ['discipline', 'frontier', 'tradition', 'commerce'], drakkull: ['discipline', 'tradition', 'frontier', 'learning'],
+  darkelves: ['tradition', 'learning', 'masons', 'commerce'], halflings: ['commerce', 'caravans', 'tradition', 'patronage'],
+};
+const GOV_OF: Record<string, string> = { orcs: 'warhost', drakkull: 'warhost', darkelves: 'magocracy', dwarves: 'monarchy', elves: 'monarchy' };
+/** Government, policies, war and peace, gifts and trade routes. */
+function realmPhase(s: State, m: Memo): Action | null {
+  if (m.realmed) return null;
+  const pid = s.current, p = s.players[pid];
+  const ok = (a: Action) => (canDo(s, a) ? null : a);
+  if (!p.government && age(s) >= GOVERNMENT_AGE) {
+    const mine = s.cities.filter((c) => c.owner === pid).length;
+    const g = GOV_OF[p.race] ?? (mine >= 4 ? 'republic' : 'monarchy');
+    if (!governBlock(s, pid, g)) return { type: 'govern', government: g };
+  }
+  const order = [...(POLICY_ORDER[p.race] ?? ['tradition', 'frontier', 'commerce', 'learning']), ...policiesLeft(s, pid).map((x) => x.id)];
+  for (const id of order) if (!adoptBlock(s, pid, id)) return { type: 'adopt', policy: id };
+  // war: declared when the army has picked a rival's city
+  const target = pickTarget(s, m);
+  if (target && target.owner !== NEUTRAL && !atWar(s, pid, target.owner)) {
+    const a = ok({ type: 'declareWar', player: target.owner });
+    if (a) return a;
+  }
+  // peace: a long war going nowhere, or one being lost
+  for (const w of s.wars) {
+    const o = w.a === pid ? w.b : w.b === pid ? w.a : -1;
+    if (o < 0 || peaceBlock(s, pid, o)) continue;
+    const len = s.turn - w.since;
+    const losing = armyStrength(s, pid) < 0.7 * armyStrength(s, o);
+    const stalled = len >= 15 && (!target || target.owner !== o);
+    if ((len >= 8 && losing) || stalled || len >= 30) return { type: 'peace', player: o };
+  }
+  const inc = income(s, pid);
+  // trade routes: the richest destination for each city that has none
+  if (hasTech(s, pid, 'trade') && routesOf(s, pid).length < routeCapacity(s, pid)) {
+    let best: Action | null = null, bv = 0;
+    for (const c of s.cities) {
+      if (c.owner !== pid || routeFrom(s, c.id)) continue;
+      for (const t of routeTargets(s, pid, c)) {
+        const y = routeYield(s, { owner: pid, from: c.id, to: t.id, until: 0 });
+        const v = y.gold + y.lore + (t.state ? 1.5 : 0);
+        if (v > bv) { bv = v; best = { type: 'route', from: c.id, to: t.id }; }
+      }
+    }
+    if (best && !canDo(s, best)) return best;
+  }
+  // gifts: spare gold wins a city-state over
+  if (inc.gold >= 3 && p.gold >= giftCost(age(s)) + 90) {
+    let best: City | undefined, bv = -1;
+    for (const c of cityStates(s)) {
+      if (giftBlock(s, pid, c) || standing(s, c, pid) === 'ally') continue;
+      const v = c.state!.influence[pid] - Math.max(0, ...c.state!.influence.filter((_, k) => k !== pid)) * 0.5;
+      if (v > bv) { bv = v; best = c; }
+    }
+    if (best) return { type: 'gift', city: best.id };
+  }
+  m.realmed = true;
+  return null;
+}
 function spellPhase(s: State, m: Memo): Action | null {
   const pid = s.current, p = s.players[pid];
   if (m.spelled || p.casts >= castsAllowed(s, pid)) return null;
@@ -654,6 +729,8 @@ export function aiNextAction(s: State): Action {
   }
   const ca = cityPhase(s, m);
   if (ca) return ca;
+  const ra = realmPhase(s, m);
+  if (ra) return ra;
   const sa = spellPhase(s, m);
   if (sa) return sa;
   const occ = occupancy(s);

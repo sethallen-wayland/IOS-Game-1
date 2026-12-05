@@ -182,3 +182,12 @@ svg.techlines path.done { stroke: var(--good); } svg.techlines path.plan { strok
 
 .lenses button.spellbtn { background: #6b3fa0; color: #f6effb; font-weight: 600; }
 .options.one { grid-template-columns: 1fr; margin-top: 8px; }
+
+/* realm */
+.lenses button.realmbtn { background: #8a5a1c; color: #fff6e4; font-weight: 600; }
+.panel.realm h4 { margin-top: 14px; }
+.rival { border: 1px solid var(--line, #d8cfbd); border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+.rival .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rival .head .muted { font-size: 12px; }
+.rival .row { margin-top: 6px; }
+.wonderlist p { margin: 3px 0; }

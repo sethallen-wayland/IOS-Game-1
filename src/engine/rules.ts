@@ -1,7 +1,7 @@
 import { EMBARKED_STRENGTH, HERO_LEVEL_STRENGTH, type UnitDef } from './data';
 import { levelEarned } from './core';
 import {
-  cityAtI, cityMaxHp, hasTech, isCivilian, isWater, promoSum, ruleOf, tileOwner, unitDef,
+  cityAtI, cityMaxHp, hasPolicy, hasTech, hostile, isCivilian, isWater, promoSum, ruleOf, tileOwner, unitDef,
 } from './core';
 import { dist, distI, idx, neighbors, within } from './grid';
 import { NEUTRAL, type City, type State, type Tile, type Unit } from './types';
@@ -76,13 +76,13 @@ export function reachable(s: State, u: Unit, occ: Occupancy = occupancy(s)): Map
       let stop = step.stop;
       let canStop = civ ? !ec : !em;
       if (ec && ec.owner !== u.owner) {
-        if (civ || embarksOn(s, u, d, s.tiles[n])) continue;
+        if (civ || embarksOn(s, u, d, s.tiles[n]) || !hostile(s, u.owner, ec.owner)) continue;
         stop = true; // capturing a civilian ends the move
       }
       if (!stop && !ignoresZoc(d)) {
         for (const z of neighbors(s, n)) {
           const o = occ.mil.get(z);
-          if (o && o.owner !== u.owner && !o.embarked && exertsZoc(unitDef(s, o))) { stop = true; break; }
+          if (o && hostile(s, o.owner, u.owner) && !o.embarked && exertsZoc(unitDef(s, o))) { stop = true; break; }
         }
       }
       const after = stop ? 0 : Math.max(0, left - step.cost);
@@ -171,6 +171,7 @@ function attackLines(s: State, a: Unit, ad: UnitDef, target: { unit?: Unit; def?
   const push = (label: string, n: number) => { if (n) l.push([label, n]); };
   push('Wounded', wounded(a.hp));
   heroLines(s, a, ad, push);
+  if (hasPolicy(s, a.owner, 'discipline') && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) === a.owner) push('Discipline', 3);
   if (ruleOf(s, a.owner) === 'hidden') push('Halfling', -3);
   push('Promotions', promoSum(a, 'attack') + (target.city ? promoSum(a, 'vsCity') : promoSum(a, 'vsUnits'))
     + (target.unit && target.unit.hp < 100 ? promoSum(a, 'vsWounded') : 0));
@@ -192,6 +193,7 @@ function defenceLines(s: State, d: Unit, dd: UnitDef, a: { def?: UnitDef; fromI?
   const push = (label: string, n: number) => { if (n) l.push([label, n]); };
   push('Wounded', wounded(d.hp));
   heroLines(s, d, dd, push);
+  if (hasPolicy(s, d.owner, 'discipline') && tileOwner(s, t) === d.owner) push('Discipline', 3);
   if (ruleOf(s, d.owner) === 'hidden') push('Halfling', -3);
   if (a.def?.cls !== 'arcane' && (t.feature || t.hills)) push('Rough ground', 3);
   if (!a.ranged && a.fromI !== undefined && t.river && !s.tiles[a.fromI].river) push('Behind a river', 5);
@@ -253,6 +255,7 @@ export function previewStrike(s: State, c: City, d: Unit): Preview {
 export function attackBlock(s: State, a: Unit, d: Unit): string | null {
   const ad = unitDef(s, a);
   if (a.owner === d.owner) return 'That is your own unit';
+  if (!hostile(s, a.owner, d.owner)) return 'You are at peace: declare war first';
   if (isCivilian(a)) return 'Civilians cannot attack';
   if (isCivilian(d)) return 'Move onto a civilian to capture it';
   if (a.embarked) return 'Embarked units cannot attack';
@@ -275,6 +278,7 @@ export function attackBlock(s: State, a: Unit, d: Unit): string | null {
 export function cityAttackBlock(s: State, a: Unit, c: City): string | null {
   const ad = unitDef(s, a);
   if (a.owner === c.owner) return 'That is your own city';
+  if (!hostile(s, a.owner, c.owner)) return 'You are at peace: declare war first';
   if (isCivilian(a)) return 'Civilians cannot attack';
   if (a.embarked) return 'Embarked units cannot attack';
   if (a.attacksLeft <= 0) return 'Already attacked this turn';
@@ -294,6 +298,7 @@ export function strikeBlock(s: State, c: City, d: Unit): string | null {
   if (!c.buildings.includes('walls')) return 'The city has no walls';
   if (c.struck) return 'The city has already struck this turn';
   if (d.owner === c.owner) return 'That is your own unit';
+  if (!hostile(s, c.owner, d.owner)) return 'You are at peace: declare war first';
   if (isCivilian(d)) return 'Not a military unit';
   if (dist(s, c.x, c.y, d.x, d.y) > 2) return 'Out of range';
   if (cityAtI(s, idx(s, d.x, d.y))) return 'Cannot strike a unit inside a city';

@@ -1,13 +1,14 @@
 import {
-  BUILDER_CHARGES, BUILDINGS, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
+  BUILDER_CHARGES, BUILDINGS, RACES, WONDER_BY_ID, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
 } from './data';
 import {
-  cityById, cityMaxHp, cityName, hasTech, isCivilian, isOpenLand, isWater, pushLog, raceOf, resourceVisible, ruleOf,
+  cityById, cityMaxHp, cityName, hasGov, hasPolicy, hasTech, wonderCity, isCivilian, isOpenLand, isWater, pushLog, raceOf, resourceVisible, ruleOf,
 } from './core';
-import { activeQuarter, hasFreshWater, quarterLimit } from './economy';
+import { activeQuarter, hasFreshWater, isCoastal, quarterLimit } from './economy';
 import { dist, idx, neighbors, within } from './grid';
 import { rand } from './rng';
 import { embarksOn, markExplored } from './rules';
+import { pruneRoutes } from './realm';
 import { arrive, hasHero, heroCount, heroFalls, heroLimit } from './world';
 import { NEUTRAL, type City, type QuarterType, type QueueItem, type State, type Strategic, type Unit, type UnitType } from './types';
 
@@ -17,12 +18,20 @@ export function itemName(s: State, c: City, item: QueueItem): string {
   if (item.kind === 'unit') return unitDefFor(race, item.id).name;
   if (item.kind === 'building') return buildingDefFor(race, item.id).name;
   if (item.kind === 'quarter') return `${QUARTERS[item.id].name} quarter`;
+  if (item.kind === 'wonder') return WONDER_BY_ID[item.id].name;
   return `Repair ${QUARTERS[item.id].name}`;
 }
 export function itemCost(s: State, c: City, item: QueueItem): number {
   const race = raceOf(s, c.owner);
-  if (item.kind === 'unit') return unitDefFor(race, item.id).cost;
-  if (item.kind === 'building') return buildingDefFor(race, item.id).cost;
+  const cut = (n: number, pct: number) => Math.max(1, Math.round((n * (100 - pct)) / 100));
+  const masons = hasPolicy(s, c.owner, 'masons') ? 15 : 0;
+  if (item.kind === 'unit') {
+    const d = unitDefFor(race, item.id);
+    if (item.id === 'settler') return cut(d.cost, hasPolicy(s, c.owner, 'frontier') ? 30 : 0);
+    return cut(d.cost, d.cls !== 'civilian' && !d.hero && hasGov(s, c.owner, 'warhost') ? 15 : 0);
+  }
+  if (item.kind === 'building') return cut(buildingDefFor(race, item.id).cost, masons);
+  if (item.kind === 'wonder') return cut(WONDER_BY_ID[item.id].cost, masons);
   if (item.kind === 'quarter') return QUARTERS[item.id].cost;
   return Math.round(QUARTERS[item.id].cost / 4);
 }
@@ -128,6 +137,17 @@ export function itemBlock(s: State, c: City, item: QueueItem, others: QueueItem[
     }
     return null;
   }
+  if (item.kind === 'wonder') {
+    const d = WONDER_BY_ID[item.id];
+    if (!d) return 'Unknown wonder';
+    const t = needTech(s, c, d.tech); if (t) return t;
+    const at = wonderCity(s, item.id);
+    if (at) return at.owner === c.owner ? `Already stands in ${at.name}` : 'Already built elsewhere in the world';
+    if (d.coastal && !isCoastal(s, c)) return 'Needs a coastal city';
+    if (others.some((q) => q.kind === 'wonder' && q.id === item.id)) return 'Already in the queue';
+    const other = s.cities.find((o) => o !== c && o.owner === c.owner && o.queue.some((q) => q.kind === 'wonder' && q.id === item.id));
+    return other ? `Already being built in ${other.name}` : null;
+  }
   if (item.kind === 'building') {
     const d = buildingDefFor(race, item.id);
     if (!BUILDINGS[item.id]) return 'Unknown building';
@@ -218,6 +238,17 @@ export function completeItem(s: State, c: City): void {
   } else if (item.kind === 'building') {
     c.buildings.push(item.id);
     if (item.id === 'walls') c.hp += 100;
+  } else if (item.kind === 'wonder') {
+    (c.wonders ??= []).push(item.id);
+    // rivals racing for it get their work back as gold
+    for (const o of s.cities) {
+      const k = o.queue.findIndex((q) => q.kind === 'wonder' && q.id === item.id);
+      if (k < 0) continue;
+      const done = o.progress[itemKey(item)] ?? 0;
+      o.queue.splice(k, 1); delete o.progress[itemKey(item)];
+      if (o.owner !== NEUTRAL) { s.players[o.owner].gold += done; pushLog(s, `${name} was finished elsewhere: ${o.name} recovers ${done} gold`, o.x, o.y, o.owner); }
+    }
+    for (const q of s.players) if (q.alive && q.id !== c.owner) pushLog(s, `The ${RACES[p.race].name} have raised the ${name}`, undefined, undefined, q.id);
   } else if (item.kind === 'quarter') {
     const i = idx(s, item.x, item.y);
     const t = s.tiles[i];
@@ -291,6 +322,7 @@ const raceLabel = (r: string) => ({ elves: 'Wood Elves', dwarves: 'Dwarves', orc
 export function captureCity(s: State, c: City, by: Unit): void {
   const old = c.owner;
   for (const u of s.units.filter((x) => x.x === c.x && x.y === c.y)) removeUnit(s, u);
+  if (c.state) { delete c.state; for (const o of s.cities) if (o.state) o.state.influence[by.owner] = Math.max(0, o.state.influence[by.owner] - 15); }
   c.owner = by.owner;
   c.capital = false;
   c.size = Math.max(1, Math.floor(c.size * 0.75));
@@ -305,5 +337,6 @@ export function captureCity(s: State, c: City, by: Unit): void {
   markExplored(s, by.owner, c.x, c.y, 3);
   ensureCapital(s, by.owner);
   pushLog(s, `${c.name} was captured`, c.x, c.y, by.owner);
+  pruneRoutes(s);
   if (old !== NEUTRAL) { ensureCapital(s, old); checkEliminated(s, old); }
 }

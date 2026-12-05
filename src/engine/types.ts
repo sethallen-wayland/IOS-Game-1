@@ -14,6 +14,7 @@ export type UnitType =
   | 'galley' | 'warship' | 'manofwar' | 'settler' | 'builder' | 'drakerider'
   | 'warlord' | 'pathfinder' | 'sage';
 export type SpellId = 'mend' | 'farsight' | 'firebolt' | 'harvest' | 'haste' | 'banish';
+export type StateKind = 'trade' | 'lore' | 'arms' | 'arcane';
 export type RaceId = 'humans' | 'elves' | 'dwarves' | 'orcs' | 'darkelves' | 'lizardfolk' | 'halflings' | 'drakkull';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type MapSize = 'duel' | 'small' | 'standard' | 'large';
@@ -78,7 +79,8 @@ export type QueueItem =
   | { kind: 'unit'; id: UnitType }
   | { kind: 'building'; id: BuildingId }
   | { kind: 'quarter'; id: QuarterType; x: number; y: number }
-  | { kind: 'repair'; id: QuarterType };
+  | { kind: 'repair'; id: QuarterType }
+  | { kind: 'wonder'; id: string };
 
 export interface CityQuarter { type: QuarterType; x: number; y: number; pillaged: boolean }
 
@@ -110,7 +112,18 @@ export interface City {
   dark?: boolean;
   /** Harvest spell: +50% food through this turn. */
   blessedUntil?: number;
+  /** Wonders standing here. */
+  wonders?: string[];
+  /** A city-state: what it offers, each player's influence, and who has met it. */
+  state?: { kind: StateKind; influence: number[]; met: number[] };
 }
+
+/** A trade route from one of the owner's cities to another city, until a turn. */
+export interface Route { owner: number; from: number; to: number; until: number }
+export interface War { a: number; b: number; since: number }
+export interface Truce { a: number; b: number; until: number }
+/** A peace offer waiting for a human player's answer. `refused` marks one an AI turned down this turn. */
+export interface Offer { from: number; to: number; turn: number; refused?: boolean }
 
 export interface Player {
   id: number;
@@ -134,6 +147,12 @@ export interface Player {
   fallen: FallenHero[];
   /** Spells cast this turn. */
   casts: number;
+  /** Culture saved towards the next policy. */
+  culture: number;
+  policies: string[];
+  government: string | null;
+  /** Turn the government was last chosen. */
+  govTurn: number;
 }
 
 export interface LogEntry { turn: number; text: string; x?: number; y?: number; player?: number }
@@ -161,6 +180,10 @@ export interface State {
   dark: { arrives: number; city?: number; fallen?: boolean };
   /** Artifacts already found. */
   found: string[];
+  wars: War[];
+  truces: Truce[];
+  offers: Offer[];
+  routes: Route[];
 }
 
 export interface GameConfig {
@@ -192,7 +215,15 @@ export type Action =
   | { type: 'focus'; city: number; focus: Focus }
   | { type: 'buyTile'; city: number; x: number; y: number }
   | { type: 'research'; tech: TechId }
+  | { type: 'declareWar'; player: number }
+  | { type: 'peace'; player: number }
+  | { type: 'answer'; player: number; accept: boolean }
+  | { type: 'gift'; city: number }
+  | { type: 'adopt'; policy: string }
+  | { type: 'govern'; government: string }
+  | { type: 'route'; from: number; to: number }
+  | { type: 'unroute'; from: number }
   | { type: 'endTurn' };
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 export const AGES = ['Dawn', 'Kingdoms', 'Steel', 'Lore', 'Legends'];

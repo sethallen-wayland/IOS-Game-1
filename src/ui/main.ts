@@ -249,7 +249,7 @@ async function result(s: State) {
     h('div.hero', { class: won ? 'won' : 'lost' }, h('h1', { id: 'result-title' }, won ? T.result.victory : T.result.defeat), h('p', null, why)),
     gained ? h('p.newstar', null, '★ ', T.result.star) : null,
     h('div.card', null, ...table),
-    h('div.card', null, line(T.result.population, b.population), line(T.result.techs, b.techs), line(T.result.quarters, b.quarters), line(T.result.buildings, b.buildings), line(T.result.conquest2, b.conquest), line(T.result.awards, b.awards), b.shadow ? line(T.result.shadow, b.shadow) : null, h('div.score.total', null, h('span', null, T.result.total), h('b', null, String(myFame)))),
+    h('div.card', null, line(T.result.population, b.population), line(T.result.techs, b.techs), line(T.result.quarters, b.quarters), line(T.result.buildings, b.buildings), line(T.result.conquest2, b.conquest), line(T.result.awards, b.awards), b.wonders ? line(T.result.wonders, b.wonders) : null, b.allies ? line(T.result.allies, b.allies) : null, b.policies ? line(T.result.policies, b.policies) : null, b.shadow ? line(T.result.shadow, b.shadow) : null, h('div.score.total', null, h('span', null, T.result.total), h('b', null, String(myFame)))),
     s.tag?.startsWith('daily:') ? h('p.muted.center', null, T.result.dailyBest(profile.daily.best)) : null,
     h('button.wide.primary', { id: 'again', onclick: () => newGame(canPlay(profile, me.race) ? me.race : undefined) }, T.result.again),
     h('button.wide', { id: 'home', onclick: home }, T.result.home),

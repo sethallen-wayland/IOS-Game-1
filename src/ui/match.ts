@@ -6,6 +6,9 @@ import {
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
   resourceVisible, rushCost, stockIncome, STRATEGICS, strikeBlock, TECH_LIST, techCost, techPath, TECHS, tileOwner, tilePrice, tileYield,
   unitById, unitDef, unitDefFor, UNITS, unitRange, upgradeBlock, upgradeCost, visibleTiles, waitBlock, XP_LEVELS, ruleOf, promoSum,
+  adoptBlock, ALLY_AT, armyStrength, atWar, cityStates, declareBlock, FRIEND_AT, giftBlock, giftCost, giftInfluence, governBlock, GOVERNMENT_AGE, GOVERNMENTS,
+  hasMet, hostile, offerFrom, peaceBlock, POLICIES, policyCost, routeCapacity, routeFrom, routesOf, routeTargets, routeYield, standing, STATE_KINDS,
+  truceUntil, warOf, WONDER_FAME, wonderCity, WONDERS,
   type Action, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
@@ -195,10 +198,13 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (!c.queue.length) out.push({ text: T.match.note.queue(c.name), go: open, blocking: true });
       if (cityYields(s, c).unrest) out.push({ text: T.match.note.unrest(c.name), go: open, blocking: false });
       if (canStrike(c) && s.units.some((u) => !strikeBlock(s, c, u))) out.push({ text: T.match.note.strike(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: true });
-      if (c.hitTurn >= s.turn - 1 && c.hitTurn >= 0 && s.units.some((e) => e.owner !== ME && !isCivilian(e) && dist(s, c.x, c.y, e.x, e.y) <= 3)) out.push({ text: T.match.note.attacked(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: false });
+      if (c.hitTurn >= s.turn - 1 && c.hitTurn >= 0 && s.units.some((e) => hostile(s, e.owner, ME) && !isCivilian(e) && dist(s, c.x, c.y, e.x, e.y) <= 3)) out.push({ text: T.match.note.attacked(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: false });
     }
     for (const u of s.units) if (u.owner === ME && promoChoices(s, u).length)
       out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true });
+    if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) out.push({ text: T.match.note.policy, go: () => openRealm(), blocking: true });
+    if (!p.government && age(s) >= GOVERNMENT_AGE) out.push({ text: T.match.note.government, go: () => openRealm(), blocking: true });
+    for (const o of s.offers) if (o.to === ME && !o.refused) out.push({ text: T.match.note.offer(RACES[s.players[o.from].race].name), go: () => openRealm(), blocking: false });
     for (const f of p.fallen) out.push({ text: T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.max(1, f.back - s.turn)), go: () => closeOverlay(), blocking: false });
     return out;
   }
@@ -404,6 +410,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const lensKids: Node[] = (Object.keys(lens) as (keyof Lens)[]).map((k) =>
       h('button', { id: `lens-${k}`, class: lens[k] ? 'on' : '', onclick: () => { lens[k] = !lens[k]; sfx.tap(); refreshBars(); paint(); } }, T.match.lens[k]));
     if (knownSpells(s, ME).length) lensKids.unshift(h('button.spellbtn', { id: 'spells', disabled: busy, onclick: () => openSpells() }, T.match.spells(Math.max(0, castsAllowed(s, ME) - p.casts))));
+    lensKids.unshift(h('button.realmbtn', { id: 'realm', disabled: busy, onclick: () => openRealm() }, T.match.realm.button));
     elLens.replaceChildren(...lensKids);
     const step = host.profile.tutorial;
     if (step < T.tutorial.length && !busy) {
@@ -452,6 +459,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (u.type === 'builder' && u.owner === ME) kids.push(h('p.stats', null, T.match.charges(u.charges ?? 0)));
       if (d.hero && u.owner === ME) kids.push(h('p.stats', null, u.items?.length ? T.match.carries(u.items.map((id) => `${ARTIFACT_BY_ID[id].name} (${ARTIFACT_BY_ID[id].desc.toLowerCase()})`)) : T.match.noItems));
       if (d.note) kids.push(h('p.note', null, d.note));
+      if (u.owner !== ME && u.owner !== NEUTRAL && !atWar(s, ME, u.owner)) kids.push(h('p.note', null, T.match.realm.atPeaceNote));
       if (u.owner === ME && mine) {
         const choices = promoChoices(s, u);
         if (pending?.unit !== undefined) {
@@ -495,6 +503,15 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const str = cityStrength(s, c).reduce((n, l) => n + l[1], 0);
       if (c.owner === ME || vis[idx(s, c.x, c.y)]) kids.push(h('p.stats', null, `${T.match.cityHealth(c.hp, cityMaxHp(c))} · ${T.match.cityStrength(str)}${c.capital ? ` · ${T.match.capital}` : ''}`));
       if (c.dark) kids.push(h('p.note', null, T.match.citadelNote));
+      if (c.state && c.owner === NEUTRAL) {
+        const k = STATE_KINDS[c.state.kind];
+        kids.push(h('p.note', null, T.match.realm.stateNote(k.name, k.friend, k.ally)));
+        if (c.state.met.includes(ME)) {
+          const why = giftBlock(s, ME, c);
+          kids.push(h('p.stats', null, `${T.match.realm.influence(c.state.influence[ME])} · ${T.match.realm.standing[standing(s, c, ME)]}`),
+            h('div.row', null, h('button.act', { id: 'gift', class: why ? 'off' : '', onclick: () => { if (!mine) return; if (why) return toast(why); if (act({ type: 'gift', city: c.id })) refresh(); } }, T.match.realm.gift(giftCost(age(s)), giftInfluence(s, ME)))));
+        } else kids.push(h('p.muted', null, T.match.realm.notMet));
+      } else if (c.owner !== ME && c.owner !== NEUTRAL) kids.push(h('p.note', null, atWar(s, ME, c.owner) ? T.match.realm.atWarNote : T.match.realm.atPeaceNote));
       if (c.owner !== ME && !vis[idx(s, c.x, c.y)]) kids.push(h('p.note', null, T.match.lastSeen));
       if (c.owner === ME) {
         const y = cityYields(s, c).total;
@@ -636,6 +653,26 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const units = (Object.keys(UNITS) as UnitType[]).filter((t) => raceCanTrain(p.race, t) && known(UNITS[t].tech) && (!UNITS[t].hero || c.capital))
       .filter((t) => !(UNITS[t].upgradesTo && known(UNITS[UNITS[t].upgradesTo!].tech) && !itemBlock(s, c, { kind: 'unit', id: UNITS[t].upgradesTo! }) && UNITS[t].cls !== 'scout'));
     kids.push(h('h4', null, T.match.city.units), h('div.options', null, units.map((t) => option({ kind: 'unit', id: t }, unitSub(t), `build-${t}`))));
+    const wonders = WONDERS.filter((w) => known(w.tech) && !wonderCity(s, w.id) && !c.queue.some((x) => x.kind === 'wonder' && x.id === w.id));
+    if (wonders.length || c.wonders?.length) {
+      kids.push(h('h4', null, T.match.city.wonders));
+      if (c.wonders?.length) kids.push(h('p.muted', null, `${T.match.city.built}: ${c.wonders.map((id) => WONDERS.find((w) => w.id === id)!.name).join(', ')}`));
+      if (wonders.length) kids.push(h('div.options', null, wonders.map((w) => option({ kind: 'wonder', id: w.id }, w.desc, `build-${w.id}`))));
+    }
+    if (p.techs.includes('trade')) {
+      kids.push(h('h4', null, `${T.match.city.route} · ${T.match.realm.routeCount(routesOf(s, ME).length, routeCapacity(s, ME))}`));
+      const r = routeFrom(s, c.id);
+      if (r) {
+        const ry = routeYield(s, r), to = cityById(s, r.to)!;
+        kids.push(h('div.qrow', null, h('div.qname', null, h('b', null, T.match.city.routeTo(to.name)), h('span', null, ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until))),
+          h('button.mini', { id: 'end-route', disabled: !mine, onclick: () => { if (act({ type: 'unroute', from: c.id })) refresh(); } }, '✕')));
+      } else {
+        const targets = routeTargets(s, ME, c).map((t) => ({ t, y: routeYield(s, { owner: ME, from: c.id, to: t.id, until: 0 }) })).sort((a, b) => b.y.gold + b.y.lore - a.y.gold - a.y.lore).slice(0, 6);
+        kids.push(targets.length ? h('div.options', null, targets.map(({ t, y }) => h('button.option', { id: `route-${t.id}`, onclick: () => { if (!mine) return; if (act({ type: 'route', from: c.id, to: t.id })) refresh(); } },
+          h('b', null, t.name), h('i', null, `+${y.gold} gold${y.lore ? `, +${y.lore} lore` : ''}`), h('span', null, t.state ? `${STATE_KINDS[t.state.kind].name} city-state · +1 influence a turn` : raceName(t.owner)))))
+          : h('p.note', null, T.match.city.noRoutes));
+      }
+    }
     const repairs = c.quarters.filter((q) => q.pillaged);
     if (repairs.length) kids.push(h('h4', null, T.match.city.repairs), h('div.options', null, repairs.map((q) => option({ kind: 'repair', id: q.type }, '', `repair-${q.type}`))));
     const limit = quarterLimit(s, c);
@@ -724,6 +761,77 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       h('div.panelhead', null, h('h2', null, T.match.spellTitle), h('button.act', { id: 'close-spells', onclick: closeOverlay }, T.match.close)),
       h('p.muted', null, T.match.spellInfo(p.mana, left, castsAllowed(s, ME))),
       h('div.options.one', null, rows)));
+  }
+  function openRealm(keep = false) {
+    if (busy) return;
+    casting = null;
+    if (!keep) sfx.tap();
+    const old = overlay.querySelector('.panel.realm');
+    const scroll = keep && old ? old.scrollTop : 0;
+    const p = s.players[ME];
+    const mine = myTurn();
+    const R = T.match.realm;
+    const go = (a: Action) => { if (!mine) return; if (act(a)) { refresh(); if (!s.over) openRealm(true); } };
+    const opt = (id: string, name: string, tag: string, desc: string, why: string | null, a: Action) =>
+      h('button.option', { id, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go(a); } }, h('b', null, name), h('i', null, tag), h('span', null, desc));
+    const kids: (Node | null)[] = [h('div.panelhead', null, h('h2', null, R.title), h('button.act', { id: 'close-realm', onclick: () => { closeOverlay(); refresh(); } }, T.match.close))];
+    // government
+    kids.push(h('h4', null, `${R.government} · ${p.government ? GOVERNMENTS.find((g) => g.id === p.government)!.name : R.noGovernment}`));
+    if (age(s) < GOVERNMENT_AGE) kids.push(h('p.muted', null, R.governLater));
+    else kids.push(h('div.options', null, GOVERNMENTS.map((g) => { const why = governBlock(s, ME, g.id); return opt(`gov-${g.id}`, g.name, p.government === g.id ? R.current : why ?? '', g.desc, p.government === g.id ? R.current : why, { type: 'govern', government: g.id }); })));
+    // policies
+    const left = POLICIES.filter((x) => !p.policies.includes(x.id));
+    kids.push(h('h4', null, R.policies), h('p.muted', null, left.length ? R.culture(Math.floor(p.culture), policyCost(p.policies.length), income(s, ME).culture) : R.allPolicies));
+    if (p.policies.length) kids.push(h('p.muted', null, `${R.adopted}: ${p.policies.map((id) => POLICIES.find((x) => x.id === id)!.name).join(', ')}`));
+    if (left.length) kids.push(h('div.options', null, left.map((x) => { const why = adoptBlock(s, ME, x.id); return opt(`policy-${x.id}`, x.name, why ? '' : R.ready, x.desc, why, { type: 'adopt', policy: x.id }); })));
+    // rivals
+    kids.push(h('h4', null, R.rivals));
+    const others = s.players.filter((o) => o.id !== ME && o.alive);
+    const met = others.filter((o) => hasMet(s, ME, o.id));
+    if (!met.length) kids.push(h('p.muted', null, R.noRivals));
+    for (const o of met) {
+      const w = warOf(s, ME, o.id), tr = truceUntil(s, ME, o.id), offer = offerFrom(s, o.id, ME);
+      const row: (Node | null)[] = [];
+      if (offer) row.push(h('button.act.primary', { id: `accept-${o.id}`, onclick: () => go({ type: 'answer', player: o.id, accept: true }) }, R.accept), h('button.act', { id: `decline-${o.id}`, onclick: () => go({ type: 'answer', player: o.id, accept: false }) }, R.decline));
+      else if (w) { const why = peaceBlock(s, ME, o.id); row.push(h('button.act', { id: `peace-${o.id}`, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go({ type: 'peace', player: o.id }); } }, R.offerPeace)); }
+      else { const why = declareBlock(s, ME, o.id); row.push(why ? h('button.act.off', { id: `war-${o.id}`, onclick: () => toast(why) }, R.declare) : confirmButton('act.danger', R.declare, R.declareConfirm, () => go({ type: 'declareWar', player: o.id }), `war-${o.id}`)); }
+      kids.push(h('div.rival', null, h('div.head', null, raceTag(o.id), h('span.muted', null, `${w ? R.war(s.turn - w.since) : tr ? R.truce(tr) : R.peace} · ${R.army(armyStrength(s, ME), armyStrength(s, o.id))}${offer ? ` · ${R.offered}` : ''}`)), h('div.row', null, row)));
+    }
+    if (others.length > met.length) kids.push(h('p.muted', null, R.unmet(others.length - met.length)));
+    // city-states
+    kids.push(h('h4', null, R.states));
+    const states = cityStates(s).filter((c) => c.state!.met.includes(ME));
+    if (!states.length) kids.push(h('p.muted', null, R.noStates));
+    else kids.push(h('p.muted', null, R.thresholds(FRIEND_AT, ALLY_AT)));
+    for (const c of states) {
+      const k = STATE_KINDS[c.state!.kind];
+      const st = standing(s, c, ME);
+      const ally = s.players.find((o) => o.alive && standing(s, c, o.id) === 'ally');
+      const why = giftBlock(s, ME, c);
+      kids.push(h('div.rival', null,
+        h('div.head', null, h('b', null, `${c.name} · ${k.name}`), h('span.muted', null, `${R.influence(c.state!.influence[ME])} · ${R.standing[st]}${st !== 'none' ? ` (${k[st]})` : ''}${ally && ally.id !== ME ? ` · ${R.allyOf(RACES[ally.race].name)}` : ''}`)),
+        h('div.row', null,
+          h('button.act', { id: `gift-${c.id}`, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go({ type: 'gift', city: c.id }); } }, R.gift(giftCost(age(s)), giftInfluence(s, ME))),
+          h('button.act', { onclick: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); } }, R.show))));
+    }
+    // trade routes
+    const routes = routesOf(s, ME);
+    kids.push(h('h4', null, `${R.routes} · ${R.routeCount(routes.length, routeCapacity(s, ME))}`), h('p.muted', null, R.routeHint));
+    for (const r of routes) {
+      const from = cityById(s, r.from)!, to = cityById(s, r.to)!, y = routeYield(s, r);
+      kids.push(h('div.qrow', null, h('div.qname', null, h('b', null, R.routeLine(from.name, to.name)), h('span', null, y.raided ? R.raided : R.routeYield(y.gold, y.lore, r.until))),
+        h('button.mini', { disabled: !mine, onclick: () => go({ type: 'unroute', from: r.from }) }, '✕')));
+    }
+    // wonders
+    kids.push(h('h4', null, R.wonders), h('p.muted', null, R.fameEach(WONDER_FAME)));
+    kids.push(h('div.wonderlist', null, WONDERS.map((w) => {
+      const at = wonderCity(s, w.id);
+      const seen = at && (at.owner === ME || p.explored[idx(s, at.x, at.y)]);
+      return h('p.log', null, h('b', null, w.name), ` · ${w.desc} · ${at ? R.stands(seen ? at.name : '?', at.owner === ME ? R.yours : raceName(at.owner)) : p.techs.includes(w.tech) ? R.unbuilt : T.match.needs(TECHS[w.tech].name)}`);
+    })));
+    const panel = h('div.panel.menu.realm', null, kids);
+    show(panel);
+    panel.scrollTop = scroll;
   }
   function openNotes() {
     if (busy) return;

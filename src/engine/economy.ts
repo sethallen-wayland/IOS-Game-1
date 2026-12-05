@@ -1,10 +1,11 @@
 import {
+  ALLY_AT, ALLY_FAME, FRIEND_AT, POLICY_FAME, WONDER_BY_ID, WONDER_FAME,
   buildingDefFor, IMPROVEMENTS, QUARTERS, CITADEL_TAX, RESOURCE_IMPROVEMENT, RESOURCE_KIND, STRATEGICS, UNITS, zeroYields,
   type Yields,
 } from './data';
-import { cityById, hasTech, isMilitary, isWater, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
+import { cityById, hasGov, hasPolicy, hostile, hasTech, isMilitary, isWater, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
 import { dist, idx, neighbors, within } from './grid';
-import { NEUTRAL, type City, type CityQuarter, type Resource, type State, type Strategic, type Tile, type YieldKey } from './types';
+import { NEUTRAL, type Route, type City, type CityQuarter, type Resource, type State, type Strategic, type Tile, type YieldKey } from './types';
 
 /** What a worked tile gives its city. */
 export function tileYield(s: State, owner: number, t: Tile): Yields {
@@ -93,7 +94,26 @@ export function housing(s: State, c: City): Housing {
     if (d.quarter && !activeQuarter(c, d.quarter)) h = 0;
     if (h) lines.push([d.name, h]);
   }
+  for (const id of c.wonders ?? []) if (WONDER_BY_ID[id].housing) lines.push([WONDER_BY_ID[id].name, WONDER_BY_ID[id].housing!]);
   return { total: Math.floor(lines.reduce((n, l) => n + l[1], 0)), lines };
+}
+/** How a city-state regards a player: an ally has the most influence of anyone, and at least 60. */
+export function standing(s: State, c: City, pid: number): 'ally' | 'friend' | 'none' {
+  if (!c.state || c.owner !== NEUTRAL || pid === NEUTRAL) return 'none';
+  const mine = c.state.influence[pid] ?? 0;
+  if (mine < FRIEND_AT) return 'none';
+  if (mine >= ALLY_AT && c.state.influence.every((v, k) => k === pid || v < mine)) return 'ally';
+  return 'friend';
+}
+const STATE_GIFT: Record<string, [YieldKey, number, number]> = { trade: ['gold', 2, 5], lore: ['lore', 2, 4], arms: ['production', 1, 2], arcane: ['mana', 2, 4] };
+/** What a trade route earns its owner each turn. Raiders or thralls near either end stop it. */
+export function routeYield(s: State, r: Route): { gold: number; lore: number; raided: boolean } {
+  const from = cityById(s, r.from), to = cityById(s, r.to);
+  if (!from || !to) return { gold: 0, lore: 0, raided: false };
+  if (s.units.some((u) => u.roams && (dist(s, u.x, u.y, from.x, from.y) <= 2 || dist(s, u.x, u.y, to.x, to.y) <= 2))) return { gold: 0, lore: 0, raided: true };
+  const foreign = to.owner !== r.owner;
+  const gold = 2 + Math.floor(dist(s, from.x, from.y, to.x, to.y) / 3) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, 'caravans') ? 1 : 0);
+  return { gold, lore: foreign && to.owner !== NEUTRAL ? 1 : 0, raided: false };
 }
 export const activeQuarter = (c: City, type: CityQuarter['type']) => c.quarters.some((q) => q.type === type && !q.pillaged);
 
@@ -194,7 +214,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
       if (lighthouse && t.terrain === 'coast') y.food += 1;
       const v = y.food * w.food + y.production * w.production + y.gold * w.gold + y.mana * w.mana;
       if (v <= 0) continue;
-      const enemy = s.units.some((u) => idx(s, u.x, u.y) === i && u.owner !== c.owner && u.owner !== NEUTRAL && isMilitary(unitDef(s, u)));
+      const enemy = s.units.some((u) => idx(s, u.x, u.y) === i && u.owner !== NEUTRAL && hostile(s, u.owner, c.owner) && isMilitary(unitDef(s, u)));
       if (!enemy) cand.push({ i, y, v });
     }
   cand.sort((a, b) => b.v - a.v || a.i - b.i);
@@ -221,6 +241,29 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
       add('food', d.name, neighbors(s, idx(s, q.x, q.y)).filter((n) => s.tiles[n].feature === 'forest').length);
     }
     if (id === 'foundry' && rule === 'mountains') add('production', d.name, mines);
+  }
+  if (!neutral) {
+    // government, policies, wonders
+    if (hasGov(s, c.owner, 'monarchy') && c.capital) { for (const k of ['food', 'production', 'gold', 'culture'] as YieldKey[]) add(k, 'Monarchy', 3); }
+    if (hasGov(s, c.owner, 'republic')) { add('gold', 'Republic', 1); add('lore', 'Republic', 1); }
+    if (hasGov(s, c.owner, 'magocracy')) add('mana', 'Magocracy', 1);
+    if (c.capital && hasPolicy(s, c.owner, 'tradition')) { add('food', 'Tradition', 2); add('culture', 'Tradition', 2); }
+    if (hasPolicy(s, c.owner, 'commerce') && activeQuarter(c, 'market')) add('gold', 'Commerce', 2);
+    if (hasPolicy(s, c.owner, 'learning') && activeQuarter(c, 'academy')) add('lore', 'Learning', 2);
+    for (const id of c.wonders ?? []) { const wd = WONDER_BY_ID[id]; for (const k in wd.yields) add(k as YieldKey, wd.name, wd.yields[k as YieldKey]!); }
+    // city-states favour the capital
+    if (c.capital) for (const o of s.cities) {
+      if (!o.state || o.owner !== NEUTRAL) continue;
+      const st = standing(s, o, c.owner);
+      if (st === 'none') continue;
+      const [k, f, al] = STATE_GIFT[o.state.kind];
+      add(k, 'City-states', st === 'ally' ? al : f);
+    }
+    // trade
+    for (const r of s.routes) {
+      if (r.from === c.id) { const ry = routeYield(s, r); add('gold', 'Trade route', ry.gold); add('lore', 'Trade route', ry.lore); }
+      else if (r.to === c.id && r.owner !== c.owner) add('gold', 'Foreign traders', 1);
+    }
   }
   // percentage changes
   const percentLines: [string, number][] = [];
@@ -322,13 +365,16 @@ export function fameBreakdown(s: State, pid: number) {
     buildings: 2 * cities.reduce((n, c) => n + c.buildings.length, 0),
     conquest: 30 * cities.filter((c) => c.founder !== pid && c.founder !== NEUTRAL).length,
     awards: p.bonusFame,
+    wonders: WONDER_FAME * cities.reduce((n, c) => n + (c.wonders?.length ?? 0), 0),
+    allies: ALLY_FAME * s.cities.filter((c) => standing(s, c, pid) === 'ally').length,
+    policies: POLICY_FAME * p.policies.length,
     shadow: 0,
   };
-  const sum = b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards;
+  const sum = b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.wonders + b.allies + b.policies;
   if (s.dark.city !== undefined) b.shadow = -Math.ceil(sum * CITADEL_TAX);
   return b;
 }
 export function fame(s: State, pid: number): number {
   const b = fameBreakdown(s, pid);
-  return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.shadow;
+  return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.wonders + b.allies + b.policies + b.shadow;
 }

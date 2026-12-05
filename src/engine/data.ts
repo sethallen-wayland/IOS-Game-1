@@ -1,4 +1,4 @@
-import type {
+import type { StateKind,
   SpellId,
   BuildingId, Improvement, MapSize, QuarterType, RaceId, Resource, Strategic, TechId, UnitClass, UnitType, YieldKey,
 } from './types';
@@ -188,6 +188,62 @@ export const SPELL_BY_ID = Object.fromEntries(SPELLS.map((x) => [x.id, x])) as R
 export const SPELL_RANGE = 4;
 export const CITADEL_FAME = 60;
 export const CITADEL_TAX = 0.1;
+
+// ---------- the realm: governments, policies, wonders, city-states, trade ----------
+export interface GovernmentDef { id: string; name: string; desc: string }
+export const GOVERNMENTS: GovernmentDef[] = [
+  { id: 'monarchy', name: 'Monarchy', desc: '+3 food, production, gold and culture in the capital' },
+  { id: 'republic', name: 'Republic', desc: '+1 gold and +1 lore in every city' },
+  { id: 'warhost', name: 'Warhost', desc: 'Soldiers cost 15% less to train' },
+  { id: 'magocracy', name: 'Magocracy', desc: '+1 mana in every city, +1 spell cast a turn' },
+];
+export const GOVERNMENT_BY_ID: Record<string, GovernmentDef> = Object.fromEntries(GOVERNMENTS.map((g) => [g.id, g]));
+export const GOVERNMENT_AGE = 1;
+export const GOVERNMENT_COOLDOWN = 20;
+export interface PolicyDef { id: string; name: string; desc: string }
+export const POLICIES: PolicyDef[] = [
+  { id: 'tradition', name: 'Tradition', desc: '+2 food and +2 culture in the capital' },
+  { id: 'frontier', name: 'Frontier', desc: 'Settlers cost 30% less' },
+  { id: 'commerce', name: 'Commerce', desc: '+2 gold in every city with a Market' },
+  { id: 'learning', name: 'Learning', desc: '+2 lore in every city with an Academy' },
+  { id: 'discipline', name: 'Discipline', desc: '+3 strength for your units inside your borders' },
+  { id: 'masons', name: 'Masons', desc: 'Buildings and wonders cost 15% less' },
+  { id: 'patronage', name: 'Patronage', desc: 'Influence with city-states never fades; gifts count half again' },
+  { id: 'caravans', name: 'Caravans', desc: '+1 trade route, and every route earns +1 gold' },
+];
+export const POLICY_BY_ID: Record<string, PolicyDef> = Object.fromEntries(POLICIES.map((x) => [x.id, x]));
+export const policyCost = (n: number) => 5 * n * n + 25 * n + 30;
+export const POLICY_FAME = 4;
+
+export interface WonderDef { id: string; name: string; cost: number; tech: TechId; yields: Partial<Yields>; desc: string; housing?: number; coastal?: boolean }
+export const WONDERS: WonderDef[] = [
+  { id: 'gardens', name: 'Terraced Gardens', cost: 160, tech: 'irrigation', yields: { food: 4 }, housing: 2, desc: '+4 food, +2 housing' },
+  { id: 'records', name: 'Hall of Records', cost: 180, tech: 'scholarship', yields: { lore: 5 }, desc: '+5 lore' },
+  { id: 'beacon', name: 'Sea Beacon', cost: 180, tech: 'cartography', yields: { gold: 6 }, coastal: true, desc: '+6 gold (coastal city)' },
+  { id: 'anvil', name: 'Anvil of Ages', cost: 200, tech: 'guilds', yields: { production: 5 }, desc: '+5 production' },
+  { id: 'moonwell', name: 'Moonwell', cost: 200, tech: 'enchanting', yields: { mana: 5 }, desc: '+5 mana, +1 spell cast a turn' },
+  { id: 'heroeshall', name: 'Hall of Heroes', cost: 220, tech: 'drill', yields: { culture: 3 }, desc: '+3 culture; fallen heroes return in half the time' },
+  { id: 'grandbazaar', name: 'Grand Bazaar', cost: 260, tech: 'banking', yields: { gold: 4 }, desc: '+4 gold, +1 trade route' },
+  { id: 'skyspire', name: 'Sky Spire', cost: 320, tech: 'academies', yields: { lore: 4, culture: 4 }, desc: '+4 lore, +4 culture' },
+];
+export const WONDER_BY_ID: Record<string, WonderDef> = Object.fromEntries(WONDERS.map((x) => [x.id, x]));
+export const WONDER_FAME = 12;
+
+export const STATE_KINDS: Record<StateKind, { name: string; friend: string; ally: string }> = {
+  trade: { name: 'Merchant', friend: '+2 gold', ally: '+5 gold' },
+  lore: { name: 'Scholarly', friend: '+2 lore', ally: '+4 lore' },
+  arms: { name: 'Martial', friend: '+1 production', ally: '+2 production and a free soldier every 15 turns' },
+  arcane: { name: 'Mystic', friend: '+2 mana', ally: '+4 mana' },
+};
+export const FRIEND_AT = 30;
+export const ALLY_AT = 60;
+export const ALLY_FAME = 8;
+export const GIFT_INFLUENCE = 15;
+export const giftCost = (age: number) => 40 + 20 * age;
+export const ROUTE_TURNS = 30;
+export const ROUTE_RANGE = 12;
+export const TRUCE_TURNS = 10;
+export const PEACE_AFTER = 5;
 
 export const EMBARKED_STRENGTH = 10;
 export const EMBARKED_MOVE = 3;

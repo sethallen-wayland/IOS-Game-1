@@ -20,7 +20,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(spec: K | `${K}.${strin
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** A button that must be tapped twice: the first tap changes its label, the second acts. */
-export function confirmButton(cls: string, label: string, armed: string, act: () => void): HTMLButtonElement {
+export function confirmButton(cls: string, label: string, armed: string, act: () => void, id?: string): HTMLButtonElement {
   let on = false;
   const b = h(`button.${cls}` as 'button', {
     onclick: () => {
@@ -29,5 +29,6 @@ export function confirmButton(cls: string, label: string, armed: string, act: ()
       setTimeout(() => { on = false; b.textContent = label; b.classList.remove('armed'); }, 2500);
     },
   }, label);
+  if (id) b.id = id;
   return b;
 }

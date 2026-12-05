@@ -1,6 +1,6 @@
 import { IMPROVEMENTS, RESOURCE_IMPROVEMENT, TECHS, unitDefFor, type UnitDef } from './data';
 import {
-  cityAtI, cityById, hasTech, isCivilian, isOpenLand, isWater, promoChoices, promoOwed, pushLog, raceOf, resourceVisible, ruleOf,
+  cityAtI, cityById, hasTech, hostile, isCivilian, isOpenLand, isWater, promoChoices, promoOwed, pushLog, raceOf, resourceVisible, ruleOf,
   tileOwner, unitById, unitDef,
 } from './core';
 import {
@@ -9,6 +9,10 @@ import {
 import { enter, fightCity, fightUnit, fought, gainXp } from './combat';
 import { tilePrice } from './economy';
 import { castBlock, castSpell } from './world';
+import {
+  adoptBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
+} from './realm';
+import { POLICY_BY_ID, GOVERNMENT_BY_ID, policyCost } from './data';
 import { dist, idx, neighbors } from './grid';
 import {
   attackBlock, cityAttackBlock, embarksOn, markExplored, previewAttack, previewCityAttack, previewStrike, reachable, strikeBlock, unitSight,
@@ -89,6 +93,7 @@ export function pillageBlock(s: State, u: Unit): string | null {
   const t = s.tiles[i];
   const o = tileOwner(s, t);
   if (o === undefined || o === u.owner) return 'Nothing of an enemy here';
+  if (!hostile(s, u.owner, o)) return 'You are at peace: declare war first';
   if (cityAtI(s, i)) return 'Nothing to pillage';
   if ((!t.improvement && !t.quarter) || t.pillaged) return 'Nothing to pillage';
   return null;
@@ -105,7 +110,7 @@ export function rushCost(s: State, c: City): number | null {
   const item = c.queue[0];
   if (!item || (item.kind === 'unit' && item.id === 'settler')) return null;
   const left = itemCost(s, c, item) - (c.progress[itemKey(item)] ?? 0);
-  return Math.max(1, left) * (item.kind === 'quarter' ? 4 : 3);
+  return Math.max(1, left) * (item.kind === 'quarter' || item.kind === 'wonder' ? 4 : 3);
 }
 
 const NOT_YOURS = 'Not yours to command';
@@ -168,7 +173,7 @@ export function canDo(s: State, a: Action): string | null {
     case 'queue': {
       const c = ownCity(s, a.city); if (typeof c === 'string') return c;
       if (c.queue.length >= 5) return 'The queue is full';
-      if (!a.item || !['unit', 'building', 'quarter', 'repair'].includes(a.item.kind)) return 'Unknown item';
+      if (!a.item || !['unit', 'building', 'quarter', 'repair', 'wonder'].includes(a.item.kind)) return 'Unknown item';
       if (a.item.kind === 'unit' && !unitDefFor(null, a.item.id)) return 'Unknown unit';
       return itemBlock(s, c, a.item);
     }
@@ -206,6 +211,14 @@ export function canDo(s: State, a: Action): string | null {
     case 'research':
       if (!TECHS[a.tech]) return 'No such tech';
       return p.techs.includes(a.tech) ? 'Already known' : null;
+    case 'declareWar': return declareBlock(s, s.current, a.player);
+    case 'peace': return peaceBlock(s, s.current, a.player);
+    case 'answer': return offerFrom(s, a.player, s.current) ? null : 'No offer from them';
+    case 'gift': return giftBlock(s, s.current, cityById(s, a.city));
+    case 'adopt': return adoptBlock(s, s.current, a.policy);
+    case 'govern': return governBlock(s, s.current, a.government);
+    case 'route': return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
+    case 'unroute': { const c = ownCity(s, a.from); if (typeof c === 'string') return c; return routeFrom(s, c.id) ? null : 'No route to end'; }
     default: return 'Unknown action';
   }
 }
@@ -326,6 +339,27 @@ export function applyAction(s: State, a: Action): State {
       s.tiles[i].city = c.id;
       break;
     }
+    case 'declareWar': declareWar(s, s.current, a.player); break;
+    case 'peace': offerPeace(s, s.current, a.player); break;
+    case 'answer':
+      if (a.accept) makePeace(s, s.current, a.player);
+      else {
+        s.offers = s.offers.filter((o) => !(o.from === a.player && o.to === s.current));
+        pushLog(s, 'Your offer of peace was refused', undefined, undefined, a.player);
+      }
+      break;
+    case 'gift': gift(s, s.current, cityById(s, a.city)!); break;
+    case 'adopt':
+      p.culture -= policyCost(p.policies.length);
+      p.policies.push(a.policy);
+      pushLog(s, `Policy adopted: ${POLICY_BY_ID[a.policy].name}`, undefined, undefined, s.current);
+      break;
+    case 'govern':
+      p.government = a.government; p.govTurn = s.turn;
+      pushLog(s, `Your realm is now a ${GOVERNMENT_BY_ID[a.government].name}`, undefined, undefined, s.current);
+      break;
+    case 'route': openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;
+    case 'unroute': s.routes = s.routes.filter((r) => r.from !== a.from); break;
     case 'research': {
       const path = techPath(s, s.current, a.tech);
       p.research = path[0]; p.path = path.slice(1);

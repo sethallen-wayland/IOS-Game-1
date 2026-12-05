@@ -1,7 +1,7 @@
 // The living world: ruins, raider lairs, the dark Citadel, heroes and spells.
 import { checkEliminated, foundCity, makeUnit, removeUnit } from './city';
 import { fightCity, fightUnit, fought, enter } from './combat';
-import { age, cityAtI, cityMaxHp, hasTech, isCivilian, isOpenLand, isWater, pushLog, tileOwner, unitDef } from './core';
+import { age, cityAtI, cityMaxHp, hasGov, hasTech, hasWonder, hostile, isCivilian, isOpenLand, isWater, pushLog, tileOwner, unitDef } from './core';
 import {
   ARTIFACTS, CITADEL_FAME, HERO_RETURN_TURNS, HERO_TYPES, MAP_SIZES, MAX_ITEMS, RACES, SPELL_BY_ID, SPELL_RANGE, TECHS, UNITS,
   type SpellDef,
@@ -9,6 +9,7 @@ import {
 import { activeQuarter } from './economy';
 import { dist, idx, neighbors, within } from './grid';
 import { rand, randInt } from './rng';
+import { lairCleared, meetStates } from './realm';
 import { attackBlock, canSeeUnit, cityAttackBlock, markExplored, previewAttack, previewCityAttack, reachable } from './rules';
 import { NEUTRAL, type City, type SpellId, type State, type Unit, type UnitType } from './types';
 
@@ -72,6 +73,7 @@ function ruinReward(s: State, u: Unit): void {
 /** What a tile holds for a unit that has just stepped onto it. */
 export function arrive(s: State, u: Unit, i: number): void {
   if (u.owner === NEUTRAL) return;
+  meetStates(s, u);
   const t = s.tiles[i];
   if (t.ruin) {
     delete t.ruin;
@@ -84,6 +86,7 @@ export function arrive(s: State, u: Unit, i: number): void {
     const p = s.players[u.owner];
     p.gold += g; p.bonusFame += 3; u.xp += 10;
     pushLog(s, `Raider lair destroyed: ${g} gold, +3 Fame`, u.x, u.y, u.owner);
+    lairCleared(s, u.owner, u.x, u.y);
     if (unitDef(s, u).hero) giveItem(s, u);
   }
 }
@@ -101,7 +104,7 @@ export function hasHero(s: State, pid: number, type: UnitType, queued = true): b
   return s.players[pid].fallen.some((f) => f.type === type) || s.units.some((u) => u.owner === pid && u.type === type)
     || (queued && s.cities.some((c) => c.owner === pid && c.queue.some((q) => q.kind === 'unit' && q.id === type)));
 }
-function freeTileNear(s: State, x: number, y: number): number {
+export function freeTileNear(s: State, x: number, y: number): number {
   const pid = cityAtI(s, idx(s, x, y))?.owner;
   const taken = new Set(s.units.filter((u) => !isCivilian(u) || u.owner !== pid).map((u) => idx(s, u.x, u.y)));
   for (let r = 0; r <= 8; r++) for (const i of within(s, x, y, r)) if (!taken.has(i) && isOpenLand(s.tiles[i]) && !s.tiles[i].lair && (r === 0 || !cityAtI(s, i))) return i;
@@ -125,8 +128,9 @@ export function returnHeroes(s: State, pid: number): void {
 /** Called when a unit is destroyed: a hero is carried home instead of lost. */
 export function heroFalls(s: State, u: Unit): void {
   if (u.owner === NEUTRAL || !UNITS[u.type].hero || !s.players[u.owner].alive) return;
-  s.players[u.owner].fallen.push({ type: u.type, xp: u.xp, promos: u.promos.slice(), items: (u.items ?? []).slice(), back: s.turn + HERO_RETURN_TURNS });
-  pushLog(s, `${unitDef(s, u).name} has fallen and will return in ${HERO_RETURN_TURNS} turns`, u.x, u.y, u.owner);
+  const wait = hasWonder(s, u.owner, 'heroeshall') ? HERO_RETURN_TURNS / 2 : HERO_RETURN_TURNS;
+  s.players[u.owner].fallen.push({ type: u.type, xp: u.xp, promos: u.promos.slice(), items: (u.items ?? []).slice(), back: s.turn + wait });
+  pushLog(s, `${unitDef(s, u).name} has fallen and will return in ${wait} turns`, u.x, u.y, u.owner);
 }
 
 // ---------- the dark power ----------
@@ -264,7 +268,9 @@ export function neutralRound(s: State): void {
 export function castsAllowed(s: State, pid: number): number {
   let n = 1;
   for (const c of s.cities) if (c.owner === pid && activeQuarter(c, 'sanctum')) n++;
-  return Math.min(3, n);
+  if (hasGov(s, pid, 'magocracy')) n++;
+  if (hasWonder(s, pid, 'moonwell')) n++;
+  return Math.min(4, n);
 }
 export function spellCost(s: State, pid: number, spell: SpellId): number {
   const cheap = s.units.some((u) => u.owner === pid && UNITS[u.type].cheapSpells);
@@ -300,7 +306,7 @@ export function spellUnit(s: State, pid: number, spell: SpellId, x: number, y: n
     if (spell === 'mend') return mine.filter((u) => u.hp < 100).sort((a, b) => a.hp - b.hp)[0] ?? mine[0];
     return mine.find((u) => !isCivilian(u)) ?? mine[0];
   }
-  if (d.target === 'enemyUnit') return cityAtI(s, idx(s, x, y)) ? undefined : here.find((u) => u.owner !== pid && !isCivilian(u) && canSeeUnit(s, pid, u));
+  if (d.target === 'enemyUnit') return cityAtI(s, idx(s, x, y)) ? undefined : here.find((u) => hostile(s, u.owner, pid) && !isCivilian(u) && canSeeUnit(s, pid, u));
   if (d.target === 'roamer') return here.find((u) => !!u.roams && canSeeUnit(s, pid, u));
   return undefined;
 }

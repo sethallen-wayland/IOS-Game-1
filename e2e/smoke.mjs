@@ -73,6 +73,35 @@ try {
   assert.deepEqual(await game(() => { const p = window.__meridian.state.players[0]; return [p.casts, p.mana]; }), [1, 40]);
   step('call a hero and cast a spell');
 
+  // the realm: adopt a policy, queue a wonder, open a trade route, court a city-state, declare war
+  await game(() => {
+    const { state: s, refresh } = window.__meridian; const p = s.players[0]; const c = s.cities.find((x) => x.owner === 0);
+    p.culture = 100; p.gold = 500; p.techs.push('trade', 'irrigation');
+    const st = s.cities.filter((x) => x.state).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+    st.x = c.x + 5; st.y = c.y; st.state.met.push(0); p.explored[st.y * s.w + st.x] = 1;
+    const r = s.players[1]; s.cities.push({ ...JSON.parse(JSON.stringify(st)), id: 99999, owner: 1, founder: 1, name: 'Rivalton', x: c.x, y: (c.y + 9) % s.h, state: undefined, capital: true });
+    p.explored[((c.y + 9) % s.h) * s.w + c.x] = 1;
+    refresh();
+  });
+  await page.click('#realm');
+  await page.click('#policy-tradition');
+  assert.deepEqual(await game(() => window.__meridian.state.players[0].policies), ['tradition']);
+  const giftId = await game(() => window.__meridian.state.cities.find((x) => x.state && x.state.met.includes(0)).id);
+  await page.click(`#gift-${giftId}`);
+  assert.ok(await game(() => window.__meridian.state.cities.find((x) => x.state && x.state.met.includes(0)).state.influence[0]) >= 15);
+  await page.click('#war-1'); await page.click('#war-1');
+  assert.equal(await game(() => window.__meridian.state.wars.length), 1);
+  await page.click('#close-realm');
+  await game(() => { const { state: s, tap } = window.__meridian; const c = s.cities.find((x) => x.owner === 0); if (!document.querySelector('#open-city')) tap(c.x, c.y); if (!document.querySelector('#open-city')) tap(c.x, c.y); });
+  await page.click('#open-city');
+  await page.click('#build-gardens');
+  assert.ok(await game(() => window.__meridian.state.cities.find((c) => c.owner === 0).queue.some((q) => q.kind === 'wonder')));
+  await page.click(`#route-${giftId}`);
+  assert.equal(await game(() => window.__meridian.state.routes.length), 1);
+  await page.click('#close-city');
+  await game(() => { const { state: s, refresh } = window.__meridian; s.wars = []; s.cities = s.cities.filter((x) => x.id !== 99999); refresh(); });
+  step('realm: policy, gift, war, wonder and trade route');
+
   // move the warrior by tapping a highlighted tile on the canvas itself
   await page.keyboard.press('Escape');
   const move = await game(() => {

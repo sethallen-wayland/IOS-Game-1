@@ -5,6 +5,13 @@ import { NEUTRAL, type City, type RaceId, type State, type TechId, type Tile, ty
 export const raceOf = (s: State, owner: number): RaceId | null => (owner === NEUTRAL ? null : s.players[owner].race);
 export const ruleOf = (s: State, owner: number): RaceRule | null => (owner === NEUTRAL ? null : RACES[s.players[owner].race].rule);
 export const hasTech = (s: State, owner: number, tech: TechId) => owner !== NEUTRAL && s.players[owner].techs.includes(tech);
+export const atWar = (s: State, a: number, b: number) => s.wars.some((w) => (w.a === a && w.b === b) || (w.a === b && w.b === a));
+/** True when units of these two owners may fight: the wild is hostile to all, players only when at war. */
+export const hostile = (s: State, a: number, b: number) => a !== b && (a === NEUTRAL || b === NEUTRAL || atWar(s, a, b));
+export const hasPolicy = (s: State, owner: number, id: string) => owner !== NEUTRAL && s.players[owner].policies.includes(id);
+export const hasGov = (s: State, owner: number, id: string) => owner !== NEUTRAL && s.players[owner].government === id;
+export const wonderCity = (s: State, id: string) => s.cities.find((c) => c.wonders?.includes(id));
+export const hasWonder = (s: State, owner: number, id: string) => wonderCity(s, id)?.owner === owner;
 export const unitDef = (s: State, u: Unit): UnitDef => unitDefFor(raceOf(s, u.owner), u.type);
 export const isMilitary = (d: UnitDef) => d.cls !== 'civilian';
 export const unitById = (s: State, id: number) => s.units.find((u) => u.id === id);
