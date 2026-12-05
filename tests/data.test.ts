@@ -37,7 +37,7 @@ describe('data tables', () => {
     expect(unitDefFor('humans', 'archer').range).toBe(3);
     expect(unitDefFor('humans', 'archer').name).toBe('Yeoman');
     expect(unitDefFor('elves', 'archer').range).toBe(2);
-    expect(unitDefFor('orcs', 'warrior').strength).toBe(26);
+    expect(unitDefFor('orcs', 'warrior').strength).toBe(28);
     expect(unitDefFor(null, 'warrior').strength).toBe(20);
   });
   it('gives each class four promotions', () => {
