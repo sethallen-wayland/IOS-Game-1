@@ -70,6 +70,13 @@ export const T = {
     lens: { yields: 'Yields', borders: 'Borders', resources: 'Resources' },
     realm: {
       button: 'Realm', title: 'Your realm',
+      victory: 'Ways to win', victoryInfo: 'The first realm to reach any of these wins at once. Otherwise the most Fame wins on the last turn.',
+      kinds: { conquest: 'Conquest', wonders: 'Wonders', league: 'League', lore: 'Lore' } as Record<string, string>,
+      goals: {
+        conquest: (n: number) => `Hold all ${n} first cities`, wonders: (n: number) => `Hold ${n} wonders`,
+        league: (n: number) => `Be the ally of ${n} city-states`, lore: () => 'Learn every tech, then build the Great Work',
+      } as Record<string, (n: number) => string>,
+      closed: 'Not possible yet', youHave: (have: number, need: number) => `You ${have}/${need}`, rivalHas: (name: string, have: number, need: number) => `${name} ${have}/${need}`,
       government: 'Government', noGovernment: 'None yet', governLater: 'Governments come with the age of Kingdoms.', current: 'Current',
       policies: 'Policies', culture: (have: number, cost: number, per: number) => `Culture ${have}/${cost} · ${signed(per)} a turn`, allPolicies: 'Every policy is adopted.',
       adopted: 'Adopted', ready: 'Ready to adopt',
@@ -132,7 +139,13 @@ export const T = {
   ],
   result: {
     victory: 'Victory', defeat: 'Defeat', fell: 'Your last city has fallen.', outscored: (race: string) => `The ${race} earned more Fame.`,
-    won: 'Your people stand above the rest.', conquest: 'No rival remains.',
+    won: 'Your people stand above the rest.',
+    how: {
+      conquest: ['Every seat of power is yours.', (r: string) => `The ${r} hold every seat of power.`],
+      wonders: ['Your wonders will outlast the age.', (r: string) => `The ${r} raised enough wonders to be remembered above all.`],
+      league: ['The city-states stand with you.', (r: string) => `The city-states stand with the ${r}.`],
+      lore: ['The Great Work is finished.', (r: string) => `The ${r} finished the Great Work.`],
+    } as Record<string, [string, (r: string) => string]>, conquest: 'No rival remains.',
     population: 'Population', techs: 'Techs', quarters: 'Quarters', buildings: 'Buildings', conquest2: 'Captured cities', awards: 'Awards and deeds', shadow: 'The Citadel stands', wonders: 'Wonders', allies: 'Allied city-states', policies: 'Policies', total: 'Fame',
     star: 'New mastery star earned', again: 'Play again', home: 'Home', dailyBest: (n: number) => `Today's best: ${n}`,
     you: ' (you)', fallen: ' — fallen',

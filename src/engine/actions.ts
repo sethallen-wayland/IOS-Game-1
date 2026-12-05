@@ -1,6 +1,6 @@
 import { IMPROVEMENTS, RESOURCE_IMPROVEMENT, TECHS, unitDefFor, type UnitDef } from './data';
 import {
-  cityAtI, cityById, hasTech, hostile, isCivilian, isOpenLand, isWater, promoChoices, promoOwed, pushLog, raceOf, resourceVisible, ruleOf,
+  atWar, cityAtI, cityById, hasTech, hostile, isCivilian, isOpenLand, isWater, promoChoices, promoOwed, pushLog, raceOf, resourceVisible, ruleOf,
   tileOwner, unitById, unitDef,
 } from './core';
 import {
@@ -10,7 +10,7 @@ import { enter, fightCity, fightUnit, fought, gainXp } from './combat';
 import { tilePrice } from './economy';
 import { castBlock, castSpell } from './world';
 import {
-  adoptBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
+  roamerSlain, adoptBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
 } from './realm';
 import { POLICY_BY_ID, GOVERNMENT_BY_ID, policyCost } from './data';
 import { dist, idx, neighbors } from './grid';
@@ -18,6 +18,7 @@ import {
   attackBlock, cityAttackBlock, embarksOn, markExplored, previewAttack, previewCityAttack, previewStrike, reachable, strikeBlock, unitSight,
 } from './rules';
 import { endTurn, techPath } from './turn';
+import { checkVictory } from './victory';
 import { NEUTRAL, type Action, type BuilderJob, type City, type Improvement, type State, type Strategic, type Tile, type Unit } from './types';
 
 // ---------- builders ----------
@@ -213,7 +214,7 @@ export function canDo(s: State, a: Action): string | null {
       return p.techs.includes(a.tech) ? 'Already known' : null;
     case 'declareWar': return declareBlock(s, s.current, a.player);
     case 'peace': return peaceBlock(s, s.current, a.player);
-    case 'answer': return offerFrom(s, a.player, s.current) ? null : 'No offer from them';
+    case 'answer': return offerFrom(s, a.player, s.current) && s.players[a.player]?.alive && atWar(s, a.player, s.current) ? null : 'No offer from them';
     case 'gift': return giftBlock(s, s.current, cityById(s, a.city));
     case 'adopt': return adoptBlock(s, s.current, a.policy);
     case 'govern': return governBlock(s, s.current, a.government);
@@ -228,6 +229,7 @@ export function applyAction(s: State, a: Action): State {
   const why = canDo(s, a);
   if (why) throw new Error(why);
   const p = s.players[s.current];
+  const me = s.current;
   switch (a.type) {
     case 'endTurn': endTurn(s); break;
     case 'move': {
@@ -246,7 +248,7 @@ export function applyAction(s: State, a: Action): State {
       c.struck = true;
       fought(s, c.owner, t.owner);
       t.hp -= pv.toDefender;
-      if (t.hp <= 0) { removeUnit(s, t); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
+      if (t.hp <= 0) { removeUnit(s, t); if (t.roams) roamerSlain(s, c.owner, t.x, t.y); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
       break;
     }
     case 'found': {
@@ -344,7 +346,7 @@ export function applyAction(s: State, a: Action): State {
     case 'answer':
       if (a.accept) makePeace(s, s.current, a.player);
       else {
-        s.offers = s.offers.filter((o) => !(o.from === a.player && o.to === s.current));
+        for (const o of s.offers) if (o.from === a.player && o.to === s.current) o.refused = true;
         pushLog(s, 'Your offer of peace was refused', undefined, undefined, a.player);
       }
       break;
@@ -366,5 +368,7 @@ export function applyAction(s: State, a: Action): State {
       break;
     }
   }
+  checkVictory(s, me);
+  if (s.current !== me) checkVictory(s, s.current);
   return s;
 }

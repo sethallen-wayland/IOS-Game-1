@@ -4,6 +4,7 @@ import {
   pillageBlock, previewAttack, previewCityAttack, previewStrike, promoChoices, promoOwed, QUARTER_LIST, quarterLimit, quarterSpots, reachable,
   RESOURCE_IMPROVEMENT, RESOURCE_KIND, resourceVisible, ruleOf, rushCost, strikeBlock, techCost, TECHS, tileOwner, tileYield, unitDef, unitDefFor,
   unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, castsAllowed, knownSpells, spellCost, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
+  EARLY_VICTORIES, GREAT_WORK, nearVictory, victoryProgress,
   adoptBlock, armyStrength, atWar, cityStates, declareBlock, giftBlock, governBlock, GOVERNMENT_AGE, hostile, peaceBlock, policiesLeft, routeFrom,
   routesOf, routeCapacity, routeTargets, routeYield, standing, warOf, WONDERS, giftCost,
   type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type SpellId, type State, type TechId, type Unit, type UnitType,
@@ -216,6 +217,8 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     if (inc.gold < 4 && (yl.gold ?? 0)) v *= 2;
     if (v > 0) list.push({ v: (v / d.cost) * 100, x: item });
   }
+  // the Great Work wins the match: nothing matters more
+  if (ok({ kind: 'wonder', id: GREAT_WORK.id }) && !mine.some((x) => x !== c && cityYields(s, x).total.production > y.total.production)) return { kind: 'wonder', id: GREAT_WORK.id };
   // a wonder for the city best placed to raise it
   if (y.total.production >= 8 && !mine.some((x) => x !== c && cityYields(s, x).total.production > y.total.production)) {
     for (const w of WONDERS) {
@@ -426,6 +429,13 @@ function pickTarget(s: State, m: Memo): City | null {
   const fighters = armyOf(s, pid).length - mine.length;
   const restless = ruleOf(s, pid) === 'restless' && s.turn - p.foughtTurn >= 10;
   const busy = s.wars.some((w) => w.a === pid || w.b === pid);
+  // a rival one step from winning is everyone's business
+  const threat = new Set<number>();
+  for (const o of s.players) {
+    if (o.id === pid || !o.alive) continue;
+    const pr = victoryProgress(s, o.id);
+    if (EARLY_VICTORIES.some((k) => nearVictory(k, pr[k]))) threat.add(o.id);
+  }
   let bv = 0;
   for (const c of s.cities) {
     if (c.owner === pid || !p.explored[idx(s, c.x, c.y)]) continue;
@@ -434,7 +444,7 @@ function pickTarget(s: State, m: Memo): City | null {
       if (p.difficulty === 'easy' && !o.ai && c.capital && a < 2) continue;
       if (a < 1) continue;
       // one war at a time: a rival at peace is a target only when no war is on and none is barred
-      if (!atWar(s, pid, c.owner) && (busy || declareBlock(s, pid, c.owner))) continue;
+      if (!atWar(s, pid, c.owner) && ((busy && !threat.has(c.owner)) || declareBlock(s, pid, c.owner))) continue;
     } else if (c.state && standing(s, c, pid) !== 'none') continue;
     const f = field(s, m, idx(s, c.x, c.y), walk);
     let near = Infinity;
@@ -447,7 +457,7 @@ function pickTarget(s: State, m: Memo): City | null {
     const walls = c.buildings.includes('walls');
     const need = (c.state ? 5 + a : c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
     if (fighters < need) continue;
-    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state ? 0.5 : 1);
+    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state ? 0.5 : 1) * (threat.has(c.owner) ? 2 : 1);
     if (v > bv) { bv = v; m.target = c; }
   }
   return m.target;
@@ -594,6 +604,7 @@ function nearSite(s: State, m: Memo, u: Unit, cities: City[]): number {
     if (!flying && field(s, m, i, walkOf(s, u.owner))[here] < 0) continue;
     // a guard this soldier would lose to is left for someone stronger
     const guard = s.units.find((g) => g.x === x && g.y === y && g.owner !== u.owner && !isCivilian(g));
+    if (guard && !hostile(s, guard.owner, u.owner)) continue;
     if (guard) {
       const pv = previewAttack(s, u, guard);
       if (pv.dies || pv.toDefender < pv.toAttacker) continue;
@@ -642,7 +653,7 @@ function realmPhase(s: State, m: Memo): Action | null {
     for (const c of s.cities) {
       if (c.owner !== pid || routeFrom(s, c.id)) continue;
       for (const t of routeTargets(s, pid, c)) {
-        const y = routeYield(s, { owner: pid, from: c.id, to: t.id, until: 0 });
+        const y = routeYield(s, { owner: pid, from: c.id, to: t.id, toOwner: t.owner, until: 0 });
         const v = y.gold + y.lore + (t.state ? 1.5 : 0);
         if (v > bv) { bv = v; best = { type: 'route', from: c.id, to: t.id }; }
       }

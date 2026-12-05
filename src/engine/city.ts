@@ -1,5 +1,5 @@
 import {
-  BUILDER_CHARGES, BUILDINGS, RACES, WONDER_BY_ID, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
+  BUILDER_CHARGES, BUILDINGS, GREAT_WORK, TECH_LIST, RACES, WONDER_BY_ID, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
 } from './data';
 import {
   cityById, cityMaxHp, cityName, hasGov, hasPolicy, hasTech, wonderCity, isCivilian, isOpenLand, isWater, pushLog, raceOf, resourceVisible, ruleOf,
@@ -8,7 +8,7 @@ import { activeQuarter, hasFreshWater, isCoastal, quarterLimit } from './economy
 import { dist, idx, neighbors, within } from './grid';
 import { rand } from './rng';
 import { embarksOn, markExplored } from './rules';
-import { pruneRoutes } from './realm';
+import { pruneRoutes, settleAlly } from './realm';
 import { arrive, hasHero, heroCount, heroFalls, heroLimit } from './world';
 import { NEUTRAL, type City, type QuarterType, type QueueItem, type State, type Strategic, type Unit, type UnitType } from './types';
 
@@ -65,6 +65,7 @@ export function foundCity(s: State, owner: number, x: number, y: number): City {
   delete t.improvement; delete t.pillaged; delete t.quarter; delete t.ruin; delete t.lair;
   t.city = c.id;
   for (const n of neighbors(s, i)) if (s.tiles[n].city === undefined) s.tiles[n].city = c.id;
+  if (first && s.players[owner].citiesFounded === 1) c.seat = owner;
   s.cities.push(c);
   if (owner !== NEUTRAL) markExplored(s, owner, c.x, c.y, 3);
   return c;
@@ -139,8 +140,9 @@ export function itemBlock(s: State, c: City, item: QueueItem, others: QueueItem[
   }
   if (item.kind === 'wonder') {
     const d = WONDER_BY_ID[item.id];
-    if (!d) return 'Unknown wonder';
+    if (!d || !Object.hasOwn(WONDER_BY_ID, item.id)) return 'Unknown wonder';
     const t = needTech(s, c, d.tech); if (t) return t;
+    if (item.id === GREAT_WORK.id && p.techs.length < TECH_LIST.length) return `Needs every tech (${p.techs.length} of ${TECH_LIST.length})`;
     const at = wonderCity(s, item.id);
     if (at) return at.owner === c.owner ? `Already stands in ${at.name}` : 'Already built elsewhere in the world';
     if (d.coastal && !isCoastal(s, c)) return 'Needs a coastal city';
@@ -185,7 +187,7 @@ export function spawnTile(s: State, c: City, type: UnitType): number {
   const d = unitDefFor(raceOf(s, c.owner), type);
   const civ = type === 'settler' || type === 'builder';
   const taken = new Set<number>();
-  for (const u of s.units) if (isCivilian(u) === civ) taken.add(idx(s, u.x, u.y));
+  for (const u of s.units) if (isCivilian(u) === civ || u.owner !== c.owner) taken.add(idx(s, u.x, u.y));
   const centre = idx(s, c.x, c.y);
   const naval = d.cls === 'naval';
   if (!naval && !taken.has(centre)) return centre;
@@ -216,6 +218,18 @@ export function waitBlock(s: State, c: City, item: QueueItem): string | null {
   return null;
 }
 
+/** A wonder now stands in `at`: anyone else's work on it comes back as gold. */
+export function refundWonder(s: State, id: string, at: City): void {
+  const key = `wonder:${id}`;
+  for (const o of s.cities) {
+    if (o === at) continue;
+    const k = o.queue.findIndex((q) => q.kind === 'wonder' && q.id === id);
+    const done = o.progress[key] ?? 0;
+    if (k >= 0) o.queue.splice(k, 1);
+    delete o.progress[key];
+    if (done > 0 && o.owner !== NEUTRAL) { s.players[o.owner].gold += done; pushLog(s, `${WONDER_BY_ID[id].name} stands elsewhere: ${o.name} recovers ${done} gold`, o.x, o.y, o.owner); }
+  }
+}
 /** Finishes the first queue item. The caller has checked itemBlock and waitBlock. */
 export function completeItem(s: State, c: City): void {
   const item = c.queue.shift()!;
@@ -241,13 +255,7 @@ export function completeItem(s: State, c: City): void {
   } else if (item.kind === 'wonder') {
     (c.wonders ??= []).push(item.id);
     // rivals racing for it get their work back as gold
-    for (const o of s.cities) {
-      const k = o.queue.findIndex((q) => q.kind === 'wonder' && q.id === item.id);
-      if (k < 0) continue;
-      const done = o.progress[itemKey(item)] ?? 0;
-      o.queue.splice(k, 1); delete o.progress[itemKey(item)];
-      if (o.owner !== NEUTRAL) { s.players[o.owner].gold += done; pushLog(s, `${name} was finished elsewhere: ${o.name} recovers ${done} gold`, o.x, o.y, o.owner); }
-    }
+    refundWonder(s, item.id, c);
     for (const q of s.players) if (q.alive && q.id !== c.owner) pushLog(s, `The ${RACES[p.race].name} have raised the ${name}`, undefined, undefined, q.id);
   } else if (item.kind === 'quarter') {
     const i = idx(s, item.x, item.y);
@@ -315,14 +323,14 @@ export function checkEliminated(s: State, pid: number): void {
   s.units = s.units.filter((u) => u.owner !== pid);
   pushLog(s, `The ${p.race === 'humans' ? 'Humans' : raceLabel(p.race)} have fallen`, undefined, undefined, pid);
   const alive = s.players.filter((x) => x.alive);
-  if (alive.length <= 1) { s.over = true; s.winner = alive.length ? alive[0].id : null; }
+  if (alive.length <= 1) { s.over = true; s.winner = alive.length ? alive[0].id : null; s.victory = 'last'; }
 }
 const raceLabel = (r: string) => ({ elves: 'Wood Elves', dwarves: 'Dwarves', orcs: 'Orcs', darkelves: 'Dark Elves', lizardfolk: 'Lizardfolk', halflings: 'Halflings', drakkull: 'Drakkull' } as Record<string, string>)[r] ?? r;
 
 export function captureCity(s: State, c: City, by: Unit): void {
   const old = c.owner;
   for (const u of s.units.filter((x) => x.x === c.x && x.y === c.y)) removeUnit(s, u);
-  if (c.state) { delete c.state; for (const o of s.cities) if (o.state) o.state.influence[by.owner] = Math.max(0, o.state.influence[by.owner] - 15); }
+  if (c.state) { delete c.state; for (const o of s.cities) if (o.state) { o.state.influence[by.owner] = Math.max(0, o.state.influence[by.owner] - 15); settleAlly(o); } }
   c.owner = by.owner;
   c.capital = false;
   c.size = Math.max(1, Math.floor(c.size * 0.75));
@@ -332,6 +340,7 @@ export function captureCity(s: State, c: City, by: Unit): void {
   c.buildings = kept.filter((b) => !BUILDINGS[b].after || kept.includes(BUILDINGS[b].after!));
   for (const q of c.quarters) { q.pillaged = true; s.tiles[idx(s, q.x, q.y)].pillaged = true; }
   c.queue = []; c.progress = {}; c.food = 0; c.struck = true; c.hitTurn = s.turn;
+  for (const id of c.wonders ?? []) refundWonder(s, id, c);
   c.hp = Math.round(cityMaxHp(c) / 2);
   by.x = c.x; by.y = c.y; by.embarked = false;
   markExplored(s, by.owner, c.x, c.y, 3);

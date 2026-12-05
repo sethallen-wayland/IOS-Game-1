@@ -1,0 +1,54 @@
+# Stage 3: ways to win
+
+Date: 2026-12-05. Built on the user's go-ahead ("make the calls and start stage 3").
+Every number here was the builder's call.
+
+## Intent
+
+Until now a match ended only by wiping everyone out or by Fame on the last
+turn. Stage 3 lets a realm win early by being the best at one thing, so the
+systems from stages 1 and 2 become goals and not only sources of Fame, and
+so the late game has something to race for and something to stop.
+
+## Approaches considered
+
+1. **Victories read from what already exists (chosen).** Each is a count
+   over the current state: first cities held, wonders held, city-state
+   allies, techs plus one final project. No new systems, easy to show as
+   progress, and the computer player already works toward most of them.
+2. A victory-point track with thresholds. Rejected: it is Fame again.
+3. A Shadow victory (throw down the Citadel, then survive a last wave).
+   Rejected for now: it needs a new wave system and the Citadel often
+   falls at 40% of the match, far too early to end it.
+
+## Rules
+
+The first realm to meet any of these wins at once. They are checked after
+every action and at the start of every turn.
+
+- **Conquest:** hold the first city of every realm, your own included.
+  Rivals need not be wiped out. Closed until every living realm has founded
+  a city. Being the last realm alive still wins as before.
+- **Wonders:** hold 5 of the 8 wonders. Captured wonders count.
+- **League:** be the ally of 60% of the city-states still standing, and at
+  least 3. Closed if too few city-states remain.
+- **Lore:** learn all 40 techs, then build the Great Work (450 production)
+  in any city. Several realms may race for it.
+- **Fame:** if no one has won by the last turn, the most Fame wins.
+
+When a realm is one step from a victory, every other realm is told once.
+
+Computer players build the Great Work as soon as they can, and treat a
+rival who is one step from winning as a priority target: they will declare
+war on it even while fighting someone else.
+
+## Interface
+
+The Realm panel opens with "Ways to win": each victory, its goal, your
+progress, and the leading rival's progress if you have met them. The result
+screen says how the match was won.
+
+## Left to later
+
+A Shadow victory; switching victories off when starting a match; a
+dedicated score screen during play.

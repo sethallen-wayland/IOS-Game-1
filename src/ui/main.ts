@@ -241,7 +241,8 @@ async function result(s: State) {
   const b = fameBreakdown(s, 0);
   const rivals = s.players.filter((p) => p.alive && p.id !== 0);
   const top = s.winner !== null && s.winner !== 0 ? RACES[s.players[s.winner].race].name : null;
-  const why = won ? (rivals.length ? T.result.won : T.result.conquest) : !me.alive ? T.result.fell : top ? T.result.outscored(top) : '';
+  const how = s.victory ? T.result.how[s.victory] : undefined;
+  const why = how && (won || top) ? (won ? how[0] : how[1](top!)) : won ? (rivals.length ? T.result.won : T.result.conquest) : !me.alive ? T.result.fell : top ? T.result.outscored(top) : '';
   const line = (label: string, v: number) => h('div.score', null, h('span', null, label), h('b', null, String(v)));
   const table = s.players.slice().sort((a, c) => fame(s, c.id) - fame(s, a.id)).map((p) => h('div.score', { class: p.id === 0 ? 'me' : '' },
     h('span.dot', { style: `background:${RACES[p.race].color}` }), h('span', null, `${RACES[p.race].name}${p.id === 0 ? T.result.you : ''}${p.alive ? '' : T.result.fallen}`), h('b', null, String(fame(s, p.id)))));

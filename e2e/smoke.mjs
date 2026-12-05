@@ -84,6 +84,7 @@ try {
     refresh();
   });
   await page.click('#realm');
+  assert.equal(await page.locator('#victories p').count(), 4);
   await page.click('#policy-tradition');
   assert.deepEqual(await game(() => window.__meridian.state.players[0].policies), ['tradition']);
   const giftId = await game(() => window.__meridian.state.cities.find((x) => x.state && x.state.met.includes(0)).id);

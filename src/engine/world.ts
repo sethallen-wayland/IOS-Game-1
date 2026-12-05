@@ -9,7 +9,7 @@ import {
 import { activeQuarter } from './economy';
 import { dist, idx, neighbors, within } from './grid';
 import { rand, randInt } from './rng';
-import { lairCleared, meetStates } from './realm';
+import { lairCleared, meetStates, roamerSlain } from './realm';
 import { attackBlock, canSeeUnit, cityAttackBlock, markExplored, previewAttack, previewCityAttack, reachable } from './rules';
 import { NEUTRAL, type City, type SpellId, type State, type Unit, type UnitType } from './types';
 
@@ -347,9 +347,9 @@ export function castSpell(s: State, pid: number, spell: SpellId, x: number, y: n
       const t = u!;
       fought(s, pid, t.owner);
       t.hp -= 30;
-      if (t.hp <= 0) { removeUnit(s, t); checkEliminated(s, t.owner); }
+      if (t.hp <= 0) { removeUnit(s, t); if (t.roams) roamerSlain(s, pid, t.x, t.y); checkEliminated(s, t.owner); }
       break;
     }
-    case 'banish': removeUnit(s, u!); break;
+    case 'banish': removeUnit(s, u!); roamerSlain(s, pid, u!.x, u!.y); break;
   }
 }

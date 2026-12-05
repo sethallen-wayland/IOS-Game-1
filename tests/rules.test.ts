@@ -224,6 +224,7 @@ describe('cities in combat', () => {
     applyAction(s, { type: 'attackCity', unit: ar.id, city: cap.id });
     expect(cap.owner).toBe(1); expect(cap.hp).toBe(0);
     expect(canDo(s, { type: 'attackCity', unit: ar.id, city: cap.id })).toBeTruthy();
+    delete cap.seat; // this test is about elimination, not the Conquest victory
     applyAction(s, { type: 'attackCity', unit: w.id, city: cap.id });
     expect(cap.owner).toBe(0); expect(cap.size).toBe(6); expect(cap.buildings.includes('walls')).toBe(false);
     expect(cap.quarters[0].pillaged).toBe(true); expect([w.x, w.y]).toEqual([10, 10]);

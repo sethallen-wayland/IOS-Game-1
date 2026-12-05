@@ -226,7 +226,10 @@ export const WONDERS: WonderDef[] = [
   { id: 'grandbazaar', name: 'Grand Bazaar', cost: 260, tech: 'banking', yields: { gold: 4 }, desc: '+4 gold, +1 trade route' },
   { id: 'skyspire', name: 'Sky Spire', cost: 320, tech: 'academies', yields: { lore: 4, culture: 4 }, desc: '+4 lore, +4 culture' },
 ];
-export const WONDER_BY_ID: Record<string, WonderDef> = Object.fromEntries(WONDERS.map((x) => [x.id, x]));
+/** The last project of a realm that knows everything: finishing it wins the match. Any number of realms may race for it. */
+export const GREAT_WORK: WonderDef = { id: 'greatwork', name: 'The Great Work', cost: 450, tech: 'loreofages', yields: {}, desc: 'Needs every tech. Finishing it wins the match.' };
+export const WONDER_BY_ID: Record<string, WonderDef> = Object.fromEntries([...WONDERS, GREAT_WORK].map((x) => [x.id, x]));
+export const WONDER_VICTORY = 5;
 export const WONDER_FAME = 12;
 
 export const STATE_KINDS: Record<StateKind, { name: string; friend: string; ally: string }> = {

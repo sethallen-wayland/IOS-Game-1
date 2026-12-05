@@ -8,7 +8,7 @@ import {
   unitById, unitDef, unitDefFor, UNITS, unitRange, upgradeBlock, upgradeCost, visibleTiles, waitBlock, XP_LEVELS, ruleOf, promoSum,
   adoptBlock, ALLY_AT, armyStrength, atWar, cityStates, declareBlock, FRIEND_AT, giftBlock, giftCost, giftInfluence, governBlock, GOVERNMENT_AGE, GOVERNMENTS,
   hasMet, hostile, offerFrom, peaceBlock, POLICIES, policyCost, routeCapacity, routeFrom, routesOf, routeTargets, routeYield, standing, STATE_KINDS,
-  truceUntil, warOf, WONDER_FAME, wonderCity, WONDERS,
+  truceUntil, warOf, WONDER_FAME, wonderCity, WONDERS, GREAT_WORK, WONDER_BY_ID, EARLY_VICTORIES, victoryProgress,
   type Action, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
@@ -653,10 +653,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const units = (Object.keys(UNITS) as UnitType[]).filter((t) => raceCanTrain(p.race, t) && known(UNITS[t].tech) && (!UNITS[t].hero || c.capital))
       .filter((t) => !(UNITS[t].upgradesTo && known(UNITS[UNITS[t].upgradesTo!].tech) && !itemBlock(s, c, { kind: 'unit', id: UNITS[t].upgradesTo! }) && UNITS[t].cls !== 'scout'));
     kids.push(h('h4', null, T.match.city.units), h('div.options', null, units.map((t) => option({ kind: 'unit', id: t }, unitSub(t), `build-${t}`))));
-    const wonders = WONDERS.filter((w) => known(w.tech) && !wonderCity(s, w.id) && !c.queue.some((x) => x.kind === 'wonder' && x.id === w.id));
+    const wonders = [...WONDERS, GREAT_WORK].filter((w) => known(w.tech) && !wonderCity(s, w.id) && !c.queue.some((x) => x.kind === 'wonder' && x.id === w.id));
     if (wonders.length || c.wonders?.length) {
       kids.push(h('h4', null, T.match.city.wonders));
-      if (c.wonders?.length) kids.push(h('p.muted', null, `${T.match.city.built}: ${c.wonders.map((id) => WONDERS.find((w) => w.id === id)!.name).join(', ')}`));
+      if (c.wonders?.length) kids.push(h('p.muted', null, `${T.match.city.built}: ${c.wonders.map((id) => WONDER_BY_ID[id].name).join(', ')}`));
       if (wonders.length) kids.push(h('div.options', null, wonders.map((w) => option({ kind: 'wonder', id: w.id }, w.desc, `build-${w.id}`))));
     }
     if (p.techs.includes('trade')) {
@@ -667,7 +667,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
         kids.push(h('div.qrow', null, h('div.qname', null, h('b', null, T.match.city.routeTo(to.name)), h('span', null, ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until))),
           h('button.mini', { id: 'end-route', disabled: !mine, onclick: () => { if (act({ type: 'unroute', from: c.id })) refresh(); } }, '✕')));
       } else {
-        const targets = routeTargets(s, ME, c).map((t) => ({ t, y: routeYield(s, { owner: ME, from: c.id, to: t.id, until: 0 }) })).sort((a, b) => b.y.gold + b.y.lore - a.y.gold - a.y.lore).slice(0, 6);
+        const targets = routeTargets(s, ME, c).map((t) => ({ t, y: routeYield(s, { owner: ME, from: c.id, to: t.id, toOwner: t.owner, until: 0 }) })).sort((a, b) => b.y.gold + b.y.lore - a.y.gold - a.y.lore).slice(0, 6);
         kids.push(targets.length ? h('div.options', null, targets.map(({ t, y }) => h('button.option', { id: `route-${t.id}`, onclick: () => { if (!mine) return; if (act({ type: 'route', from: c.id, to: t.id })) refresh(); } },
           h('b', null, t.name), h('i', null, `+${y.gold} gold${y.lore ? `, +${y.lore} lore` : ''}`), h('span', null, t.state ? `${STATE_KINDS[t.state.kind].name} city-state · +1 influence a turn` : raceName(t.owner)))))
           : h('p.note', null, T.match.city.noRoutes));
@@ -775,6 +775,16 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const opt = (id: string, name: string, tag: string, desc: string, why: string | null, a: Action) =>
       h('button.option', { id, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go(a); } }, h('b', null, name), h('i', null, tag), h('span', null, desc));
     const kids: (Node | null)[] = [h('div.panelhead', null, h('h2', null, R.title), h('button.act', { id: 'close-realm', onclick: () => { closeOverlay(); refresh(); } }, T.match.close))];
+    // ways to win
+    kids.push(h('h4', null, R.victory), h('p.muted', null, R.victoryInfo));
+    const mineP = victoryProgress(s, ME);
+    const rivalsP = s.players.filter((o) => o.id !== ME && o.alive).map((o) => ({ o, pr: victoryProgress(s, o.id) }));
+    kids.push(h('div.wonderlist', { id: 'victories' }, EARLY_VICTORIES.map((k) => {
+      const me = mineP[k];
+      const lead = rivalsP.slice().sort((a, b) => b.pr[k].have - a.pr[k].have)[0];
+      const known = lead && hasMet(s, ME, lead.o.id);
+      return h('p.log', null, h('b', null, R.kinds[k]), ` · ${R.goals[k](me.need)} · ${me.open ? R.youHave(me.have, me.need) : R.closed}${me.open && lead && known && lead.pr[k].have > 0 ? ` · ${R.rivalHas(RACES[lead.o.race].name, lead.pr[k].have, lead.pr[k].need)}` : ''}`);
+    })));
     // government
     kids.push(h('h4', null, `${R.government} · ${p.government ? GOVERNMENTS.find((g) => g.id === p.government)!.name : R.noGovernment}`));
     if (age(s) < GOVERNMENT_AGE) kids.push(h('p.muted', null, R.governLater));

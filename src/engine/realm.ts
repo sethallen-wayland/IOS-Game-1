@@ -46,7 +46,8 @@ export function peaceBlock(s: State, a: number, b: number): string | null {
   const w = warOf(s, a, b);
   if (!w) return 'You are not at war';
   if (s.turn - w.since < PEACE_AFTER) return `Too soon: the war must run ${PEACE_AFTER} turns`;
-  if (s.offers.some((o) => o.from === a && o.to === b)) return 'They have your offer already';
+  const mine = s.offers.find((o) => o.from === a && o.to === b);
+  if (mine) return mine.refused ? 'They refused: ask again in a few turns' : 'They have your offer already';
   return null;
 }
 /** Whether a computer player takes peace from this rival: once the war has run a while and it is not clearly winning. */
@@ -87,10 +88,22 @@ export function initStates(s: State): void {
   for (const c of s.cities) if (c.owner === NEUTRAL && !c.dark) c.state = { kind: KINDS[(start + n++) % KINDS.length], influence: s.players.map(() => 0), met: [] };
 }
 export const cityStates = (s: State) => s.cities.filter((c) => c.state && c.owner === NEUTRAL);
+/** Keeps the incumbent ally through a tie; with no incumbent among those tied, the first seat takes it. */
+export function settleAlly(c: City): void {
+  const st = c.state;
+  if (!st) return;
+  const top = Math.max(0, ...st.influence);
+  if (top < ALLY_AT) { delete st.ally; return; }
+  const tied = st.influence.map((v, k) => (v === top ? k : -1)).filter((k) => k >= 0);
+  if (st.ally === undefined || !tied.includes(st.ally)) st.ally = tied[0];
+}
 export function addInfluence(s: State, c: City, pid: number, n: number): void {
   if (!c.state || pid === NEUTRAL) return;
   const before = standing(s, c, pid);
+  const was = c.state.ally;
   c.state.influence[pid] = Math.max(0, Math.min(120, (c.state.influence[pid] ?? 0) + n));
+  settleAlly(c);
+  if (was !== undefined && was !== pid && c.state.ally !== was && s.players[was].alive) pushLog(s, `${c.name} no longer counts you as its ally`, c.x, c.y, was);
   const after = standing(s, c, pid);
   if (after !== before && after !== 'none') pushLog(s, `${c.name} now counts you as ${after === 'ally' ? 'its ally' : 'a friend'}: ${STATE_KINDS[c.state.kind][after]}`, c.x, c.y, pid);
 }
@@ -115,7 +128,11 @@ export function roamerSlain(s: State, pid: number, x: number, y: number): void {
 export function cityAttacked(s: State, c: City, by: number): void {
   if (!c.state || by === NEUTRAL || c.owner !== NEUTRAL) return;
   c.state.influence[by] = 0;
-  for (const o of cityStates(s)) if (o !== c) o.state!.influence[by] = Math.max(0, o.state!.influence[by] - 10);
+  // the others take offence once per assault, not once per blow
+  if (c.state.struck?.[by] !== undefined && s.turn - c.state.struck[by] < 10) { c.state.struck[by] = s.turn; settleAlly(c); return; }
+  (c.state.struck ??= {})[by] = s.turn;
+  for (const o of cityStates(s)) if (o !== c) { o.state!.influence[by] = Math.max(0, o.state!.influence[by] - 10); settleAlly(o); }
+  settleAlly(c);
 }
 export function giftBlock(s: State, pid: number, c: City | undefined): string | null {
   if (!c || !c.state || c.owner !== NEUTRAL) return 'Not a city-state';
@@ -132,14 +149,14 @@ export function gift(s: State, pid: number, c: City): void {
 // ---------- governments and policies ----------
 export function adoptBlock(s: State, pid: number, id: string): string | null {
   const p = s.players[pid];
-  if (!POLICY_BY_ID[id]) return 'No such policy';
+  if (!Object.hasOwn(POLICY_BY_ID, id)) return 'No such policy';
   if (p.policies.includes(id)) return 'Already adopted';
   const cost = policyCost(p.policies.length);
   return p.culture < cost ? `Needs ${cost} culture (have ${Math.floor(p.culture)})` : null;
 }
 export function governBlock(s: State, pid: number, id: string): string | null {
   const p = s.players[pid];
-  if (!GOVERNMENT_BY_ID[id]) return 'No such government';
+  if (!Object.hasOwn(GOVERNMENT_BY_ID, id)) return 'No such government';
   if (p.government === id) return 'Already your government';
   if (age(s) < GOVERNMENT_AGE) return 'Governments come with the age of Kingdoms';
   if (p.government && s.turn - p.govTurn < GOVERNMENT_COOLDOWN) return `Your government can change again on turn ${p.govTurn + GOVERNMENT_COOLDOWN}`;
@@ -169,14 +186,14 @@ export function routeBlock(s: State, pid: number, from: City | undefined, to: Ci
 }
 export const routeTargets = (s: State, pid: number, from: City) => s.cities.filter((c) => !routeBlock(s, pid, from, c));
 export function openRoute(s: State, pid: number, from: City, to: City): void {
-  s.routes.push({ owner: pid, from: from.id, to: to.id, until: s.turn + ROUTE_TURNS });
+  s.routes.push({ owner: pid, from: from.id, to: to.id, toOwner: to.owner, until: s.turn + ROUTE_TURNS });
 }
 /** Drops routes whose ends are gone, changed hands, or now lie across a war. */
 export function pruneRoutes(s: State, expire = false): void {
   s.routes = s.routes.filter((r) => {
     const from = cityById(s, r.from), to = cityById(s, r.to);
     let why = '';
-    if (!from || !to || from.owner !== r.owner) why = 'lost';
+    if (!from || !to || from.owner !== r.owner || to.owner !== r.toOwner) why = 'lost';
     else if (to.owner !== NEUTRAL && to.owner !== r.owner && atWar(s, r.owner, to.owner)) why = 'cut by war';
     else if (expire && r.until <= s.turn) why = 'run its course';
     if (!why) return true;
@@ -189,7 +206,9 @@ export function pruneRoutes(s: State, expire = false): void {
 const FREE_SOLDIER: UnitType[] = ['champion', 'swordsman', 'spearman', 'warrior'];
 export function realmRound(s: State): void {
   s.wars = s.wars.filter((w) => s.players[w.a].alive && s.players[w.b].alive);
-  s.offers = s.offers.filter((o) => o.turn >= s.turn - 1 && !o.refused);
+  // an unanswered offer counts as refused; a refusal is remembered for 8 turns
+  for (const o of s.offers) if (o.turn < s.turn - 1) o.refused = true;
+  s.offers = s.offers.filter((o) => o.turn >= s.turn - 8 && s.players[o.from].alive && s.players[o.to].alive);
   pruneRoutes(s, true);
   for (const c of cityStates(s)) {
     const st = c.state!;
@@ -200,6 +219,7 @@ export function realmRound(s: State): void {
       if (trading) addInfluence(s, c, p.id, 1);
       else if (st.influence[p.id] > 0 && !hasPolicy(s, p.id, 'patronage') && s.turn % 2 === 0) st.influence[p.id]--;
     }
+    settleAlly(c);
     if (st.kind === 'arms' && (s.turn + c.id) % 15 === 0) {
       const ally = s.players.find((p) => p.alive && standing(s, c, p.id) === 'ally');
       const home = ally && (s.cities.find((k) => k.owner === ally.id && k.capital) ?? s.cities.find((k) => k.owner === ally.id));

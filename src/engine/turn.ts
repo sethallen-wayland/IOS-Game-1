@@ -166,7 +166,7 @@ function newRound(s: State): void {
   }
   if ((s.turn - 1) % ageLength(s) === 0 && s.turn > 1 && s.turn - 1 <= 5 * ageLength(s)) ageAwards(s);
   if (s.turn > s.maxTurns) {
-    s.over = true;
+    s.over = true; s.victory = 'fame';
     let best = -1; s.winner = null;
     for (const p of s.players) if (p.alive) { const f = fame(s, p.id); if (f > best) { best = f; s.winner = p.id; } }
   }

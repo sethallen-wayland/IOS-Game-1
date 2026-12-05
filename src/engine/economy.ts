@@ -102,7 +102,7 @@ export function standing(s: State, c: City, pid: number): 'ally' | 'friend' | 'n
   if (!c.state || c.owner !== NEUTRAL || pid === NEUTRAL) return 'none';
   const mine = c.state.influence[pid] ?? 0;
   if (mine < FRIEND_AT) return 'none';
-  if (mine >= ALLY_AT && c.state.influence.every((v, k) => k === pid || v < mine)) return 'ally';
+  if (mine >= ALLY_AT && c.state.influence.every((v, k) => k === pid || v < mine || (v === mine && c.state!.ally === pid))) return 'ally';
   return 'friend';
 }
 const STATE_GIFT: Record<string, [YieldKey, number, number]> = { trade: ['gold', 2, 5], lore: ['lore', 2, 4], arms: ['production', 1, 2], arcane: ['mana', 2, 4] };
@@ -262,7 +262,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
     // trade
     for (const r of s.routes) {
       if (r.from === c.id) { const ry = routeYield(s, r); add('gold', 'Trade route', ry.gold); add('lore', 'Trade route', ry.lore); }
-      else if (r.to === c.id && r.owner !== c.owner) add('gold', 'Foreign traders', 1);
+      else if (r.to === c.id && r.owner !== c.owner && !routeYield(s, r).raided) add('gold', 'Foreign traders', 1);
     }
   }
   // percentage changes
@@ -365,7 +365,7 @@ export function fameBreakdown(s: State, pid: number) {
     buildings: 2 * cities.reduce((n, c) => n + c.buildings.length, 0),
     conquest: 30 * cities.filter((c) => c.founder !== pid && c.founder !== NEUTRAL).length,
     awards: p.bonusFame,
-    wonders: WONDER_FAME * cities.reduce((n, c) => n + (c.wonders?.length ?? 0), 0),
+    wonders: WONDER_FAME * cities.reduce((n, c) => n + (c.wonders ?? []).filter((id) => id !== 'greatwork').length, 0),
     allies: ALLY_FAME * s.cities.filter((c) => standing(s, c, pid) === 'ally').length,
     policies: POLICY_FAME * p.policies.length,
     shadow: 0,

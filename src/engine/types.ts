@@ -15,6 +15,7 @@ export type UnitType =
   | 'warlord' | 'pathfinder' | 'sage';
 export type SpellId = 'mend' | 'farsight' | 'firebolt' | 'harvest' | 'haste' | 'banish';
 export type StateKind = 'trade' | 'lore' | 'arms' | 'arcane';
+export type VictoryKind = 'conquest' | 'wonders' | 'league' | 'lore' | 'fame' | 'last';
 export type RaceId = 'humans' | 'elves' | 'dwarves' | 'orcs' | 'darkelves' | 'lizardfolk' | 'halflings' | 'drakkull';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type MapSize = 'duel' | 'small' | 'standard' | 'large';
@@ -112,14 +113,16 @@ export interface City {
   dark?: boolean;
   /** Harvest spell: +50% food through this turn. */
   blessedUntil?: number;
+  /** The first city this player founded: the seat a conqueror must hold. */
+  seat?: number;
   /** Wonders standing here. */
   wonders?: string[];
   /** A city-state: what it offers, each player's influence, and who has met it. */
-  state?: { kind: StateKind; influence: number[]; met: number[] };
+  state?: { kind: StateKind; influence: number[]; met: number[]; ally?: number; struck?: Record<number, number> };
 }
 
 /** A trade route from one of the owner's cities to another city, until a turn. */
-export interface Route { owner: number; from: number; to: number; until: number }
+export interface Route { owner: number; from: number; to: number; toOwner: number; until: number }
 export interface War { a: number; b: number; since: number }
 export interface Truce { a: number; b: number; until: number }
 /** A peace offer waiting for a human player's answer. `refused` marks one an AI turned down this turn. */
@@ -184,6 +187,10 @@ export interface State {
   truces: Truce[];
   offers: Offer[];
   routes: Route[];
+  /** How the match was won. */
+  victory?: VictoryKind;
+  /** Near-victory warnings already given, as `player:kind`. */
+  warned: string[];
 }
 
 export interface GameConfig {
@@ -225,5 +232,5 @@ export type Action =
   | { type: 'unroute'; from: number }
   | { type: 'endTurn' };
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 export const AGES = ['Dawn', 'Kingdoms', 'Steel', 'Lore', 'Legends'];

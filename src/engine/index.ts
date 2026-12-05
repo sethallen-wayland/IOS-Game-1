@@ -12,7 +12,7 @@ export function createGame(config: GameConfig): State {
   const s: State = {
     version: STATE_VERSION, seed: config.seed >>> 0, rng: config.seed >>> 0, size: config.size, w: cfg.w, h: cfg.h, maxTurns: cfg.turns,
     tiles: [], units: [], cities: [], players: [], current: 0, turn: 1, nextId: 1, over: false, winner: null, log: [],
-    dark: { arrives: Math.round(cfg.turns * 0.4) }, found: [], wars: [], truces: [], offers: [], routes: [],
+    dark: { arrives: Math.round(cfg.turns * 0.4) }, found: [], wars: [], truces: [], offers: [], routes: [], warned: [],
   };
   if (config.tag !== undefined) s.tag = config.tag;
   const { starts, towns } = generateMap(s, config.players.map((p) => p.race));
@@ -49,4 +49,5 @@ export * from './actions';
 export * from './world';
 export * from './combat';
 export * from './realm';
+export * from './victory';
 export { rand, randInt, hashSeed } from './rng';
