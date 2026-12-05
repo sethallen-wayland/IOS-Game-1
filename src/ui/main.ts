@@ -99,9 +99,9 @@ function compass(): SVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '-50 -50 100 100');
-  svg.innerHTML = `<circle r="44" fill="none" stroke="#4a3a22" stroke-width="2"/><circle r="36" fill="none" stroke="#4a3a22" stroke-width="1" stroke-dasharray="2 4"/>
-  <path d="M0-42 8 0 0 42-8 0Z" fill="#b23a3a" stroke="#4a3a22" stroke-width="1.5"/><path d="M-42 0 0-8 42 0 0 8Z" fill="#e7d9b8" stroke="#4a3a22" stroke-width="1.5"/>
-  <path d="M0-42 0 42" stroke="#4a3a22" stroke-width="1"/><circle r="4" fill="#4a3a22"/>`;
+  svg.innerHTML = `<circle r="44" fill="none" stroke="#e8bd58" stroke-width="2"/><circle r="36" fill="none" stroke="#e8bd58" stroke-width="1" stroke-dasharray="2 4"/>
+  <path d="M0-42 8 0 0 42-8 0Z" fill="#b23a3a" stroke="#e8bd58" stroke-width="1.5"/><path d="M-42 0 0-8 42 0 0 8Z" fill="#f2ead6" stroke="#e8bd58" stroke-width="1.5"/>
+  <path d="M0-42 0 42" stroke="#e8bd58" stroke-width="1"/><circle r="4" fill="#e8bd58"/>`;
   return svg;
 }
 

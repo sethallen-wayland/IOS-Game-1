@@ -52,3 +52,17 @@ screen says how the match was won.
 
 A Shadow victory; switching victories off when starting a match; a
 dedicated score screen during play.
+
+## Look and feel pass (after stage 3)
+
+Asked for a look closer to the big-budget games of the genre. The call: an
+original dark framed style rather than a copy of any one game.
+
+- Interface: dark lacquer panels with a thin brass trim, cream text, raised
+  buttons, gold for the thing that wants attention, vermilion for the main
+  action. Resource readouts in the top bar each have their own colour.
+- Map: saturated terrain lit from the upper left, shaded mountains, hills
+  and trees, deep blue water, dark mist over unexplored land, glossy unit
+  tokens, dark city banners, a gold selection ring.
+- No rules changed. Everything is still drawn in code; there are no image
+  files.

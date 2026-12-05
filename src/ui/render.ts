@@ -30,12 +30,12 @@ export interface View {
   now: number;
 }
 
-const INK = '#4a3a22';
-const PAPER = '#e7d9b8';
-const FOG = '#d6c69d';
+const INK = '#18211c';
+const PAPER = '#10191b';
+const FOG = '#0e1719';
 const NEUTRAL_COLOR = '#8a8170';
 const TERRAIN: Record<Tile['terrain'], string> = {
-  grassland: '#cdd69c', plains: '#dfd0a2', desert: '#ecdca8', tundra: '#d8d8c8', mountain: '#bfae93', coast: '#b4d2cc', ocean: '#9cc0c2',
+  grassland: '#7faf52', plains: '#b7b262', desert: '#dfc47c', tundra: '#b4c2bb', mountain: '#8f8778', coast: '#4ea6b6', ocean: '#2b6d92',
 };
 const RGB: Record<string, [number, number, number]> = {};
 for (const k in TERRAIN) { const h = TERRAIN[k as Tile['terrain']]; RGB[k] = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
@@ -54,26 +54,45 @@ function octagon(ctx: CanvasRenderingContext2D, px: number, py: number, inset = 
   ctx.closePath();
 }
 
-function drawTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: number, py: number) {
+let SHADE: CanvasGradient | null = null;
+/** Light from the upper left: every tile gets the same soft bevel. */
+function shade(ctx: CanvasRenderingContext2D): CanvasGradient {
+  if (SHADE) return SHADE;
+  const g = ctx.createLinearGradient(0, 0, TILE, TILE);
+  g.addColorStop(0, 'rgba(255,255,235,0.22)'); g.addColorStop(0.45, 'rgba(255,255,235,0)'); g.addColorStop(1, 'rgba(10,25,30,0.24)');
+  return (SHADE = g);
+}
+function drawTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, ox: number, oy: number) {
+  ctx.translate(ox, oy);
+  paintTerrain(ctx, t, i, 0, 0);
+  ctx.translate(-ox, -oy);
+}
+function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: number, py: number) {
   ctx.fillStyle = TERRAIN[t.terrain];
   octagon(ctx, px, py); ctx.fill();
+  ctx.fillStyle = shade(ctx); ctx.fill();
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.2;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   if (t.terrain === 'mountain') {
     for (let k = 0; k < 2; k++) {
-      const x = px + 8 + k * 20 + jit(i, k) * 6, y = py + 48 - k * 4;
-      ctx.fillStyle = '#a89679';
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14, y - 30); ctx.lineTo(x + 28, y); ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 0.7; ctx.stroke(); ctx.globalAlpha = 1;
-      ctx.fillStyle = '#f3ecdc';
-      ctx.beginPath(); ctx.moveTo(x + 14, y - 30); ctx.lineTo(x + 9.5, y - 20); ctx.lineTo(x + 18.5, y - 20); ctx.closePath(); ctx.fill();
+      const x = px + 6 + k * 20 + jit(i, k) * 6, y = py + 52 - k * 5, w = 30, hgt = 34 - k * 4;
+      ctx.fillStyle = 'rgba(10,20,22,0.25)';
+      ctx.beginPath(); ctx.ellipse(x + w / 2 + 4, y, w / 2 + 3, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b3aa98';
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w / 2, y - hgt); ctx.lineTo(x + w / 2 + 3, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#6a6459';
+      ctx.beginPath(); ctx.moveTo(x + w / 2, y - hgt); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2 + 3, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f6f4ee';
+      ctx.beginPath(); ctx.moveTo(x + w / 2, y - hgt); ctx.lineTo(x + w / 2 - 5, y - hgt + 11); ctx.lineTo(x + w / 2 - 1, y - hgt + 8); ctx.lineTo(x + w / 2 + 2, y - hgt + 12); ctx.lineTo(x + w / 2 + 5.5, y - hgt + 10); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w / 2, y - hgt); ctx.lineTo(x + w, y); ctx.stroke(); ctx.globalAlpha = 1;
     }
     return;
   }
   if (t.terrain === 'coast' || t.terrain === 'ocean') {
-    ctx.globalAlpha = t.terrain === 'ocean' ? 0.3 : 0.2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = t.terrain === 'ocean' ? 0.16 : 0.3;
     for (let k = 0; k < 2; k++) {
       const x = px + 12 + jit(i, k) * 22, y = py + 22 + k * 20 + jit(i, k + 4) * 6;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 5, y - 5, x + 10, y); ctx.quadraticCurveTo(x + 15, y + 5, x + 20, y); ctx.stroke();
@@ -82,35 +101,45 @@ function drawTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: numb
     return;
   }
   if (t.terrain === 'desert') {
-    ctx.globalAlpha = 0.3;
-    for (let k = 0; k < 3; k++) { const x = px + 14 + jit(i, k) * 34, y = py + 18 + jit(i, k + 5) * 30; ctx.beginPath(); ctx.arc(x, y, 1.2, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.strokeStyle = '#a8894a'; ctx.globalAlpha = 0.55;
+    for (let k = 0; k < 3; k++) { const x = px + 12 + jit(i, k) * 26, y = py + 18 + k * 12 + jit(i, k + 5) * 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 7, y - 4, x + 14, y); ctx.stroke(); }
     ctx.globalAlpha = 1;
   }
   if (t.terrain === 'tundra') {
-    ctx.globalAlpha = 0.35; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
-    for (let k = 0; k < 2; k++) { const x = px + 14 + jit(i, k) * 26, y = py + 20 + k * 20; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 12, y); ctx.stroke(); }
-    ctx.globalAlpha = 1; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
-  }
-  if (t.hills) {
-    ctx.globalAlpha = 0.5;
-    for (let k = 0; k < 3; k++) {
-      const x = px + 12 + jit(i, k) * 28, y = py + 26 + k * 11;
-      ctx.beginPath(); ctx.arc(x + 6, y, 9, Math.PI, 0); ctx.stroke();
-    }
+    ctx.globalAlpha = 0.6; ctx.fillStyle = '#f2f6f4';
+    for (let k = 0; k < 3; k++) { const x = px + 14 + jit(i, k) * 30, y = py + 16 + k * 13 + jit(i, k + 3) * 5; ctx.beginPath(); ctx.ellipse(x, y, 8, 3, 0, 0, Math.PI * 2); ctx.fill(); }
     ctx.globalAlpha = 1;
   }
+  if (t.terrain === 'grassland' || t.terrain === 'plains') {
+    ctx.strokeStyle = t.terrain === 'grassland' ? '#4f7f33' : '#8a8440'; ctx.globalAlpha = 0.5;
+    for (let k = 0; k < 4; k++) { const x = px + 12 + jit(i, k + 20) * 40, y = py + 14 + jit(i, k + 30) * 38; ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.lineTo(x - 3, y - 4); ctx.moveTo(x, y); ctx.lineTo(x, y - 5); ctx.moveTo(x + 2, y); ctx.lineTo(x + 3, y - 4); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = INK;
+  if (t.hills) {
+    for (let k = 0; k < 3; k++) {
+      const x = px + 10 + jit(i, k) * 26, y = py + 28 + k * 11;
+      ctx.fillStyle = 'rgba(255,255,230,0.2)';
+      ctx.beginPath(); ctx.ellipse(x + 8, y, 12, 9, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = 'rgba(20,30,20,0.2)';
+      ctx.beginPath(); ctx.ellipse(x + 12, y, 8, 7, 0, Math.PI, 0); ctx.fill();
+      ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.ellipse(x + 8, y, 12, 9, 0, Math.PI, 0); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
   if (t.feature === 'forest') {
-    for (let k = 0; k < 4; k++) {
-      const x = px + 15 + jit(i, k) * 34, y = py + 18 + jit(i, k + 9) * 32;
-      ctx.fillStyle = '#8fa56b';
-      ctx.beginPath(); ctx.arc(x, y - 5, 6.5, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.55; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x, y + 1); ctx.lineTo(x, y + 6); ctx.stroke(); ctx.globalAlpha = 1;
+    for (let k = 0; k < 5; k++) {
+      const x = px + 13 + jit(i, k) * 38, y = py + 18 + jit(i, k + 9) * 32;
+      ctx.fillStyle = 'rgba(10,25,15,0.3)';
+      ctx.beginPath(); ctx.ellipse(x + 2, y + 5, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2f6b3a';
+      ctx.beginPath(); ctx.arc(x, y - 4, 7.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4c8f4a';
+      ctx.beginPath(); ctx.arc(x - 2, y - 6, 4.5, 0, Math.PI * 2); ctx.fill();
     }
   } else if (t.feature === 'marsh') {
-    ctx.fillStyle = 'rgba(120,160,150,0.35)';
-    octagon(ctx, px, py, 5); ctx.fill();
-    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = 'rgba(40,110,120,0.4)';
+    octagon(ctx, px, py, 6); ctx.fill();
+    ctx.strokeStyle = '#1f4a3a'; ctx.globalAlpha = 0.8;
     for (let k = 0; k < 4; k++) {
       const x = px + 15 + jit(i, k) * 34, y = py + 24 + jit(i, k + 9) * 26;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 8); ctx.moveTo(x - 3, y); ctx.lineTo(x - 5, y - 6); ctx.moveTo(x + 3, y); ctx.lineTo(x + 5, y - 6); ctx.stroke();
@@ -198,6 +227,17 @@ function glyph(ctx: CanvasRenderingContext2D, type: UnitType) {
   }
 }
 
+/** A lit rim and soft shine so tokens read as raised pieces. */
+function gloss(ctx: CanvasRenderingContext2D, square: boolean) {
+  const g = ctx.createLinearGradient(0, -19, 0, 19);
+  g.addColorStop(0, 'rgba(255,255,255,0.34)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.beginPath(); if (square) ctx.roundRect(-16, -16, 32, 32, 6); else ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
+  ctx.beginPath(); if (square) ctx.roundRect(-15, -15, 30, 30, 5.5); else ctx.arc(0, 0, 16.6, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
 const DARK_COLOR = '#2a1838', RAIDER_COLOR = '#6e3b22';
 function raceOfOwner(s: State, owner: number) { return owner === NEUTRAL ? null : RACES[s.players[owner].race]; }
 
@@ -213,8 +253,8 @@ function drawUnit(ctx: CanvasRenderingContext2D, s: State, u: Unit, px: number, 
     ctx.fillStyle = '#6b4f2e';
     ctx.beginPath(); ctx.moveTo(-23, 6); ctx.quadraticCurveTo(0, 30, 23, 6); ctx.closePath(); ctx.fill();
   }
-  ctx.fillStyle = 'rgba(40,28,10,0.25)';
-  ctx.beginPath(); ctx.ellipse(0, 19, 15, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(5,12,14,0.4)';
+  ctx.beginPath(); ctx.ellipse(1, 20, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = race ? race.color : u.roams === 'thrall' ? DARK_COLOR : u.roams ? RAIDER_COLOR : NEUTRAL_COLOR;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
@@ -222,13 +262,14 @@ function drawUnit(ctx: CanvasRenderingContext2D, s: State, u: Unit, px: number, 
   ctx.beginPath();
   if (civ) ctx.roundRect(-17, -17, 34, 34, 7); else ctx.arc(0, 0, 19, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
+  gloss(ctx, civ);
   ctx.strokeStyle = ctx.fillStyle = race ? race.ink : '#f4efe2';
   ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   glyph(ctx, u.type);
   const tier = UNITS[u.type].tier;
   if (!civ && tier > 1) for (let k = 0; k < tier; k++) { ctx.beginPath(); ctx.arc((k - (tier - 1) / 2) * 6, 14, 1.8, 0, Math.PI * 2); ctx.fill(); }
   if (u.fortified > 0 && !civ) { ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(0, 0, 22.5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
-  if (spent) { ctx.fillStyle = 'rgba(231,217,184,0.55)'; ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill(); }
+  if (spent) { ctx.fillStyle = 'rgba(16,25,27,0.5)'; ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill(); }
   if (mine && u.promos.length < [15, 45, 90].filter((x) => u.xp >= x).length) {
     ctx.fillStyle = '#d9a514'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(14, -22); ctx.lineTo(20, -12); ctx.lineTo(8, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -254,6 +295,7 @@ function drawCity(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, 
   const houses = Math.min(4, 1 + Math.floor(c.size / 3));
   for (let k = 0; k < houses; k++) {
     const hx = px + 9 + k * 10.5, hy = py + 35 - (k % 2) * 6, hw = 11, hh = 12;
+    ctx.fillStyle = 'rgba(5,12,14,0.3)'; ctx.fillRect(hx + 2, hy + 3, hw, hh);
     ctx.fillStyle = '#f5ecd6'; ctx.fillRect(hx, hy, hw, hh); ctx.strokeRect(hx, hy, hw, hh);
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.moveTo(hx - 2, hy); ctx.lineTo(hx + hw / 2, hy - 9); ctx.lineTo(hx + hw + 2, hy); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -261,20 +303,22 @@ function drawCity(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, 
   ctx.font = '600 11px Georgia, "Times New Roman", serif';
   const w = Math.max(44, ctx.measureText(c.name).width + 30);
   const lx = px + TILE / 2 - w / 2, ly = py + TILE - 13;
-  ctx.fillStyle = 'rgba(250,244,228,0.94)';
-  ctx.beginPath(); ctx.roundRect(lx, ly, w, 15, 4); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.roundRect(lx + 1, ly + 2, w, 15, 7.5); ctx.fill();
+  ctx.fillStyle = 'rgba(18,28,30,0.94)';
+  ctx.beginPath(); ctx.roundRect(lx, ly, w, 15, 7.5); ctx.fill(); ctx.stroke();
   ctx.fillStyle = color;
-  ctx.beginPath(); ctx.roundRect(lx, ly, 19, 15, [4, 0, 0, 4]); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(lx, ly, 19, 15, [7.5, 0, 0, 7.5]); ctx.fill(); ctx.stroke();
   ctx.fillStyle = race ? race.ink : '#fff';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(String(c.size), lx + 9.5, ly + 8);
-  ctx.fillStyle = INK;
+  ctx.fillStyle = '#f2ead6';
   ctx.fillText(c.name, lx + 19 + (w - 19) / 2, ly + 8);
   const max = cityMaxHp(c);
   if (c.hp < max) {
-    ctx.fillStyle = INK; ctx.fillRect(lx, ly - 7, w, 6);
+    ctx.fillStyle = INK; ctx.fillRect(lx + 4, ly - 7, w - 8, 6);
     ctx.fillStyle = c.hp > max * 0.6 ? '#5f9e4a' : c.hp > max * 0.3 ? '#d6a21f' : '#c2452f';
-    ctx.fillRect(lx + 1, ly - 6, ((w - 2) * Math.max(0, c.hp)) / max, 4);
+    ctx.fillRect(lx + 5, ly - 6, ((w - 10) * Math.max(0, c.hp)) / max, 4);
   }
   if (c.capital) {
     ctx.fillStyle = '#d9a514'; ctx.lineWidth = 1;
@@ -340,19 +384,19 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   each((tx, ty, i, px, py) => {
     if (!known(i)) {
       if (!detail) return;
-      ctx.strokeStyle = 'rgba(74,58,34,0.10)'; ctx.lineWidth = 1;
-      octagon(ctx, px, py, 1); ctx.stroke();
+      ctx.fillStyle = (tx + ty) % 2 ? '#131f22' : '#152327';
+      octagon(ctx, px, py, 1); ctx.fill();
       return;
     }
     const t = s.tiles[i];
     if (detail) drawTerrain(ctx, t, i, px, py);
-    else { ctx.fillStyle = t.feature === 'forest' ? '#b4c48c' : TERRAIN[t.terrain]; octagon(ctx, px, py); ctx.fill(); }
+    else { ctx.fillStyle = t.feature === 'forest' ? '#4a8a45' : TERRAIN[t.terrain]; octagon(ctx, px, py); ctx.fill(); }
     const o = ownerAt(tx, ty);
     if (o !== undefined && v.lens.borders) {
       ctx.fillStyle = colorOf(o);
-      ctx.globalAlpha = t.terrain === 'coast' || t.terrain === 'ocean' ? 0.06 : 0.14; octagon(ctx, px, py); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.globalAlpha = t.terrain === 'coast' || t.terrain === 'ocean' ? 0.08 : 0.16; octagon(ctx, px, py); ctx.fill(); ctx.globalAlpha = 1;
     }
-    ctx.strokeStyle = 'rgba(74,58,34,0.16)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(8,20,22,0.22)'; ctx.lineWidth = 1;
     octagon(ctx, px, py, 0.5); ctx.stroke();
   });
   // rivers and roads
@@ -374,8 +418,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     });
   };
   const isRiver = (t: Tile) => t.river;
-  link(isRiver, () => { ctx.strokeStyle = 'rgba(86,150,176,0.85)'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.setLineDash([]); }, false);
-  link((t) => t.road, () => { ctx.strokeStyle = '#8a6a3c'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.setLineDash([2, 7]); }, true);
+  link(isRiver, () => { ctx.strokeStyle = '#3f9fc0'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.setLineDash([]); }, false);
+  link((t) => t.road, () => { ctx.strokeStyle = '#d9c08a'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.setLineDash([2, 7]); }, true);
   ctx.setLineDash([]);
 
   const cityAtI = new Map<number, City>();
@@ -430,7 +474,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     if (c && known(i) && !(v.hidden && v.hidden[i])) drawCity(ctx, s, c, px, py);
   });
   // haze over land that is known but not in sight
-  ctx.fillStyle = 'rgba(92,74,44,0.28)';
+  ctx.fillStyle = 'rgba(8,16,20,0.38)';
   each((tx, ty, i, px, py) => { if (known(i) && !v.vis[i]) { octagon(ctx, px, py); ctx.fill(); } });
   // worked tiles, moves and placement spots
   if (v.worked) each((tx, ty, i, px, py) => {
@@ -440,9 +484,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   });
   if (v.moves) each((tx, ty, i, px, py) => {
     if (!v.moves!.has(i)) return;
-    ctx.fillStyle = 'rgba(255,252,240,0.38)'; octagon(ctx, px, py, 4); ctx.fill();
-    ctx.fillStyle = 'rgba(74,58,34,0.75)';
-    ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.24)'; octagon(ctx, px, py, 4); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2, 4.5, 0, Math.PI * 2); ctx.fill();
   });
   if (v.spots) each((tx, ty, i, px, py) => {
     const n = v.spots!.get(i);
@@ -477,8 +521,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   });
   if (v.selected !== null) each((tx, ty, i, px, py) => {
     if (i !== v.selected) return;
-    ctx.strokeStyle = '#fff8dc'; ctx.lineWidth = 5; octagon(ctx, px, py, 2.5); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 2; octagon(ctx, px, py, 2.5); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 6; octagon(ctx, px, py, 2.5); ctx.stroke();
+    ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 3; octagon(ctx, px, py, 2.5); ctx.stroke();
   });
   // floating numbers
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -510,6 +554,7 @@ export function tokenCanvas(type: UnitType, color: string, ink: string, size = 4
   ctx.translate(22, 22);
   ctx.fillStyle = color; ctx.strokeStyle = INK; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  gloss(ctx, false);
   ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   glyph(ctx, type);
   return c;
