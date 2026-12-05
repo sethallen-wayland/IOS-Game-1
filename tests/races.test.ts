@@ -121,7 +121,7 @@ describe('Dark Elves', () => {
     const m = unit(s, 0, 'mage', 10, 10); m.hp = 50; const e = unit(s, 1, 'warrior', 12, 10); e.hp = 5;
     applyAction(s, { type: 'attack', unit: m.id, target: e.id });
     expect(m.hp).toBe(65);
-    expect(buildingDefFor('darkelves', 'library').yields).toEqual({ lore: 2, mana: 1 });
+    expect(buildingDefFor('darkelves', 'library').yields).toEqual({ lore: 3, mana: 1 });
     const hs = world(['humans', 'elves']); city(hs, 1, 15, 5); tile(hs, 14, 5).improvement = 'farm';
     expect(canDo(hs, { type: 'pillage', unit: unit(hs, 0, 'scout', 14, 5).id })).toMatch(/Scouts/);
   });

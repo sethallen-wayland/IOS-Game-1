@@ -381,7 +381,7 @@ export const RACES: Record<RaceId, RaceDef> = {
       scout: { name: 'Shade', hidden: 'always', canPillage: true, note: 'Scout seen only from an adjacent tile; may pillage' },
       mage: { name: 'Blood mage', killHeal: 15, note: 'Mage that heals 15 on a kill' },
     },
-    building: { replaces: 'library', name: 'Black library', desc: '+2 lore, +1 mana', yields: { lore: 2, mana: 1 } },
+    building: { replaces: 'library', name: 'Black library', desc: '+3 lore, +1 mana', yields: { lore: 3, mana: 1 } },
     cities: ['Vel Sharoth', 'Nyxara', 'Duskmere', 'Ilythar', 'Shadowfen', 'Morvael', 'Umbrath', 'Zhaelin', 'Nightspire', 'Kaer Voss', 'Sablehold', 'Xyrene'],
   },
   lizardfolk: {
@@ -411,7 +411,7 @@ export const RACES: Record<RaceId, RaceDef> = {
       drakerider: { name: 'Drake rider', note: 'Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana.' },
       scout: { name: 'Skywatcher', sight: 4, note: 'Scout that sees 4 tiles' },
     },
-    building: { replaces: 'barracks', name: 'Eyrie', desc: '+1 mana, +2 production; raises the Drake rider limit by one', yields: { mana: 1, production: 2 } },
+    building: { replaces: 'barracks', name: 'Eyrie', desc: '+1 mana, +3 production; raises the Drake rider limit by one', yields: { mana: 1, production: 3 } },
     cities: ['Drakkmar', 'Skyreach', 'Vyrnhold', 'Ashwing', 'Talonspire', 'Cindergard', 'Wyrmrest', 'Karthuun', 'Emberclaw', 'Stormeyrie', 'Scalehaven', 'Fyrnok'],
   },
 };
