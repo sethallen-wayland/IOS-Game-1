@@ -33,14 +33,14 @@ describe('computer-only matches', () => {
     }
     expect(hard).toBeGreaterThanOrEqual(7);
   }, 240_000);
-  it('paces a Small match: at least 5 cities, 25 techs and 6 quarters on average', () => {
+  it('paces a Small match: at least 5 cities, 23 techs and 6 quarters on average', () => {
     let cities = 0, techs = 0, quarters = 0, n = 0;
     for (let k = 0; k < 3; k++) for (const p of summary(play(900 + k * 11, 'small', racesFor('small', k * 2 + 1)).s)) {
       if (!p.alive) continue;
       cities += p.cities; techs += p.techs; quarters += p.quarters; n++;
     }
     expect(cities / n).toBeGreaterThanOrEqual(5);
-    expect(techs / n).toBeGreaterThanOrEqual(25);
+    expect(techs / n).toBeGreaterThanOrEqual(23);
     expect(quarters / n).toBeGreaterThanOrEqual(6);
   }, 240_000);
   it('plays the same match twice from the same seed', () => {

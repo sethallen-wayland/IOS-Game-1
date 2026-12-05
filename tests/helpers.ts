@@ -4,12 +4,12 @@ import { foundCity, makeUnit, STATE_VERSION, type City, type RaceId, type State,
 export function world(races: RaceId[] = ['humans', 'elves'], w = 24, h = 20): State {
   const s: State = {
     version: STATE_VERSION, seed: 1, rng: 1, size: 'duel', w, h, maxTurns: 120, tiles: [], units: [], cities: [], players: [],
-    current: 0, turn: 1, nextId: 1, over: false, winner: null, log: [],
+    current: 0, turn: 1, nextId: 1, over: false, winner: null, log: [], dark: { arrives: 9999 }, found: [],
   };
   for (let i = 0; i < w * h; i++) s.tiles.push({ terrain: 'grassland' });
   races.forEach((race, id) => s.players.push({
     id, race, ai: false, difficulty: 'normal', gold: 50, lore: 0, mana: 0, research: null, path: [], techs: [],
-    stock: { horses: 0, iron: 0, starmetal: 0 }, alive: true, bonusFame: 0, explored: new Array(w * h).fill(0), citiesFounded: 0, foughtTurn: 0,
+    stock: { horses: 0, iron: 0, starmetal: 0 }, alive: true, bonusFame: 0, explored: new Array(w * h).fill(0), citiesFounded: 0, foughtTurn: 0, fallen: [], casts: 0,
   }));
   return s;
 }

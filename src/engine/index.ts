@@ -1,6 +1,7 @@
 import { MAP_SIZES } from './data';
 import { foundCity, makeUnit } from './city';
 import { generateMap } from './mapgen';
+import { scatterSites } from './world';
 import { NEUTRAL, STATE_VERSION, type GameConfig, type State } from './types';
 
 export function createGame(config: GameConfig): State {
@@ -10,6 +11,7 @@ export function createGame(config: GameConfig): State {
   const s: State = {
     version: STATE_VERSION, seed: config.seed >>> 0, rng: config.seed >>> 0, size: config.size, w: cfg.w, h: cfg.h, maxTurns: cfg.turns,
     tiles: [], units: [], cities: [], players: [], current: 0, turn: 1, nextId: 1, over: false, winner: null, log: [],
+    dark: { arrives: Math.round(cfg.turns * 0.4) }, found: [],
   };
   if (config.tag !== undefined) s.tag = config.tag;
   const { starts, towns } = generateMap(s, config.players.map((p) => p.race));
@@ -17,7 +19,7 @@ export function createGame(config: GameConfig): State {
   config.players.forEach((p, id) => {
     s.players.push({
       id, race: p.race, ai: p.ai, difficulty: p.difficulty, gold: 50, lore: 0, mana: 0, research: null, path: [], techs: [],
-      stock: { horses: 0, iron: 0, starmetal: 0 }, alive: true, bonusFame: 0, explored: blank(), citiesFounded: 0, foughtTurn: 0,
+      stock: { horses: 0, iron: 0, starmetal: 0 }, alive: true, bonusFame: 0, explored: blank(), citiesFounded: 0, foughtTurn: 0, fallen: [], casts: 0,
     });
   });
   starts.forEach((i, id) => {
@@ -29,6 +31,7 @@ export function createGame(config: GameConfig): State {
     const g = makeUnit(s, NEUTRAL, 'warrior', c.x, c.y);
     g.fortified = 2;
   }
+  scatterSites(s, starts, towns);
   return s;
 }
 
@@ -41,4 +44,6 @@ export * from './rules';
 export * from './city';
 export * from './turn';
 export * from './actions';
+export * from './world';
+export * from './combat';
 export { rand, randInt, hashSeed } from './rng';

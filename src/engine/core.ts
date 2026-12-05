@@ -1,4 +1,4 @@
-import { RACES, RESOURCE_REVEAL, unitDefFor, XP_LEVELS, PROMOS, PROMO_BY_ID, type PromoDef, type RaceRule, type UnitDef } from './data';
+import { RACES, RESOURCE_REVEAL, unitDefFor, XP_LEVELS, PROMOS, PROMO_BY_ID, ARTIFACT_BY_ID, type PromoDef, type RaceRule, type UnitDef } from './data';
 import { idx } from './grid';
 import { NEUTRAL, type City, type RaceId, type State, type TechId, type Tile, type Unit } from './types';
 
@@ -53,6 +53,7 @@ export function promoChoices(s: State, u: Unit): PromoDef[] {
 export function promoSum(u: Unit, key: keyof PromoDef): number {
   let n = 0;
   for (const id of u.promos) n += (PROMO_BY_ID[id]?.[key] as number | undefined) ?? 0;
+  if (u.items) for (const id of u.items) n += (ARTIFACT_BY_ID[id]?.[key] as number | undefined) ?? 0;
   return n;
 }
 export function cityName(s: State, owner: number): string {

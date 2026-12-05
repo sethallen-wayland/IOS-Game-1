@@ -179,3 +179,6 @@ svg.techlines path.done { stroke: var(--good); } svg.techlines path.plan { strok
   .overlay.side { justify-content: flex-end; background: rgba(61,47,27,.25); padding: 12px; }
   .overlay.side .citypanel { max-width: 460px; }
 }
+
+.lenses button.spellbtn { background: #6b3fa0; color: #f6effb; font-weight: 600; }
+.options.one { grid-template-columns: 1fr; margin-top: 8px; }

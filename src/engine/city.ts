@@ -8,6 +8,7 @@ import { activeQuarter, hasFreshWater, quarterLimit } from './economy';
 import { dist, idx, neighbors, within } from './grid';
 import { rand } from './rng';
 import { embarksOn, markExplored } from './rules';
+import { hasHero, heroCount, heroFalls, heroLimit } from './world';
 import { NEUTRAL, type City, type QuarterType, type QueueItem, type State, type Strategic, type Unit, type UnitType } from './types';
 
 export const itemKey = (item: QueueItem) => `${item.kind}:${item.id}`;
@@ -52,7 +53,7 @@ export function foundCity(s: State, owner: number, x: number, y: number): City {
     queue: [], progress: {}, buildings: [], quarters: [], capital: first, hp: 200, hitTurn: -1, struck: false, bestRanged: 0,
   };
   if (!(t.feature === 'forest' && ruleOf(s, owner) === 'forest')) delete t.feature;
-  delete t.improvement; delete t.pillaged; delete t.quarter;
+  delete t.improvement; delete t.pillaged; delete t.quarter; delete t.ruin; delete t.lair;
   t.city = c.id;
   for (const n of neighbors(s, i)) if (s.tiles[n].city === undefined) s.tiles[n].city = c.id;
   s.cities.push(c);
@@ -111,6 +112,12 @@ export function itemBlock(s: State, c: City, item: QueueItem, others: QueueItem[
     if (!raceCanTrain(race, item.id)) return 'Only the Drakkull ride drakes';
     const t = needTech(s, c, d.tech); if (t) return t;
     if (d.cls === 'naval' && !activeQuarter(c, 'harbour')) return 'Needs a Harbour quarter';
+    if (d.hero) {
+      const here = others === c.queue ? 0 : 1;
+      if (!c.capital) return 'Heroes are called at the capital';
+      if (hasHero(s, c.owner, item.id, here === 0) || (here && c.queue.filter((q) => q.kind === 'unit' && q.id === item.id).length > 1)) return `You already have a ${d.name}`;
+      if (heroCount(s, c.owner) - here >= heroLimit(s)) return heroLimit(s) >= 3 ? 'All three heroes are yours' : 'One more hero may be called each age';
+    }
     if (item.id === 'drakerider') {
       const here = others === c.queue ? 0 : 1;
       if (drakeCount(s, c.owner) - here >= drakeLimit(s, c.owner)) return 'Drake rider limit reached: one per city near a mountain';
@@ -250,9 +257,12 @@ export function produce(s: State, c: City, amount: number): void {
 }
 
 // ---------- losing units and cities ----------
-export function removeUnit(s: State, u: Unit): void {
+/** Takes a unit off the map. A hero is carried home to return later, unless it is dismissed `forGood`. */
+export function removeUnit(s: State, u: Unit, forGood = false): void {
   const k = s.units.indexOf(u);
-  if (k >= 0) s.units.splice(k, 1);
+  if (k < 0) return;
+  s.units.splice(k, 1);
+  if (!forGood) heroFalls(s, u);
 }
 export function ensureCapital(s: State, pid: number): void {
   const mine = s.cities.filter((c) => c.owner === pid);

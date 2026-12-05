@@ -11,7 +11,9 @@ export type UnitClass = 'melee' | 'anticav' | 'ranged' | 'cavalry' | 'siege' | '
 export type UnitType =
   | 'warrior' | 'swordsman' | 'champion' | 'spearman' | 'pikeman' | 'archer' | 'crossbowman'
   | 'horseman' | 'knight' | 'catapult' | 'trebuchet' | 'scout' | 'ranger' | 'mage' | 'archmage'
-  | 'galley' | 'warship' | 'manofwar' | 'settler' | 'builder' | 'drakerider';
+  | 'galley' | 'warship' | 'manofwar' | 'settler' | 'builder' | 'drakerider'
+  | 'warlord' | 'pathfinder' | 'sage';
+export type SpellId = 'mend' | 'farsight' | 'firebolt' | 'harvest' | 'haste' | 'banish';
 export type RaceId = 'humans' | 'elves' | 'dwarves' | 'orcs' | 'darkelves' | 'lizardfolk' | 'halflings' | 'drakkull';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type MapSize = 'duel' | 'small' | 'standard' | 'large';
@@ -34,6 +36,10 @@ export interface Tile {
   /** Id of the city whose borders hold this tile. */
   city?: number;
   quarter?: QuarterType;
+  /** An unexplored ruin: the first player unit to enter claims what it holds. */
+  ruin?: boolean;
+  /** A raider lair: sends out raiders until a soldier marches in. */
+  lair?: boolean;
 }
 
 export interface Unit {
@@ -59,7 +65,14 @@ export interface Unit {
   charges?: number;
   /** Trained at a Barracks: earns 25% more experience. */
   drilled?: boolean;
+  /** A neutral unit that roams and raids: 'raider' from a lair, 'thrall' from the Citadel. */
+  roams?: 'raider' | 'thrall';
+  /** Artifacts a hero carries. */
+  items?: string[];
 }
+
+/** A hero struck down: returns at the capital on turn `back`. */
+export interface FallenHero { type: UnitType; xp: number; promos: string[]; items: string[]; back: number }
 
 export type QueueItem =
   | { kind: 'unit'; id: UnitType }
@@ -93,6 +106,10 @@ export interface City {
   hitTurn: number;
   struck: boolean;
   bestRanged: number;
+  /** The dark power's stronghold. */
+  dark?: boolean;
+  /** Harvest spell: +50% food through this turn. */
+  blessedUntil?: number;
 }
 
 export interface Player {
@@ -114,6 +131,9 @@ export interface Player {
   citiesFounded: number;
   /** Last turn any of this player's units fought (for Orcs). */
   foughtTurn: number;
+  fallen: FallenHero[];
+  /** Spells cast this turn. */
+  casts: number;
 }
 
 export interface LogEntry { turn: number; text: string; x?: number; y?: number; player?: number }
@@ -137,6 +157,10 @@ export interface State {
   winner: number | null;
   log: LogEntry[];
   tag?: string;
+  /** The dark power: when its Citadel rises, the Citadel's city id while it stands, and whether it has been thrown down. */
+  dark: { arrives: number; city?: number; fallen?: boolean };
+  /** Artifacts already found. */
+  found: string[];
 }
 
 export interface GameConfig {
@@ -153,6 +177,7 @@ export type Action =
   | { type: 'attack'; unit: number; target: number }
   | { type: 'attackCity'; unit: number; city: number }
   | { type: 'sleep'; unit: number }
+  | { type: 'cast'; spell: SpellId; x: number; y: number }
   | { type: 'strike'; city: number; target: number }
   | { type: 'found'; unit: number }
   | { type: 'work'; unit: number; job: BuilderJob }
@@ -169,5 +194,5 @@ export type Action =
   | { type: 'research'; tech: TechId }
   | { type: 'endTurn' };
 
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 export const AGES = ['Dawn', 'Kingdoms', 'Steel', 'Lore', 'Legends'];

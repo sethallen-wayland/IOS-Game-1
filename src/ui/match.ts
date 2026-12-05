@@ -1,12 +1,12 @@
 import { aiNextAction, resetAiMemo } from '../ai/ai';
 import {
-  adjacency, AGES, age, applyAction, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
+  adjacency, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
   resourceVisible, rushCost, stockIncome, STRATEGICS, strikeBlock, TECH_LIST, techCost, techPath, TECHS, tileOwner, tilePrice, tileYield,
   unitById, unitDef, unitDefFor, UNITS, unitRange, upgradeBlock, upgradeCost, visibleTiles, waitBlock, XP_LEVELS, ruleOf, promoSum,
-  type Action, type City, type Focus, type Preview, type QuarterType, type QueueItem, type State, type Unit, type UnitType, type YieldKey,
+  type Action, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
 import { attachCamera } from './camera';
@@ -56,6 +56,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   let sel: Sel = null;
   let pending: Pending = null;
   let placing: { city: number; type: QuarterType } | null = null;
+  let casting: SpellId | null = null;
   let panelCity: number | null = null;
   let shownYield: YieldKey | null = null;
   let moves: Map<number, number> | null = null;
@@ -74,6 +75,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     selected: selTile(), moves, unitTargets, cityTargets, pending, spots, worked, lens, effects, now: performance.now(),
   });
   const raceName = (owner: number) => (owner === NEUTRAL ? T.match.freeTown : RACES[s.players[owner].race].name);
+  const unitSide = (u: Unit) => (u.roams === 'thrall' ? T.match.thralls : u.roams || (u.owner === NEUTRAL && s.tiles[idx(s, u.x, u.y)].lair) ? T.match.raiders : raceName(u.owner));
+  const sideTag = (text: string, color: string) => h('span.tag', { style: `background:${color};color:#fff` }, text);
   const raceTag = (owner: number, extra = '') => {
     const r = owner === NEUTRAL ? null : RACES[s.players[owner].race];
     return h('span.tag', { style: `background:${r ? r.color : '#8a8170'};color:${r ? r.ink : '#fff'}` }, `${raceName(owner)}${extra}`);
@@ -135,7 +138,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       case 'queue': sfx.tap(); tutorial(2); break;
       case 'found': sfx.build(); tutorial(0); break;
       case 'work': case 'rush': case 'upgrade': case 'buyTile': sfx.build(); break;
-      case 'promote': sfx.learn(); break;
+      case 'promote': case 'cast': sfx.learn(); break;
       default: break;
     }
     if (s.players[ME].techs.length > techs) sfx.learn();
@@ -196,6 +199,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     }
     for (const u of s.units) if (u.owner === ME && promoChoices(s, u).length)
       out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true });
+    for (const f of p.fallen) out.push({ text: T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.max(1, f.back - s.turn)), go: () => closeOverlay(), blocking: false });
     return out;
   }
   const waiting = () => s.units.filter(canAct).length + notes().filter((n) => n.blocking).length;
@@ -204,6 +208,13 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   function onTap(tx: number, ty: number, quick: boolean) {
     if (busy || s.over || !alive) return;
     const i = idx(s, tx, ty);
+    if (casting) {
+      const spell = casting;
+      casting = null;
+      if (spots?.has(i)) act({ type: 'cast', spell, x: tx, y: ty });
+      afterAction();
+      return;
+    }
     if (placing) {
       const c = cityById(s, placing.city);
       if (c && spots?.has(i)) {
@@ -271,7 +282,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     if (n > 0 && !endArmed) { endArmed = true; sfx.tap(); refreshBars(); return; }
     endArmed = false;
     tutorial(4);
-    sel = null; pending = null; placing = null;
+    sel = null; pending = null; placing = null; casting = null;
     closeOverlay();
     try { applyAction(s, { type: 'endTurn' }); } catch (e) { toast((e as Error).message); return; }
     sfx.turn();
@@ -353,6 +364,11 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const c = cityById(s, placing.city);
       if (c) { spots = new Map(); for (const i of quarterSpots(s, c, placing.type)) spots.set(i, adjacency(s, c, placing.type, i)); }
     }
+    if (casting) {
+      spots = new Map();
+      for (let i = 0; i < s.tiles.length; i++) if (!castBlock(s, ME, casting, i % s.w, Math.floor(i / s.w))) spots.set(i, -1);
+      if (!spots.size) { casting = null; spots = null; }
+    }
     if (pending?.unit !== undefined && !unitTargets.has(pending.unit)) pending = null;
     if (pending?.city !== undefined && !cityTargets.has(pending.city)) pending = null;
     refreshBars();
@@ -385,8 +401,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     btnEnd.textContent = endArmed ? T.match.endTurnConfirm(waiting()) : T.match.endTurn;
     btnEnd.classList.toggle('armed', endArmed);
     btnEnd.disabled = btnNext.disabled = btnTech.disabled = busy;
-    elLens.replaceChildren(...(Object.keys(lens) as (keyof Lens)[]).map((k) =>
-      h('button', { id: `lens-${k}`, class: lens[k] ? 'on' : '', onclick: () => { lens[k] = !lens[k]; sfx.tap(); refreshBars(); paint(); } }, T.match.lens[k])));
+    const lensKids: Node[] = (Object.keys(lens) as (keyof Lens)[]).map((k) =>
+      h('button', { id: `lens-${k}`, class: lens[k] ? 'on' : '', onclick: () => { lens[k] = !lens[k]; sfx.tap(); refreshBars(); paint(); } }, T.match.lens[k]));
+    if (knownSpells(s, ME).length) lensKids.unshift(h('button.spellbtn', { id: 'spells', disabled: busy, onclick: () => openSpells() }, T.match.spells(Math.max(0, castsAllowed(s, ME) - p.casts))));
+    elLens.replaceChildren(...lensKids);
     const step = host.profile.tutorial;
     if (step < T.tutorial.length && !busy) {
       elHint.replaceChildren(h('span', null, T.tutorial[step]), h('button', { 'aria-label': T.match.dismiss, onclick: () => { host.profile.tutorial = TUTORIAL_DONE; host.saveProfile(); refreshBars(); } }, '×'));
@@ -409,7 +427,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     const kids: (Node | string)[] = [];
     const p = s.players[ME];
     const mine = myTurn();
-    if (placing) {
+    if (casting) {
+      const d = SPELL_BY_ID[casting];
+      kids.push(h('p', null, T.match.castHint(d.name)), h('p.note', null, d.desc), h('div.row', null, h('button.act', { id: 'cancel-cast', onclick: () => { casting = null; refresh(); } }, T.match.cancel)));
+    } else if (placing) {
       kids.push(h('p', null, T.match.city.placing(QUARTERS[placing.type].name)), h('div.row', null, h('button.act', { id: 'cancel-place', onclick: () => { const id = placing!.city; placing = null; openCity(id); } }, T.match.cancel)));
     } else if (!sel) {
       kids.push(h('p.muted', null, T.match.idle), ...s.log.filter((l) => l.player === ME).slice(-3).map((l) => h('p.log', null, l.text)));
@@ -417,7 +438,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const u = unitById(s, sel.id)!;
       const d = unitDef(s, u);
       const str = d.ranged > 0 ? `${d.strength} (${T.match.ranged(d.ranged, unitRange(s, u))})` : String(d.strength);
-      kids.push(h('div.head', null, h('h3', null, d.name), raceTag(u.owner)));
+      kids.push(h('div.head', null, h('h3', null, d.name), u.owner === NEUTRAL ? sideTag(unitSide(u), u.roams === 'thrall' ? '#2a1838' : u.roams || s.tiles[idx(s, u.x, u.y)].lair ? '#6e3b22' : '#8a8170') : raceTag(u.owner)));
       const bits = [`${T.match.hp} ${u.hp}`];
       if (d.cls !== 'civilian') bits.push(`${T.match.strength} ${str}`);
       if (u.owner === ME) bits.push(`${T.match.moves} ${u.moves}/${u.embarked ? 3 : d.move + promoSum(u, 'move')}`);
@@ -429,6 +450,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
         kids.push(h('p.stats', null, T.match.xp(u.xp, lvl, XP_LEVELS[lvl] ?? null) + (u.promos.length ? ` · ${u.promos.map((id) => PROMO_BY_ID[id].name).join(', ')}` : '')));
       }
       if (u.type === 'builder' && u.owner === ME) kids.push(h('p.stats', null, T.match.charges(u.charges ?? 0)));
+      if (d.hero && u.owner === ME) kids.push(h('p.stats', null, u.items?.length ? T.match.carries(u.items.map((id) => `${ARTIFACT_BY_ID[id].name} (${ARTIFACT_BY_ID[id].desc.toLowerCase()})`)) : T.match.noItems));
       if (d.note) kids.push(h('p.note', null, d.note));
       if (u.owner === ME && mine) {
         const choices = promoChoices(s, u);
@@ -469,9 +491,10 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       }
     } else if (sel.kind === 'city') {
       const c = cityById(s, sel.id)!;
-      kids.push(h('div.head', null, h('h3', null, c.name), raceTag(c.owner, c.owner === ME || vis[idx(s, c.x, c.y)] ? ` · ${T.match.size} ${c.size}` : '')));
+      kids.push(h('div.head', null, h('h3', null, c.name), c.dark ? sideTag(T.match.shadow, '#2a1838') : raceTag(c.owner, c.owner === ME || vis[idx(s, c.x, c.y)] ? ` · ${T.match.size} ${c.size}` : '')));
       const str = cityStrength(s, c).reduce((n, l) => n + l[1], 0);
       if (c.owner === ME || vis[idx(s, c.x, c.y)]) kids.push(h('p.stats', null, `${T.match.cityHealth(c.hp, cityMaxHp(c))} · ${T.match.cityStrength(str)}${c.capital ? ` · ${T.match.capital}` : ''}`));
+      if (c.dark) kids.push(h('p.note', null, T.match.citadelNote));
       if (c.owner !== ME && !vis[idx(s, c.x, c.y)]) kids.push(h('p.note', null, T.match.lastSeen));
       if (c.owner === ME) {
         const y = cityYields(s, c).total;
@@ -494,6 +517,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
         const res = t.resource && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
         const name = [T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature ? T.match.feature[t.feature] : null, res].filter(Boolean).join(' · ');
         kids.push(h('div.head', null, h('h3', null, name)));
+        if (t.ruin) kids.push(h('p.note', null, T.match.ruinNote));
+        if (t.lair) kids.push(h('p.note', null, T.match.lairNote));
         const o = concealed ? undefined : tileOwner(s, t);
         const extra = [t.river ? T.match.river : null, t.road ? T.match.road : null,
           t.improvement && !concealed ? `${IMPROVEMENTS[t.improvement].name}${t.pillaged ? ` (${T.match.pillaged})` : ''}` : null,
@@ -608,7 +633,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (d.note) parts.push(d.note);
       return parts.join(' · ');
     };
-    const units = (Object.keys(UNITS) as UnitType[]).filter((t) => raceCanTrain(p.race, t) && known(UNITS[t].tech))
+    const units = (Object.keys(UNITS) as UnitType[]).filter((t) => raceCanTrain(p.race, t) && known(UNITS[t].tech) && (!UNITS[t].hero || c.capital))
       .filter((t) => !(UNITS[t].upgradesTo && known(UNITS[UNITS[t].upgradesTo!].tech) && !itemBlock(s, c, { kind: 'unit', id: UNITS[t].upgradesTo! }) && UNITS[t].cls !== 'scout'));
     kids.push(h('h4', null, T.match.city.units), h('div.options', null, units.map((t) => option({ kind: 'unit', id: t }, unitSub(t), `build-${t}`))));
     const repairs = c.quarters.filter((q) => q.pillaged);
@@ -679,6 +704,26 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       h('p.muted', null, T.match.techProgress(p.lore, income(s, ME).lore)),
       h('div.techscroll', null, h('div.techtree', { style: `width:${5 * CW + PAD}px;height:${8 * RH + 30}px` }, nodes))));
   }
+  function openSpells() {
+    if (!myTurn()) return;
+    sfx.tap();
+    const p = s.players[ME];
+    const left = Math.max(0, castsAllowed(s, ME) - p.casts);
+    const rows = knownSpells(s, ME).map((d) => {
+      const cost = spellCost(s, ME, d.id);
+      const why = left <= 0 ? T.match.noCasts : p.mana < cost ? T.match.needMana(cost) : null;
+      return h('button.option', { id: `spell-${d.id}`, class: why ? 'off' : '', onclick: () => {
+        if (why) return toast(why);
+        closeOverlay(); sel = null; pending = null; placing = null; casting = d.id;
+        refresh();
+        if (!casting) toast(T.match.noTargets);
+      } }, h('b', null, d.name), h('i', null, why ?? T.match.manaCost(cost)), h('span', null, d.desc));
+    });
+    show(h('div.panel.menu', null,
+      h('div.panelhead', null, h('h2', null, T.match.spellTitle), h('button.act', { id: 'close-spells', onclick: closeOverlay }, T.match.close)),
+      h('p.muted', null, T.match.spellInfo(p.mana, left, castsAllowed(s, ME))),
+      h('div.options.one', null, rows)));
+  }
   function openNotes() {
     if (busy) return;
     sfx.tap();
@@ -710,7 +755,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   const onKey = (e: KeyboardEvent) => {
     if (!alive || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const open = !overlay.classList.contains('hidden');
-    if (e.key === 'Escape') { if (placing) { const id = placing.city; placing = null; openCity(id); } else if (open) { closeOverlay(); refresh(); } else select(null); }
+    if (e.key === 'Escape') { if (casting) { casting = null; refresh(); } else if (placing) { const id = placing.city; placing = null; openCity(id); } else if (open) { closeOverlay(); refresh(); } else select(null); }
     else if (open) return;
     else if (e.key === 'Enter') endTurn();
     else if (e.key === 'n' || e.key === 'N') selectNext(true);

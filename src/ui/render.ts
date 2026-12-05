@@ -139,7 +139,7 @@ function slash(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 const GLYPH: Partial<Record<UnitType, UnitType>> = {
-  champion: 'swordsman', pikeman: 'spearman', crossbowman: 'archer', trebuchet: 'catapult', ranger: 'scout', archmage: 'mage', galley: 'warship', manofwar: 'warship',
+  champion: 'swordsman', pikeman: 'spearman', crossbowman: 'archer', trebuchet: 'catapult', ranger: 'scout', archmage: 'mage', galley: 'warship', manofwar: 'warship', warlord: 'swordsman', pathfinder: 'archer', sage: 'mage',
 };
 /** Pictograms for unit tokens, drawn around (0,0) in a 24px box. */
 function glyph(ctx: CanvasRenderingContext2D, type: UnitType) {
@@ -198,6 +198,7 @@ function glyph(ctx: CanvasRenderingContext2D, type: UnitType) {
   }
 }
 
+const DARK_COLOR = '#2a1838', RAIDER_COLOR = '#6e3b22';
 function raceOfOwner(s: State, owner: number) { return owner === NEUTRAL ? null : RACES[s.players[owner].race]; }
 
 function drawUnit(ctx: CanvasRenderingContext2D, s: State, u: Unit, px: number, py: number, mine: boolean, inCity: boolean) {
@@ -214,9 +215,10 @@ function drawUnit(ctx: CanvasRenderingContext2D, s: State, u: Unit, px: number, 
   }
   ctx.fillStyle = 'rgba(40,28,10,0.25)';
   ctx.beginPath(); ctx.ellipse(0, 19, 15, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = race ? race.color : NEUTRAL_COLOR;
+  ctx.fillStyle = race ? race.color : u.roams === 'thrall' ? DARK_COLOR : u.roams ? RAIDER_COLOR : NEUTRAL_COLOR;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
+  if (UNITS[u.type].hero) { ctx.save(); ctx.strokeStyle = '#d9a514'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 22.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
   ctx.beginPath();
   if (civ) ctx.roundRect(-17, -17, 34, 34, 7); else ctx.arc(0, 0, 19, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
@@ -241,7 +243,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, s: State, u: Unit, px: number, 
 
 function drawCity(ctx: CanvasRenderingContext2D, s: State, c: City, px: number, py: number) {
   const race = raceOfOwner(s, c.owner);
-  const color = race ? race.color : NEUTRAL_COLOR;
+  const color = race ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
   ctx.save();
   ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
   if (c.buildings.includes('walls')) {
@@ -388,6 +390,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
       if (t.quarter && !concealed && o !== undefined) { const r = o === NEUTRAL ? null : RACES[s.players[o].race]; drawQuarter(ctx, t, r ? r.color : NEUTRAL_COLOR, r ? r.ink : '#fff', px, py); }
       if (t.resource && v.lens.resources && resourceVisible(s, v.player, t))
         badge(ctx, px + TILE - 19, py + 19, RES_CODE[t.resource], RES_COLOR[RESOURCE_KIND[t.resource]], '#fff');
+      if (t.ruin) badge(ctx, px + 17, py + TILE - 17, 'Ru', '#d8cfc0', INK);
+      if (t.lair) badge(ctx, px + 17, py + TILE - 17, 'La', RAIDER_COLOR, '#fff');
       if (t.improvement && !concealed) {
         badge(ctx, px + 19, py + 19, IMP_CODE[t.improvement], t.pillaged ? '#b7ab95' : '#fffaf0', INK, true);
         if (t.pillaged) slash(ctx, px + 19, py + 19);
@@ -446,7 +450,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     ctx.fillStyle = 'rgba(240,199,94,0.55)'; octagon(ctx, px, py, 4); ctx.fill();
     ctx.strokeStyle = INK; ctx.lineWidth = 2; octagon(ctx, px, py, 4); ctx.stroke();
     ctx.fillStyle = INK; ctx.font = '700 20px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`+${n}`, px + TILE / 2, py + TILE / 2);
+    if (n >= 0) ctx.fillText(`+${n}`, px + TILE / 2, py + TILE / 2);
   });
   // units
   const mil = new Map<number, Unit>(), civ = new Map<number, Unit>();

@@ -1,6 +1,7 @@
 import { EMBARKED_MOVE, STOCK_CAP, STRATEGICS, TECH_COST, TECHS } from './data';
 import { ageLength, cityMaxHp, isCivilian, isWater, promoSum, pushLog, tileOwner, unitDef } from './core';
 import { checkEliminated, produce, removeUnit } from './city';
+import { neutralRound, returnHeroes } from './world';
 import {
   armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, nextClaim, stockIncome, upkeep,
 } from './economy';
@@ -93,7 +94,10 @@ export function startTurn(s: State, pid: number): void {
     if (!c.queue.length) pushLog(s, `${c.name} needs a build order`, c.x, c.y, pid);
   }
   const up = upkeep(s, pid);
+  for (const u of s.units) if (u.owner === pid) mana += unitDef(s, u).manaGift ?? 0;
   p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
+  p.casts = 0;
+  returnHeroes(s, pid);
   const inc = stockIncome(s, pid);
   for (const k of STRATEGICS) p.stock[k] = Math.min(STOCK_CAP, p.stock[k] + inc[k]);
   // unpaid upkeep: units desert until the books balance
@@ -112,7 +116,7 @@ export function startTurn(s: State, pid: number): void {
     while (net < 0 && pool.length) {
       const u = pool.shift()!;
       net += share(u);
-      removeUnit(s, u);
+      removeUnit(s, u, true);
       pushLog(s, `${unitDef(s, u).name} disbanded: upkeep unpaid`, u.x, u.y, pid);
     }
   }
@@ -149,9 +153,10 @@ function ageAwards(s: State): void {
 function newRound(s: State): void {
   s.turn++;
   // free towns mend and stand guard
+  neutralRound(s);
   for (const c of s.cities) if (c.owner === NEUTRAL) { if (c.hitTurn < s.turn - 1) c.hp = Math.min(cityMaxHp(c), c.hp + 20); }
   const steel = s.turn > 2 * ageLength(s);
-  for (const u of s.units) if (u.owner === NEUTRAL) {
+  for (const u of s.units) if (u.owner === NEUTRAL && !u.roams) {
     u.hp = Math.min(100, u.hp + 10); u.fortified = 2; u.attacksLeft = 1;
     if (steel && u.type === 'warrior') u.type = 'spearman';
   }

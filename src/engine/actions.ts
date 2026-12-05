@@ -6,7 +6,9 @@ import {
 import {
   captureCity, checkEliminated, completeItem, foundBlock, foundCity, itemBlock, itemCost, itemKey, removeUnit, waitBlock,
 } from './city';
+import { enter, fightCity, fightUnit, fought, gainXp } from './combat';
 import { tilePrice } from './economy';
+import { castBlock, castSpell } from './world';
 import { dist, idx, neighbors } from './grid';
 import {
   attackBlock, cityAttackBlock, embarksOn, markExplored, previewAttack, previewCityAttack, previewStrike, reachable, strikeBlock, unitSight,
@@ -200,37 +202,11 @@ export function canDo(s: State, a: Action): string | null {
       const i = idx(s, a.x, a.y);
       return p.gold < tilePrice(s, c, i) ? `Needs ${tilePrice(s, c, i)} gold` : null;
     }
+    case 'cast': return castBlock(s, s.current, a.spell, a.x, a.y);
     case 'research':
       if (!TECHS[a.tech]) return 'No such tech';
       return p.techs.includes(a.tech) ? 'Already known' : null;
     default: return 'Unknown action';
-  }
-}
-
-function gainXp(s: State, u: Unit, n: number): void {
-  if (u.owner === NEUTRAL) return;
-  u.xp += u.drilled ? Math.ceil(n * 1.25) : n;
-}
-function fought(s: State, ...owners: number[]): void {
-  for (const o of owners) if (o !== NEUTRAL) s.players[o].foughtTurn = s.turn;
-}
-function spendAttack(u: Unit, d: UnitDef): void {
-  u.attacked = true; u.fortified = 0; delete u.asleep;
-  u.attacksLeft--;
-  if (u.attacksLeft <= 0 || d.ranged === 0) u.moves = u.attacksLeft > 0 ? Math.max(0, u.moves - 1) : 0;
-}
-function enter(s: State, u: Unit, i: number): void {
-  u.x = i % s.w; u.y = Math.floor(i / s.w);
-  u.embarked = embarksOn(s, u, unitDef(s, u), s.tiles[i]);
-  markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
-  // an enemy civilian caught here changes hands
-  for (const o of s.units) {
-    if (o !== u && o.x === u.x && o.y === u.y && o.owner !== u.owner && isCivilian(o) && !isCivilian(u)) {
-      const old = o.owner;
-      o.owner = u.owner; o.moves = 0;
-      pushLog(s, `${unitDef(s, o).name} captured`, o.x, o.y, u.owner);
-      checkEliminated(s, old);
-    }
   }
 }
 
@@ -249,39 +225,8 @@ export function applyAction(s: State, a: Action): State {
       enter(s, u, i);
       break;
     }
-    case 'attack': {
-      const u = unitById(s, a.unit)!, t = unitById(s, a.target)!;
-      const ud = unitDef(s, u), pv = previewAttack(s, u, t);
-      const ti = idx(s, t.x, t.y);
-      fought(s, u.owner, t.owner);
-      spendAttack(u, ud);
-      t.hp -= pv.toDefender;
-      if (t.hp <= 0) {
-        removeUnit(s, t);
-        gainXp(s, u, 10);
-        if (ud.killHeal) u.hp = Math.min(100, u.hp + ud.killHeal);
-        if (!pv.ranged) { u.moved = true; enter(s, u, ti); }
-        checkEliminated(s, t.owner);
-      } else {
-        gainXp(s, u, 5); gainXp(s, t, 3);
-        u.hp -= pv.toAttacker;
-        if (u.hp <= 0) { removeUnit(s, u); gainXp(s, t, 5); }
-      }
-      break;
-    }
-    case 'attackCity': {
-      const u = unitById(s, a.unit)!, c = cityById(s, a.city)!;
-      const ud = unitDef(s, u), pv = previewCityAttack(s, u, c);
-      fought(s, u.owner, c.owner);
-      spendAttack(u, ud);
-      c.hitTurn = s.turn;
-      c.hp = Math.max(0, c.hp - pv.toDefender);
-      gainXp(s, u, 5);
-      u.hp -= pv.toAttacker;
-      if (u.hp <= 0) removeUnit(s, u);
-      else if (!pv.ranged && c.hp <= 0) { u.moved = true; captureCity(s, c, u); gainXp(s, u, 10); }
-      break;
-    }
+    case 'attack': fightUnit(s, unitById(s, a.unit)!, unitById(s, a.target)!); break;
+    case 'attackCity': fightCity(s, unitById(s, a.unit)!, cityById(s, a.city)!); break;
     case 'strike': {
       const c = cityById(s, a.city)!, t = unitById(s, a.target)!;
       const pv = previewStrike(s, c, t);
@@ -350,8 +295,9 @@ export function applyAction(s: State, a: Action): State {
       u.hp = Math.min(100, u.hp + 50);
       break;
     }
-    case 'disband': { removeUnit(s, unitById(s, a.unit)!); checkEliminated(s, s.current); break; }
+    case 'disband': { removeUnit(s, unitById(s, a.unit)!, true); checkEliminated(s, s.current); break; }
     case 'sleep': unitById(s, a.unit)!.asleep = true; break;
+    case 'cast': castSpell(s, s.current, a.spell, a.x, a.y); for (const pl of s.players) checkEliminated(s, pl.id); break;
     case 'queue': {
       const c = cityById(s, a.city)!;
       const item = a.item.kind === 'quarter' ? { ...a.item, x: idx(s, a.item.x, a.item.y) % s.w, y: Math.floor(idx(s, a.item.x, a.item.y) / s.w) } : { ...a.item };

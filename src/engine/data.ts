@@ -1,4 +1,5 @@
 import type {
+  SpellId,
   BuildingId, Improvement, MapSize, QuarterType, RaceId, Resource, Strategic, TechId, UnitClass, UnitType, YieldKey,
 } from './types';
 
@@ -114,6 +115,16 @@ export interface UnitDef {
   killHeal?: number;
   wetHeal?: number;
   freePillage?: boolean;
+  /** A hero: limited in number, returns after falling, carries artifacts, +4 strength per level. */
+  hero?: boolean;
+  /** Hero: adjacent friendly soldiers fight at this much more strength. */
+  aura?: number;
+  /** Hero: mana each turn. */
+  manaGift?: number;
+  /** Hero: spells cost a quarter less. */
+  cheapSpells?: boolean;
+  /** Hero: draws twice from a ruin. */
+  delver?: boolean;
   canPillage?: boolean;
   note?: string;
 }
@@ -142,7 +153,42 @@ export const UNITS: Record<UnitType, UnitDef> = {
   settler: u('settler', 'Settler', 'civilian', 1, 70, 0, 0, 0, 2, null),
   builder: u('builder', 'Builder', 'civilian', 1, 50, 0, 0, 0, 2, null),
   drakerider: u('drakerider', 'Drake Rider', 'cavalry', 2, 110, 45, 0, 0, 4, 'riding', { manaCost: 40, upkeep: 0, manaUpkeep: 3, flying: true, note: 'Flies over any terrain' }),
+  warlord: u('warlord', 'Warlord', 'melee', 2, 90, 30, 0, 0, 2, null, { hero: true, aura: 3, upkeep: 1, note: 'Hero. Soldiers beside the Warlord fight at +3' }),
+  pathfinder: u('pathfinder', 'Pathfinder', 'ranged', 2, 90, 20, 26, 2, 3, null, { hero: true, delver: true, sight: 3, upkeep: 1, note: 'Hero. Draws twice from every ruin' }),
+  sage: u('sage', 'Sage', 'arcane', 2, 90, 16, 28, 2, 2, null, { hero: true, manaGift: 2, cheapSpells: true, upkeep: 1, note: 'Hero. +2 mana a turn; spells cost a quarter less' }),
 };
+export const HERO_TYPES: UnitType[] = ['warlord', 'pathfinder', 'sage'];
+export const HERO_LEVEL_STRENGTH = 4;
+export const HERO_RETURN_TURNS = 8;
+export const MAX_ITEMS = 2;
+
+/** Artifacts: one of each in the world, found in ruins by heroes. Effects use the same keys as promotions. */
+export const ARTIFACTS: PromoDef[] = [
+  { id: 'dawnblade', name: 'Dawnblade', desc: '+6 when attacking', attack: 6 },
+  { id: 'thornmail', name: 'Thornmail', desc: '+6 when defending', defend: 6 },
+  { id: 'wayboots', name: 'Wayfarer boots', desc: '+1 move', move: 1 },
+  { id: 'seerlens', name: 'Seer’s lens', desc: '+2 sight', sight: 2 },
+  { id: 'valehorn', name: 'Horn of the Vale', desc: 'Heals 10 more each turn', heal: 10 },
+  { id: 'longsigil', name: 'Longarm sigil', desc: '+1 range', range: 1 },
+  { id: 'embercrown', name: 'Ember crown', desc: '+8 against cities', vsCity: 8 },
+  { id: 'mistcloak', name: 'Mistcloak', desc: '+8 defending against ranged attacks', vsRanged: 8 },
+];
+export const ARTIFACT_BY_ID: Record<string, PromoDef> = Object.fromEntries(ARTIFACTS.map((a) => [a.id, a]));
+
+export interface SpellDef { id: SpellId; name: string; tech: TechId; cost: number; target: 'ownUnit' | 'enemyUnit' | 'roamer' | 'ownCity' | 'tile'; desc: string }
+export const SPELLS: SpellDef[] = [
+  { id: 'mend', name: 'Mend', tech: 'rites', cost: 15, target: 'ownUnit', desc: 'Heal one of your units by 40' },
+  { id: 'farsight', name: 'Farsight', tech: 'rites', cost: 10, target: 'tile', desc: 'Map everything within 4 tiles of a spot' },
+  { id: 'firebolt', name: 'Firebolt', tech: 'enchanting', cost: 25, target: 'enemyUnit', desc: '30 damage to an enemy unit outside a city' },
+  { id: 'harvest', name: 'Harvest blessing', tech: 'enchanting', cost: 30, target: 'ownCity', desc: '+50% food in a city for 8 turns' },
+  { id: 'haste', name: 'Haste', tech: 'arcana', cost: 20, target: 'ownUnit', desc: '+2 moves for one of your units this turn' },
+  { id: 'banish', name: 'Banish', tech: 'arcana', cost: 35, target: 'roamer', desc: 'Destroy a raider or thrall outright' },
+];
+export const SPELL_BY_ID = Object.fromEntries(SPELLS.map((x) => [x.id, x])) as Record<SpellId, SpellDef>;
+export const SPELL_RANGE = 4;
+export const CITADEL_FAME = 60;
+export const CITADEL_TAX = 0.1;
+
 export const EMBARKED_STRENGTH = 10;
 export const EMBARKED_MOVE = 3;
 export const BUILDER_CHARGES = 3;

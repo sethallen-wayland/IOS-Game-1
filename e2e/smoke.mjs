@@ -61,6 +61,18 @@ try {
   await page.click('#close-city');
   step('place a quarter on the map');
 
+  // a hero can be called at the capital, and a spell is cast on the map
+  await page.click('#open-city');
+  await page.click('#build-warlord');
+  assert.ok(await game(() => window.__meridian.state.cities.find((c) => c.owner === 0).queue.some((q) => q.id === 'warlord')));
+  await page.click('#close-city');
+  await game(() => { const { state: s, refresh } = window.__meridian; s.players[0].techs.push('rites'); s.players[0].mana = 50; refresh(); });
+  await page.click('#spells');
+  await page.click('#spell-farsight');
+  await game(() => { const { state: s, tap, spots } = window.__meridian; const i = spots()[0]; tap(i % s.w, Math.floor(i / s.w)); });
+  assert.deepEqual(await game(() => { const p = window.__meridian.state.players[0]; return [p.casts, p.mana]; }), [1, 40]);
+  step('call a hero and cast a spell');
+
   // move the warrior by tapping a highlighted tile on the canvas itself
   await page.keyboard.press('Escape');
   const move = await game(() => {

@@ -1,5 +1,5 @@
 import {
-  buildingDefFor, IMPROVEMENTS, QUARTERS, RESOURCE_IMPROVEMENT, RESOURCE_KIND, STRATEGICS, UNITS, zeroYields,
+  buildingDefFor, IMPROVEMENTS, QUARTERS, CITADEL_TAX, RESOURCE_IMPROVEMENT, RESOURCE_KIND, STRATEGICS, UNITS, zeroYields,
   type Yields,
 } from './data';
 import { cityById, hasTech, isMilitary, isWater, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
@@ -240,6 +240,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
   const total = zeroYields();
   for (const k of Object.keys(total) as YieldKey[]) {
     let v = lines[k].reduce((n, l) => n + l[1], 0);
+    if (k === 'food' && (c.blessedUntil ?? 0) >= s.turn) { const extra = Math.floor(v * 0.5); add('food', 'Harvest blessing', extra); v += extra; }
     if (k === 'lore' && hasTech(s, c.owner, 'loreofages')) { const extra = Math.floor(v * 0.1); add('lore', 'Lore of Ages', extra); v += extra; }
     total[k] = Math.max(0, Math.floor((v * (100 + percent)) / 100));
   }
@@ -284,6 +285,7 @@ export function income(s: State, pid: number): Income {
     const y = cityYields(s, c, cm).total;
     out.gold += y.gold; out.lore += y.lore; out.mana += y.mana; out.culture += y.culture;
   }
+  for (const u of s.units) if (u.owner === pid) out.mana += unitDef(s, u).manaGift ?? 0;
   const up = upkeep(s, pid);
   out.gold -= up.gold; out.mana -= up.mana;
   return out;
@@ -313,16 +315,20 @@ export function armyStrength(s: State, pid: number): number {
 export function fameBreakdown(s: State, pid: number) {
   const p = s.players[pid];
   const cities = s.cities.filter((c) => c.owner === pid);
-  return {
+  const b = {
     population: 2 * cities.reduce((n, c) => n + c.size, 0),
     techs: 5 * p.techs.length,
     quarters: 4 * cities.reduce((n, c) => n + c.quarters.length, 0),
     buildings: 2 * cities.reduce((n, c) => n + c.buildings.length, 0),
     conquest: 30 * cities.filter((c) => c.founder !== pid && c.founder !== NEUTRAL).length,
     awards: p.bonusFame,
+    shadow: 0,
   };
+  const sum = b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards;
+  if (s.dark.city !== undefined) b.shadow = -Math.ceil(sum * CITADEL_TAX);
+  return b;
 }
 export function fame(s: State, pid: number): number {
   const b = fameBreakdown(s, pid);
-  return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards;
+  return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.shadow;
 }

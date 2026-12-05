@@ -3,8 +3,8 @@ import {
   hasTech, housing, idx, income, isCivilian, isOpenLand, isRestless, isWater, itemBlock, jobBlock, MAP_SIZES, neighbors, NEUTRAL, occupancy,
   pillageBlock, previewAttack, previewCityAttack, previewStrike, promoChoices, promoOwed, QUARTER_LIST, quarterLimit, quarterSpots, reachable,
   RESOURCE_IMPROVEMENT, RESOURCE_KIND, resourceVisible, ruleOf, rushCost, strikeBlock, techCost, TECHS, tileOwner, tileYield, unitDef, unitDefFor,
-  unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
-  type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type State, type TechId, type Unit, type UnitType,
+  unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, castsAllowed, knownSpells, spellCost, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
+  type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type SpellId, type State, type TechId, type Unit, type UnitType,
 } from '../engine';
 
 // ---------- per-turn working memory (never stored in the match) ----------
@@ -21,6 +21,7 @@ interface Memo {
   garrisons?: Map<number, number>;
   guard: number;
   bought?: boolean;
+  spelled?: boolean;
 }
 let memo: Memo | null = null;
 const noSite = new Map<string, number>();
@@ -137,7 +138,7 @@ const QUARTER_WEIGHT: Record<QuarterType, number> = { academy: 5, market: 4, for
 
 function armyOf(s: State, pid: number): Unit[] { return s.units.filter((u) => u.owner === pid && !isCivilian(u)); }
 function enemiesNear(s: State, pid: number, x: number, y: number, r: number): Unit[] {
-  return s.units.filter((u) => u.owner !== pid && !isCivilian(u) && dist(s, u.x, u.y, x, y) <= r && !(u.owner === NEUTRAL && s.cities.some((c) => c.x === u.x && c.y === u.y)));
+  return s.units.filter((u) => u.owner !== pid && !isCivilian(u) && dist(s, u.x, u.y, x, y) <= r && !(u.owner === NEUTRAL && !u.roams));
 }
 function cityTarget(s: State): number { return ({ duel: 5, small: 6, standard: 7, large: 8 } as const)[s.size]; }
 
@@ -227,11 +228,17 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     ];
     for (const [gap, t] of picks) if (t && gap > -0.5) list.push({ v: 9 + gap * 10 + (soldiers < want / 2 ? 6 : 0), x: { kind: 'unit', id: t } });
   }
+  // heroes, as soon as the age allows another
+  if (c.capital && (mine.length >= 2 || s.turn > 20)) {
+    const order: UnitType[] = inc.mana >= 2 || p.race === 'darkelves' ? ['sage', 'warlord', 'pathfinder'] : ['warlord', 'pathfinder', 'sage'];
+    const hero = order.find((t) => ok({ kind: 'unit', id: t }));
+    if (hero) list.push({ v: 13, x: { kind: 'unit', id: hero } });
+  }
   // 7. a few ships for a city with a harbour
   if (a >= 1 && inc.gold >= 2 && activeQuarter(c, 'harbour')) {
     const navy = s.units.filter((u) => u.owner === pid && unitDef(s, u).cls === 'naval').length + queued((q) => q.kind === 'unit' && unitDefFor(p.race, q.id).cls === 'naval');
     const ship = bestOf(s, c, NAVAL_LINE);
-    if (ship && navy < Math.min(3, mine.filter((x) => activeQuarter(x, 'harbour')).length + (threatened ? 1 : 0))) list.push({ v: 9, x: { kind: 'unit', id: ship } });
+    if (ship && navy < Math.min(3, mine.filter((x) => activeQuarter(x, 'harbour')).length + (threatened ? 1 : 0))) list.push({ v: navy === 0 ? 14 : 9, x: { kind: 'unit', id: ship } });
   }
   return choose(s, m, list);
 }
@@ -248,7 +255,7 @@ function builderGoal(s: State, pid: number, c: City): number {
 function jobValue(s: State, pid: number, i: number): { v: number; job: BuilderJob | null } {
   const t = s.tiles[i];
   if (t.city === undefined || tileOwner(s, t) !== pid || t.quarter) return { v: 0, job: null };
-  if (t.improvement) return t.pillaged ? { v: 3, job: 'repair' } : { v: 0, job: null };
+  if (t.improvement) return t.pillaged ? { v: 7, job: 'repair' } : { v: 0, job: null };
   if (isWater(t)) return t.resource && RESOURCE_IMPROVEMENT[t.resource] === 'boats' && !jobBlock(s, pid, i, 'boats') ? { v: 5, job: 'boats' } : { v: 0, job: null };
   const res = t.resource && resourceVisible(s, pid, t) ? t.resource : undefined;
   if (res) {
@@ -424,7 +431,7 @@ function pickTarget(s: State, m: Memo): City | null {
     const walls = c.buildings.includes('walls');
     const need = (c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
     if (fighters < need) continue;
-    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1);
+    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : 1);
     if (v > bv) { bv = v; m.target = c; }
   }
   return m.target;
@@ -495,6 +502,9 @@ function soldierAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | nul
   const home = mine.slice().sort((a, b) => dist(s, a.x, a.y, u.x, u.y) - dist(s, b.x, b.y, u.x, u.y))[0];
   // the wounded fall back
   if (u.hp < 40 && home) return dist(s, home.x, home.y, u.x, u.y) <= 1 ? null : stepToward(s, m, u, idx(s, home.x, home.y), occ, 1);
+  // ruins are worth a detour, and a lair near home is worth clearing
+  const site = nearSite(s, u, d.cls !== 'scout' && u.hp >= 60 ? mine : []);
+  if (site >= 0 && !enemiesNear(s, pid, site % s.w, Math.floor(site / s.w), 1).some((e) => e.roams)) return stepToward(s, m, u, site, occ);
   if (d.cls === 'scout' || (!mine.length && !target)) return explore(s, m, u, occ);
   // defend the realm
   let foe: Unit | undefined, fd = 99;
@@ -551,6 +561,44 @@ function navalAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | null 
   }
   return best < 0 ? null : { type: 'move', unit: u.id, x: best % s.w, y: Math.floor(best / s.w) };
 }
+/** The nearest known ruin within 6 tiles, or a known lair within 6 tiles that lies within 7 of one of `cities`; else -1. */
+function nearSite(s: State, u: Unit, cities: City[]): number {
+  const e = s.players[u.owner].explored;
+  let best = -1, bd = 99;
+  for (const i of within(s, u.x, u.y, 6)) {
+    const t = s.tiles[i];
+    if (!e[i] || !(t.ruin || t.lair)) continue;
+    const x = i % s.w, y = Math.floor(i / s.w);
+    if (!t.ruin && !cities.some((c) => dist(s, c.x, c.y, x, y) <= 7)) continue;
+    const dd = dist(s, u.x, u.y, x, y) + (t.ruin ? 0 : 2);
+    if (dd < bd) { bd = dd; best = i; }
+  }
+  return best;
+}
+function spellPhase(s: State, m: Memo): Action | null {
+  const pid = s.current, p = s.players[pid];
+  if (m.spelled || p.casts >= castsAllowed(s, pid)) return null;
+  const known = new Set(knownSpells(s, pid).map((d) => d.id));
+  if (!known.size) { m.spelled = true; return null; }
+  const reserve = p.race === 'darkelves' ? 40 : 0;
+  const can = (spell: SpellId, x: number, y: number): Action | null => {
+    const a: Action = { type: 'cast', spell, x, y };
+    return known.has(spell) && p.mana - spellCost(s, pid, spell) >= reserve && !canDo(s, a) ? a : null;
+  };
+  const mine = s.cities.filter((c) => c.owner === pid);
+  for (const c of mine) for (const e of enemiesNear(s, pid, c.x, c.y, 5)) {
+    const a = (e.roams ? can('banish', e.x, e.y) : null) ?? (e.hp <= 30 || e.roams ? can('firebolt', e.x, e.y) : null);
+    if (a) return a;
+  }
+  for (const u of s.units) if (u.owner === pid && !isCivilian(u) && u.hp <= 50) { const a = can('mend', u.x, u.y); if (a) return a; }
+  if (p.mana >= reserve + 60) {
+    const c = mine.filter((x) => x.size < housing(s, x).total - 1).sort((a, b) => b.size - a.size)[0];
+    const a = c ? can('harvest', c.x, c.y) : null;
+    if (a) return a;
+  }
+  m.spelled = true;
+  return null;
+}
 function explore(s: State, m: Memo, u: Unit, occ: Occupancy, leash?: City): Action | null {
   const e = s.players[u.owner].explored;
   const sight = unitDef(s, u).sight;
@@ -594,6 +642,8 @@ export function aiNextAction(s: State): Action {
   }
   const ca = cityPhase(s, m);
   if (ca) return ca;
+  const sa = spellPhase(s, m);
+  if (sa) return sa;
   const occ = occupancy(s);
   for (const u of s.units) {
     if (u.owner !== pid || m.done.has(u.id)) continue;

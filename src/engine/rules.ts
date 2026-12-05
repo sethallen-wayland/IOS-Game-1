@@ -1,4 +1,5 @@
-import { EMBARKED_STRENGTH, type UnitDef } from './data';
+import { EMBARKED_STRENGTH, HERO_LEVEL_STRENGTH, type UnitDef } from './data';
+import { levelEarned } from './core';
 import {
   cityAtI, cityMaxHp, hasTech, isCivilian, isWater, promoSum, ruleOf, tileOwner, unitDef,
 } from './core';
@@ -158,10 +159,18 @@ const wounded = (hp: number) => -Math.floor((100 - hp) / 10);
 export const unitRange = (s: State, u: Unit) => { const d = unitDef(s, u); return d.ranged > 0 ? d.range + promoSum(u, 'range') : 1; };
 export const isRangedAttacker = (d: UnitDef) => d.ranged > 0;
 
+/** A hero's own level, and a Warlord standing beside a soldier. */
+function heroLines(s: State, u: Unit, d: UnitDef, push: (label: string, n: number) => void): void {
+  if (d.hero) push('Hero level', HERO_LEVEL_STRENGTH * levelEarned(u));
+  let aura = 0;
+  for (const o of s.units) if (o !== u && o.owner === u.owner && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.max(aura, unitDef(s, o).aura ?? 0);
+  push('Warlord nearby', aura);
+}
 function attackLines(s: State, a: Unit, ad: UnitDef, target: { unit?: Unit; def?: UnitDef; i: number; city?: City }): Lines {
   const l: Lines = [[ad.name, ad.ranged > 0 ? ad.ranged : ad.strength]];
   const push = (label: string, n: number) => { if (n) l.push([label, n]); };
   push('Wounded', wounded(a.hp));
+  heroLines(s, a, ad, push);
   if (ruleOf(s, a.owner) === 'hidden') push('Halfling', -3);
   push('Promotions', promoSum(a, 'attack') + (target.city ? promoSum(a, 'vsCity') : promoSum(a, 'vsUnits'))
     + (target.unit && target.unit.hp < 100 ? promoSum(a, 'vsWounded') : 0));
@@ -182,6 +191,7 @@ function defenceLines(s: State, d: Unit, dd: UnitDef, a: { def?: UnitDef; fromI?
   const l: Lines = [[dd.name, dd.strength]];
   const push = (label: string, n: number) => { if (n) l.push([label, n]); };
   push('Wounded', wounded(d.hp));
+  heroLines(s, d, dd, push);
   if (ruleOf(s, d.owner) === 'hidden') push('Halfling', -3);
   if (a.def?.cls !== 'arcane' && (t.feature || t.hills)) push('Rough ground', 3);
   if (!a.ranged && a.fromI !== undefined && t.river && !s.tiles[a.fromI].river) push('Behind a river', 5);
@@ -214,6 +224,7 @@ export function cityStrength(s: State, c: City): Lines {
     if (gs > own) { l.push([`Garrison: ${unitDef(s, g).name}`, gs]); return l; }
   }
   l.push([`${c.name} (size ${c.size})`, own]);
+  if (c.dark) l.push(['Dark stone', 15]);
   return l;
 }
 export function previewCityAttack(s: State, a: Unit, c: City): Preview {
