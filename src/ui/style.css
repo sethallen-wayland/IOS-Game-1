@@ -254,3 +254,7 @@ button.yield .yv { display: flex; align-items: center; gap: 3px; }
 .yrow { display: flex; gap: 12px; flex-wrap: wrap; } .yi { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .statrow { gap: 8px; } .stat.ico div { gap: 2px; } .stat i { margin-left: 1px; }
 @media (max-width: 420px) { .turn { max-width: 64px; } .stat b { font-size: 15px; } }
+
+/* installed app */
+html { -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
+html.native, html.native body { position: fixed; inset: 0; overflow: hidden; }

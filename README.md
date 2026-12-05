@@ -33,6 +33,40 @@ npm run e2e        # phone and desktop browser smoke test (run after build)
 | `src/profile.ts` | Owned races, mastery stars, daily challenge, settings, saved match. |
 | `docs/superpowers` | Design and build plan. |
 
+## iPhone and iPad app
+
+The `ios/` folder is an Xcode project that wraps the game as a native app
+(built with Capacitor). Building it needs a Mac with Xcode 15 or later and
+CocoaPods (`sudo gem install cocoapods`).
+
+```bash
+npm install
+```
+
+```bash
+npm run ios:sync
+```
+
+```bash
+npm run ios:open
+```
+
+`ios:sync` builds the game and copies it into the Xcode project; run it again
+after every change to the game. `ios:open` opens Xcode. There, pick the
+**App** target, choose your team under Signing & Capabilities, select a
+simulator or a plugged-in iPhone, and press Run.
+
+Before the first upload to App Store Connect:
+
+- Replace the placeholder identifier `com.example.meridian` with your own, in
+  `capacitor.config.ts` and in Xcode (App target, General, Bundle Identifier).
+  It cannot be changed after the first upload.
+- The app icon and launch image live in `ios/App/App/Assets.xcassets`.
+- Saves are kept on the device in the app's own storage. Deleting the app
+  deletes them.
+- Purchases and ads are still the test stand-ins in `src/platform`. Real
+  ones need StoreKit and an ad network wired in behind the same interfaces.
+
 ## Before a store release
 
 - Wrap with Capacitor (`dist/` is the web root) and build in Xcode / Android Studio.

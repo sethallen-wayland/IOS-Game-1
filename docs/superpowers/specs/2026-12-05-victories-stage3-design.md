@@ -135,3 +135,13 @@ adds to it.
   It repairs nothing in a turn after it was attacked.
 - The unit and city views say how much will be regained and why; green
   numbers rise over healed units and repaired cities at the start of a turn.
+
+## iOS set-up
+
+The game ships to iPhone and iPad as a native wrapper around the web build
+(Capacitor 7, Xcode project in `ios/`, iOS 14 and later). Chosen over a
+rewrite because the whole game already runs in a web view, 3D included.
+The installed app draws under the status bar, locks page scrolling, and
+gives haptic taps on moves, attacks, building and end of turn. The bundle
+identifier is a placeholder (`com.example.meridian`) until the owner picks
+one. The project was generated on Linux and has not been built in Xcode.

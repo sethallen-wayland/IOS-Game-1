@@ -1,3 +1,4 @@
+import { startNative } from './native';
 import {
   RACE_LIST, RACES, createGame, fame, fameBreakdown, hashSeed, MAP_SIZES,
   type RaceId, type UnitType, type Difficulty, type MapSize, type State,
@@ -259,6 +260,7 @@ async function result(s: State) {
 
 home();
 try {
+  startNative();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !navigator.webdriver) {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* offline play is optional */ });
   }
