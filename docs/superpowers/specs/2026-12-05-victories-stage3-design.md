@@ -102,3 +102,20 @@ original dark framed style rather than a copy of any one game.
   (Dark Elves), stepped pyramids (Lizardfolk), turf burrows (Halflings), pale
   towers (Drakkull). A city grows more buildings with size, has a keep flying
   the owner's flag, and shows walls with corner towers when built.
+
+## Balance after stage 3
+
+The peaceful world left the warlike and magic realms behind (first run:
+Orcs 4, Dark Elves 7, Drakkull 0 wins of 60 seats; Lizardfolk 31). Retuned:
+
+- Warhost: also +1 food and +1 production in every city.
+- Magocracy: also +1 lore in every city.
+- Drakkull: Eyrie +1 mana and +3 production; capital +2 production, +2 lore.
+- Dark Elves: Black library +3 lore; capital also +2 culture, +1 production.
+- Lizardfolk: Spawning pool housing +2 (was +3).
+- Computer Orcs and Drakkull take economic policies first.
+
+Final 120 Small matches: Humans 15, Elves 17, Dwarves 20, Orcs 14,
+Dark Elves 14, Lizardfolk 17, Halflings 12, Drakkull 11 wins of 60 seats
+each (all within 12.5% to 50%). Victories: fame 79, wonders 22, lore 13,
+league 6, conquest 0.
