@@ -376,7 +376,7 @@ export const RACES: Record<RaceId, RaceDef> = {
   },
   darkelves: {
     id: 'darkelves', name: 'Dark Elves', adjective: 'Dark Elven', color: '#6b3fa0', ink: '#f6effb', free: false, rule: 'manaUpkeep',
-    ruleText: 'Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana.',
+    ruleText: 'Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana, +2 culture and +1 production.',
     units: {
       scout: { name: 'Shade', hidden: 'always', canPillage: true, note: 'Scout seen only from an adjacent tile; may pillage' },
       mage: { name: 'Blood mage', killHeal: 15, note: 'Mage that heals 15 on a kill' },
