@@ -181,3 +181,10 @@ There was never a clock on a turn; the only timer was the turn limit shown in th
 - **Engine:** actions `trade` (propose) and `deal` (answer); waiting deals live in `state.deals`; war between two realms drops their deals.
 
 **Balance with trading (120 small matches, computer players only, turn limit on).** Wins per 60 seats: Humans 14, Elves 17, Dwarves 13, Orcs 19, Dark Elves 16, Lizardfolk 19, Halflings 12, Drakkull 10. Every race is inside the 12.5%–50% band. Endings: Fame 80, Wonder 26, Lore 10, League 4, Conquest 0.
+
+## Drakkull buff and the 1,000-turn cap (asked for after the trading pass)
+
+- **Buff:** Drake riders cost 95 production and 30 mana (were 110 and 40); every Drakkull city within 2 tiles of a mountain makes +1 production.
+- **Cap:** a played match (`endless`) ends by Fame after turn 1,000 (`TURN_CAP`). Ages keep their old pace.
+- **Long matches, 40 small computer-only games:** none passed turn 193 (shortest 96, most 155–185). Endings: Lore 28, Wonder 11, League 1; no Fame, no Conquest. The cap is a safety net; Lore is what ends a long match. Wins per 20 seats: Drakkull 8, Elves 6, Orcs 6, Dark Elves 6, Humans 5, Dwarves 4, Lizardfolk 3, Halflings 2.
+- **Standard check with the buff, 120 small games under the old limit:** wins per 60 seats: Orcs 19, Lizardfolk 18, Drakkull 16, Dark Elves 15, Humans 14, Elves 14, Dwarves 14, Halflings 10. All inside the 12.5%–50% band. Endings: Fame 73, Wonder 29, Lore 14, League 4.
