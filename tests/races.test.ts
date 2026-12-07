@@ -182,7 +182,7 @@ describe('Drakkull', () => {
     expect(c.queue.length).toBe(1); // waits for 40 mana
     s.players[0].mana = 50; startTurn(s, 0);
     const r = s.units.find((u) => u.type === 'drakerider')!;
-    expect(s.players[0].mana).toBe(7); expect(q()).toMatch(/limit/);
+    expect(s.players[0].mana).toBe(17); expect(q()).toMatch(/limit/);
     far.quarters.push({ type: 'garrison', x: 16, y: 15, pillaged: false }); far.buildings.push('barracks');
     expect(drakeLimit(s, 0)).toBe(2); expect(q(far)).toBeNull();
     r.x = 10; r.y = 10; r.moves = 4;

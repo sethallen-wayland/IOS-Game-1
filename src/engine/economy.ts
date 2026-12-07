@@ -201,6 +201,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
     if (rule === 'manaUpkeep') { add('mana', 'Capital', 3); add('culture', 'Dark court', 2); add('production', 'Dark court', 1); }
     if (rule === 'flight') { add('production', 'High eyrie', 2); add('lore', 'High eyrie', 2); }
   }
+  if (rule === 'flight' && within(s, c.x, c.y, 2).some((i) => s.tiles[i].terrain === 'mountain')) add('production', 'Mountain roost', 1);
   // worked tiles
   const w = WEIGHTS[c.focus];
   const cand: { i: number; y: Yields; v: number }[] = [];

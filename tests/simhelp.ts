@@ -5,7 +5,7 @@ export interface Run { s: State; actions: number; maxTurnMs: number; totalMs: nu
 /** Plays a computer-only match to the end (or to `untilTurn`). Throws if the computer picks an illegal action. */
 export function play(seed: number, size: MapSize, races: RaceId[], diff: Difficulty | Difficulty[] = 'normal', untilTurn = Infinity): Run {
   resetAiMemo();
-  const s = createGame({ seed, size, players: races.map((race, k) => ({ race, ai: true, difficulty: Array.isArray(diff) ? diff[k] : diff })) });
+  const s = createGame({ endless: !!(globalThis as any).process?.env?.LONG, seed, size, players: races.map((race, k) => ({ race, ai: true, difficulty: Array.isArray(diff) ? diff[k] : diff })) });
   let actions = 0, maxTurnMs = 0, t0 = performance.now();
   const start = t0;
   const tally: Record<string, number> = {};

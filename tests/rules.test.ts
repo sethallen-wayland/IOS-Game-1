@@ -302,13 +302,15 @@ describe('healing', () => {
 });
 
 describe('turn limit', () => {
-  it('ends by fame at the limit unless the match is endless', async () => {
-    const { endTurn, foundCity } = await import('../src/engine');
-    const two = (endless: boolean) => { const s = world(); foundCity(s, 0, 4, 4); foundCity(s, 1, 16, 12); if (endless) s.endless = true; s.turn = s.maxTurns; return s; };
+  it('ends by fame at the age limit, or at turn 1,000 in a long match', async () => {
+    const { endTurn, foundCity, TURN_CAP } = await import('../src/engine');
+    const two = (endless: boolean, turn: number) => { const s = world(); foundCity(s, 0, 4, 4); foundCity(s, 1, 16, 12); if (endless) s.endless = true; s.turn = turn; return s; };
     const round = (s: ReturnType<typeof world>) => { endTurn(s); endTurn(s); };
-    const a = two(false); round(a);
+    const a = two(false, 120); round(a);
     expect(a.over).toBe(true); expect(a.victory).toBe('fame');
-    const b = two(true); round(b);
-    expect(b.over).toBe(false); expect(b.turn).toBe(b.maxTurns + 1);
+    const b = two(true, 120); round(b);
+    expect(b.over).toBe(false); expect(b.turn).toBe(121);
+    const c = two(true, TURN_CAP); round(c);
+    expect(c.over).toBe(true); expect(c.victory).toBe('fame');
   });
 });

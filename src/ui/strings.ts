@@ -16,7 +16,7 @@ export const T = {
     title: 'New Game', race: 'Race', size: 'World', difficulty: 'Opponents', start: 'Start',
     sizes: { duel: 'Duel', small: 'Small', standard: 'Standard', large: 'Large' },
     sizeNote: (w: number, h: number, rivals: number, big: boolean) =>
-      `${w} × ${h} tiles · ${rivals} rival${rivals === 1 ? '' : 's'} · no turn limit${big ? ' · best on a large screen' : ''}`,
+      `${w} × ${h} tiles · ${rivals} rival${rivals === 1 ? '' : 's'} · up to 1,000 turns${big ? ' · best on a large screen' : ''}`,
     diffs: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
     locked: 'Locked', trial: 'Trial ready', replace: 'This replaces your match in progress.',
   },
@@ -95,7 +95,7 @@ export const T = {
     lens: { yields: 'Yields', borders: 'Borders', resources: 'Resources' },
     realm: {
       button: 'Realm', title: 'Your realm',
-      victory: 'Ways to win', victoryInfo: 'The first realm to reach any of these wins at once. There is no turn limit: the match runs until someone does.',
+      victory: 'Ways to win', victoryInfo: 'The first realm to reach any of these wins at once. If no one has by turn 1,000, the most Fame wins.',
       kinds: { conquest: 'Conquest', wonders: 'Wonders', league: 'League', lore: 'Lore' } as Record<string, string>,
       goals: {
         conquest: (n: number) => `Hold all ${n} first cities`, wonders: (n: number) => `Hold ${n} wonders`,

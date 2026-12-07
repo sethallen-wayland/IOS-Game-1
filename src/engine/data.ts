@@ -152,7 +152,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   manofwar: u('manofwar', 'Man-of-war', 'naval', 3, 160, 55, 60, 2, 5, 'admiralty'),
   settler: u('settler', 'Settler', 'civilian', 1, 70, 0, 0, 0, 2, null),
   builder: u('builder', 'Builder', 'civilian', 1, 50, 0, 0, 0, 2, null),
-  drakerider: u('drakerider', 'Drake Rider', 'cavalry', 2, 110, 45, 0, 0, 4, 'riding', { manaCost: 40, upkeep: 0, manaUpkeep: 3, flying: true, note: 'Flies over any terrain' }),
+  drakerider: u('drakerider', 'Drake Rider', 'cavalry', 2, 95, 45, 0, 0, 4, 'riding', { manaCost: 30, upkeep: 0, manaUpkeep: 3, flying: true, note: 'Flies over any terrain' }),
   warlord: u('warlord', 'Warlord', 'melee', 2, 90, 30, 0, 0, 2, null, { hero: true, aura: 3, upkeep: 1, note: 'Hero. Soldiers beside the Warlord fight at +3' }),
   pathfinder: u('pathfinder', 'Pathfinder', 'ranged', 2, 90, 20, 26, 2, 3, null, { hero: true, delver: true, sight: 3, upkeep: 1, note: 'Hero. Draws twice from every ruin' }),
   sage: u('sage', 'Sage', 'arcane', 2, 90, 16, 28, 2, 2, null, { hero: true, manaGift: 2, cheapSpells: true, upkeep: 1, note: 'Hero. +2 mana a turn; spells cost a quarter less' }),
@@ -243,6 +243,8 @@ export const ALLY_AT = 60;
 export const ALLY_FAME = 8;
 export const GIFT_INFLUENCE = 15;
 export const giftCost = (age: number) => 40 + 20 * age;
+/** The last turn of a match with no age-based limit: the most Fame wins after it. */
+export const TURN_CAP = 1000;
 export const ROUTE_TURNS = 30;
 export const ROUTE_RANGE = 12;
 export const TRUCE_TURNS = 10;
@@ -406,7 +408,7 @@ export const RACES: Record<RaceId, RaceDef> = {
   },
   drakkull: {
     id: 'drakkull', name: 'Drakkull', adjective: 'Drakkull', color: '#c9c3b8', ink: '#8c1c1c', free: false, rule: 'flight',
-    ruleText: 'Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, and the capital makes +2 production and +2 lore.',
+    ruleText: 'Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +2 production and +2 lore.',
     units: {
       drakerider: { name: 'Drake rider', note: 'Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana.' },
       scout: { name: 'Skywatcher', sight: 4, note: 'Scout that sees 4 tiles' },

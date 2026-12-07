@@ -1,4 +1,4 @@
-import { POLICIES, policyCost, EMBARKED_MOVE, STOCK_CAP, STRATEGICS, TECH_COST, TECHS } from './data';
+import { POLICIES, policyCost, EMBARKED_MOVE, STOCK_CAP, STRATEGICS, TECH_COST, TECHS, TURN_CAP } from './data';
 import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushLog, tileOwner, unitDef } from './core';
 import { checkEliminated, produce, removeUnit } from './city';
 import { neutralRound, returnHeroes } from './world';
@@ -181,7 +181,7 @@ function newRound(s: State): void {
     if (steel && u.type === 'warrior') u.type = 'spearman';
   }
   if ((s.turn - 1) % ageLength(s) === 0 && s.turn > 1 && s.turn - 1 <= 5 * ageLength(s)) ageAwards(s);
-  if (!s.endless && s.turn > s.maxTurns) {
+  if (s.turn > (s.endless ? TURN_CAP : s.maxTurns)) {
     s.over = true; s.victory = 'fame';
     let best = -1; s.winner = null;
     for (const p of s.players) if (p.alive) { const f = fame(s, p.id); if (f > best) { best = f; s.winner = p.id; } }

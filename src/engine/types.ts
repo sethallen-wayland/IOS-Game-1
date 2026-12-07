@@ -185,7 +185,7 @@ export interface State {
   w: number;
   h: number;
   maxTurns: number;
-  /** No turn limit: the match runs until someone wins outright. maxTurns still paces the ages. */
+  /** Long match: it ends by Fame only after TURN_CAP turns. maxTurns still paces the ages. */
   endless?: boolean;
   tiles: Tile[];
   units: Unit[];
