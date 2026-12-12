@@ -1,0 +1,440 @@
+// Port of src/engine/actions.ts
+namespace Meridian.Core;
+
+public static partial class Engine
+{
+    // ---------- builders ----------
+    /// Why a builder of this player cannot do this job on the tile, or null.
+    public static string? jobBlock(State s, int pid, int i, string job)
+    {
+        var t = s.tiles[i];
+        if (tileOwner(s, t) != pid) return "Outside your borders";
+        if (cityAtI(s, i) != null) return "This is the city centre";
+        if (!string.IsNullOrEmpty(t.quarter)) return "A quarter stands here";
+        bool elf = ruleOf(s, pid) == "forest";
+        if (job == "repair") return !string.IsNullOrEmpty(t.improvement) && t.pillaged ? null : "Nothing to repair";
+        if (job == "road")
+        {
+            if (!hasTech(s, pid, "engineering")) return "Needs Engineering";
+            if (!isOpenLand(t)) return "Roads need open land";
+            return t.road ? "Already a road" : null;
+        }
+        if (job == "clear")
+        {
+            if (string.IsNullOrEmpty(t.feature)) return "Nothing to clear";
+            if (!hasTech(s, pid, "woodcraft")) return "Needs Woodcraft";
+            if (t.feature == "forest" && elf) return "Wood Elves never clear forest";
+            return null;
+        }
+        // IMPROVEMENTS[job]: a missing (or absent) job finds nothing
+        if (job == null || !IMPROVEMENTS.TryGetValue(job, out var d) || d == null) return "Unknown improvement";
+        if (!hasTech(s, pid, d.tech)) return $"Needs {TECHS[d.tech].name}";
+        string? res = !string.IsNullOrEmpty(t.resource) && resourceVisible(s, pid, t) ? t.resource : null;
+        // RESOURCE_IMPROVEMENT[res], or null where the TypeScript has undefined
+        string? resImp = null;
+        if (res != null) RESOURCE_IMPROVEMENT.TryGetValue(res, out resImp);
+        if (!string.IsNullOrEmpty(t.improvement) && !(res != null && resImp == job && t.improvement != job)) return t.improvement == job ? "Already built" : "Already improved";
+        bool clearGround = string.IsNullOrEmpty(t.feature) || (elf && t.feature == "forest");
+        if (res != null)
+        {
+            if (resImp == job) return job == "camp" || clearGround || isWater(t) ? null : "Clear the ground first";
+            if (!(job == "lumbercamp" && t.feature == "forest")) return $"This tile needs a {IMPROVEMENTS[resImp!].name.ToLowerInvariant()}";
+        }
+        switch (job)
+        {
+            case "farm":
+                if (t.terrain != "grassland" && t.terrain != "plains") return "Farms need grassland or plains";
+                if (t.hills) return "Too steep to farm";
+                return clearGround ? null : "Clear the ground first";
+            case "mine":
+                if (t.terrain == "mountain") return ruleOf(s, pid) == "mountains" ? null : "Only Dwarves mine mountains";
+                if (!t.hills) return "Mines need hills";
+                return clearGround ? null : "Clear the ground first";
+            case "lumbercamp": return t.feature == "forest" ? null : "Needs forest";
+            default: return $"Needs {string.Join(" or ", RESOURCE_IMPROVEMENT.Where((kv) => kv.Value == job).Select((kv) => kv.Key))}";
+        }
+    }
+    public static readonly string[] BUILDER_JOBS = { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear", "repair" };
+    public static List<string> jobsHere(State s, Unit u) => BUILDER_JOBS.Where((j) => jobBlock(s, u.owner, idx(s, u.x, u.y), j) == null).ToList();
+
+    // ---------- other queries ----------
+    public static double? upgradeCost(State s, Unit u)
+    {
+        var to = unitDef(s, u).upgradesTo;
+        return !string.IsNullOrEmpty(to) ? Math.Ceiling(unitDefFor(raceOf(s, u.owner), to).cost / 2.0) : null;
+    }
+    public static string? upgradeBlock(State s, Unit u)
+    {
+        var d = unitDef(s, u);
+        if (string.IsNullOrEmpty(d.upgradesTo)) return "No upgrade for this unit";
+        var p = s.players[u.owner];
+        var nd = unitDefFor(p.race, d.upgradesTo);
+        if (!string.IsNullOrEmpty(nd.tech) && !p.techs.Contains(nd.tech)) return $"Needs {TECHS[nd.tech].name}";
+        if (tileOwner(s, s.tiles[idx(s, u.x, u.y)]) != u.owner) return "Only inside your borders";
+        if (u.moves <= 0) return "No moves left";
+        if (u.embarked) return "Not while embarked";
+        if (p.gold < upgradeCost(s, u)!.Value) return $"Needs {Js.Str(upgradeCost(s, u)!.Value)} gold";
+        if (nd.needs != null)
+            foreach (var kv in nd.needs)
+                // a stock entry that is missing compares false, as undefined < n does
+                if (p.stock.TryGetValue(kv.Key, out var have) && have < kv.Value) return $"Needs {Js.Str(kv.Value)} {kv.Key}";
+        return null;
+    }
+    public static string? pillageBlock(State s, Unit u)
+    {
+        var d = unitDef(s, u);
+        if (isCivilian(u)) return "Civilians cannot pillage";
+        if (d.cls == "scout" && !d.canPillage) return "Scouts cannot pillage";
+        if (u.moves <= 0) return "No moves left";
+        int i = idx(s, u.x, u.y);
+        var t = s.tiles[i];
+        int? o = tileOwner(s, t);
+        if (o == null || o == u.owner) return "Nothing of an enemy here";
+        if (!hostile(s, u.owner, o.Value)) return "You are at peace: declare war first";
+        if (cityAtI(s, i) != null) return "Nothing to pillage";
+        if ((string.IsNullOrEmpty(t.improvement) && string.IsNullOrEmpty(t.quarter)) || t.pillaged) return "Nothing to pillage";
+        return null;
+    }
+    /// Why this city cannot claim the tile for gold, leaving the price aside; or null.
+    public static string? claimBlock(State s, City c, int x, int y)
+    {
+        // Number.isInteger(x) && Number.isInteger(y): always so for an int
+        int i = idx(s, x, y);
+        if (s.tiles[i].city != null) return "Already owned";
+        if (dist(s, c.x, c.y, x, y) > 3) return "Too far from the city";
+        return neighbors(s, i).Any((n) => s.tiles[n].city == c.id) ? null : "Must touch the city’s land";
+    }
+    public static double? rushCost(State s, City c)
+    {
+        var item = c.queue.Count > 0 ? c.queue[0] : null;
+        if (item == null || (item.kind == "unit" && item.id == "settler") || (item.kind == "wonder" && item.id == "greatwork")) return null;
+        double left = itemCost(s, c, item) - c.progress.Get(itemKey(item), 0);
+        return Math.Max(1, left) * (item.kind == "quarter" || item.kind == "wonder" ? 4 : 3);
+    }
+
+    const string NOT_YOURS = "Not yours to command";
+    /// The TypeScript returns the unit or the reason; here the reason comes back in `why` (null when the unit is yours).
+    static Unit? ownUnit(State s, int id, out string? why)
+    {
+        var u = unitById(s, id);
+        why = u == null ? "No such unit" : u.owner != s.current ? NOT_YOURS : null;
+        return why == null ? u : null;
+    }
+    static City? ownCity(State s, int id, out string? why)
+    {
+        var c = cityById(s, id);
+        why = c == null ? "No such city" : c.owner != s.current ? NOT_YOURS : null;
+        return why == null ? c : null;
+    }
+
+    static readonly string[] ITEM_KINDS = { "unit", "building", "quarter", "repair", "wonder" };
+    static readonly string[] FOCUSES = { "balanced", "food", "production", "gold" };
+
+    /// The reason an action is not legal right now, or null if it is.
+    public static string? canDo(State s, Act a)
+    {
+        if (s.over) return "The match is over";
+        var p = s.players[s.current];
+        string? why;
+        switch (a.type)
+        {
+            case "endTurn": return null;
+            case "move":
+            {
+                var u = ownUnit(s, a.unit, out why); if (u == null) return why;
+                return reachable(s, u).ContainsKey(idx(s, a.x, a.y)) ? null : "Cannot move there";
+            }
+            case "attack":
+            {
+                var u = ownUnit(s, a.unit, out why); if (u == null) return why;
+                var d = unitById(s, a.target); if (d == null) return "No such unit";
+                return attackBlock(s, u, d);
+            }
+            case "attackCity":
+            {
+                var u = ownUnit(s, a.unit, out why); if (u == null) return why;
+                var c = cityById(s, a.city); if (c == null) return "No such city";
+                return cityAttackBlock(s, u, c);
+            }
+            case "strike":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                var d = unitById(s, a.target); if (d == null) return "No such unit";
+                return strikeBlock(s, c, d);
+            }
+            case "found":
+            {
+                var u = ownUnit(s, a.unit, out why); if (u == null) return why;
+                if (u.type != "settler") return "Only settlers found cities";
+                if (u.moves <= 0) return "No moves left";
+                return foundBlock(s, u.owner, u.x, u.y);
+            }
+            case "work":
+            {
+                var u = ownUnit(s, a.unit, out why); if (u == null) return why;
+                if (u.type != "builder") return "Only builders can do that";
+                if (u.moves <= 0) return "No moves left";
+                return jobBlock(s, u.owner, idx(s, u.x, u.y), a.job!);
+            }
+            case "pillage": { var u = ownUnit(s, a.unit, out why); return u == null ? why : pillageBlock(s, u); }
+            case "upgrade": { var u = ownUnit(s, a.unit, out why); return u == null ? why : upgradeBlock(s, u); }
+            case "promote":
+            {
+                var u = ownUnit(s, a.unit, out why); if (u == null) return why;
+                if (!promoOwed(u)) return "No promotion earned";
+                return promoChoices(s, u).Any((x) => x.id == a.promo) ? null : "Not offered";
+            }
+            case "disband": { var u = ownUnit(s, a.unit, out why); return u == null ? why : null; }
+            case "explore": { var u = ownUnit(s, a.unit, out why); return u == null ? why : isCivilian(u) ? "Settlers and builders do not explore" : null; }
+            case "rest": { var u = ownUnit(s, a.unit, out why); return u == null ? why : u.hp >= 100 ? "Already at full health" : null; }
+            case "sleep": { var u = ownUnit(s, a.unit, out why); return u == null ? why : a.guard && isCivilian(u) ? "Only soldiers fortify" : null; }
+            case "wake": { var u = ownUnit(s, a.unit, out why); return u == null ? why : u.asleep ? null : "Already awake"; }
+            case "queue":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                if (c.queue.Count >= 5) return "The queue is full";
+                if (a.item == null || !ITEM_KINDS.Contains(a.item.kind)) return "Unknown item";
+                // !unitDefFor(null, id): with no race that is UNITS[id], undefined for an unknown type
+                if (a.item.kind == "unit" && (a.item.id == null || !UNITS.ContainsKey(a.item.id))) return "Unknown unit";
+                return itemBlock(s, c, a.item);
+            }
+            case "unqueue":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                return a.index >= 0 && a.index < c.queue.Count ? null : "No such item";
+            }
+            case "reorder":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                Func<int, bool> ok = (n) => n >= 0 && n < c.queue.Count;
+                return ok(a.from) && ok(a.to) ? null : "No such item";
+            }
+            case "rush":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                double? cost = rushCost(s, c);
+                if (c.queue.Count == 0) return "Nothing to rush";
+                if (cost == null) return c.queue[0].kind == "wonder" ? "The Great Work cannot be rushed" : "Settlers cannot be rushed";
+                if (a.mana && p.race != "darkelves") return "Only Dark Elves rush with mana";
+                var item = c.queue[0];
+                double extra = a.mana && item.kind == "unit" ? unitDefFor(p.race, item.id).manaCost ?? 0 : 0;
+                if ((a.mana ? p.mana : p.gold) < cost.Value + extra) return $"Needs {Js.Str(cost.Value + extra)} {(a.mana ? "mana" : "gold")}";
+                return itemBlock(s, c, item, Js.Slice(c.queue, 1)) ?? waitBlock(s, c, item);
+            }
+            case "focus":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                return FOCUSES.Contains(a.focus) ? null : "Unknown focus";
+            }
+            case "buyTile":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                why = claimBlock(s, c, a.x, a.y); if (!string.IsNullOrEmpty(why)) return why;
+                int i = idx(s, a.x, a.y);
+                return p.gold < tilePrice(s, c, i) ? $"Needs {Js.Str(tilePrice(s, c, i))} gold" : null;
+            }
+            // an absent id is passed as "", which no table holds, so it is refused as undefined is
+            case "cast": return castBlock(s, s.current, a.spell ?? "", a.x, a.y);
+            case "research":
+                if (a.tech == null || !TECHS.TryGetValue(a.tech, out var td) || td == null) return "No such tech";
+                return p.techs.Contains(a.tech) ? "Already known" : null;
+            case "trade": return tradeBlock(s, s.current, a.player, a.give!, a.get!);
+            case "deal": return dealBlock(s, a.player, s.current, a.accept);
+            case "declareWar": return declareBlock(s, s.current, a.player);
+            case "peace": return peaceBlock(s, s.current, a.player);
+            case "answer": return offerFrom(s, a.player, s.current) != null && a.player >= 0 && a.player < s.players.Count && s.players[a.player].alive && atWar(s, a.player, s.current) ? null : "No offer from them";
+            case "gift": return giftBlock(s, s.current, cityById(s, a.city));
+            case "adopt": return adoptBlock(s, s.current, a.policy ?? "");
+            case "govern": return governBlock(s, s.current, a.government ?? "");
+            case "route": return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
+            case "unroute": { var c = ownCity(s, a.from, out why); if (c == null) return why; return routeFrom(s, c.id) != null ? null : "No route to end"; }
+            default: return "Unknown action";
+        }
+    }
+
+    /// Applies a legal action to the state and returns it. Throws, changing nothing, if the action is not legal.
+    public static State applyAction(State s, Act a)
+    {
+        var why = canDo(s, a);
+        if (!string.IsNullOrEmpty(why)) throw new GameError(why);
+        var p = s.players[s.current];
+        int me = s.current;
+        switch (a.type)
+        {
+            case "endTurn": endTurn(s); break;
+            case "move":
+            {
+                var u = unitById(s, a.unit)!;
+                int i = idx(s, a.x, a.y);
+                var left = reachable(s, u)[i];
+                u.moves = left; u.moved = true; u.fortified = 0; u.asleep = false; u.resting = false; u.guard = false;
+                enter(s, u, i);
+                break;
+            }
+            case "attack": fightUnit(s, unitById(s, a.unit)!, unitById(s, a.target)!); break;
+            case "attackCity": fightCity(s, unitById(s, a.unit)!, cityById(s, a.city)!); break;
+            case "strike":
+            {
+                City c = cityById(s, a.city)!; Unit t = unitById(s, a.target)!;
+                var pv = previewStrike(s, c, t);
+                c.struck = true;
+                fought(s, c.owner, t.owner);
+                t.hp -= pv.toDefender;
+                if (t.hp <= 0) { removeUnit(s, t); if (!string.IsNullOrEmpty(t.roams)) roamerSlain(s, c.owner, t.x, t.y); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
+                break;
+            }
+            case "found":
+            {
+                var u = unitById(s, a.unit)!;
+                removeUnit(s, u);
+                var c = foundCity(s, u.owner, u.x, u.y);
+                pushLog(s, $"{c.name} founded", c.x, c.y, u.owner);
+                break;
+            }
+            case "work":
+            {
+                var u = unitById(s, a.unit)!;
+                int i = idx(s, u.x, u.y);
+                Tile t = s.tiles[i];
+                u.moves = 0; u.moved = true;
+                if (a.job == "repair") { t.pillaged = false; break; }
+                if (a.job == "road") t.road = true;
+                else if (a.job == "clear")
+                {
+                    if (t.feature == "forest")
+                    {
+                        var sorted = Js.Sorted(s.cities.Where((c) => c.owner == u.owner), (x, y) =>
+                        {
+                            double byDist = dist(s, x.x, x.y, u.x, u.y) - dist(s, y.x, y.y, u.x, u.y);
+                            return byDist != 0 ? byDist : x.id - y.id;
+                        });
+                        var near = sorted.Count > 0 ? sorted[0] : null;
+                        if (near != null && near.queue.Count > 0)
+                        {
+                            var key = itemKey(near.queue[0]);
+                            near.progress[key] = Math.Min(itemCost(s, near, near.queue[0]), near.progress.Get(key, 0) + 20);
+                        }
+                    }
+                    t.feature = null;
+                    if (t.improvement == "lumbercamp") { t.improvement = null; t.pillaged = false; }
+                }
+                else t.improvement = a.job;
+                u.charges = (u.charges ?? 1) - 1;
+                if (u.charges <= 0) removeUnit(s, u);
+                break;
+            }
+            case "pillage":
+            {
+                var u = unitById(s, a.unit)!;
+                var d = unitDef(s, u);
+                int i = idx(s, u.x, u.y);
+                var t = s.tiles[i];
+                t.pillaged = true;
+                if (!string.IsNullOrEmpty(t.quarter))
+                {
+                    var c = cityById(s, t.city!.Value)!;
+                    var q = c.quarters.FirstOrDefault((x) => idx(s, x.x, x.y) == i);
+                    if (q != null) q.pillaged = true;
+                }
+                u.hp = Math.Min(100, u.hp + 25);
+                fought(s, u.owner, tileOwner(s, t)!.Value);
+                if (d.freePillage) p.gold += 50; else { u.moves = 0; u.moved = true; }
+                break;
+            }
+            case "upgrade":
+            {
+                var u = unitById(s, a.unit)!;
+                var nd = unitDefFor(p.race, unitDef(s, u).upgradesTo!);
+                p.gold -= upgradeCost(s, u)!.Value;
+                if (nd.needs != null) foreach (var kv in nd.needs) p.stock[kv.Key] -= kv.Value;
+                u.type = nd.type; u.moves = 0; u.moved = true;
+                break;
+            }
+            case "promote":
+            {
+                var u = unitById(s, a.unit)!;
+                u.promos.Add(a.promo!);
+                u.hp = Math.Min(100, u.hp + 50);
+                break;
+            }
+            case "disband": { removeUnit(s, unitById(s, a.unit)!, true); checkEliminated(s, s.current); break; }
+            case "sleep": { var u = unitById(s, a.unit)!; u.asleep = true; u.exploring = false; u.resting = false; if (a.guard) u.guard = true; else u.guard = false; break; }
+            case "wake": { var u = unitById(s, a.unit)!; u.asleep = false; u.resting = false; u.guard = false; break; }
+            case "rest": { var u = unitById(s, a.unit)!; u.asleep = true; u.resting = true; u.guard = true; u.exploring = false; break; }
+            case "explore": { var u = unitById(s, a.unit)!; if (a.on) { u.exploring = true; u.asleep = false; u.resting = false; u.guard = false; } else u.exploring = false; break; }
+            case "cast":
+                castSpell(s, s.current, a.spell!, a.x, a.y);
+                // the list of players never changes length; an index loop sees what a for...of would
+                for (int k = 0; k < s.players.Count; k++) checkEliminated(s, s.players[k].id);
+                break;
+            case "queue":
+            {
+                var c = cityById(s, a.city)!;
+                var src = a.item!;
+                var item = src.kind == "quarter"
+                    ? new QueueItem { kind = src.kind, id = src.id, x = idx(s, src.x ?? 0, src.y ?? 0) % s.w, y = (int)Math.Floor(idx(s, src.x ?? 0, src.y ?? 0) / (double)s.w) }
+                    : new QueueItem { kind = src.kind, id = src.id, x = src.x, y = src.y };
+                if (a.front) c.queue.Insert(0, item); else c.queue.Add(item);
+                break;
+            }
+            case "unqueue": Js.Splice(cityById(s, a.city)!.queue, a.index, 1); break;
+            case "reorder":
+            {
+                var c = cityById(s, a.city)!;
+                var item = Js.Splice(c.queue, a.from, 1)[0];
+                c.queue.Insert(Math.Min(a.to, c.queue.Count), item);
+                break;
+            }
+            case "rush":
+            {
+                var c = cityById(s, a.city)!;
+                double cost = rushCost(s, c)!.Value;
+                if (a.mana) p.mana -= cost; else p.gold -= cost;
+                completeItem(s, c);
+                break;
+            }
+            case "focus": cityById(s, a.city)!.focus = a.focus!; break;
+            case "buyTile":
+            {
+                var c = cityById(s, a.city)!;
+                int i = idx(s, a.x, a.y);
+                p.gold -= tilePrice(s, c, i);
+                s.tiles[i].city = c.id;
+                break;
+            }
+            case "trade": proposeTrade(s, s.current, a.player, a.give!, a.get!); break;
+            case "deal": answerDeal(s, a.player, s.current, a.accept); break;
+            case "declareWar": declareWar(s, s.current, a.player); break;
+            case "peace": offerPeace(s, s.current, a.player); break;
+            case "answer":
+                if (a.accept) makePeace(s, s.current, a.player);
+                else
+                {
+                    foreach (var o in s.offers) if (o.from == a.player && o.to == s.current) o.refused = true;
+                    pushLog(s, "Your offer of peace was refused", null, null, a.player);
+                }
+                break;
+            case "gift": gift(s, s.current, cityById(s, a.city)!); break;
+            case "adopt":
+                p.culture -= policyCost(p.policies.Count);
+                p.policies.Add(a.policy!);
+                pushLog(s, $"Policy adopted: {POLICY_BY_ID[a.policy!].name}", null, null, s.current);
+                break;
+            case "govern":
+                p.government = a.government; p.govTurn = s.turn;
+                pushLog(s, $"Your realm is now a {GOVERNMENT_BY_ID[a.government!].name}", null, null, s.current);
+                break;
+            case "route": openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;
+            case "unroute": s.routes = s.routes.Where((r) => r.from != a.from).ToList(); break;
+            case "research":
+            {
+                var path = techPath(s, s.current, a.tech!);
+                p.research = path.Count > 0 ? path[0] : null; p.path = Js.Slice(path, 1);
+                break;
+            }
+        }
+        // anyone may have been handed a victory by this action; the actor is checked first, then the rest in turn order
+        for (int k = 0; k < s.players.Count && !s.over; k++) checkVictory(s, (me + k) % s.players.Count);
+        return s;
+    }
+}

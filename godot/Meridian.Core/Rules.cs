@@ -1,0 +1,385 @@
+// Port of src/engine/rules.ts
+//
+// Types chosen here:
+//   Occupancy  class { Dictionary<int, Unit> mil, civ; Dictionary<int, City> city }
+//   StepCost   class { double cost; bool stop } — stepCost returns it, or null where the TypeScript returns null
+//   Lines      List<(string, double)>  (the TypeScript's [string, number][])
+//   Preview    class with the TypeScript's fields
+//   reachable  Dictionary<int, double> in the TypeScript Map's insertion order
+//   visibleTiles  byte[] (Uint8Array): 1 for a visible tile
+namespace Meridian.Core;
+
+public class Occupancy
+{
+    public Dictionary<int, Unit> mil = new();
+    public Dictionary<int, Unit> civ = new();
+    public Dictionary<int, City> city = new();
+}
+
+/// The result of stepCost. `Value` and `HasValue` let callers written against a nullable tuple read it too.
+public class StepCost
+{
+    public double cost;
+    public bool stop;
+    public StepCost(double cost, bool stop) { this.cost = cost; this.stop = stop; }
+    public StepCost Value => this;
+    public bool HasValue => true;
+    public void Deconstruct(out double cost, out bool stop) { cost = this.cost; stop = this.stop; }
+}
+
+public class Preview
+{
+    public double toDefender;
+    public double toAttacker;
+    public double attStr;
+    public double defStr;
+    public List<(string, double)> attLines = new();
+    public List<(string, double)> defLines = new();
+    public bool ranged;
+    public bool kills;
+    public bool dies;
+}
+
+public static partial class Engine
+{
+    // ---------- occupancy ----------
+    public static Occupancy occupancy(State s)
+    {
+        var o = new Occupancy();
+        foreach (var u in s.units) (isCivilian(u) ? o.civ : o.mil)[idx(s, u.x, u.y)] = u;
+        foreach (var c in s.cities) o.city[idx(s, c.x, c.y)] = c;
+        return o;
+    }
+
+    // ---------- movement ----------
+    /// True when a land unit standing on this tile is carried by boats.
+    public static bool embarksOn(State s, Unit u, UnitDef d, Tile t)
+    {
+        if (d.cls == "naval" || d.flying || !isWater(t)) return false;
+        return !(ruleOf(s, u.owner) == "amphibious" && t.terrain == "coast");
+    }
+    static bool exertsZoc(UnitDef d) => d.cls == "melee" || d.cls == "anticav" || d.cls == "cavalry";
+    static bool ignoresZoc(UnitDef d) => d.cls == "cavalry" || d.cls == "scout" || d.cls == "naval" || d.flying;
+
+    /// Cost for a unit to step between two neighbouring tiles, or null if it cannot. `stop` ends the move there.
+    public static StepCost? stepCost(State s, Unit u, UnitDef d, int fromI, int toI)
+    {
+        Tile t = s.tiles[toI], f = s.tiles[fromI];
+        if (d.flying) return new StepCost(1, false);
+        if (d.cls == "naval")
+        {
+            if (!isWater(t)) return null;
+            if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return null;
+            return new StepCost(1, false);
+        }
+        var rule = ruleOf(s, u.owner);
+        bool wasAfloat = embarksOn(s, u, d, f);
+        if (isWater(t))
+        {
+            if (!embarksOn(s, u, d, t)) return new StepCost(1, wasAfloat);
+            if (!hasTech(s, u.owner, "sailing")) return null;
+            if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return null;
+            return new StepCost(1, !wasAfloat);
+        }
+        if (t.terrain == "mountain") return rule == "mountains" ? new StepCost(3, wasAfloat) : null;
+        double cost = 1;
+        bool scout = d.cls == "scout";
+        if (t.feature == "forest" && !scout) cost = 2;
+        if (t.hills && !scout) cost = 2;
+        if (t.feature == "marsh" && rule != "amphibious") cost = 2;
+        if (t.road && f.road) cost = 0.5;
+        bool river = t.river && !f.river && !t.road;
+        return new StepCost(cost, wasAfloat || river);
+    }
+
+    /// Tiles a unit can end its move on this turn, with the move points it would have left.
+    public static Dictionary<int, double> reachable(State s, Unit u, Occupancy? occ = null)
+    {
+        occ ??= occupancy(s);
+        var d = unitDef(s, u);
+        var @out = new Dictionary<int, double>();
+        if (u.moves <= 0) return @out;
+        bool civ = isCivilian(u);
+        int start = idx(s, u.x, u.y);
+        var best = new Dictionary<int, double> { [start] = u.moves };
+        var open = new List<int> { start };
+        while (open.Count > 0)
+        {
+            int bi = 0;
+            for (int k = 1; k < open.Count; k++) if (best[open[k]] > best[open[bi]]) bi = k;
+            int cur = open[bi];
+            open.RemoveAt(bi);
+            double left = best[cur];
+            if (left <= 0) continue;
+            foreach (int n in neighbors(s, cur))
+            {
+                var step = stepCost(s, u, d, cur, n);
+                if (step == null) continue;
+                occ.mil.TryGetValue(n, out Unit? em);
+                occ.civ.TryGetValue(n, out Unit? ec);
+                occ.city.TryGetValue(n, out City? city);
+                if (city != null && city.owner != u.owner) continue;
+                if (em != null && em.owner != u.owner) continue;
+                bool stop = step.stop;
+                bool canStop = civ ? ec == null : em == null;
+                if (ec != null && ec.owner != u.owner)
+                {
+                    if (civ || embarksOn(s, u, d, s.tiles[n]) || !hostile(s, u.owner, ec.owner)) continue;
+                    stop = true; // capturing a civilian ends the move
+                }
+                if (!stop && !ignoresZoc(d))
+                {
+                    foreach (int z in neighbors(s, n))
+                    {
+                        occ.mil.TryGetValue(z, out Unit? o);
+                        if (o != null && hostile(s, o.owner, u.owner) && !o.embarked && exertsZoc(unitDef(s, o))) { stop = true; break; }
+                    }
+                }
+                double after = stop ? 0 : Math.Max(0, left - step.cost);
+                if (after > (best.TryGetValue(n, out double bn) ? bn : -1))
+                {
+                    bool fresh = !best.ContainsKey(n);
+                    best[n] = after;
+                    if (canStop) @out[n] = after;
+                    if (after > 0 && (fresh || !open.Contains(n))) open.Add(n);
+                }
+            }
+        }
+        // out.delete(start): copied without it, so the result still iterates in insertion order
+        if (!@out.ContainsKey(start)) return @out;
+        var res = new Dictionary<int, double>();
+        foreach (var kv in @out) if (kv.Key != start) res[kv.Key] = kv.Value;
+        return res;
+    }
+
+    // ---------- sight ----------
+    public static int unitSight(State s, Unit u)
+    {
+        return (int)(unitDef(s, u).sight + promoSum(u, "sight"));
+    }
+    /// 1 for every tile the player can see right now.
+    public static byte[] visibleTiles(State s, int pid)
+    {
+        var v = new byte[s.w * s.h];
+        foreach (var u in s.units) if (u.owner == pid) foreach (int i in within(s, u.x, u.y, unitSight(s, u))) v[i] = 1;
+        foreach (var c in s.cities) if (c.owner == pid) foreach (int i in within(s, c.x, c.y, 3)) v[i] = 1;
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            var t = s.tiles[i];
+            if (t.city != null && v[i] == 0 && tileOwner(s, t) == pid) v[i] = 1;
+        }
+        return v;
+    }
+    public static bool tileVisibleTo(State s, int pid, int i)
+    {
+        if (tileOwner(s, s.tiles[i]) == pid) return true;
+        int x = i % s.w, y = i / s.w;
+        foreach (var u in s.units) if (u.owner == pid && dist(s, u.x, u.y, x, y) <= unitSight(s, u)) return true;
+        foreach (var c in s.cities) if (c.owner == pid && dist(s, c.x, c.y, x, y) <= 3) return true;
+        return false;
+    }
+    /// True if any of the player's units or cities is within r of the tile.
+    public static bool presenceNear(State s, int pid, int i, int r)
+    {
+        int x = i % s.w, y = i / s.w;
+        foreach (var u in s.units) if (u.owner == pid && dist(s, u.x, u.y, x, y) <= r) return true;
+        foreach (var c in s.cities) if (c.owner == pid && dist(s, c.x, c.y, x, y) <= r) return true;
+        return false;
+    }
+    public static bool canSeeUnit(State s, int pid, Unit u)
+    {
+        if (u.owner == pid) return true;
+        int i = idx(s, u.x, u.y);
+        if (!tileVisibleTo(s, pid, i)) return false;
+        var d = unitDef(s, u);
+        if (d.hidden == "always" || (d.hidden == "forest" && s.tiles[i].feature == "forest")) return presenceNear(s, pid, i, 1);
+        return true;
+    }
+    /// Halfling cities, quarters and improvements are seen only from within 2 tiles.
+    public static bool detailHidden(State s, int pid, int i)
+    {
+        int? o = tileOwner(s, s.tiles[i]);
+        if (o == null || o == pid || o == NEUTRAL) return false;
+        return ruleOf(s, o.Value) == "hidden" && !presenceNear(s, pid, i, 2);
+    }
+    public static void markExplored(State s, int pid, int x, int y, int r)
+    {
+        var e = s.players[pid].explored;
+        foreach (int i in within(s, x, y, r)) e[i] = 1;
+    }
+
+    // ---------- combat ----------
+    public static double damage(double diff) => Math.Max(1, Js.Round(30 * Math.Pow(1.04, diff)));
+    static double sum(List<(string, double)> l)
+    {
+        double n = 0;
+        foreach (var x in l) n = n + x.Item2;
+        return n;
+    }
+    static double wounded(double hp) => -Math.Floor((100 - hp) / 10);
+
+    public static int unitRange(State s, Unit u) { var d = unitDef(s, u); return d.ranged > 0 ? (int)(d.range + promoSum(u, "range")) : 1; }
+    public static bool isRangedAttacker(UnitDef d) => d.ranged > 0;
+
+    /// A hero's own level, and a Warlord standing beside a soldier.
+    static void heroLines(State s, Unit u, UnitDef d, Action<string, double> push)
+    {
+        if (d.hero) push("Hero level", HERO_LEVEL_STRENGTH * levelEarned(u));
+        double aura = 0;
+        foreach (var o in s.units) if (o != u && o.owner == u.owner && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.Max(aura, unitDef(s, o).aura ?? 0);
+        push("Warlord nearby", aura);
+    }
+    /// The TypeScript's `target` object is passed as its fields: i, unit, def, city.
+    static List<(string, double)> attackLines(State s, Unit a, UnitDef ad, int targetI, Unit? targetUnit = null, UnitDef? targetDef = null, City? targetCity = null)
+    {
+        var l = new List<(string, double)> { (ad.name, ad.ranged > 0 ? ad.ranged : ad.strength) };
+        Action<string, double> push = (label, n) => { if (n != 0 && !double.IsNaN(n)) l.Add((label, n)); };
+        push("Wounded", wounded(a.hp));
+        heroLines(s, a, ad, push);
+        if (hasPolicy(s, a.owner, "discipline") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Discipline", 3);
+        if (ruleOf(s, a.owner) == "hidden") push("Halfling", -3);
+        push("Promotions", promoSum(a, "attack") + (targetCity != null ? promoSum(a, "vsCity") : promoSum(a, "vsUnits"))
+            + (targetUnit != null && targetUnit.hp < 100 ? promoSum(a, "vsWounded") : 0));
+        if ((ad.forestBonus ?? 0) != 0 && s.tiles[idx(s, a.x, a.y)].feature == "forest") push("In forest", ad.forestBonus!.Value);
+        if (targetDef != null && ad.cls == "anticav" && targetDef.cls == "cavalry") push("Against cavalry", 10);
+        if (targetUnit != null && ad.cls == "siege") push("Siege engine against a unit", -17);
+        if (targetCity != null && ad.ranged > 0 && ad.cls != "siege") push("Ranged against a city", -17);
+        double flank = 0;
+        foreach (int n in neighbors(s, targetI))
+            foreach (var o in s.units) if (o != a && o.owner == a.owner && !isCivilian(o) && idx(s, o.x, o.y) == n) flank += 2;
+        push("Flanking", flank);
+        return l;
+    }
+    /// The TypeScript's `a` object is passed as its fields: ranged, def, fromI.
+    static List<(string, double)> defenceLines(State s, Unit d, UnitDef dd, bool aRanged, UnitDef? aDef = null, int? aFromI = null)
+    {
+        int i = idx(s, d.x, d.y);
+        var t = s.tiles[i];
+        if (d.embarked) return new List<(string, double)> { ("Embarked", EMBARKED_STRENGTH) };
+        var l = new List<(string, double)> { (dd.name, dd.strength) };
+        Action<string, double> push = (label, n) => { if (n != 0 && !double.IsNaN(n)) l.Add((label, n)); };
+        push("Wounded", wounded(d.hp));
+        heroLines(s, d, dd, push);
+        if (hasPolicy(s, d.owner, "discipline") && tileOwner(s, t) == d.owner) push("Discipline", 3);
+        if (ruleOf(s, d.owner) == "hidden") push("Halfling", -3);
+        if (aDef?.cls != "arcane" && (!string.IsNullOrEmpty(t.feature) || t.hills)) push("Rough ground", 3);
+        if (!aRanged && aFromI != null && t.river && !s.tiles[aFromI.Value].river) push("Behind a river", 5);
+        push("Fortified", d.fortified * 3);
+        push("Promotions", promoSum(d, "defend") + (aRanged ? promoSum(d, "vsRanged") : 0));
+        if ((dd.defendBonus ?? 0) != 0) push(dd.name, dd.defendBonus!.Value);
+        if ((dd.forestBonus ?? 0) != 0 && t.feature == "forest") push("In forest", dd.forestBonus!.Value);
+        if (dd.cls == "anticav" && aDef?.cls == "cavalry") push("Against cavalry", 10);
+        return l;
+    }
+
+    public static Preview previewAttack(State s, Unit a, Unit d)
+    {
+        UnitDef ad = unitDef(s, a), dd = unitDef(s, d);
+        bool ranged = isRangedAttacker(ad);
+        var attLines = attackLines(s, a, ad, idx(s, d.x, d.y), targetUnit: d, targetDef: dd);
+        var defLines = defenceLines(s, d, dd, ranged, aDef: ad, aFromI: idx(s, a.x, a.y));
+        double attStr = sum(attLines), defStr = sum(defLines);
+        double toDefender = damage(attStr - defStr);
+        double toAttacker = ranged ? 0 : damage(defStr - attStr);
+        bool kills = toDefender >= d.hp;
+        return new Preview { toDefender = toDefender, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = kills, dies = !kills && toAttacker >= a.hp };
+    }
+
+    public static List<(string, double)> cityStrength(State s, City c)
+    {
+        var l = new List<(string, double)>();
+        var g = s.units.FirstOrDefault((u) => u.x == c.x && u.y == c.y && !isCivilian(u) && u.owner == c.owner);
+        double own = 10 + 2 * c.size;
+        if (g != null)
+        {
+            double gs = unitDef(s, g).strength + wounded(g.hp);
+            if (gs > own) { l.Add(($"Garrison: {unitDef(s, g).name}", gs)); if (c.dark) l.Add(("Dark stone", 15)); return l; }
+        }
+        l.Add(($"{c.name} (size {Js.Str(c.size)})", own));
+        if (c.dark) l.Add(("Dark stone", 15));
+        return l;
+    }
+    public static Preview previewCityAttack(State s, Unit a, City c)
+    {
+        var ad = unitDef(s, a);
+        bool ranged = isRangedAttacker(ad);
+        var attLines = attackLines(s, a, ad, idx(s, c.x, c.y), targetCity: c);
+        var defLines = cityStrength(s, c);
+        double attStr = sum(attLines), defStr = sum(defLines);
+        double toDefender = Math.Min(c.hp, damage(attStr - defStr));
+        double toAttacker = ranged ? 0 : damage(defStr - attStr);
+        bool dies = toAttacker >= a.hp;
+        return new Preview { toDefender = toDefender, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = !ranged && !dies && toDefender >= c.hp, dies = dies };
+    }
+    public static double strikeStrength(State s, City c) => Math.Max(15, c.bestRanged) + (hasTech(s, c.owner, "ballistics") ? 10 : 0);
+    public static bool canStrike(City c) => c.buildings.Contains("walls") && !c.struck;
+    public static Preview previewStrike(State s, City c, Unit d)
+    {
+        var dd = unitDef(s, d);
+        var attLines = new List<(string, double)> { ($"{c.name} walls", strikeStrength(s, c)) };
+        var defLines = defenceLines(s, d, dd, true);
+        double attStr = sum(attLines), defStr = sum(defLines);
+        double toDefender = damage(attStr - defStr);
+        return new Preview { toDefender = toDefender, toAttacker = 0, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = true, kills = toDefender >= d.hp, dies = false };
+    }
+
+    /// Why this unit cannot attack that unit, or null.
+    public static string? attackBlock(State s, Unit a, Unit d)
+    {
+        var ad = unitDef(s, a);
+        if (a.owner == d.owner) return "That is your own unit";
+        if (!hostile(s, a.owner, d.owner)) return "You are at peace: declare war first";
+        if (isCivilian(a)) return "Civilians cannot attack";
+        if (isCivilian(d)) return "Move onto a civilian to capture it";
+        if (a.embarked) return "Embarked units cannot attack";
+        if (a.attacksLeft <= 0) return "Already attacked this turn";
+        int ai = idx(s, a.x, a.y), di = idx(s, d.x, d.y);
+        if (cityAtI(s, di) != null) return "Attack the city instead";
+        if (!canSeeUnit(s, a.owner, d)) return "Target is not visible";
+        int range = distI(s, ai, di);
+        if (isRangedAttacker(ad))
+        {
+            if (range > unitRange(s, a)) return "Out of range";
+            if (ad.cls == "siege" && !ad.moveAndFire && a.moved) return "Siege engines cannot move and fire";
+            return null;
+        }
+        if (a.moves <= 0) return "No moves left";
+        if (range != 1) return "Not adjacent";
+        if (stepCost(s, a, ad, ai, di) == null) return "Cannot reach that ground";
+        if (embarksOn(s, a, ad, s.tiles[di])) return "Cannot attack onto water";
+        return null;
+    }
+    public static string? cityAttackBlock(State s, Unit a, City c)
+    {
+        var ad = unitDef(s, a);
+        if (a.owner == c.owner) return "That is your own city";
+        if (!hostile(s, a.owner, c.owner)) return "You are at peace: declare war first";
+        if (isCivilian(a)) return "Civilians cannot attack";
+        if (a.embarked) return "Embarked units cannot attack";
+        if (a.attacksLeft <= 0) return "Already attacked this turn";
+        int range = dist(s, a.x, a.y, c.x, c.y);
+        if (isRangedAttacker(ad))
+        {
+            if (range > unitRange(s, a)) return "Out of range";
+            if (ad.cls == "siege" && !ad.moveAndFire && a.moved) return "Siege engines cannot move and fire";
+            if (c.hp <= 0) return "The city has no defences left: take it with a melee unit";
+            return null;
+        }
+        if (a.moves <= 0) return "No moves left";
+        if (range != 1) return "Not adjacent";
+        if (ad.cls == "naval") return "Ships cannot storm a city";
+        return null;
+    }
+    public static string? strikeBlock(State s, City c, Unit d)
+    {
+        if (!c.buildings.Contains("walls")) return "The city has no walls";
+        if (c.struck) return "The city has already struck this turn";
+        if (d.owner == c.owner) return "That is your own unit";
+        if (!hostile(s, c.owner, d.owner)) return "You are at peace: declare war first";
+        if (isCivilian(d)) return "Not a military unit";
+        if (dist(s, c.x, c.y, d.x, d.y) > 2) return "Out of range";
+        if (cityAtI(s, idx(s, d.x, d.y)) != null) return "Cannot strike a unit inside a city";
+        if (!canSeeUnit(s, c.owner, d)) return "Target is not visible";
+        return null;
+    }
+}

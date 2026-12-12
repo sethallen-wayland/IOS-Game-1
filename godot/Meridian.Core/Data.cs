@@ -1,0 +1,770 @@
+// Port of src/engine/data.ts: the definition tables of the rules.
+//
+// Definition classes (fields and C# types). String unions are `string`. `Yields` = JsMap<double> with the keys
+// food, production, gold, lore, culture, mana (a Partial<Yields> holds only the keys written; read with .Get(k, 0)).
+//
+// TechDef        id string, name string, tier int, requires List<string>, unlocks string
+// ImprovementDef id string, name string, tech string, yields JsMap<double>, housing double?
+// UnitDef        type string, name string, cls string, tier int, cost double, strength double, ranged double,
+//                range int, move int, sight int, tech string?, needs JsMap<double>?, manaCost double?, upkeep double,
+//                manaUpkeep double?, upgradesTo string?, attacks int?, flying bool, moveAndFire bool,
+//                hidden string? ("always" | "forest"), forestBonus double?, defendBonus double?, killHeal double?,
+//                wetHeal double?, freePillage bool, hero bool, aura double?, manaGift double?, cheapSpells bool,
+//                delver bool, canPillage bool, note string?
+// UnitOverride   (a race's Partial<UnitDef> & { name, note }) name string, note string, and every other UnitDef
+//                field except type and tech as a nullable: cls string?, tier int?, cost double?, strength double?,
+//                ranged double?, range int?, move int?, sight int?, needs JsMap<double>? (non-null, even empty,
+//                replaces), manaCost double?, upkeep double?, manaUpkeep double?, upgradesTo string?, attacks int?,
+//                flying bool?, moveAndFire bool?, hidden string?, forestBonus double?, defendBonus double?,
+//                killHeal double?, wetHeal double?, freePillage bool?, hero bool?, aura double?, manaGift double?,
+//                cheapSpells bool?, delver bool?, canPillage bool?
+// PromoDef       id string, name string, desc string, attack double?, defend double?, vsRanged double?,
+//                vsCity double?, vsWounded double?, vsUnits double?, move int?, range int?, sight int?, heal double?
+//                + double? Num(string key): the numeric field of that name, null if absent or not numeric
+// SpellDef       id string, name string, tech string, cost double, target string, desc string
+// GovernmentDef  id string, name string, desc string
+// PolicyDef      id string, name string, desc string
+// WonderDef      id string, name string, cost double, tech string, yields JsMap<double>, desc string,
+//                housing double?, coastal bool, mountain bool
+// StateKindDef   name string, friend string, ally string
+// QuarterDef     id string, name string, cost double, tech string, @base JsMap<double>, yieldKey string?,
+//                adjacency string
+// BuildingDef    id string, name string, cost double, tech string, quarter string?, after string?,
+//                yields JsMap<double>?, housing double?, contentment double?, upkeep double, desc string,
+//                needsRiver bool, needsMountain bool
+// RaceBuilding   (a race's { replaces, name, desc } & Partial<BuildingDef>) replaces string, name string,
+//                desc string, cost double?, tech string?, quarter string?, after string?, yields JsMap<double>?,
+//                housing double?, contentment double?, upkeep double?, needsRiver bool?, needsMountain bool?
+// RaceDef        id string, name string, adjective string, color string, ink string, free bool, rule string
+//                (RaceRule), ruleText string, units JsMap<UnitOverride>, building RaceBuilding, cities List<string>
+// MapSizeDef     w int, h int, players int, towns int, turns int, name string
+//
+// Tables: Record<...> tables are JsMap<T> in the TypeScript's key order; arrays are List<T>.
+// TECH_COST is SortedDictionary<int, double> (tier -> cost).
+namespace Meridian.Core;
+
+public class TechDef
+{
+    public string id = "";
+    public string name = "";
+    public int tier;
+    public List<string> requires = new();
+    public string unlocks = "";
+}
+
+public class ImprovementDef
+{
+    public string id = "";
+    public string name = "";
+    public string tech = "";
+    public JsMap<double> yields = new();
+    public double? housing;
+}
+
+public class UnitDef
+{
+    public string type = "";
+    public string name = "";
+    public string cls = "";
+    public int tier;
+    public double cost;
+    public double strength;
+    public double ranged;
+    public int range;
+    public int move;
+    public int sight;
+    public string? tech;
+    public JsMap<double>? needs;
+    public double? manaCost;
+    public double upkeep;
+    public double? manaUpkeep;
+    public string? upgradesTo;
+    public int? attacks;
+    // special traits used by unique units
+    public bool flying;
+    public bool moveAndFire;
+    /// "always" or "forest".
+    public string? hidden;
+    public double? forestBonus;
+    public double? defendBonus;
+    public double? killHeal;
+    public double? wetHeal;
+    public bool freePillage;
+    /// A hero: limited in number, returns after falling, carries artifacts, +4 strength per level.
+    public bool hero;
+    /// Hero: adjacent friendly soldiers fight at this much more strength.
+    public double? aura;
+    /// Hero: mana each turn.
+    public double? manaGift;
+    /// Hero: spells cost a quarter less.
+    public bool cheapSpells;
+    /// Hero: draws twice from a ruin.
+    public bool delver;
+    public bool canPillage;
+    public string? note;
+
+    /// { ...this }
+    public UnitDef Copy() => (UnitDef)MemberwiseClone();
+}
+
+/// A race's changes to a unit: Partial<UnitDef> & { name, note }. A null field leaves the base value.
+public class UnitOverride
+{
+    public string name = "";
+    public string note = "";
+    public string? cls;
+    public int? tier;
+    public double? cost;
+    public double? strength;
+    public double? ranged;
+    public int? range;
+    public int? move;
+    public int? sight;
+    /// Not null (even when empty) replaces the base needs.
+    public JsMap<double>? needs;
+    public double? manaCost;
+    public double? upkeep;
+    public double? manaUpkeep;
+    public string? upgradesTo;
+    public int? attacks;
+    public bool? flying;
+    public bool? moveAndFire;
+    public string? hidden;
+    public double? forestBonus;
+    public double? defendBonus;
+    public double? killHeal;
+    public double? wetHeal;
+    public bool? freePillage;
+    public bool? hero;
+    public double? aura;
+    public double? manaGift;
+    public bool? cheapSpells;
+    public bool? delver;
+    public bool? canPillage;
+}
+
+public class PromoDef
+{
+    public string id = "";
+    public string name = "";
+    public string desc = "";
+    public double? attack;
+    public double? defend;
+    public double? vsRanged;
+    public double? vsCity;
+    public double? vsWounded;
+    public double? vsUnits;
+    public int? move;
+    public int? range;
+    public int? sight;
+    public double? heal;
+
+    /// def[key] for a numeric key: null if the field is absent or is not a number.
+    public double? Num(string key) => key switch
+    {
+        "attack" => attack,
+        "defend" => defend,
+        "vsRanged" => vsRanged,
+        "vsCity" => vsCity,
+        "vsWounded" => vsWounded,
+        "vsUnits" => vsUnits,
+        "move" => move,
+        "range" => range,
+        "sight" => sight,
+        "heal" => heal,
+        _ => null,
+    };
+}
+
+public class SpellDef
+{
+    public string id = "";
+    public string name = "";
+    public string tech = "";
+    public double cost;
+    /// ownUnit | enemyUnit | roamer | ownCity | tile.
+    public string target = "";
+    public string desc = "";
+}
+
+public class GovernmentDef { public string id = ""; public string name = ""; public string desc = ""; }
+public class PolicyDef { public string id = ""; public string name = ""; public string desc = ""; }
+
+public class WonderDef
+{
+    public string id = "";
+    public string name = "";
+    public double cost;
+    public string tech = "";
+    public JsMap<double> yields = new();
+    public string desc = "";
+    public double? housing;
+    public bool coastal;
+    public bool mountain;
+}
+
+public class StateKindDef { public string name = ""; public string friend = ""; public string ally = ""; }
+
+public class QuarterDef
+{
+    public string id = "";
+    public string name = "";
+    public double cost;
+    public string tech = "";
+    public JsMap<double> @base = new();
+    public string? yieldKey;
+    public string adjacency = "";
+}
+
+public class BuildingDef
+{
+    public string id = "";
+    public string name = "";
+    public double cost;
+    public string tech = "";
+    public string? quarter;
+    public string? after;
+    public JsMap<double>? yields;
+    public double? housing;
+    public double? contentment;
+    public double upkeep;
+    public string desc = "";
+    public bool needsRiver;
+    public bool needsMountain;
+
+    /// { ...this }
+    public BuildingDef Copy() => (BuildingDef)MemberwiseClone();
+}
+
+/// A race's unique building: { replaces, name, desc } & Partial<BuildingDef>. A null field leaves the base value.
+public class RaceBuilding
+{
+    public string replaces = "";
+    public string name = "";
+    public string desc = "";
+    public double? cost;
+    public string? tech;
+    public string? quarter;
+    public string? after;
+    public JsMap<double>? yields;
+    public double? housing;
+    public double? contentment;
+    public double? upkeep;
+    public bool? needsRiver;
+    public bool? needsMountain;
+}
+
+public class RaceDef
+{
+    public string id = "";
+    public string name = "";
+    public string adjective = "";
+    public string color = "";
+    public string ink = "";
+    public bool free;
+    /// RaceRule: quarters | forest | mountains | restless | manaUpkeep | amphibious | hidden | flight.
+    public string rule = "";
+    public string ruleText = "";
+    public JsMap<UnitOverride> units = new();
+    public RaceBuilding building = new();
+    public List<string> cities = new();
+}
+
+public class MapSizeDef { public int w; public int h; public int players; public int towns; public int turns; public string name = ""; }
+
+public static partial class Engine
+{
+    // Helpers for writing the tables (not in the TypeScript): an object literal of numbers, and Object.fromEntries.
+    static JsMap<double> dataNums(params (string k, double v)[] kv)
+    {
+        var m = new JsMap<double>();
+        foreach (var (k, v) in kv) m[k] = v;
+        return m;
+    }
+    static JsMap<string> dataStrings(params (string k, string v)[] kv)
+    {
+        var m = new JsMap<string>();
+        foreach (var (k, v) in kv) m[k] = v;
+        return m;
+    }
+    static JsMap<T> dataById<T>(IEnumerable<T> items, Func<T, string> id)
+    {
+        var m = new JsMap<T>();
+        foreach (var x in items) m[id(x)] = x;
+        return m;
+    }
+
+    // ---------- techs ----------
+    static TechDef t(string id, string name, int tier, string[] requires, string unlocks) =>
+        new TechDef { id = id, name = name, tier = tier, requires = requires.ToList(), unlocks = unlocks };
+    public static readonly List<TechDef> TECH_LIST = new()
+    {
+        t("farming", "Farming", 1, new string[] { }, "Farms"),
+        t("herding", "Herding", 1, new string[] { }, "Pastures; reveals horses"),
+        t("mining", "Mining", 1, new string[] { }, "Mines and quarries"),
+        t("foraging", "Foraging", 1, new string[] { }, "Camps on game"),
+        t("sailing", "Sailing", 1, new string[] { }, "Fishing boats; units may embark"),
+        t("runes", "Runes", 1, new string[] { }, "Academy quarter"),
+        t("woodcraft", "Woodcraft", 1, new string[] { }, "Lumber camps; clearing forest and marsh"),
+        t("rites", "Rites", 1, new string[] { }, "Sanctum quarter; reveals crystal; crystal wells"),
+        t("bronze", "Bronze", 2, new[] { "mining" }, "Spearman; Forge quarter; reveals iron"),
+        t("archery", "Archery", 2, new[] { "foraging" }, "Archer"),
+        t("masonry", "Masonry", 2, new[] { "mining" }, "Walls"),
+        t("trade", "Trade", 2, new[] { "farming" }, "Market quarter; plantations"),
+        t("riding", "Riding", 2, new[] { "herding" }, "Horseman"),
+        t("storytelling", "Storytelling", 2, new[] { "runes" }, "Plaza quarter; Monument"),
+        t("shipbuilding", "Shipbuilding", 2, new[] { "sailing" }, "Harbour quarter; Galley"),
+        t("irrigation", "Irrigation", 2, new[] { "farming" }, "Granary; Watermill"),
+        t("ironworking", "Iron Working", 3, new[] { "bronze" }, "Swordsman"),
+        t("engineering", "Engineering", 3, new[] { "masonry" }, "Catapult; Aqueduct; roads"),
+        t("guilds", "Guilds", 3, new[] { "trade" }, "Bazaar; Workshop"),
+        t("scholarship", "Scholarship", 3, new[] { "runes" }, "Library"),
+        t("enchanting", "Enchanting", 3, new[] { "rites" }, "Mage; Shrine"),
+        t("drill", "Drill", 3, new[] { "bronze" }, "Garrison quarter; Barracks"),
+        t("cartography", "Cartography", 3, new[] { "shipbuilding" }, "Ocean travel; Lighthouse"),
+        t("brewing", "Brewing", 3, new[] { "irrigation" }, "Tavern"),
+        t("steel", "Steel", 4, new[] { "ironworking", "riding" }, "Knight; Armoury"),
+        t("siegecraft", "Siegecraft", 4, new[] { "engineering" }, "Trebuchet"),
+        t("crossbows", "Crossbows", 4, new[] { "archery", "engineering" }, "Crossbowman; Ranger"),
+        t("banking", "Banking", 4, new[] { "guilds" }, "Counting house"),
+        t("academies", "Academies", 4, new[] { "scholarship" }, "College"),
+        t("starmetal", "Starmetal", 4, new[] { "ironworking" }, "Reveals starmetal"),
+        t("navigation", "Navigation", 4, new[] { "cartography" }, "Warship"),
+        t("theatre", "Theatre", 4, new[] { "storytelling", "brewing" }, "Theatre"),
+        t("plate", "Plate", 5, new[] { "steel", "starmetal" }, "Champion"),
+        t("arcana", "Arcana", 5, new[] { "academies", "enchanting" }, "Archmage; Spire"),
+        t("foundries", "Foundries", 5, new[] { "steel", "banking" }, "Foundry"),
+        t("greathalls", "Great Halls", 5, new[] { "theatre" }, "Great hall"),
+        t("ballistics", "Ballistics", 5, new[] { "siegecraft" }, "Stronger city strikes"),
+        t("admiralty", "Admiralty", 5, new[] { "navigation" }, "Shipyard; Man-of-war"),
+        t("tactics", "Tactics", 5, new[] { "drill", "steel" }, "Pikeman"),
+        t("loreofages", "Lore of Ages", 5, new[] { "academies" }, "+10% lore"),
+    };
+    public static readonly JsMap<TechDef> TECHS = dataById(TECH_LIST, x => x.id);
+    public static readonly SortedDictionary<int, double> TECH_COST = new() { [1] = 25, [2] = 60, [3] = 120, [4] = 200, [5] = 300 };
+
+    // ---------- terrain, resources, improvements ----------
+    public static JsMap<double> zeroYields() => dataNums(("food", 0), ("production", 0), ("gold", 0), ("lore", 0), ("culture", 0), ("mana", 0));
+
+    public static readonly JsMap<string> RESOURCE_KIND = dataStrings(
+        ("grain", "bonus"), ("game", "bonus"), ("fish", "bonus"), ("stone", "bonus"),
+        ("gems", "luxury"), ("silk", "luxury"), ("wine", "luxury"), ("spice", "luxury"), ("pearls", "luxury"), ("incense", "luxury"),
+        ("horses", "strategic"), ("iron", "strategic"), ("starmetal", "strategic"), ("crystal", "strategic"));
+    public static readonly JsMap<string> RESOURCE_NAME = dataStrings(
+        ("grain", "Grain"), ("game", "Game"), ("fish", "Fish"), ("stone", "Stone"), ("gems", "Gems"), ("silk", "Silk"), ("wine", "Wine"), ("spice", "Spice"),
+        ("pearls", "Pearls"), ("incense", "Incense"), ("horses", "Horses"), ("iron", "Iron"), ("starmetal", "Starmetal"), ("crystal", "Crystal"));
+    /// Tech needed before a resource can be seen and used.
+    public static readonly JsMap<string> RESOURCE_REVEAL = dataStrings(("horses", "herding"), ("iron", "bronze"), ("starmetal", "starmetal"), ("crystal", "rites"));
+    public static readonly List<string> STRATEGICS = new() { "horses", "iron", "starmetal" };
+    public const double STOCK_CAP = 20;
+
+    public static readonly JsMap<ImprovementDef> IMPROVEMENTS = dataById(new ImprovementDef[]
+    {
+        new() { id = "farm", name = "Farm", tech = "farming", yields = dataNums(("food", 1)), housing = 0.5 },
+        new() { id = "mine", name = "Mine", tech = "mining", yields = dataNums(("production", 1)) },
+        new() { id = "lumbercamp", name = "Lumber camp", tech = "woodcraft", yields = dataNums(("production", 1)) },
+        new() { id = "pasture", name = "Pasture", tech = "herding", yields = dataNums(("production", 1)), housing = 0.5 },
+        new() { id = "camp", name = "Camp", tech = "foraging", yields = dataNums(("food", 1), ("gold", 1)) },
+        new() { id = "quarry", name = "Quarry", tech = "mining", yields = dataNums(("production", 1), ("gold", 1)) },
+        new() { id = "plantation", name = "Plantation", tech = "trade", yields = dataNums(("gold", 2)) },
+        new() { id = "boats", name = "Fishing boats", tech = "sailing", yields = dataNums(("food", 1)), housing = 0.5 },
+        new() { id = "well", name = "Crystal well", tech = "rites", yields = dataNums(("mana", 2)) },
+    }, x => x.id);
+    /// The improvement that works a resource.
+    public static readonly JsMap<string> RESOURCE_IMPROVEMENT = dataStrings(
+        ("grain", "farm"), ("game", "camp"), ("fish", "boats"), ("stone", "quarry"), ("gems", "mine"), ("silk", "plantation"), ("wine", "plantation"),
+        ("spice", "plantation"), ("pearls", "boats"), ("incense", "plantation"), ("horses", "pasture"), ("iron", "mine"), ("starmetal", "mine"), ("crystal", "well"));
+
+    // ---------- units ----------
+    static UnitDef u(string type, string name, string cls, int tier, double cost, double strength, double ranged, int range,
+        int move, string? tech, Action<UnitDef>? extra = null)
+    {
+        var d = new UnitDef
+        {
+            type = type, name = name, cls = cls, tier = tier, cost = cost, strength = strength, ranged = ranged, range = range, move = move,
+            sight = cls == "scout" ? 3 : 2, tech = tech, upkeep = cls == "civilian" ? 0 : tier,
+        };
+        extra?.Invoke(d);
+        return d;
+    }
+    public static readonly JsMap<UnitDef> UNITS = dataById(new UnitDef[]
+    {
+        u("warrior", "Warrior", "melee", 1, 40, 20, 0, 0, 2, null, d => { d.upgradesTo = "swordsman"; }),
+        u("swordsman", "Swordsman", "melee", 2, 90, 36, 0, 0, 2, "ironworking", d => { d.needs = dataNums(("iron", 5)); d.upgradesTo = "champion"; }),
+        u("champion", "Champion", "melee", 3, 160, 55, 0, 0, 2, "plate", d => { d.needs = dataNums(("starmetal", 5)); }),
+        u("spearman", "Spearman", "anticav", 1, 45, 25, 0, 0, 2, "bronze", d => { d.upgradesTo = "pikeman"; }),
+        u("pikeman", "Pikeman", "anticav", 2, 100, 45, 0, 0, 2, "tactics"),
+        u("archer", "Archer", "ranged", 1, 45, 15, 25, 2, 2, "archery", d => { d.upgradesTo = "crossbowman"; }),
+        u("crossbowman", "Crossbowman", "ranged", 2, 95, 25, 40, 2, 2, "crossbows"),
+        u("horseman", "Horseman", "cavalry", 1, 60, 34, 0, 0, 4, "riding", d => { d.needs = dataNums(("horses", 5)); d.upgradesTo = "knight"; }),
+        u("knight", "Knight", "cavalry", 2, 110, 50, 0, 0, 4, "steel", d => { d.needs = dataNums(("horses", 5), ("iron", 5)); }),
+        u("catapult", "Catapult", "siege", 1, 70, 20, 35, 2, 2, "engineering", d => { d.upgradesTo = "trebuchet"; }),
+        u("trebuchet", "Trebuchet", "siege", 2, 120, 30, 50, 2, 2, "siegecraft"),
+        u("scout", "Scout", "scout", 1, 30, 10, 0, 0, 3, null, d => { d.upgradesTo = "ranger"; }),
+        u("ranger", "Ranger", "scout", 2, 70, 20, 20, 2, 3, "crossbows"),
+        u("mage", "Mage", "arcane", 1, 60, 15, 35, 2, 2, "enchanting", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.upgradesTo = "archmage"; }),
+        u("archmage", "Archmage", "arcane", 2, 120, 20, 55, 2, 2, "arcana", d => { d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; }),
+        u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "warship"; }),
+        u("warship", "Warship", "naval", 2, 100, 40, 45, 2, 4, "navigation", d => { d.upgradesTo = "manofwar"; }),
+        u("manofwar", "Man-of-war", "naval", 3, 160, 55, 60, 2, 5, "admiralty"),
+        u("settler", "Settler", "civilian", 1, 70, 0, 0, 0, 2, null),
+        u("builder", "Builder", "civilian", 1, 50, 0, 0, 0, 2, null),
+        u("drakerider", "Drake Rider", "cavalry", 2, 95, 45, 0, 0, 4, "riding", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 3; d.flying = true; d.note = "Flies over any terrain"; }),
+        u("warlord", "Warlord", "melee", 2, 90, 30, 0, 0, 2, null, d => { d.hero = true; d.aura = 3; d.upkeep = 1; d.note = "Hero. Soldiers beside the Warlord fight at +3"; }),
+        u("pathfinder", "Pathfinder", "ranged", 2, 90, 20, 26, 2, 3, null, d => { d.hero = true; d.delver = true; d.sight = 3; d.upkeep = 1; d.note = "Hero. Draws twice from every ruin"; }),
+        u("sage", "Sage", "arcane", 2, 90, 16, 28, 2, 2, null, d => { d.hero = true; d.manaGift = 2; d.cheapSpells = true; d.upkeep = 1; d.note = "Hero. +2 mana a turn; spells cost a quarter less"; }),
+    }, x => x.type);
+    public static readonly List<string> HERO_TYPES = new() { "warlord", "pathfinder", "sage" };
+    public const double HERO_LEVEL_STRENGTH = 4;
+    public const int HERO_RETURN_TURNS = 8;
+    public const int MAX_ITEMS = 2;
+
+    /// Artifacts: one of each in the world, found in ruins by heroes. Effects use the same keys as promotions.
+    public static readonly List<PromoDef> ARTIFACTS = new()
+    {
+        new() { id = "dawnblade", name = "Dawnblade", desc = "+6 when attacking", attack = 6 },
+        new() { id = "thornmail", name = "Thornmail", desc = "+6 when defending", defend = 6 },
+        new() { id = "wayboots", name = "Wayfarer boots", desc = "+1 move", move = 1 },
+        new() { id = "seerlens", name = "Seer’s lens", desc = "+2 sight", sight = 2 },
+        new() { id = "valehorn", name = "Horn of the Vale", desc = "Heals 10 more each turn", heal = 10 },
+        new() { id = "longsigil", name = "Longarm sigil", desc = "+1 range", range = 1 },
+        new() { id = "embercrown", name = "Ember crown", desc = "+8 against cities", vsCity = 8 },
+        new() { id = "mistcloak", name = "Mistcloak", desc = "+8 defending against ranged attacks", vsRanged = 8 },
+    };
+    public static readonly JsMap<PromoDef> ARTIFACT_BY_ID = dataById(ARTIFACTS, a => a.id);
+
+    public static readonly List<SpellDef> SPELLS = new()
+    {
+        new() { id = "mend", name = "Mend", tech = "rites", cost = 15, target = "ownUnit", desc = "Heal one of your units by 40" },
+        new() { id = "farsight", name = "Farsight", tech = "rites", cost = 10, target = "tile", desc = "Map everything within 4 tiles of a spot" },
+        new() { id = "firebolt", name = "Firebolt", tech = "enchanting", cost = 25, target = "enemyUnit", desc = "30 damage to an enemy unit outside a city" },
+        new() { id = "harvest", name = "Harvest blessing", tech = "enchanting", cost = 30, target = "ownCity", desc = "+50% food in a city for 8 turns" },
+        new() { id = "haste", name = "Haste", tech = "arcana", cost = 20, target = "ownUnit", desc = "+2 moves for one of your units this turn" },
+        new() { id = "banish", name = "Banish", tech = "arcana", cost = 35, target = "roamer", desc = "Destroy a raider or thrall outright" },
+    };
+    public static readonly JsMap<SpellDef> SPELL_BY_ID = dataById(SPELLS, x => x.id);
+    public const int SPELL_RANGE = 4;
+    public const double CITADEL_FAME = 60;
+    public const double CITADEL_TAX = 0.1;
+
+    // ---------- the realm: governments, policies, wonders, city-states, trade ----------
+    public static readonly List<GovernmentDef> GOVERNMENTS = new()
+    {
+        new() { id = "monarchy", name = "Monarchy", desc = "+3 food, production, gold and culture in the capital" },
+        new() { id = "republic", name = "Republic", desc = "+1 gold and +1 lore in every city" },
+        new() { id = "warhost", name = "Warhost", desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city" },
+        new() { id = "magocracy", name = "Magocracy", desc = "+1 mana and +1 lore in every city, +1 spell cast a turn" },
+    };
+    public static readonly JsMap<GovernmentDef> GOVERNMENT_BY_ID = dataById(GOVERNMENTS, g => g.id);
+    public const int GOVERNMENT_AGE = 1;
+    public const int GOVERNMENT_COOLDOWN = 20;
+    public static readonly List<PolicyDef> POLICIES = new()
+    {
+        new() { id = "tradition", name = "Tradition", desc = "+2 food and +2 culture in the capital" },
+        new() { id = "frontier", name = "Frontier", desc = "Settlers cost 30% less" },
+        new() { id = "commerce", name = "Commerce", desc = "+2 gold in every city with a Market" },
+        new() { id = "learning", name = "Learning", desc = "+2 lore in every city with an Academy" },
+        new() { id = "discipline", name = "Discipline", desc = "+3 strength for your units inside your borders" },
+        new() { id = "masons", name = "Masons", desc = "Buildings and wonders cost 15% less" },
+        new() { id = "patronage", name = "Patronage", desc = "Influence with city-states never fades; gifts count half again" },
+        new() { id = "caravans", name = "Caravans", desc = "+1 trade route, and every route earns +1 gold" },
+    };
+    public static readonly JsMap<PolicyDef> POLICY_BY_ID = dataById(POLICIES, x => x.id);
+    public static double policyCost(double n) => 5 * n * n + 25 * n + 30;
+    public const double POLICY_FAME = 4;
+
+    public static readonly List<WonderDef> WONDERS = new()
+    {
+        new() { id = "gardens", name = "Terraced Gardens", cost = 160, tech = "irrigation", yields = dataNums(("food", 4)), housing = 2, desc = "+4 food, +2 housing" },
+        new() { id = "records", name = "Hall of Records", cost = 180, tech = "scholarship", yields = dataNums(("lore", 5)), desc = "+5 lore" },
+        new() { id = "beacon", name = "Sea Beacon", cost = 180, tech = "cartography", yields = dataNums(("gold", 6)), coastal = true, desc = "+6 gold (coastal city)" },
+        new() { id = "anvil", name = "Anvil of Ages", cost = 200, tech = "guilds", yields = dataNums(("production", 5)), desc = "+5 production" },
+        new() { id = "moonwell", name = "Moonwell", cost = 200, tech = "enchanting", yields = dataNums(("mana", 5)), desc = "+5 mana, +1 spell cast a turn" },
+        new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 3)), desc = "+3 culture; fallen heroes return in half the time" },
+        new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture (city within 2 tiles of a mountain)" },
+        new() { id = "grandbazaar", name = "Grand Bazaar", cost = 260, tech = "banking", yields = dataNums(("gold", 4)), desc = "+4 gold, +1 trade route" },
+        new() { id = "skyspire", name = "Sky Spire", cost = 320, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), desc = "+4 lore, +4 culture" },
+    };
+    /// The last project of a realm that knows everything: finishing it wins the match. Any number of realms may race for it.
+    public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = "Needs every tech. Finishing it wins the match." };
+    public static readonly JsMap<WonderDef> WONDER_BY_ID = dataById(WONDERS.Append(GREAT_WORK), x => x.id);
+    public const int WONDER_VICTORY = 5;
+    public const double WONDER_FAME = 12;
+
+    public static readonly JsMap<StateKindDef> STATE_KINDS = new()
+    {
+        ["trade"] = new() { name = "Merchant", friend = "+2 gold", ally = "+5 gold" },
+        ["lore"] = new() { name = "Scholarly", friend = "+2 lore", ally = "+4 lore" },
+        ["arms"] = new() { name = "Martial", friend = "+1 production", ally = "+2 production and a free soldier every 15 turns" },
+        ["arcane"] = new() { name = "Mystic", friend = "+2 mana", ally = "+4 mana" },
+    };
+    public const double FRIEND_AT = 30;
+    public const double ALLY_AT = 60;
+    public const double ALLY_FAME = 8;
+    public const double GIFT_INFLUENCE = 15;
+    public static double giftCost(double age) => 40 + 20 * age;
+    /// The last turn of a match with no age-based limit: the most Fame wins after it.
+    public const int TURN_CAP = 1000;
+    public const int ROUTE_TURNS = 30;
+    public const int ROUTE_RANGE = 12;
+    public const int TRUCE_TURNS = 10;
+    public const int PEACE_AFTER = 5;
+
+    public const double EMBARKED_STRENGTH = 10;
+    public const int EMBARKED_MOVE = 3;
+    public const int BUILDER_CHARGES = 3;
+    public static readonly List<double> XP_LEVELS = new() { 15, 45, 90 };
+
+    static PromoDef P(string id, string name, string desc, Action<PromoDef> e)
+    {
+        var d = new PromoDef { id = id, name = name, desc = desc };
+        e(d);
+        return d;
+    }
+    /// Four promotions per class: the first pair is offered at level 1, the second at level 2, and a passed-over one at level 3.
+    public static readonly JsMap<List<PromoDef>> PROMOS = new()
+    {
+        ["melee"] = new() { P("shieldwall", "Shield wall", "+7 defending against ranged attacks", d => d.vsRanged = 7), P("battlecry", "Battle cry", "+5 when attacking", d => d.attack = 5),
+            P("tortoise", "Tortoise", "+5 when defending", d => d.defend = 5), P("stormer", "Stormer", "+7 against cities", d => d.vsCity = 7) },
+        ["anticav"] = new() { P("thrust", "Thrust", "+5 when attacking", d => d.attack = 5), P("holdfast", "Hold fast", "+7 when defending", d => d.defend = 7),
+            P("square", "Square", "+7 defending against ranged attacks", d => d.vsRanged = 7), P("quickstep", "Quick step", "+1 move", d => d.move = 1) },
+        ["ranged"] = new() { P("volley", "Volley", "+5 against units", d => d.vsUnits = 5), P("bulwark", "Bulwark", "+7 when defending", d => d.defend = 7),
+            P("deadeye", "Dead eye", "+7 against wounded units", d => d.vsWounded = 7), P("longshot", "Long shot", "+1 range", d => d.range = 1) },
+        ["cavalry"] = new() { P("charge", "Charge", "+5 when attacking", d => d.attack = 5), P("barding", "Barding", "+7 defending against ranged attacks", d => d.vsRanged = 7),
+            P("pursuit", "Pursuit", "+1 move", d => d.move = 1), P("rout", "Rout", "+7 against wounded units", d => d.vsWounded = 7) },
+        ["siege"] = new() { P("grapeshot", "Grapeshot", "+7 against units", d => d.vsUnits = 7), P("crew", "Crew shields", "+7 when defending", d => d.defend = 7),
+            P("shatter", "Shatter", "+7 against cities", d => d.vsCity = 7), P("spotter", "Spotter", "+1 range", d => d.range = 1) },
+        ["scout"] = new() { P("pathfinder", "Pathfinder", "+1 move", d => d.move = 1), P("farsight", "Far sight", "+1 sight", d => d.sight = 1),
+            P("sentry", "Sentry", "+7 when defending", d => d.defend = 7), P("ambush", "Ambush", "+10 when attacking", d => d.attack = 10) },
+        ["arcane"] = new() { P("focus", "Focus", "+5 when attacking", d => d.attack = 5), P("ward", "Ward", "+7 when defending", d => d.defend = 7),
+            P("surge", "Surge", "+1 range", d => d.range = 1), P("mend", "Mend", "Heals 10 more each turn", d => d.heal = 10) },
+        ["naval"] = new() { P("helmsman", "Helmsman", "+1 move", d => d.move = 1), P("ram", "Ram", "+5 when attacking", d => d.attack = 5),
+            P("hull", "Reinforced hull", "+7 when defending", d => d.defend = 7), P("boarding", "Boarding", "+7 against wounded units", d => d.vsWounded = 7) },
+    };
+    public static readonly JsMap<PromoDef> PROMO_BY_ID = dataById(PROMOS.Values.SelectMany(l => l), p => p.id);
+
+    // ---------- quarters and buildings ----------
+    public static readonly JsMap<QuarterDef> QUARTERS = dataById(new QuarterDef[]
+    {
+        new() { id = "academy", name = "Academy", cost = 60, tech = "runes", @base = dataNums(("lore", 2)), yieldKey = "lore", adjacency = "+1 per mountain, +½ per forest" },
+        new() { id = "market", name = "Market", cost = 60, tech = "trade", @base = dataNums(("gold", 1)), yieldKey = "gold", adjacency = "+1 per river tile and Harbour, +½ per other quarter" },
+        new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+1 per mine and quarry, +½ per hills" },
+        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh and crystal, +½ per forest" },
+        new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter and the city centre" },
+        new() { id = "garrison", name = "Garrison", cost = 60, tech = "drill", @base = dataNums(), yieldKey = null, adjacency = "none" },
+        new() { id = "harbour", name = "Harbour", cost = 60, tech = "shipbuilding", @base = dataNums(("gold", 1), ("food", 1)), yieldKey = "gold", adjacency = "+1 per fish, pearls and the city centre" },
+    }, x => x.id);
+    public static readonly List<string> QUARTER_LIST = new() { "academy", "market", "forge", "sanctum", "plaza", "garrison", "harbour" };
+
+    static BuildingDef b(string id, string name, double cost, string tech, string desc, Action<BuildingDef>? e = null)
+    {
+        var d = new BuildingDef { id = id, name = name, cost = cost, tech = tech, desc = desc, upkeep = 1 };
+        e?.Invoke(d);
+        return d;
+    }
+    public static readonly List<BuildingDef> BUILDING_LIST = new()
+    {
+        b("granary", "Granary", 60, "irrigation", "+1 food, +2 housing", d => { d.yields = dataNums(("food", 1)); d.housing = 2; }),
+        b("monument", "Monument", 50, "storytelling", "+2 culture", d => { d.yields = dataNums(("culture", 2)); }),
+        b("walls", "Walls", 80, "masonry", "+100 city health and a ranged strike", d => { d.upkeep = 0; }),
+        b("watermill", "Watermill", 70, "irrigation", "+1 food, +1 production (river city)", d => { d.yields = dataNums(("food", 1), ("production", 1)); d.needsRiver = true; }),
+        b("deepmine", "Deep mine", 80, "bronze", "+2 production (city within 2 tiles of a mountain)", d => { d.yields = dataNums(("production", 2)); d.needsMountain = true; }),
+        b("tavern", "Tavern", 80, "brewing", "+1 contentment", d => { d.contentment = 1; }),
+        b("aqueduct", "Aqueduct", 100, "engineering", "+2 housing, or +4 without fresh water", d => { d.housing = 2; }),
+        b("library", "Library", 80, "scholarship", "+2 lore", d => { d.quarter = "academy"; d.yields = dataNums(("lore", 2)); }),
+        b("college", "College", 160, "academies", "+4 lore", d => { d.quarter = "academy"; d.after = "library"; d.yields = dataNums(("lore", 4)); }),
+        b("bazaar", "Bazaar", 80, "guilds", "+3 gold", d => { d.quarter = "market"; d.yields = dataNums(("gold", 3)); }),
+        b("countinghouse", "Counting house", 160, "banking", "+5 gold", d => { d.quarter = "market"; d.after = "bazaar"; d.yields = dataNums(("gold", 5)); }),
+        b("workshop", "Workshop", 80, "guilds", "+2 production", d => { d.quarter = "forge"; d.yields = dataNums(("production", 2)); }),
+        b("foundry", "Foundry", 160, "foundries", "+4 production", d => { d.quarter = "forge"; d.after = "workshop"; d.yields = dataNums(("production", 4)); }),
+        b("shrine", "Shrine", 80, "enchanting", "+2 mana", d => { d.quarter = "sanctum"; d.yields = dataNums(("mana", 2)); }),
+        b("spire", "Spire", 160, "arcana", "+4 mana", d => { d.quarter = "sanctum"; d.after = "shrine"; d.yields = dataNums(("mana", 4)); }),
+        b("theatre", "Theatre", 80, "theatre", "+2 culture", d => { d.quarter = "plaza"; d.yields = dataNums(("culture", 2)); }),
+        b("greathall", "Great hall", 160, "greathalls", "+4 culture, +1 contentment", d => { d.quarter = "plaza"; d.after = "theatre"; d.yields = dataNums(("culture", 4)); d.contentment = 1; }),
+        b("barracks", "Barracks", 80, "drill", "+25% experience for land units trained here", d => { d.quarter = "garrison"; }),
+        b("armoury", "Armoury", 140, "steel", "+1 of each strategic resource a turn", d => { d.quarter = "garrison"; d.after = "barracks"; }),
+        b("lighthouse", "Lighthouse", 80, "cartography", "+1 food on coast tiles, +1 housing", d => { d.quarter = "harbour"; d.housing = 1; }),
+        b("shipyard", "Shipyard", 140, "admiralty", "+25% production for ships", d => { d.quarter = "harbour"; d.after = "lighthouse"; }),
+    };
+    public static readonly JsMap<BuildingDef> BUILDINGS = dataById(BUILDING_LIST, x => x.id);
+
+    // ---------- races ----------
+    public static readonly JsMap<RaceDef> RACES = dataById(new RaceDef[]
+    {
+        new()
+        {
+            id = "humans", name = "Humans", adjective = "Human", color = "#b23a3a", ink = "#fff4e0", free = true, rule = "quarters",
+            ruleText = "Cities hold one quarter per 2 population instead of 3.",
+            units = new()
+            {
+                ["swordsman"] = new() { name = "Man-at-arms", needs = dataNums(), note = "Swordsman that needs no iron" },
+                ["archer"] = new() { name = "Yeoman", range = 3, note = "Archer with range 3" },
+            },
+            building = new() { replaces = "workshop", name = "Guildhall", desc = "+2 production, +2 gold", yields = dataNums(("production", 2), ("gold", 2)) },
+            cities = new() { "Ardenhold", "Westmarch", "Calder", "Thornwick", "Greywater", "Highmere", "Stonebridge", "Larkfield", "Eastwatch", "Brannoch", "Oldhaven", "Wynford" },
+        },
+        new()
+        {
+            id = "elves", name = "Wood Elves", adjective = "Elven", color = "#2f7d5b", ink = "#f6f1e1", free = true, rule = "forest",
+            ruleText = "Improvements and quarters are built inside forest, keep its yield, and the forest is never cleared.",
+            units = new()
+            {
+                ["scout"] = new() { name = "Warden", strength = 18, attacks = 2, note = "Scout with strength 18 that attacks twice" },
+                ["crossbowman"] = new() { name = "Greenbow", forestBonus = 5, hidden = "forest", note = "Crossbowman: +5 in forest and unseen there unless adjacent" },
+            },
+            building = new() { replaces = "shrine", name = "Moonwell", desc = "+2 mana, +1 food per adjacent forest", yields = dataNums(("mana", 2)) },
+            cities = new() { "Silvaren", "Lethiel", "Amberglade", "Thalanor", "Mistbough", "Eryndal", "Faelwood", "Nimrae", "Oakenspire", "Vaelis", "Starfall", "Lorewyn" },
+        },
+        new()
+        {
+            id = "dwarves", name = "Dwarves", adjective = "Dwarven", color = "#c9a227", ink = "#2b2110", free = true, rule = "mountains",
+            ruleText = "Units cross mountains, cities work them for 2 production, and mines can be dug in them.",
+            units = new()
+            {
+                ["spearman"] = new() { name = "Ironbreaker", defendBonus = 7, note = "Spearman with +7 when defending" },
+                ["catapult"] = new() { name = "Thunder-ram", moveAndFire = true, note = "Catapult that may move and fire" },
+            },
+            building = new() { replaces = "foundry", name = "Deep forge", desc = "+4 production, +1 more per mine", yields = dataNums(("production", 4)) },
+            cities = new() { "Karag Dûm", "Hammerdeep", "Grimhold", "Stonehelm", "Ironvault", "Durnhal", "Kazrak", "Anvilmar", "Brundir", "Emberhall", "Goldvein", "Thrumgar" },
+        },
+        new()
+        {
+            id = "orcs", name = "Orcs", adjective = "Orcish", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 15 turns.",
+            units = new()
+            {
+                ["horseman"] = new() { name = "Raider", freePillage = true, note = "Horseman that pillages without ending its move, for 50 gold" },
+                ["warrior"] = new() { name = "Brute", strength = 28, upkeep = 0, note = "Warrior with strength 28 and no upkeep" },
+            },
+            building = new() { replaces = "barracks", name = "War pit", desc = "+2 production; units trained here start with 15 experience", yields = dataNums(("production", 2)) },
+            cities = new() { "Gorrak", "Uzgul", "Skarn", "Mugdush", "Bloodtusk", "Drazh", "Krull", "Ashgor", "Vorgath", "Nazruk", "Thokk", "Grashna" },
+        },
+        new()
+        {
+            id = "darkelves", name = "Dark Elves", adjective = "Dark Elven", color = "#6b3fa0", ink = "#f6effb", free = false, rule = "manaUpkeep",
+            ruleText = "Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana, +2 culture and +1 production.",
+            units = new()
+            {
+                ["scout"] = new() { name = "Shade", hidden = "always", canPillage = true, note = "Scout seen only from an adjacent tile; may pillage" },
+                ["mage"] = new() { name = "Blood mage", killHeal = 15, note = "Mage that heals 15 on a kill" },
+            },
+            building = new() { replaces = "library", name = "Black library", desc = "+3 lore, +1 mana", yields = dataNums(("lore", 3), ("mana", 1)) },
+            cities = new() { "Vel Sharoth", "Nyxara", "Duskmere", "Ilythar", "Shadowfen", "Morvael", "Umbrath", "Zhaelin", "Nightspire", "Kaer Voss", "Sablehold", "Xyrene" },
+        },
+        new()
+        {
+            id = "lizardfolk", name = "Lizardfolk", adjective = "Lizardfolk", color = "#1f8a8a", ink = "#f1fbfb", free = false, rule = "amphibious",
+            ruleText = "Land units cross coast and marsh freely without embarking, and cities work marsh for +1 food and +1 production.",
+            units = new()
+            {
+                ["archer"] = new() { name = "Skink skirmisher", move = 3, note = "Archer with 3 moves" },
+                ["swordsman"] = new() { name = "Saurian", strength = 40, needs = dataNums(), wetHeal = 10, note = "Swordsman with strength 40, no iron, heals 10 more in marsh or coast" },
+            },
+            building = new() { replaces = "granary", name = "Spawning pool", desc = "+2 food, +2 housing", yields = dataNums(("food", 2)), housing = 2 },
+            cities = new() { "Sszathra", "Xlotl", "Tzunak", "Mirefang", "Quetzara", "Oxyl", "Itzapan", "Hssk", "Chotec", "Zlatan", "Teptoq", "Yaxil" },
+        },
+        new()
+        {
+            id = "halflings", name = "Halflings", adjective = "Halfling", color = "#d27a2c", ink = "#2a1808", free = false, rule = "hidden",
+            ruleText = "Enemies see your cities, quarters and improvements only from within 2 tiles. Your soldiers have −3 strength. Every city makes +1 food and +1 gold.",
+            units = new()
+            {
+                ["archer"] = new() { name = "Slinger", cost = 30, range = 1, attacks = 2, note = "Archer costing 30 that attacks twice at range 1" },
+                ["spearman"] = new() { name = "Bounder", move = 3, sight = 3, note = "Spearman with 3 moves that sees 3 tiles" },
+            },
+            building = new() { replaces = "tavern", name = "Burrow", desc = "+2 contentment, +2 housing", contentment = 2, housing = 2 },
+            cities = new() { "Appledown", "Bramblewick", "Tuckhollow", "Puddleby", "Nettlecombe", "Mossford", "Little Barrow", "Hazelbank", "Cloverlea", "Underbough", "Willowmere", "Thistledown" },
+        },
+        new()
+        {
+            id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#c9c3b8", ink = "#8c1c1c", free = false, rule = "flight",
+            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +2 production and +2 lore.",
+            units = new()
+            {
+                ["drakerider"] = new() { name = "Drake rider", note = "Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana." },
+                ["scout"] = new() { name = "Skywatcher", sight = 4, note = "Scout that sees 4 tiles" },
+            },
+            building = new() { replaces = "barracks", name = "Eyrie", desc = "+1 mana, +3 production; raises the Drake rider limit by one", yields = dataNums(("mana", 1), ("production", 3)) },
+            cities = new() { "Drakkmar", "Skyreach", "Vyrnhold", "Ashwing", "Talonspire", "Cindergard", "Wyrmrest", "Karthuun", "Emberclaw", "Stormeyrie", "Scalehaven", "Fyrnok" },
+        },
+    }, x => x.id);
+    public static readonly List<string> RACE_LIST = new() { "humans", "elves", "dwarves", "orcs", "darkelves", "lizardfolk", "halflings", "drakkull" };
+    public static readonly List<string> FREE_TOWN_NAMES = new() { "Ashford", "Tolmar", "Brindle", "Kessa", "Oru", "Vantis", "Duneholt", "Marrow", "Sel", "Ibra", "Quay", "Thorne", "Pell", "Harrow", "Dunmoor", "Wend" };
+
+    /// A unit's stats for a given race (null for free towns).
+    public static UnitDef unitDefFor(string? race, string type)
+    {
+        var @base = UNITS[type];
+        UnitOverride? over = null;
+        if (!string.IsNullOrEmpty(race)) RACES[race].units.TryGetValue(type, out over);
+        if (over == null) return @base;
+        // { ...base, ...rest, type, note }
+        var d = @base.Copy();
+        d.name = over.name;
+        if (over.cls != null) d.cls = over.cls;
+        if (over.tier != null) d.tier = over.tier.Value;
+        if (over.cost != null) d.cost = over.cost.Value;
+        if (over.strength != null) d.strength = over.strength.Value;
+        if (over.ranged != null) d.ranged = over.ranged.Value;
+        if (over.range != null) d.range = over.range.Value;
+        if (over.move != null) d.move = over.move.Value;
+        if (over.sight != null) d.sight = over.sight.Value;
+        if (over.needs != null) d.needs = over.needs;
+        if (over.manaCost != null) d.manaCost = over.manaCost;
+        if (over.upkeep != null) d.upkeep = over.upkeep.Value;
+        if (over.manaUpkeep != null) d.manaUpkeep = over.manaUpkeep;
+        if (over.upgradesTo != null) d.upgradesTo = over.upgradesTo;
+        if (over.attacks != null) d.attacks = over.attacks;
+        if (over.flying != null) d.flying = over.flying.Value;
+        if (over.moveAndFire != null) d.moveAndFire = over.moveAndFire.Value;
+        if (over.hidden != null) d.hidden = over.hidden;
+        if (over.forestBonus != null) d.forestBonus = over.forestBonus;
+        if (over.defendBonus != null) d.defendBonus = over.defendBonus;
+        if (over.killHeal != null) d.killHeal = over.killHeal;
+        if (over.wetHeal != null) d.wetHeal = over.wetHeal;
+        if (over.freePillage != null) d.freePillage = over.freePillage.Value;
+        if (over.hero != null) d.hero = over.hero.Value;
+        if (over.aura != null) d.aura = over.aura;
+        if (over.manaGift != null) d.manaGift = over.manaGift;
+        if (over.cheapSpells != null) d.cheapSpells = over.cheapSpells.Value;
+        if (over.delver != null) d.delver = over.delver.Value;
+        if (over.canPillage != null) d.canPillage = over.canPillage.Value;
+        d.type = type;
+        d.note = over.note;
+        return d;
+    }
+    /// Whether a race may ever train this unit type.
+    public static bool raceCanTrain(string race, string type) => type != "drakerider" || race == "drakkull";
+
+    /// A building's definition for a race, with the race's unique replacement applied.
+    public static BuildingDef buildingDefFor(string? race, string id)
+    {
+        var @base = BUILDINGS[id];
+        if (string.IsNullOrEmpty(race) || RACES[race].building.replaces != id) return @base;
+        // { ...base, ...rest, id }
+        var rest = RACES[race].building;
+        var d = @base.Copy();
+        d.name = rest.name;
+        d.desc = rest.desc;
+        if (rest.cost != null) d.cost = rest.cost.Value;
+        if (rest.tech != null) d.tech = rest.tech;
+        if (rest.quarter != null) d.quarter = rest.quarter;
+        if (rest.after != null) d.after = rest.after;
+        if (rest.yields != null) d.yields = rest.yields;
+        if (rest.housing != null) d.housing = rest.housing;
+        if (rest.contentment != null) d.contentment = rest.contentment;
+        if (rest.upkeep != null) d.upkeep = rest.upkeep.Value;
+        if (rest.needsRiver != null) d.needsRiver = rest.needsRiver.Value;
+        if (rest.needsMountain != null) d.needsMountain = rest.needsMountain.Value;
+        d.id = id;
+        return d;
+    }
+
+    public static readonly JsMap<MapSizeDef> MAP_SIZES = new()
+    {
+        ["duel"] = new() { w = 40, h = 26, players = 2, towns = 4, turns = 120, name = "Duel" },
+        ["small"] = new() { w = 56, h = 36, players = 4, towns = 7, turns = 160, name = "Small" },
+        ["standard"] = new() { w = 72, h = 46, players = 6, towns = 10, turns = 200, name = "Standard" },
+        ["large"] = new() { w = 88, h = 56, players = 8, towns = 14, turns = 250, name = "Large" },
+    };
+}
