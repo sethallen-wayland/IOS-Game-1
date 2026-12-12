@@ -261,5 +261,6 @@ export type Action =
   | { type: 'unroute'; from: number }
   | { type: 'endTurn' };
 
-export const STATE_VERSION = 5;
+/** 6: the map became a hex grid (odd-r offset rows); older saves hold square-grid maps and are discarded. */
+export const STATE_VERSION = 6;
 export const AGES = ['Dawn', 'Kingdoms', 'Steel', 'Lore', 'Legends'];

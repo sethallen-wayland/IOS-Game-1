@@ -1,6 +1,6 @@
 import { FREE_TOWN_NAMES, MAP_SIZES, RESOURCE_KIND } from './data';
 import { isOpenLand, isWater } from './core';
-import { dist, idx, neighbors, within } from './grid';
+import { dist, neighbors, within } from './grid';
 import { rand, randInt } from './rng';
 import { NEUTRAL, type RaceId, type Resource, type State, type Tile } from './types';
 
@@ -36,7 +36,7 @@ function quantile(v: Float32Array, q: number, mask?: (i: number) => boolean): nu
   return arr.length ? arr[Math.min(arr.length - 1, Math.floor(q * arr.length))] : 0;
 }
 
-/** Open-land tiles connected to `from` (8-way), mountains and water blocking. */
+/** Open-land tiles connected to `from` (through the six hex neighbours), mountains and water blocking. */
 function landComponent(s: State, from: number): Set<number> {
   const seen = new Set<number>([from]);
   const q = [from];
@@ -107,10 +107,8 @@ function terrain(s: State, landShare: number): void {
     const path: number[] = [];
     for (let step = 0; step < 24; step++) {
       path.push(cur);
-      const x = cur % s.w, y = Math.floor(cur / s.w);
       let next = -1, low = Infinity;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const n = idx(s, x + dx, y + dy);
+      for (const n of neighbors(s, cur)) {
         if (path.includes(n) || s.tiles[n].terrain === 'mountain') continue;
         const e = isWater(s.tiles[n]) ? -1 : elev[n] + rand(s) * 0.02;
         if (e < low) { low = e; next = n; }
@@ -210,7 +208,8 @@ export function generateMap(s: State, races: RaceId[]): MapResult {
     const main = largestComponent(s);
     const sites = [...main].filter((i) => {
       const t = s.tiles[i];
-      return !t.hills && neighbors(s, i).filter((n) => isOpenLand(s.tiles[n])).length >= 5;
+      // mostly open ground around: 4 of the 6 neighbours (it was 5 of 8 on the square grid)
+      return !t.hills && neighbors(s, i).filter((n) => isOpenLand(s.tiles[n])).length >= 4;
     }).sort((a, b) => a - b);
     if (sites.length < races.length * 12 && attempt < 12) continue;
     // spread the starts: keep the best of several farthest-point picks

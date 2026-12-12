@@ -9,6 +9,7 @@ export function createGame(config: GameConfig): State {
   const cfg = MAP_SIZES[config.size];
   if (!cfg) throw new Error('Unknown map size');
   if (config.players.length < 2 || config.players.length > cfg.players) throw new Error(`This map takes 2 to ${cfg.players} players`);
+  if (cfg.h % 2 !== 0) throw new Error('Map height must be even: the hex rows must keep their parity across the seam');
   const s: State = {
     version: STATE_VERSION, seed: config.seed >>> 0, rng: config.seed >>> 0, size: config.size, w: cfg.w, h: cfg.h, maxTurns: cfg.turns,
     tiles: [], units: [], cities: [], players: [], current: 0, turn: 1, nextId: 1, over: false, winner: null, log: [],
