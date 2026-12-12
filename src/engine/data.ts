@@ -400,7 +400,7 @@ export const RACES: Record<RaceId, RaceDef> = {
   },
   halflings: {
     id: 'halflings', name: 'Halflings', adjective: 'Halfling', color: '#d27a2c', ink: '#2a1808', free: false, rule: 'hidden',
-    ruleText: 'Enemies see your cities, quarters and improvements only from within 2 tiles. Your soldiers have −3 strength.',
+    ruleText: 'Enemies see your cities, quarters and improvements only from within 2 tiles. Your soldiers have −3 strength. Every city makes +1 food and +1 gold.',
     units: {
       archer: { name: 'Slinger', cost: 30, range: 1, attacks: 2, note: 'Archer costing 30 that attacks twice at range 1' },
       spearman: { name: 'Bounder', move: 3, sight: 3, note: 'Spearman with 3 moves that sees 3 tiles' },
