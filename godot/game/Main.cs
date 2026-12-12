@@ -10,12 +10,14 @@ namespace Meridian.Game;
 
 /// Entry point. For now: starts a match and shows its map full-window.
 /// Testing arguments (after `--`): --seed=N --size=duel|small|standard|large --turns=N --reveal --zoom=F --center=x,y --shot=/abs/path.png
-/// and --dump=/abs/state.json --player=K --lens=yields|noborders|noresources --demo (highlights and effects) --frames=N (shot after N frames, default 12) --window=WxH.
+/// and --dump=/abs/state.json --player=K --lens=yields|noborders|noresources --demo (highlights and effects) --frames=N (shot after N frames, default 12)
+/// --input=click:x,y;drag:x,y,dx,dy;wheel:x,y,n (pointer events sent to the map, in window pixels) --window=WxH.
 public partial class Main : Node
 {
     MapView map = null!;
     string? shot;
     int frames, shotAt = 12;
+    string? testInput;
     bool demo;
     State state = null!;
 
@@ -34,6 +36,7 @@ public partial class Main : Node
         int player = args.TryGetValue("player", out var pv) && int.TryParse(pv, out int pn) ? pn : 0;
         shot = args.GetValueOrDefault("shot");
         demo = args.ContainsKey("demo");
+        testInput = args.GetValueOrDefault("input");
         if (args.TryGetValue("frames", out var fv) && int.TryParse(fv, out int fn)) shotAt = Math.Max(3, fn);
         if (args.TryGetValue("window", out var wv))
         {
@@ -74,7 +77,7 @@ public partial class Main : Node
             }
         }
         if (demo) Demo(player);
-        map.TileClicked += (x, y) => { map.View.selected = Engine.idx(state, x, y); map.Repaint(); };
+        map.TileClicked += (x, y) => { GD.Print($"clicked {x},{y}"); map.View.selected = Engine.idx(state, x, y); map.Repaint(); };
         GD.Print($"Meridian: seed {seed}, {size}, turn {state.turn}, viewer {player} ({state.players[player].race})");
     }
 
@@ -93,6 +96,31 @@ public partial class Main : Node
         map.Repaint();
     }
 
+    /// Sends pointer events to the map as the window would, to check the camera without a person at the mouse.
+    void TestInput(string script)
+    {
+        map.TileHovered += (x, y) => GD.Print($"hover {x},{y}");
+        foreach (string step in script.Split(';'))
+        {
+            var q = step.Split(':');
+            var n = q.Length > 1 ? q[1].Split(',').Select((v) => float.Parse(v, CultureInfo.InvariantCulture)).ToArray() : Array.Empty<float>();
+            var at = n.Length >= 2 ? new Vector2(n[0], n[1]) : Vector2.Zero;
+            void button(MouseButton b, bool down, Vector2 p) => GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = b, Pressed = down, Position = p, GlobalPosition = p, ButtonMask = down && b == MouseButton.Left ? MouseButtonMask.Left : 0 });
+            if (q[0] == "click") { GD.Print($"click at {at}: expect tile {map.TileAt(at)}"); button(MouseButton.Left, true, at); button(MouseButton.Left, false, at); }
+            else if (q[0] == "wheel") { GD.Print($"wheel at {at}: tile {map.TileAt(at)}, zoom {map.View.cam.zoom:F3}"); for (int k = 0; k < Math.Abs((int)n[2]); k++) button(n[2] > 0 ? MouseButton.WheelUp : MouseButton.WheelDown, true, at); GD.Print($"  after: tile {map.TileAt(at)}, zoom {map.View.cam.zoom:F3}"); }
+            else if (q[0] == "drag")
+            {
+                GD.Print($"drag from {at}: tile {map.TileAt(at)}");
+                button(MouseButton.Left, true, at);
+                var to = at;
+                for (int k = 0; k < 10; k++) { var rel = new Vector2(n[2], n[3]) / 10; to += rel; GetViewport().PushInput(new InputEventMouseMotion { Position = to, GlobalPosition = to, Relative = rel, ButtonMask = MouseButtonMask.Left }); }
+                button(MouseButton.Left, false, to);
+                GD.Print($"  after: tile under the pointer {map.TileAt(to)}, camera {map.View.cam.x:F1},{map.View.cam.y:F1}");
+            }
+            else if (q[0] == "move") GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        }
+    }
+
     public override void _Process(double delta)
     {
         frames++;
@@ -102,7 +130,8 @@ public partial class Main : Node
             var u = state.units.FirstOrDefault((q) => q.owner == map.Player);
             if (u != null) { map.AddEffect(Engine.idx(state, u.x, u.y), "-24", "#b3261e", -250); map.AddEffect(Engine.idx(state, u.x + 1, u.y), "+10", "#7ddc6a", -100); }
         }
-        if (frames < shotAt - 1) map.Repaint(); // draw a few times so the time reported is not the first, slow one
+        if (frames == 4 && testInput != null) TestInput(testInput);
+        if (frames < shotAt - 1 && testInput == null) map.Repaint(); // draw a few times so the time reported is not the first, slow one
         if (frames != shotAt) return;
         var img = GetViewport().GetTexture()?.GetImage();
         var err = img != null && !img.IsEmpty() ? img.SavePng(shot) : Error.Unavailable;
