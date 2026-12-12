@@ -72,3 +72,20 @@ to be identical, both can coexist.
 Running on a real Mac or Windows machine, signing and notarising a Mac build, Steam. The container can
 build the C# and run Godot without a screen, and can export Linux/Windows builds if export templates
 can be downloaded.
+
+## Stage 1 result (12 December 2026)
+
+The rules (`Meridian.Core`, one C# file per TypeScript module) and the computer players (`Ai.cs`) are
+translated. `dotnet run -c Release --project godot/Meridian.Parity -- replay` and `-- ai` both pass on
+all five recorded matches (12,820 actions): the match state is identical at every checkpoint and the C#
+computer players choose the recorded action every time. A tampered recording makes both checks fail, so
+the checker is not passing by accident. Slowest computer-player turn in C#: 52 ms (first turn, before
+the code is warmed up), typically under 15 ms.
+
+Known gaps: actions only a person takes are not in the recordings (see above). `Math.Pow` differs from
+JavaScript in the last bit for some inputs; combat damage was checked to round identically, and the two
+places the computer players use it have not produced a different choice in the recorded matches.
+
+Things the translators noticed in the TypeScript and left as they are (worth a look some day):
+a garrison never makes a melee attack even when it would kill; "Warlord nearby" counts any adjacent
+own unit with an aura, civilians included; a city strike gives no experience for a kill.

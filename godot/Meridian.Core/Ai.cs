@@ -1,0 +1,1015 @@
+// Port of src/ai/ai.ts: the computer players.
+using static Meridian.Core.Engine;
+
+namespace Meridian.Core;
+
+public static partial class Ai
+{
+    // ---------- per-turn working memory (never stored in the match) ----------
+    private sealed class Memo
+    {
+        // key: `${s.seed}:${s.turn}:${s.current}:${s.tag ?? ''}`, held as its parts
+        public long keySeed;
+        public int keyTurn;
+        public int keyCurrent;
+        public string keyTag = "";
+        public uint rng;
+        public HashSet<int> done = new();
+        public HashSet<int> moved = new();
+        public HashSet<int> cityDone = new();
+        public List<(int id, string want)>? focus;
+        public Dictionary<(int target, string walk, bool sea), short[]> fields = new();
+        /// `target` is undefined in the TypeScript until `targetSet`.
+        public bool targetSet;
+        public City? target;
+        public Dictionary<int, int> goals = new();
+        public Dictionary<int, int>? garrisons;
+        public int guard;
+        public bool bought;
+        public bool spelled;
+        public bool realmed;
+    }
+    static Memo? memo = null;
+    static readonly Dictionary<string, int> noSite = new();
+    public static void resetAiMemo() { memo = null; noSite.Clear(); }
+
+    /// Truthiness of a string (or of a `string | null` reason).
+    static bool Tr(string? x) => !string.IsNullOrEmpty(x);
+    static string siteKey(State s, int pid) => s.seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    static Memo getMemo(State s)
+    {
+        string tag = s.tag ?? "";
+        if (memo == null || memo.keySeed != s.seed || memo.keyTurn != s.turn || memo.keyCurrent != s.current || memo.keyTag != tag)
+        {
+            // (s.seed ^ (s.turn * 2654435761) ^ (s.current * 97)) >>> 0
+            uint rng = unchecked((uint)(unchecked((int)s.seed) ^ unchecked((int)(long)(s.turn * 2654435761.0)) ^ unchecked((int)(long)(s.current * 97.0))));
+            memo = new Memo { keySeed = s.seed, keyTurn = s.turn, keyCurrent = s.current, keyTag = tag, rng = rng };
+        }
+        return memo;
+    }
+    static double aiRand(Memo m)
+    {
+        m.rng = unchecked(m.rng + 0x6d2b79f5u);
+        int t = unchecked((int)m.rng);
+        t = unchecked((t ^ (int)((uint)t >> 15)) * (t | 1));
+        t ^= unchecked(t + (t ^ (int)((uint)t >> 7)) * (t | 61));
+        return (uint)(t ^ (int)((uint)t >> 14)) / 4294967296.0;
+    }
+    /// Best candidate; Easy players pick loosely among the top three.
+    static T? choose<T>(State s, Memo m, List<(double v, T x)> list) where T : class
+    {
+        if (list.Count == 0) return null;
+        Js.Sort(list, (a, b) => b.v - a.v);
+        if (s.players[s.current].difficulty == "easy") return list[(int)Math.Floor(aiRand(m) * Math.Min(3, list.Count))].x;
+        return list[0].x;
+    }
+
+    // ---------- path distance ----------
+    static string walkOf(State s, int pid) => ruleOf(s, pid) == "mountains" ? "dwarf" : ruleOf(s, pid) == "amphibious" ? "lizard" : "land";
+    /// Steps from every tile to `target` over ground this race can walk; -1 where it cannot.
+    static short[] field(State s, Memo m, int target, string walk, bool sea = false)
+    {
+        var key = (target, walk, sea);
+        bool deep = sea && hasTech(s, s.current, "cartography");
+        if (m.fields.TryGetValue(key, out var f)) return f;
+        f = new short[s.w * s.h];
+        Array.Fill(f, (short)-1);
+        f[target] = 0;
+        var frontier = new List<int> { target };
+        while (frontier.Count > 0)
+        {
+            var next = new List<int>();
+            foreach (int c in frontier) foreach (int n in neighbors(s, c))
+            {
+                if (f[n] >= 0) continue;
+                var t = s.tiles[n];
+                bool ok = isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
+                    || (sea && isWater(t) && (deep || t.terrain != "ocean"));
+                if (!ok) continue;
+                f[n] = unchecked((short)(f[c] + 1)); next.Add(n);
+            }
+            frontier = next;
+        }
+        if (m.fields.Count > 60) m.fields.Clear();
+        m.fields[key] = f;
+        return f;
+    }
+    /// The reachable tile that brings a unit nearest a goal, or null if staying is best.
+    static Act? stepToward(State s, Memo m, Unit u, int goal, Occupancy occ, double keep = 0)
+    {
+        var d = unitDef(s, u);
+        int here = idx(s, u.x, u.y);
+        int gx = goal % s.w, gy = goal / s.w;
+        short[]? f = d.flying ? null : field(s, m, goal, walkOf(s, u.owner));
+        // no way by land: take to the boats
+        bool sea = f != null && (f[here] < 0 || u.embarked) && hasTech(s, u.owner, "sailing");
+        if (sea) f = field(s, m, goal, walkOf(s, u.owner), true);
+        double score(int i)
+        {
+            int raw = f != null ? f[i] : dist(s, i % s.w, i / s.w, gx, gy);
+            if (raw < 0) return 9999;
+            return Math.Abs(raw - keep);
+        }
+        int best = here; double bv = score(here);
+        foreach (var kv in reachable(s, u, occ))
+        {
+            int i = kv.Key; double left = kv.Value;
+            if (!d.flying && !sea && i != goal && isWater(s.tiles[i]) && !(walkOf(s, u.owner) == "lizard" && s.tiles[i].terrain == "coast")) continue;
+            double v = score(i) - left * 0.01;
+            if (v < bv - 1e-9) { bv = v; best = i; }
+        }
+        return best == here ? null : new Act { type = "move", unit = u.id, x = best % s.w, y = best / s.w };
+    }
+
+    // ---------- research ----------
+    static readonly Dictionary<string, double> TECH_WEIGHT = new()
+    {
+        { "farming", 3.2 }, { "mining", 2.6 }, { "runes", 2.6 }, { "herding", 1.6 }, { "foraging", 1.6 }, { "woodcraft", 1.3 }, { "sailing", 0.8 }, { "rites", 1.5 },
+        { "bronze", 3 }, { "archery", 3 }, { "masonry", 2.2 }, { "trade", 2.8 }, { "riding", 2.4 }, { "storytelling", 2.2 }, { "shipbuilding", 0.7 }, { "irrigation", 2.8 },
+        { "ironworking", 3.4 }, { "engineering", 3 }, { "guilds", 3.2 }, { "scholarship", 3.6 }, { "enchanting", 1.8 }, { "drill", 1.6 }, { "cartography", 0.5 }, { "brewing", 2.8 },
+        { "steel", 3.4 }, { "siegecraft", 2.4 }, { "crossbows", 3 }, { "banking", 3 }, { "academies", 3.6 }, { "starmetal", 2 }, { "navigation", 0.4 }, { "theatre", 2.2 },
+        { "plate", 3 }, { "arcana", 2.2 }, { "foundries", 3 }, { "greathalls", 2.4 }, { "ballistics", 1.4 }, { "admiralty", 0.3 }, { "tactics", 2.4 }, { "loreofages", 3 },
+    };
+    static string? pickResearch(State s, Memo m)
+    {
+        var p = s.players[s.current];
+        bool magic = p.race == "darkelves" || p.race == "drakkull";
+        var list = new List<(double v, string x)>();
+        foreach (string id in availableTechs(s, p.id))
+        {
+            double w = TECH_WEIGHT.TryGetValue(id, out var tw) ? tw : 1;
+            if (magic && (id == "rites" || id == "enchanting" || id == "arcana")) w += 2;
+            if (p.race == "drakkull" && (id == "herding" || id == "riding")) w += 2.5;
+            if (p.race == "orcs" && (id == "bronze" || id == "ironworking" || id == "riding")) w += 1;
+            list.Add((w / Math.Pow(techCost(id), 0.75), id));
+        }
+        return choose(s, m, list);
+    }
+
+    // ---------- cities ----------
+    static readonly string[] MELEE_LINE = { "champion", "swordsman", "warrior" };
+    static readonly string[] RANGED_LINE = { "crossbowman", "archer" };
+    static readonly string[] ANTICAV_LINE = { "pikeman", "spearman" };
+    static readonly string[] CAV_LINE = { "drakerider", "knight", "horseman" };
+    static readonly string[] SIEGE_LINE = { "trebuchet", "catapult" };
+    static readonly string[] ARCANE_LINE = { "archmage", "mage" };
+    static readonly string[] NAVAL_LINE = { "manofwar", "warship", "galley" };
+
+    static string? bestOf(State s, City c, string[] line)
+    {
+        foreach (string t in line) if (!Tr(itemBlock(s, c, new QueueItem { kind = "unit", id = t }))) return t;
+        return null;
+    }
+    static readonly Dictionary<string, double> QUARTER_WEIGHT = new() { { "academy", 5 }, { "market", 4 }, { "forge", 4.5 }, { "sanctum", 2 }, { "plaza", 3 }, { "garrison", 1.5 }, { "harbour", 2 } };
+
+    static List<Unit> armyOf(State s, int pid)
+    {
+        var o = new List<Unit>();
+        foreach (var u in s.units) if (u.owner == pid && !isCivilian(u)) o.Add(u);
+        return o;
+    }
+    static List<Unit> enemiesNear(State s, int pid, int x, int y, int r)
+    {
+        var o = new List<Unit>();
+        foreach (var u in s.units)
+            if (hostile(s, u.owner, pid) && !isCivilian(u) && dist(s, u.x, u.y, x, y) <= r && !(u.owner == NEUTRAL && !Tr(u.roams))) o.Add(u);
+        return o;
+    }
+    /// The player's cities, in order: s.cities.filter((c) => c.owner === pid).
+    static List<City> citiesOf(State s, int pid)
+    {
+        var o = new List<City>();
+        foreach (var c in s.cities) if (c.owner == pid) o.Add(c);
+        return o;
+    }
+    /// mine.slice().sort(by distance to u)[0]: the first of the nearest cities (a stable sort keeps the earliest of equals).
+    static City? nearestCity(State s, List<City> mine, Unit u)
+    {
+        City? best = null; int bd = 0;
+        foreach (var c in mine)
+        {
+            int dd = dist(s, c.x, c.y, u.x, u.y);
+            if (best == null || dd < bd) { best = c; bd = dd; }
+        }
+        return best;
+    }
+    /// An unknown size gives undefined in the TypeScript, and every `<` against it is false: 0 behaves the same here.
+    static int cityTarget(State s) => s.size switch { "duel" => 5, "small" => 6, "standard" => 7, "large" => 8, _ => 0 };
+
+    static QueueItem? chooseBuild(State s, Memo m, City c)
+    {
+        int pid = c.owner; var p = s.players[pid];
+        var mine = citiesOf(s, pid);
+        var army = armyOf(s, pid);
+        int queued(Func<QueueItem, bool> f)
+        {
+            int n = 0;
+            foreach (var x in mine) foreach (var q in x.queue) if (f(q)) n++;
+            return n;
+        }
+        int count(string t)
+        {
+            int n = 0;
+            foreach (var u in s.units) if (u.owner == pid && u.type == t) n++;
+            return n + queued((q) => q.kind == "unit" && q.id == t);
+        }
+        bool threatened = enemiesNear(s, pid, c.x, c.y, 3).Count > 0;
+        bool ok(QueueItem item) => !Tr(itemBlock(s, c, item));
+        QueueItem? unit(string? t) => Tr(t) && ok(new QueueItem { kind = "unit", id = t! }) ? new QueueItem { kind = "unit", id = t! } : null;
+        var inc = income(s, pid);
+        int a = age(s);
+        int soldiers = army.Count + queued((q) => q.kind == "unit" && unitDefFor(p.race, q.id).cls != "civilian");
+
+        // 1. someone to hold the walls
+        if (soldiers < mine.Count || (threatened && soldiers < mine.Count + 2)) return unit(bestOf(s, c, RANGED_LINE)) ?? unit(bestOf(s, c, MELEE_LINE)) ?? unit(bestOf(s, c, ANTICAV_LINE));
+        if (threatened && ok(new QueueItem { kind = "building", id = "walls" })) return new QueueItem { kind = "building", id = "walls" };
+        if (a == 0 && s.turn < 45 && count("scout") < 1 && mine.Count <= 2) return unit("scout");
+        // 2. spread
+        string key = siteKey(s, pid);
+        if (mine.Count < cityTarget(s) && c.size >= 2 && count("settler") < (p.difficulty == "hard" ? 2 : 1) && (noSite.TryGetValue(key, out var ns) ? ns : 0) < s.turn && soldiers >= mine.Count)
+            return unit("settler");
+        // 3. work the land
+        if (count("builder") < Math.Ceiling(mine.Count / 2.0) && builderGoal(s, pid, c) >= 0) return unit("builder");
+        // 4. a quarter when the city is big enough
+        int queuedQuarters = 0;
+        foreach (var q in c.queue) if (q.kind == "quarter") queuedQuarters++;
+        if (c.quarters.Count + queuedQuarters < quarterLimit(s, c))
+        {
+            var qlist = new List<(double v, QueueItem x)>();
+            foreach (string type in QUARTER_LIST)
+            {
+                var probe = new QueueItem { kind = "quarter", id = type, x = 0, y = 0 };
+                var spots = quarterSpots(s, c, type);
+                if (spots.Count == 0) continue;
+                double w = QUARTER_WEIGHT[type];
+                if (type == "sanctum") w += p.race == "darkelves" ? 4 : p.race == "drakkull" ? 2 : 0;
+                if (type == "market" && inc.gold < 5) w += 5;
+                if (type == "garrison" && p.race == "orcs") w += 2;
+                int bi = spots[0]; double bv = -1;
+                foreach (int i in spots)
+                {
+                    var t = s.tiles[i];
+                    var ty = tileYield(s, pid, t);
+                    double v = adjacency(s, c, type, i) * 2 - (ty["food"] + ty["production"]) * 0.3 + (ruleOf(s, pid) == "forest" && t.feature == "forest" ? 1.5 : 0);
+                    if (v > bv) { bv = v; bi = i; }
+                }
+                probe.x = bi % s.w; probe.y = bi / s.w;
+                if (ok(probe)) qlist.Add((w + bv, probe));
+            }
+            var qq = choose(s, m, qlist);
+            if (qq != null) return qq;
+        }
+        CityQuarter? repair = null;
+        foreach (var q in c.quarters) if (q.pillaged) { repair = q; break; }
+        if (repair != null && ok(new QueueItem { kind = "repair", id = repair.type })) return new QueueItem { kind = "repair", id = repair.type };
+        // 5. buildings by value for cost
+        var y = cityYields(s, c);
+        bool crowded = c.size >= housing(s, c).total - 1;
+        var list = new List<(double v, QueueItem x)>();
+        foreach (var b in BUILDING_LIST)
+        {
+            var item = new QueueItem { kind = "building", id = b.id };
+            if (!ok(item)) continue;
+            var d = buildingDefFor(p.race, b.id);
+            double v = 0;
+            var yl = d.yields;
+            double ylGold = yl != null ? yl.Get("gold", 0) : 0;
+            if (yl != null)
+                v += yl.Get("food", 0) * 3 + yl.Get("production", 0) * 3.5 + ylGold * 2.5 + yl.Get("lore", 0) * 3.5 + yl.Get("culture", 0) * 1.5 + yl.Get("mana", 0) * (p.race == "darkelves" ? 3 : 1.2);
+            if (d.housing is double dh && dh != 0) v += crowded ? dh * 4 : dh * 0.5;
+            if (d.contentment is double dc && dc != 0) v += y.content.balance < 0 && ruleOf(s, pid) != "restless" ? dc * 8 : dc;
+            if (b.id == "walls") v += threatened ? 20 : a >= 1 ? 3 : 0.5;
+            if (b.id == "barracks") v += p.race == "drakkull" ? 5 : 2;
+            if (b.id == "armoury") v += 3;
+            if (b.id == "lighthouse" || b.id == "shipyard") v += 1;
+            if (inc.gold < 1 && d.upkeep > 0 && ylGold == 0) continue;
+            if (inc.gold < 4 && d.upkeep > 0 && ylGold == 0) v *= 0.5;
+            if (inc.gold < 4 && ylGold != 0) v *= 2;
+            if (v > 0) list.Add(((v / d.cost) * 100, item));
+        }
+        // a wonder for the city best placed to raise it
+        if (y.total["production"] >= 8 && !mine.Any((x) => x != c && cityYields(s, x).total["production"] > y.total["production"]))
+        {
+            foreach (var w in WONDERS)
+            {
+                var item = new QueueItem { kind = "wonder", id = w.id };
+                if (!ok(item)) continue;
+                var yl = w.yields;
+                double v = yl.Get("food", 0) * 3 + yl.Get("production", 0) * 3.5 + yl.Get("gold", 0) * 2.5 + yl.Get("lore", 0) * 3.5 + yl.Get("culture", 0) * 1.5 + yl.Get("mana", 0) * 1.5 + 10;
+                list.Add(((v / w.cost) * 100, item));
+            }
+        }
+        // 6. the army
+        double want = Js.Round(2 + mine.Count * 1.4 + a * 1.5 + (p.difficulty == "hard" ? 2 : p.difficulty == "easy" ? -1 : 0));
+        if (soldiers < want && inc.gold >= 1)
+        {
+            int cls(string k)
+            {
+                int cn = 0;
+                foreach (var u in army) if (unitDef(s, u).cls == k) cn++;
+                return cn;
+            }
+            double n = Math.Max(1, army.Count);
+            var picks = new (double gap, string? t)[]
+            {
+                (0.4 - cls("melee") / n, bestOf(s, c, MELEE_LINE)),
+                (0.3 - cls("ranged") / n, bestOf(s, c, RANGED_LINE)),
+                (0.12 - cls("anticav") / n, bestOf(s, c, ANTICAV_LINE)),
+                (0.15 - cls("cavalry") / n + (p.race == "drakkull" ? 0.2 : 0), bestOf(s, c, CAV_LINE)),
+                ((a >= 1 ? 0.12 : 0) - cls("siege") / n, bestOf(s, c, SIEGE_LINE)),
+                ((p.mana > 40 && inc.mana >= 3 ? 0.12 : -1) - cls("arcane") / n, bestOf(s, c, ARCANE_LINE)),
+            };
+            foreach (var (gap, t) in picks) if (Tr(t) && gap > -0.5) list.Add((9 + gap * 10 + (soldiers < want / 2 ? 6 : 0), new QueueItem { kind = "unit", id = t! }));
+        }
+        // heroes, as soon as the age allows another
+        if (c.capital && (mine.Count >= 2 || s.turn > 20))
+        {
+            string[] order = inc.mana >= 2 || p.race == "darkelves" ? new[] { "sage", "warlord", "pathfinder" } : new[] { "warlord", "pathfinder", "sage" };
+            string? hero = null;
+            foreach (string t in order) if (ok(new QueueItem { kind = "unit", id = t })) { hero = t; break; }
+            if (Tr(hero)) list.Add((13, new QueueItem { kind = "unit", id = hero! }));
+        }
+        // 7. a few ships for a city with a harbour
+        if (a >= 1 && inc.gold >= 2 && activeQuarter(c, "harbour"))
+        {
+            int navy = 0;
+            foreach (var u in s.units) if (u.owner == pid && unitDef(s, u).cls == "naval") navy++;
+            navy += queued((q) => q.kind == "unit" && unitDefFor(p.race, q.id).cls == "naval");
+            string? ship = bestOf(s, c, NAVAL_LINE);
+            if (Tr(ship) && navy < Math.Min(3, mine.Count((x) => activeQuarter(x, "harbour")) + (threatened ? 1 : 0))) list.Add((navy == 0 ? 14 : 9, new QueueItem { kind = "unit", id = ship! }));
+        }
+        return choose(s, m, list);
+    }
+
+    /// The owned tile near a city most worth a builder's charge, or -1.
+    static int builderGoal(State s, int pid, City c)
+    {
+        int best = -1; double bv = 0;
+        foreach (int i in within(s, c.x, c.y, 3))
+        {
+            double v = jobValue(s, pid, i).v;
+            if (v > bv) { bv = v; best = i; }
+        }
+        return best;
+    }
+    static (double v, string? job) jobValue(State s, int pid, int i)
+    {
+        var t = s.tiles[i];
+        if (t.city == null || tileOwner(s, t) != pid || Tr(t.quarter)) return (0, null);
+        if (Tr(t.improvement)) return t.pillaged ? (7, "repair") : (0, null);
+        if (isWater(t)) return Tr(t.resource) && RESOURCE_IMPROVEMENT[t.resource!] == "boats" && !Tr(jobBlock(s, pid, i, "boats")) ? (5, "boats") : (0, null);
+        string? res = Tr(t.resource) && resourceVisible(s, pid, t) ? t.resource : null;
+        if (Tr(res))
+        {
+            string job = RESOURCE_IMPROVEMENT[res!];
+            if (!Tr(jobBlock(s, pid, i, job))) return (RESOURCE_KIND[res!] == "bonus" ? 5 : RESOURCE_KIND[res!] == "luxury" ? (luxuries(s, pid).Contains(res!) ? 4 : 8) : 7, job);
+            if (Tr(t.feature) && !Tr(jobBlock(s, pid, i, "clear")) && hasTech(s, pid, TECHS[IMPROVEMENT_TECH(job)].id)) return (3, "clear");
+            return (0, null);
+        }
+        if (!Tr(jobBlock(s, pid, i, "farm"))) return (3, "farm");
+        if (!Tr(jobBlock(s, pid, i, "mine"))) return (3, "mine");
+        if (!Tr(jobBlock(s, pid, i, "lumbercamp"))) return (2, "lumbercamp");
+        return (0, null);
+    }
+    static string IMPROVEMENT_TECH(string job) => job switch
+    {
+        "farm" => "farming", "mine" => "mining", "lumbercamp" => "woodcraft", "pasture" => "herding", "camp" => "foraging",
+        "quarry" => "mining", "plantation" => "trade", "boats" => "sailing", "well" => "rites", _ => "farming",
+    };
+
+    static Act? cityPhase(State s, Memo m)
+    {
+        int pid = s.current; var p = s.players[pid];
+        var mine = citiesOf(s, pid);
+        if (m.focus == null)
+        {
+            // decide every city's focus once, before any change moves the income it is judged by
+            var inc = income(s, pid);
+            m.focus = new List<(int id, string want)>(mine.Count);
+            foreach (var c in mine) m.focus.Add((c.id, inc.gold < 0 && p.gold < 40 ? "gold" : c.size < 4 ? "food" : c.size >= housing(s, c).total ? "production" : "balanced"));
+        }
+        while (m.focus.Count > 0)
+        {
+            var (id, want) = m.focus[0];
+            m.focus.RemoveAt(0);
+            City? c = null;
+            foreach (var x in mine) if (x.id == id) { c = x; break; }
+            if (c != null && c.focus != want) return new Act { type = "focus", city = id, focus = want };
+        }
+        foreach (var c in mine)
+        {
+            if (m.cityDone.Contains(c.id)) continue;
+            if (canStrike(c))
+            {
+                var list = new List<(double v, Unit x)>();
+                foreach (var u in s.units)
+                {
+                    if (Tr(strikeBlock(s, c, u))) continue;
+                    var pv = previewStrike(s, c, u);
+                    list.Add((pv.toDefender + (pv.kills ? 100 : 0), u));
+                }
+                if (list.Count > 0)
+                {
+                    Js.Sort(list, (a, b) => b.v - a.v);
+                    return new Act { type = "strike", city = c.id, target = list[0].x.id };
+                }
+            }
+            // the Great Work wins the match: it goes to the front of the best city's queue
+            var gw = new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = GREAT_WORK.id }, front = true };
+            if (!Tr(canDo(s, gw)) && !mine.Any((x) => x != c && cityYields(s, x).total["production"] > cityYields(s, c).total["production"])) return gw;
+            if (c.queue.Count < 2)
+            {
+                var item = chooseBuild(s, m, c);
+                if (item != null && !Tr(canDo(s, new Act { type = "queue", city = c.id, item = item }))) return new Act { type = "queue", city = c.id, item = item };
+            }
+            if (c.queue.Count > 0)
+            {
+                double? cost = rushCost(s, c);
+                var item = c.queue[0];
+                bool urgent = enemiesNear(s, pid, c.x, c.y, 3).Count > 0;
+                bool useMana = p.race == "darkelves" && cost != null && p.mana - cost.Value >= 60;
+                double spare = p.gold - (urgent ? 20 : p.difficulty == "hard" ? 120 : 180);
+                if (cost != null && (useMana || cost.Value <= spare) && !Tr(waitBlock(s, c, item)) && !(item.kind == "unit" && upkeep(s, pid).gold > 0 && income(s, pid).gold < 2 && !urgent))
+                {
+                    var act = new Act { type = "rush", city = c.id, mana = useMana };
+                    if (!Tr(canDo(s, act))) return act;
+                }
+            }
+            m.cityDone.Add(c.id);
+        }
+        if (!m.bought && p.gold >= (p.difficulty == "hard" ? 160 : 220))
+        {
+            // spare gold claims a resource the borders have not reached
+            m.bought = true;
+            Act? best = null; double bp = p.gold - 120;
+            foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
+            {
+                var t = s.tiles[i];
+                if (t.city != null || !Tr(t.resource) || !resourceVisible(s, pid, t)) continue;
+                int x = i % s.w, y = i / s.w;
+                if (Tr(claimBlock(s, c, x, y))) continue;
+                double price = tilePrice(s, c, i);
+                if (price <= bp) { bp = price; best = new Act { type = "buyTile", city = c.id, x = x, y = y }; }
+            }
+            if (best != null && !Tr(canDo(s, best))) return best;
+        }
+        return null;
+    }
+
+    // ---------- units ----------
+    static double siteScore(State s, int pid, int i)
+    {
+        int x = i % s.w, y = i / s.w;
+        if (Tr(foundBlock(s, pid, x, y))) return double.NegativeInfinity;
+        double v = 0;
+        foreach (int k in within(s, x, y, 2))
+        {
+            var tk = s.tiles[k];
+            if (tk.city != null) { v -= 1; continue; }
+            var ty = tileYield(s, pid, tk);
+            v += ty["food"] + ty["production"] + ty["gold"] * 0.5;
+            if (Tr(tk.resource) && resourceVisible(s, pid, tk)) v += RESOURCE_KIND[tk.resource!] == "luxury" ? 3 : 2;
+        }
+        var t = s.tiles[i];
+        if (t.river || neighbors(s, i).Any((n) => s.tiles[n].river)) v += 5;
+        else if (neighbors(s, i).Any((n) => isWater(s.tiles[n]))) v += 1.5;
+        if (ruleOf(s, pid) == "flight" && within(s, x, y, 2).Any((k) => s.tiles[k].terrain == "mountain")) v += 6;
+        return v;
+    }
+    static Act? settlerAction(State s, Memo m, Unit u, Occupancy occ)
+    {
+        int pid = u.owner;
+        int here = idx(s, u.x, u.y);
+        bool first = !s.cities.Any((c) => c.owner == pid);
+        if (first && !Tr(foundBlock(s, pid, u.x, u.y))) return new Act { type = "found", unit = u.id };
+        int goal;
+        if (!m.goals.TryGetValue(u.id, out goal))
+        {
+            var f = field(s, m, here, walkOf(s, pid));
+            double bv = double.NegativeInfinity; goal = -1;
+            foreach (int i in within(s, u.x, u.y, first ? 4 : 9))
+            {
+                if (f[i] < 0 || f[i] > 14) continue;
+                if (enemiesNear(s, pid, i % s.w, i / s.w, 2).Count > 0) continue;
+                double v = siteScore(s, pid, i) - f[i] * 0.6;
+                if (v > bv) { bv = v; goal = i; }
+            }
+            if (goal < 0 && !first && hasTech(s, pid, "sailing"))
+            {
+                var fs = field(s, m, here, walkOf(s, pid), true);
+                foreach (int i in within(s, u.x, u.y, 12))
+                {
+                    if (fs[i] < 0 || fs[i] > 20 || isWater(s.tiles[i])) continue;
+                    if (enemiesNear(s, pid, i % s.w, i / s.w, 2).Count > 0) continue;
+                    double v = siteScore(s, pid, i) - fs[i] * 0.8;
+                    if (v > bv) { bv = v; goal = i; }
+                }
+            }
+            m.goals[u.id] = goal;
+            if (goal < 0) noSite[siteKey(s, pid)] = s.turn + 15;
+        }
+        if (goal < 0) return null;
+        if (goal == here) return u.moves > 0 ? new Act { type = "found", unit = u.id } : null;
+        return m.moved.Contains(u.id) ? null : stepToward(s, m, u, goal, occ);
+    }
+    static Act? builderAction(State s, Memo m, Unit u, Occupancy occ)
+    {
+        int pid = u.owner;
+        int here = idx(s, u.x, u.y);
+        if (u.moves <= 0) return null;
+        int goal;
+        if (!m.goals.TryGetValue(u.id, out goal))
+        {
+            var f = field(s, m, here, walkOf(s, pid));
+            double bv = 0; goal = -1;
+            var taken = new HashSet<int>(m.goals.Values);
+            foreach (var c in s.cities)
+            {
+                if (c.owner != pid || dist(s, c.x, c.y, u.x, u.y) > 12) continue;
+                foreach (int i in within(s, c.x, c.y, 3))
+                {
+                    int far = f[i];
+                    if (far < 0 && isWater(s.tiles[i])) foreach (int n in neighbors(s, i)) if (f[n] >= 0 && (far < 0 || f[n] + 2 < far)) far = f[n] + 2;
+                    if (far < 0 || taken.Contains(i)) continue;
+                    if (occ.civ.ContainsKey(i) && i != here) continue;
+                    double v = jobValue(s, pid, i).v - far * 0.4;
+                    if (v > bv) { bv = v; goal = i; }
+                }
+            }
+            m.goals[u.id] = goal;
+        }
+        if (goal < 0) return null;
+        if (goal == here)
+        {
+            string? job = jobValue(s, pid, here).job;
+            return Tr(job) && !Tr(jobBlock(s, pid, here, job!)) ? new Act { type = "work", unit = u.id, job = job } : null;
+        }
+        return m.moved.Contains(u.id) ? null : stepToward(s, m, u, goal, occ);
+    }
+
+    /// The city this player's army marches on, if any.
+    static City? pickTarget(State s, Memo m)
+    {
+        if (m.targetSet) return m.target;
+        int pid = s.current; var p = s.players[pid];
+        var mine = citiesOf(s, pid);
+        m.targetSet = true; m.target = null;
+        if (mine.Count == 0) return null;
+        string walk = walkOf(s, pid);
+        int a = age(s);
+        int fighters = armyOf(s, pid).Count - mine.Count;
+        bool restless = ruleOf(s, pid) == "restless" && s.turn - p.foughtTurn >= 10;
+        bool busy = s.wars.Any((w) => w.a == pid || w.b == pid);
+        // a rival one step from winning is everyone's business
+        var threat = new HashSet<int>();
+        foreach (var o in s.players)
+        {
+            if (o.id == pid || !o.alive) continue;
+            var pr = victoryProgress(s, o.id);
+            if (EARLY_VICTORIES.Any((k) => nearVictory(k, pr[k]))) threat.Add(o.id);
+        }
+        double bv = 0;
+        foreach (var c in s.cities)
+        {
+            if (c.owner == pid || p.explored[idx(s, c.x, c.y)] == 0) continue;
+            if (c.owner != NEUTRAL)
+            {
+                var o = s.players[c.owner];
+                if (p.difficulty == "easy" && !o.ai && c.capital && a < 2) continue;
+                if (a < 1) continue;
+                // one war at a time: a rival at peace is a target only when no war is on and none is barred
+                if (!atWar(s, pid, c.owner) && ((busy && !threat.Contains(c.owner)) || Tr(declareBlock(s, pid, c.owner)))) continue;
+            }
+            else if (c.state != null && standing(s, c, pid) != "none") continue;
+            var f = field(s, m, idx(s, c.x, c.y), walk);
+            double near = double.PositiveInfinity;
+            foreach (var o in mine) { int d = f[idx(s, o.x, o.y)]; if (d >= 0 && d < near) near = d; }
+            if (double.IsPositiveInfinity(near) && a >= 1 && hasTech(s, pid, "sailing"))
+            {
+                var fs = field(s, m, idx(s, c.x, c.y), walk, true);
+                foreach (var o in mine) { int d = fs[idx(s, o.x, o.y)]; if (d >= 0 && d * 1.5 + 4 < near) near = d * 1.5 + 4; }
+            }
+            if (double.IsPositiveInfinity(near)) continue;
+            bool walls = c.buildings.Contains("walls");
+            int need = (c.state != null ? 5 + a : c.owner == NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty == "hard" ? 1 : 0);
+            if (fighters < need) continue;
+            double v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.Pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state != null ? 0.5 : 1) * (threat.Contains(c.owner) ? 2 : 1);
+            if (v > bv) { bv = v; m.target = c; }
+        }
+        return m.target;
+    }
+    static Dictionary<int, int> assignGarrisons(State s, Memo m)
+    {
+        if (m.garrisons != null) return m.garrisons;
+        int pid = s.current;
+        var g = new Dictionary<int, int>();
+        var free = new List<Unit>();
+        foreach (var u in armyOf(s, pid)) { var d = unitDef(s, u); if (d.cls != "scout" && d.cls != "naval" && d.cls != "siege" && !d.flying) free.Add(u); }
+        foreach (var c in s.cities)
+        {
+            if (c.owner != pid) continue;
+            Unit? best = null; double bd = 99;
+            foreach (var u in free)
+            {
+                if (g.ContainsKey(u.id)) continue;
+                double d = dist(s, u.x, u.y, c.x, c.y) - (unitDef(s, u).cls == "ranged" ? 0.5 : 0);
+                if (d < bd) { bd = d; best = u; }
+            }
+            if (best != null && bd <= 8) g[best.id] = idx(s, c.x, c.y);
+        }
+        m.garrisons = g;
+        return g;
+    }
+
+    static Act? bestAttack(State s, Unit u, City? target, bool hold)
+    {
+        var d = unitDef(s, u);
+        if (u.attacksLeft <= 0 || u.embarked) return null;
+        double range = unitRange(s, u);
+        Act? best = null; double bv = 0;
+        foreach (var e in s.units)
+        {
+            if (!hostile(s, e.owner, u.owner) || isCivilian(e) || dist(s, u.x, u.y, e.x, e.y) > range) continue;
+            if (Tr(attackBlock(s, u, e))) continue;
+            var pv = previewAttack(s, u, e);
+            if (pv.dies) continue;
+            if (hold && !pv.ranged && !pv.kills) continue; // a garrison does not leave its post for a trade of blows
+            if (hold && !pv.ranged) continue;
+            double v = pv.toDefender * (pv.kills ? 2.5 : 1) - pv.toAttacker * (u.hp < 50 ? 1.6 : 1) + (pv.ranged ? 10 : 0);
+            if (v > bv) { bv = v; best = new Act { type = "attack", unit = u.id, target = e.id }; }
+        }
+        foreach (var c in s.cities)
+        {
+            if (c.owner == u.owner || dist(s, u.x, u.y, c.x, c.y) > range) continue;
+            if (target != c && !(c.hp <= 0 && d.ranged == 0)) continue;
+            if (Tr(cityAttackBlock(s, u, c)) || hold) continue;
+            var pv = previewCityAttack(s, u, c);
+            if (pv.dies) continue;
+            if (!pv.ranged && !pv.kills && (u.hp - pv.toAttacker < 30 || pv.toAttacker > pv.toDefender * 2.5)) continue;
+            double v = pv.kills ? 500 : 12 + pv.toDefender - pv.toAttacker * 0.5;
+            if (v > bv) { bv = v; best = new Act { type = "attackCity", unit = u.id, city = c.id }; }
+        }
+        return best;
+    }
+
+    static readonly List<City> NO_CITIES = new();
+    static Act? soldierAction(State s, Memo m, Unit u, Occupancy occ)
+    {
+        int pid = u.owner; var p = s.players[pid];
+        var d = unitDef(s, u);
+        int here = idx(s, u.x, u.y);
+        // upgradeCost(s, u)! : a null cost counts as 0 in the TypeScript's subtraction
+        if (!Tr(upgradeBlock(s, u)) && p.gold - (upgradeCost(s, u) ?? 0) >= 60) return new Act { type = "upgrade", unit = u.id };
+        int? post = assignGarrisons(s, m).TryGetValue(u.id, out var pg) ? pg : null;
+        var target = pickTarget(s, m);
+        var atk = bestAttack(s, u, target, post == here);
+        if (atk != null) return atk;
+        if (u.moves <= 0 || m.moved.Contains(u.id))
+        {
+            if (u.moves > 0 && !Tr(pillageBlock(s, u))) return new Act { type = "pillage", unit = u.id };
+            return null;
+        }
+        if (post != null) return post == here ? null : stepToward(s, m, u, post.Value, occ);
+        if (!Tr(pillageBlock(s, u)) && (d.freePillage || u.hp < 80)) return new Act { type = "pillage", unit = u.id };
+        var mine = citiesOf(s, pid);
+        var home = nearestCity(s, mine, u);
+        // the wounded fall back
+        if (u.hp < 40 && home != null) return dist(s, home.x, home.y, u.x, u.y) <= 1 ? null : stepToward(s, m, u, idx(s, home.x, home.y), occ, 1);
+        // defend the realm
+        Unit? foe = null; int fd = 99;
+        if (d.cls != "scout") foreach (var c in mine) foreach (var e in enemiesNear(s, pid, c.x, c.y, 4))
+        {
+            int dd = dist(s, e.x, e.y, u.x, u.y);
+            if (dd < fd && dd <= 10) { fd = dd; foe = e; }
+        }
+        // ruins are worth a detour, and a lair near home is worth clearing
+        int site = foe != null ? -1 : nearSite(s, m, u, d.cls != "scout" && u.hp >= 60 ? mine : NO_CITIES);
+        if (site >= 0 && !enemiesNear(s, pid, site % s.w, site / s.w, 1).Any((e) => Tr(e.roams)))
+        {
+            var step = stepToward(s, m, u, site, occ);
+            if (step != null) return step;
+        }
+        if (d.cls == "scout" || (mine.Count == 0 && target == null)) return explore(s, m, u, occ);
+        if (foe != null) return stepToward(s, m, u, idx(s, foe.x, foe.y), occ, d.ranged > 0 ? 2 : 1);
+        if (target != null)
+        {
+            int ti = idx(s, target.x, target.y);
+            var garrisons = assignGarrisons(s, m);
+            int armyCount = 0, close = 0;
+            foreach (var x in armyOf(s, pid))
+            {
+                if (garrisons.ContainsKey(x.id) || unitDef(s, x).cls == "scout") continue;
+                armyCount++;
+                if (dist(s, x.x, x.y, target.x, target.y) <= 5) close++;
+            }
+            bool ready = close >= Math.Max(2, Math.Ceiling(armyCount * 0.6)) || target.hp < 100;
+            int dd = dist(s, u.x, u.y, target.x, target.y);
+            double keep = d.ranged > 0 ? Math.Min(2, (double)unitRange(s, u)) : 1;
+            if (dd > 4 || ready) return stepToward(s, m, u, ti, occ, dd > 4 && !ready ? 4 : keep);
+            return null;
+        }
+        if (age(s) == 0 && u.type != "catapult")
+        {
+            // early on, spare soldiers look around near home
+            int far = home != null ? dist(s, home.x, home.y, u.x, u.y) : 0;
+            if (far <= 6) return explore(s, m, u, occ, home);
+        }
+        if (home != null && dist(s, home.x, home.y, u.x, u.y) > 2) return stepToward(s, m, u, idx(s, home.x, home.y), occ, 2);
+        return null;
+    }
+    static Act? navalAction(State s, Memo m, Unit u, Occupancy occ)
+    {
+        int pid = u.owner; var p = s.players[pid];
+        if (!Tr(upgradeBlock(s, u)) && p.gold - (upgradeCost(s, u) ?? 0) >= 60) return new Act { type = "upgrade", unit = u.id };
+        var atk = bestAttack(s, u, null, false);
+        if (atk != null) return atk;
+        if (u.moves <= 0 || m.moved.Contains(u.id)) return null;
+        var mine = citiesOf(s, pid);
+        var home = nearestCity(s, mine, u);
+        var e = p.explored;
+        double range = unitRange(s, u);
+        // hunt what threatens the coast, else chart unknown water, else stay near home
+        Unit? foe = null; int fd = 99;
+        foreach (var c in mine) foreach (var x in enemiesNear(s, pid, c.x, c.y, 5))
+        {
+            int dd = dist(s, x.x, x.y, u.x, u.y);
+            if (dd < fd && dd <= 12 && (isWater(s.tiles[idx(s, x.x, x.y)]) || range > 1)) { fd = dd; foe = x; }
+        }
+        int best = -1; double bv = foe != null ? -Math.Abs(fd - range) : 0;
+        foreach (var kv in reachable(s, u, occ))
+        {
+            int i = kv.Key;
+            int x = i % s.w, y = i / s.w;
+            double v;
+            if (foe != null) v = -Math.Abs(dist(s, x, y, foe.x, foe.y) - range);
+            else
+            {
+                v = aiRand(m) * 0.5;
+                foreach (int k in within(s, x, y, 2)) if (e[k] == 0) v += 1;
+                if (v < 1) v = home != null && dist(s, home.x, home.y, u.x, u.y) > 4 ? 0.9 - dist(s, home.x, home.y, x, y) * 0.01 : 0;
+            }
+            if (v > bv + 1e-9) { bv = v; best = i; }
+        }
+        return best < 0 ? null : new Act { type = "move", unit = u.id, x = best % s.w, y = best / s.w };
+    }
+    /// The nearest known ruin within 6 tiles, or a known lair within 6 tiles that lies within 7 of one of `cities`; else -1.
+    static int nearSite(State s, Memo m, Unit u, List<City> cities)
+    {
+        var e = s.players[u.owner].explored;
+        int here = idx(s, u.x, u.y);
+        bool flying = unitDef(s, u).flying;
+        int best = -1, bd = 99;
+        foreach (int i in within(s, u.x, u.y, 6))
+        {
+            var t = s.tiles[i];
+            if (i == here || e[i] == 0 || !(t.ruin || t.lair)) continue;
+            int x = i % s.w, y = i / s.w;
+            if (!t.ruin && !cities.Any((c) => dist(s, c.x, c.y, x, y) <= 7)) continue;
+            if (!flying && field(s, m, i, walkOf(s, u.owner))[here] < 0) continue;
+            // a guard this soldier would lose to is left for someone stronger
+            Unit? guard = null;
+            foreach (var g in s.units) if (g.x == x && g.y == y && g.owner != u.owner && !isCivilian(g)) { guard = g; break; }
+            if (guard != null && !hostile(s, guard.owner, u.owner)) continue;
+            if (guard != null)
+            {
+                var pv = previewAttack(s, u, guard);
+                if (pv.dies || pv.toDefender < pv.toAttacker) continue;
+            }
+            int dd = dist(s, u.x, u.y, x, y) + (t.ruin ? 0 : 2);
+            if (dd < bd) { bd = dd; best = i; }
+        }
+        return best;
+    }
+    static readonly Dictionary<string, string[]> POLICY_ORDER = new()
+    {
+        { "orcs", new[] { "tradition", "frontier", "discipline", "commerce" } }, { "drakkull", new[] { "tradition", "frontier", "learning", "discipline" } },
+        { "darkelves", new[] { "tradition", "learning", "masons", "commerce" } }, { "halflings", new[] { "commerce", "caravans", "tradition", "patronage" } },
+    };
+    static readonly string[] POLICY_ORDER_DEFAULT = { "tradition", "frontier", "commerce", "learning" };
+    static readonly Dictionary<string, string> GOV_OF = new() { { "orcs", "warhost" }, { "drakkull", "warhost" }, { "darkelves", "magocracy" }, { "dwarves", "monarchy" }, { "elves", "monarchy" } };
+    /// Government, policies, war and peace, gifts and trade routes.
+    static Act? realmPhase(State s, Memo m)
+    {
+        if (m.realmed) return null;
+        int pid = s.current; var p = s.players[pid];
+        Act? ok(Act a) => Tr(canDo(s, a)) ? null : a;
+        if (!Tr(p.government) && age(s) >= GOVERNMENT_AGE)
+        {
+            int mine = 0;
+            foreach (var c in s.cities) if (c.owner == pid) mine++;
+            string g = GOV_OF.TryGetValue(p.race, out var gv) ? gv : (mine >= 4 ? "republic" : "monarchy");
+            if (!Tr(governBlock(s, pid, g))) return new Act { type = "govern", government = g };
+        }
+        var order = new List<string>(POLICY_ORDER.TryGetValue(p.race, out var po) ? po : POLICY_ORDER_DEFAULT);
+        foreach (var x in policiesLeft(s, pid)) order.Add(x.id);
+        foreach (string id in order) if (!Tr(adoptBlock(s, pid, id))) return new Act { type = "adopt", policy = id };
+        // war: declared when the army has picked a rival's city
+        var target = pickTarget(s, m);
+        if (target != null && target.owner != NEUTRAL && !atWar(s, pid, target.owner))
+        {
+            var a = ok(new Act { type = "declareWar", player = target.owner });
+            if (a != null) return a;
+        }
+        // peace: a long war going nowhere, or one being lost
+        foreach (var w in s.wars)
+        {
+            int o = w.a == pid ? w.b : w.b == pid ? w.a : -1;
+            if (o < 0 || Tr(peaceBlock(s, pid, o))) continue;
+            int len = s.turn - w.since;
+            bool losing = armyStrength(s, pid) < 0.7 * armyStrength(s, o);
+            bool stalled = len >= 15 && (target == null || target.owner != o);
+            if ((len >= 8 && losing) || stalled || len >= 30) return new Act { type = "peace", player = o };
+        }
+        var inc = income(s, pid);
+        // trade routes: the richest destination for each city that has none
+        if (hasTech(s, pid, "trade") && routesOf(s, pid).Count < routeCapacity(s, pid))
+        {
+            Act? best = null; double bv = 0;
+            foreach (var c in s.cities)
+            {
+                if (c.owner != pid || routeFrom(s, c.id) != null) continue;
+                foreach (var t in routeTargets(s, pid, c))
+                {
+                    var y = routeYield(s, new Route { owner = pid, from = c.id, to = t.id, toOwner = t.owner, until = 0 });
+                    double v = y.gold + y.lore + (t.state != null ? 1.5 : 0);
+                    if (v > bv) { bv = v; best = new Act { type = "route", from = c.id, to = t.id }; }
+                }
+            }
+            if (best != null && !Tr(canDo(s, best))) return best;
+        }
+        // trade: buy a resource the army needs and lacks, sell from a full store
+        if (hasTech(s, pid, "trade"))
+        {
+            var si = stockIncome(s, pid);
+            var others = new List<Player>();
+            foreach (var o in s.players) if (o.id != pid && o.alive) others.Add(o);
+            bool rested(int o) => s.players[o].ai || s.turn - (p.dealt != null && p.dealt.TryGetValue(o, out var dt) ? dt : -99) >= 10;
+            foreach (string r in STRATEGICS)
+            {
+                var lot = new Bundle { kind = r, n = TRADE_LOT };
+                bool wanted = false;
+                foreach (string t in UNITS.Keys)
+                {
+                    var d = unitDefFor(p.race, t);
+                    if ((d.needs != null ? d.needs.Get(r, 0) : 0) > 0 && (!Tr(d.tech) || p.techs.Contains(d.tech!)) && raceCanTrain(p.race, t)) { wanted = true; break; }
+                }
+                if (wanted && p.stock[r] < TRADE_LOT && si[r] == 0)
+                {
+                    foreach (var o in others)
+                    {
+                        if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT) continue;
+                        // tradeQuote(...)! : a null quote counts as 0 in the TypeScript's comparison
+                        double price = o.ai ? (tradeQuote(s, pid, o.id, "buy", r) ?? 0) : Js.Round(GOOD_VALUE[r] * TRADE_LOT * 1.25);
+                        if (price > p.gold - 60) continue;
+                        var a = new Act { type = "trade", player = o.id, give = new Bundle { kind = "gold", n = price }, get = lot };
+                        if (!Tr(canDo(s, a))) return a;
+                    }
+                }
+                if (p.stock[r] >= 15 && si[r] > 0)
+                {
+                    foreach (var o in others)
+                    {
+                        if (!rested(o.id) || o.stock[r] >= 2 * TRADE_LOT) continue;
+                        double price = o.ai ? (tradeQuote(s, pid, o.id, "sell", r) ?? 0) : GOOD_VALUE[r] * TRADE_LOT;
+                        if (price < GOOD_VALUE[r] * TRADE_LOT * 0.75) continue;
+                        var a = new Act { type = "trade", player = o.id, give = lot, get = new Bundle { kind = "gold", n = price } };
+                        if (!Tr(canDo(s, a))) return a;
+                    }
+                }
+            }
+        }
+        // gifts: spare gold wins a city-state over
+        if (inc.gold >= 3 && p.gold >= giftCost(age(s)) + 90)
+        {
+            City? best = null; double bv = -1;
+            foreach (var c in cityStates(s))
+            {
+                if (Tr(giftBlock(s, pid, c)) || standing(s, c, pid) == "ally") continue;
+                var infl = c.state!.influence;
+                double top = 0;
+                for (int k = 0; k < infl.Count; k++) if (k != pid && infl[k] > top) top = infl[k];
+                double v = infl[pid] - top * 0.5;
+                if (v > bv) { bv = v; best = c; }
+            }
+            if (best != null) return new Act { type = "gift", city = best.id };
+        }
+        m.realmed = true;
+        return null;
+    }
+    static Act? spellPhase(State s, Memo m)
+    {
+        int pid = s.current; var p = s.players[pid];
+        if (m.spelled || p.casts >= castsAllowed(s, pid)) return null;
+        var known = new HashSet<string>();
+        foreach (var d in knownSpells(s, pid)) known.Add(d.id);
+        if (known.Count == 0) { m.spelled = true; return null; }
+        double reserve = p.race == "darkelves" ? 40 : 0;
+        Act? can(string spell, int x, int y)
+        {
+            var a = new Act { type = "cast", spell = spell, x = x, y = y };
+            return known.Contains(spell) && p.mana - spellCost(s, pid, spell) >= reserve && !Tr(canDo(s, a)) ? a : null;
+        }
+        var mine = citiesOf(s, pid);
+        foreach (var c in mine) foreach (var e in enemiesNear(s, pid, c.x, c.y, 5))
+        {
+            var a = (Tr(e.roams) ? can("banish", e.x, e.y) : null) ?? (e.hp <= 30 || Tr(e.roams) ? can("firebolt", e.x, e.y) : null);
+            if (a != null) return a;
+        }
+        foreach (var u in s.units) if (u.owner == pid && !isCivilian(u) && u.hp <= 50) { var a = can("mend", u.x, u.y); if (a != null) return a; }
+        if (p.mana >= reserve + 60)
+        {
+            var roomy = new List<City>();
+            foreach (var x in mine) if (x.size < housing(s, x).total - 1) roomy.Add(x);
+            Js.Sort(roomy, (a, b) => b.size - a.size);
+            var c = roomy.Count > 0 ? roomy[0] : null;
+            var act = c != null ? can("harvest", c.x, c.y) : null;
+            if (act != null) return act;
+        }
+        m.spelled = true;
+        return null;
+    }
+    static Act? explore(State s, Memo m, Unit u, Occupancy occ, City? leash = null)
+    {
+        var e = s.players[u.owner].explored;
+        int sight = unitDef(s, u).sight;
+        int best = -1; double bv = 0;
+        foreach (var kv in reachable(s, u, occ))
+        {
+            int i = kv.Key;
+            if (isWater(s.tiles[i]) && !unitDef(s, u).flying) continue;
+            int x = i % s.w, y = i / s.w;
+            if (leash != null && dist(s, leash.x, leash.y, x, y) > 7) continue;
+            double v = aiRand(m) * 0.5;
+            foreach (int k in within(s, x, y, sight)) if (e[k] == 0) v += 1;
+            if (enemiesNear(s, u.owner, x, y, 1).Count > 0) v -= 4;
+            if (v > bv) { bv = v; best = i; }
+        }
+        if (best < 0 && leash == null)
+        {
+            // nothing new in reach: head for the nearest unknown ground
+            int goal = -1, gd = 99;
+            for (int k = 0; k < 40; k++)
+            {
+                int i = (int)Math.Floor(aiRand(m) * s.tiles.Count);
+                if (e[i] != 0 || !isOpenLand(s.tiles[i])) continue;
+                int dd = dist(s, u.x, u.y, i % s.w, i / s.w);
+                if (dd < gd) { gd = dd; goal = i; }
+            }
+            return goal >= 0 ? stepToward(s, m, u, goal, occ) : null;
+        }
+        return best < 0 ? null : new Act { type = "move", unit = u.id, x = best % s.w, y = best / s.w };
+    }
+
+    /// The next move of a unit exploring on its own, or null when it finds nothing new to head for.
+    public static Act? exploreStep(State s, Unit u)
+    {
+        var e = s.players[u.owner].explored;
+        bool any = false;
+        for (int i = 0; i < s.tiles.Count; i++) if (e[i] == 0 && isOpenLand(s.tiles[i])) { any = true; break; }
+        if (!any) return null;
+        return explore(s, getMemo(s), u, occupancy(s));
+    }
+
+    /// One legal action for the player whose turn it is; `endTurn` when there is nothing better to do.
+    public static Act aiNextAction(State s)
+    {
+        var m = getMemo(s);
+        int pid = s.current; var p = s.players[pid];
+        if (++m.guard > 4000) return new Act { type = "endTurn" };
+        if (!Tr(p.research))
+        {
+            string? t = pickResearch(s, m);
+            if (Tr(t)) return new Act { type = "research", tech = t };
+        }
+        foreach (var u in s.units)
+        {
+            if (u.owner != pid || !promoOwed(u)) continue;
+            var c = promoChoices(s, u);
+            if (c.Count > 0) return new Act { type = "promote", unit = u.id, promo = c[p.difficulty == "easy" ? (int)Math.Floor(aiRand(m) * c.Count) : 0].id };
+        }
+        var ca = cityPhase(s, m);
+        if (ca != null) return ca;
+        var ra = realmPhase(s, m);
+        if (ra != null) return ra;
+        var sa = spellPhase(s, m);
+        if (sa != null) return sa;
+        var occ = occupancy(s);
+        foreach (var u in s.units)
+        {
+            if (u.owner != pid || m.done.Contains(u.id)) continue;
+            Act? a = null;
+            if (u.type == "settler") a = settlerAction(s, m, u, occ);
+            else if (u.type == "builder") a = builderAction(s, m, u, occ);
+            else if (unitDef(s, u).cls == "naval") a = navalAction(s, m, u, occ);
+            else a = soldierAction(s, m, u, occ);
+            if (a != null && !Tr(canDo(s, a)))
+            {
+                if (a.type == "move") m.moved.Add(u.id);
+                return a;
+            }
+            m.done.Add(u.id);
+        }
+        return new Act { type = "endTurn" };
+    }
+}
