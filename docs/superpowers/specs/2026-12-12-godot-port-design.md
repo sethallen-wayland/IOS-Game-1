@@ -1,0 +1,74 @@
+# Meridian in Godot: design
+
+Date: 12 December 2026. Asked for by Seth ("Godot"), after asking what would be best for a PC and Mac version.
+
+## Why
+
+A PC and Mac version that looks and feels like a desktop game, in an engine with room to grow (better map
+visuals, sound, controller and keyboard play, Steam). The web build stays as the phone version until the
+Godot version can replace it.
+
+## Goals
+
+- The same game: every rule, race, number and computer-player decision as the TypeScript version.
+- Runs as a native Windows, Mac and Linux application exported from Godot.
+- The TypeScript version keeps working and stays the reference while the port is under way.
+
+## Not goals (for now)
+
+- New rules or balance changes as part of the port.
+- Phone builds from Godot (see "Phones" below).
+- Online play, Steam features, new art. Those come after the port matches the current game.
+
+## Approaches considered
+
+1. **Godot with C#, rules translated to C# and checked against the current game** (chosen).
+   The rules and computer players become a plain C# library with no Godot code in it. A checker replays
+   matches recorded from the TypeScript game and compares the whole world after every action.
+   Fast (C# is in the same class as the browser's JavaScript engine), typed, and provably the same game.
+2. **Godot with GDScript only.** Simplest export story (including phones), but GDScript is an interpreter
+   roughly 50 to 100 times slower than what runs the game today. A computer player's turn takes up to
+   33 ms now; in GDScript that is seconds per player, every round. Rejected for the computer players.
+3. **Godot shell around the existing TypeScript rules** (run the JavaScript inside Godot). No translation,
+   but it needs a JavaScript interpreter inside the game (slow, like option 2) or a web view (then Godot
+   adds little over the existing web build). Rejected.
+
+## My calls (Seth has not reviewed these; say so if any is wrong)
+
+- **Godot 4.5.1, .NET edition, .NET 8.**
+- **Rules in `godot/Meridian.Core`**, a C# library that does not reference Godot: it can be built and
+  tested with plain `dotnet`, here and in CI. `godot/Meridian.Parity` is the checker.
+- **Line-for-line translation**, same function and field names as the TypeScript (`godot/PORTING.md`),
+  so a rule change can be made in both places side by side and saved matches have the same JSON shape.
+- **The TypeScript stays the reference** until the Godot version ships. A rules change lands in
+  TypeScript first, traces are re-recorded (`TRACE=1 npx vitest run tests/trace.test.ts`), and the C#
+  must agree again.
+- **Traces are not committed** (`godot/traces` is ignored): they are rebuilt from the TypeScript in
+  about a minute.
+- **Stages.** 1: rules and computer players in C#, agreeing with the TypeScript. 2: the Godot project:
+  map, units, cities, a playable match. 3: menus, saves, the store and unlocks, settings, exports for
+  Windows, Mac and Linux.
+
+## What the checker proves, and what it does not
+
+It replays five recorded computer-only matches (all eight races, all three difficulties, three map
+sizes, one long match) and compares a fingerprint of the entire match state after actions; then it
+has the C# computer players play the same matches and requires them to pick the same action every time.
+
+It does not cover actions only a person takes (sleep, wake, rest, answering a trade or peace offer,
+swapping the queue order, disbanding). Those are translated the same way but only checked by reading.
+A recorded match with scripted human actions should be added before stage 2 leans on them.
+
+## Phones
+
+Godot's C# support exports to Windows, Mac and Linux fully. For Android and iOS it is marked
+experimental by Godot. So this port does not replace the phone build yet; the existing web/Capacitor
+build remains the phone version. When the desktop version is done there are two ways forward: ship
+phones from Godot C# if it has matured, or keep the web build for phones. Because the rules are checked
+to be identical, both can coexist.
+
+## What cannot be checked from here
+
+Running on a real Mac or Windows machine, signing and notarising a Mac build, Steam. The container can
+build the C# and run Godot without a screen, and can export Linux/Windows builds if export templates
+can be downloaded.

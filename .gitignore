@@ -2,3 +2,7 @@ node_modules
 dist
 test-results
 playwright-report
+godot/traces
+godot/**/bin
+godot/**/obj
+godot/game/.godot
