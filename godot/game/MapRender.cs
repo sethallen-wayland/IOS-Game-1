@@ -1,0 +1,742 @@
+// Port of src/ui/render.ts: the 2D map, drawn through Canvas2D exactly as the web version draws it on a canvas.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Meridian.Core;
+using static Meridian.Core.Engine;
+using static Meridian.Game.Icons;
+
+namespace Meridian.Game;
+
+public sealed class Camera { public double x; public double y; public double zoom = 1; }
+public sealed class Effect { public int i; public string text = ""; public string color = ""; public double t0; }
+public sealed class Lens { public bool yields; public bool borders = true; public bool resources = true; }
+public sealed class Pending { public int? unit; public int? city; }
+public sealed class Making { public string text = ""; public bool idle; }
+public sealed class View
+{
+    public Camera cam = new();
+    public double width;
+    public double height;
+    public int player;
+    public byte[] vis = Array.Empty<byte>();
+    /// Tiles whose city, quarter and improvement are concealed (Halflings).
+    public byte[]? hidden;
+    public int? selected;
+    public Dictionary<int, double>? moves;
+    public HashSet<int> unitTargets = new();
+    public HashSet<int> cityTargets = new();
+    public Pending? pending;
+    /// Quarter placement: tile to the adjacency bonus it would earn.
+    public Dictionary<int, double>? spots;
+    public HashSet<int>? worked;
+    public Lens lens = new();
+    public List<Effect> effects = new();
+    public double now;
+    /// What each of the player's cities is building, shown under its name.
+    public Dictionary<int, Making>? building;
+    /// Not in the web version: the viewer sees the whole map and every unit (testing and replays).
+    public bool reveal;
+    /// Not in the web version: how far past each edge of the view to draw, in view pixels, so a pan can slide the finished picture.
+    public double pad;
+}
+
+public static class MapRender
+{
+    public const int TILE = 64;
+    /// The map is seen from above and a little to the south: the ground is foreshortened, things on it stand upright.
+    public const double TILT = 0.72;
+    /// How much of each corner an octagon gives up; the gaps form small squares between four tiles.
+    public static readonly double CUT = TILE / (2 + Math.Sqrt(2));
+
+    public const string INK = "#18211c";
+    const string PAPER = "#10191b";
+    const string FOG = "#0e1719";
+    public const string NEUTRAL_COLOR = "#8a8170";
+    public static readonly Dictionary<string, string> TERRAIN = new()
+    {
+        ["grassland"] = "#7faf52", ["plains"] = "#b7b262", ["desert"] = "#dfc47c", ["tundra"] = "#b4c2bb", ["mountain"] = "#8f8778", ["coast"] = "#4ea6b6", ["ocean"] = "#2b6d92",
+    };
+    public static readonly Dictionary<string, int[]> RGB = TERRAIN.ToDictionary(k => k.Key, k => new[] { Convert.ToInt32(k.Value.Substring(1, 2), 16), Convert.ToInt32(k.Value.Substring(3, 2), 16), Convert.ToInt32(k.Value.Substring(5, 2), 16) });
+
+    /// Small repeatable jitter so hand-drawn marks differ per tile but never flicker.
+    public static double jit(int i, int k)
+    {
+        double v = Math.Sin(i * 127.1 + k * 311.7) * 43758.5453;
+        return v - Math.Floor(v);
+    }
+
+    static void octagon(Canvas2D ctx, double px, double py, double inset = 0)
+    {
+        double a = inset, b = TILE - inset, c = CUT + inset * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(px + c, py + a); ctx.lineTo(px + TILE - c, py + a); ctx.lineTo(px + b, py + c); ctx.lineTo(px + b, py + TILE - c);
+        ctx.lineTo(px + TILE - c, py + b); ctx.lineTo(px + c, py + b); ctx.lineTo(px + a, py + TILE - c); ctx.lineTo(px + a, py + c);
+        ctx.closePath();
+    }
+
+    static CanvasGradient? SHADE;
+    /// Light from the upper left: every tile gets the same soft bevel.
+    static CanvasGradient shade(Canvas2D ctx)
+    {
+        if (SHADE != null) return SHADE;
+        var g = ctx.createLinearGradient(0, 0, TILE, TILE);
+        g.addColorStop(0, "rgba(255,255,235,0.22)"); g.addColorStop(0.45, "rgba(255,255,235,0)"); g.addColorStop(1, "rgba(10,25,30,0.24)");
+        return SHADE = g;
+    }
+    static void trees(Canvas2D ctx, int i, double px, double py)
+    {
+        var list = new List<(double x, double y)>();
+        for (int k = 0; k < 6; k++) list.Add((px + 12 + jit(i, k) * 40, py + 22 + jit(i, k + 9) * 34));
+        Js.Sort(list, (a, b) => a.y - b.y);
+        foreach (var (x, y) in list)
+        {
+            ctx.fillStyle = "rgba(10,25,15,0.3)";
+            ctx.beginPath(); ctx.ellipse(x + 3, y + 1, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#5a4126"; ctx.fillRect(x - 1, y - 5, 2.4, 6);
+            ctx.fillStyle = "#245a31";
+            ctx.beginPath(); ctx.moveTo(x - 7, y - 4); ctx.lineTo(x, y - 17); ctx.lineTo(x + 7, y - 4); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#2f7340";
+            ctx.beginPath(); ctx.moveTo(x - 5.5, y - 10); ctx.lineTo(x, y - 21); ctx.lineTo(x + 5.5, y - 10); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#4c9a52";
+            ctx.beginPath(); ctx.moveTo(x - 5.5, y - 10); ctx.lineTo(x, y - 21); ctx.lineTo(x - 0.5, y - 10); ctx.closePath(); ctx.fill();
+        }
+    }
+    /// Paints a tile's ground, or with `tall` only what stands up from it (peaks and trees).
+    static void drawTerrain(Canvas2D ctx, Tile t, int i, double ox, double oy, bool tall = false)
+    {
+        ctx.translate(ox, oy);
+        paintTerrain(ctx, t, i, 0, 0, tall);
+        ctx.translate(-ox, -oy);
+    }
+    static void paintTerrain(Canvas2D ctx, Tile t, int i, double px, double py, bool tall)
+    {
+        if (!tall)
+        {
+            ctx.fillStyle = TERRAIN[t.terrain];
+            octagon(ctx, px, py); ctx.fill();
+            ctx.fillGradient = shade(ctx); ctx.fill();
+        }
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        if (t.terrain == "mountain")
+        {
+            if (tall) for (int k = 0; k < 2; k++)
+            {
+                double x = px + 6 + k * 20 + jit(i, k) * 6, y = py + 52 - k * 5, w = 30, hgt = 34 - k * 4;
+                ctx.fillStyle = "rgba(10,20,22,0.25)";
+                ctx.beginPath(); ctx.ellipse(x + w / 2 + 4, y, w / 2 + 3, 4, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#b3aa98";
+                ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w / 2, y - hgt); ctx.lineTo(x + w / 2 + 3, y); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = "#6a6459";
+                ctx.beginPath(); ctx.moveTo(x + w / 2, y - hgt); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2 + 3, y); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = "#f6f4ee";
+                ctx.beginPath(); ctx.moveTo(x + w / 2, y - hgt); ctx.lineTo(x + w / 2 - 5, y - hgt + 11); ctx.lineTo(x + w / 2 - 1, y - hgt + 8); ctx.lineTo(x + w / 2 + 2, y - hgt + 12); ctx.lineTo(x + w / 2 + 5.5, y - hgt + 10); ctx.closePath(); ctx.fill();
+                ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w / 2, y - hgt); ctx.lineTo(x + w, y); ctx.stroke(); ctx.globalAlpha = 1;
+            }
+            return;
+        }
+        if (t.terrain == "coast" || t.terrain == "ocean")
+        {
+            if (tall) return;
+            ctx.strokeStyle = "#ffffff";
+            ctx.globalAlpha = t.terrain == "ocean" ? 0.16 : 0.3;
+            for (int k = 0; k < 2; k++)
+            {
+                double x = px + 12 + jit(i, k) * 22, y = py + 22 + k * 20 + jit(i, k + 4) * 6;
+                ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 5, y - 5, x + 10, y); ctx.quadraticCurveTo(x + 15, y + 5, x + 20, y); ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+            return;
+        }
+        if (tall)
+        {
+            if (t.feature == "forest") trees(ctx, i, px, py);
+            return;
+        }
+        if (t.terrain == "desert")
+        {
+            ctx.strokeStyle = "#a8894a"; ctx.globalAlpha = 0.55;
+            for (int k = 0; k < 3; k++) { double x = px + 12 + jit(i, k) * 26, y = py + 18 + k * 12 + jit(i, k + 5) * 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 7, y - 4, x + 14, y); ctx.stroke(); }
+            ctx.globalAlpha = 1;
+        }
+        if (t.terrain == "tundra")
+        {
+            ctx.globalAlpha = 0.6; ctx.fillStyle = "#f2f6f4";
+            for (int k = 0; k < 3; k++) { double x = px + 14 + jit(i, k) * 30, y = py + 16 + k * 13 + jit(i, k + 3) * 5; ctx.beginPath(); ctx.ellipse(x, y, 8, 3, 0, 0, Math.PI * 2); ctx.fill(); }
+            ctx.globalAlpha = 1;
+        }
+        if (t.terrain == "grassland" || t.terrain == "plains")
+        {
+            ctx.strokeStyle = t.terrain == "grassland" ? "#4f7f33" : "#8a8440"; ctx.globalAlpha = 0.5;
+            for (int k = 0; k < 4; k++) { double x = px + 12 + jit(i, k + 20) * 40, y = py + 14 + jit(i, k + 30) * 38; ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.lineTo(x - 3, y - 4); ctx.moveTo(x, y); ctx.lineTo(x, y - 5); ctx.moveTo(x + 2, y); ctx.lineTo(x + 3, y - 4); ctx.stroke(); }
+            ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = INK;
+        if (t.hills)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                double x = px + 10 + jit(i, k) * 26, y = py + 28 + k * 11;
+                ctx.fillStyle = "rgba(255,255,230,0.2)";
+                ctx.beginPath(); ctx.ellipse(x + 8, y, 12, 9, 0, Math.PI, 0); ctx.fill();
+                ctx.fillStyle = "rgba(20,30,20,0.2)";
+                ctx.beginPath(); ctx.ellipse(x + 12, y, 8, 7, 0, Math.PI, 0); ctx.fill();
+                ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.ellipse(x + 8, y, 12, 9, 0, Math.PI, 0); ctx.stroke(); ctx.globalAlpha = 1;
+            }
+        }
+        if (t.feature == "forest")
+        {
+            ctx.fillStyle = "rgba(20,60,30,0.28)"; octagon(ctx, px, py, 5); ctx.fill();
+        }
+        else if (t.feature == "marsh")
+        {
+            ctx.fillStyle = "rgba(40,110,120,0.4)";
+            octagon(ctx, px, py, 6); ctx.fill();
+            ctx.strokeStyle = "#1f4a3a"; ctx.globalAlpha = 0.8;
+            for (int k = 0; k < 4; k++)
+            {
+                double x = px + 15 + jit(i, k) * 34, y = py + 24 + jit(i, k + 9) * 26;
+                ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 8); ctx.moveTo(x - 3, y); ctx.lineTo(x - 5, y - 6); ctx.moveTo(x + 3, y); ctx.lineTo(x + 5, y - 6); ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    public static readonly Dictionary<string, string> RES_CODE = new()
+    {
+        ["grain"] = "Gr", ["game"] = "Ga", ["fish"] = "Fi", ["stone"] = "St", ["gems"] = "Ge", ["silk"] = "Si", ["wine"] = "Wi", ["spice"] = "Sp", ["pearls"] = "Pe", ["incense"] = "In",
+        ["horses"] = "Ho", ["iron"] = "Ir", ["starmetal"] = "Sm", ["crystal"] = "Cr",
+    };
+    public static readonly Dictionary<string, string> RES_COLOR = new() { ["bonus"] = "#5d8a3c", ["luxury"] = "#8a4f9e", ["strategic"] = "#5b6470" };
+    public static readonly Dictionary<string, string> IMP_CODE = new() { ["farm"] = "F", ["mine"] = "M", ["lumbercamp"] = "L", ["pasture"] = "P", ["camp"] = "C", ["quarry"] = "Q", ["plantation"] = "Pl", ["boats"] = "B", ["well"] = "W" };
+
+    public static void badge(Canvas2D ctx, double x, double y, string text, string fill, string ink, bool square = false)
+    {
+        ctx.fillStyle = fill; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        if (square) ctx.roundRect(x - 9, y - 8, 18, 16, 3); else ctx.arc(x, y, 9.5, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        if (drawGlyph(ctx, text, x, y, 13, ink, fill)) return;
+        ctx.fillStyle = ink; ctx.font = "700 10px -apple-system, \"Segoe UI\", sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(text, x, y + 0.5);
+    }
+    /// The sign over a quarter: the icon of what it makes.
+    public static void quarterSign(Canvas2D ctx, string type, double x, double y)
+    {
+        ctx.fillStyle = "rgba(16,25,27,0.85)"; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill();
+        if (QUARTER_ICON.TryGetValue(type, out var k)) drawIcon(ctx, k, x, y, 14); else drawGlyph(ctx, type, x, y, 13, "#f2ead6", "#10191b");
+    }
+    public static void slash(Canvas2D ctx, double x, double y)
+    {
+        ctx.strokeStyle = "#b3261e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 9, y + 9); ctx.lineTo(x + 9, y - 9); ctx.stroke();
+    }
+
+    public static readonly Dictionary<string, string> GLYPH = new()
+    {
+        ["champion"] = "swordsman", ["pikeman"] = "spearman", ["crossbowman"] = "archer", ["trebuchet"] = "catapult", ["ranger"] = "scout", ["archmage"] = "mage", ["galley"] = "warship", ["manofwar"] = "warship", ["warlord"] = "swordsman", ["pathfinder"] = "archer", ["sage"] = "mage",
+    };
+    /// Pictograms for unit tokens, drawn around (0,0) in a 24px box.
+    static void glyph(Canvas2D ctx, string type)
+    {
+        ctx.beginPath();
+        switch (GLYPH.TryGetValue(type, out var alias) ? alias : type)
+        {
+            case "warrior": // axe
+                ctx.moveTo(-5, 9); ctx.lineTo(4, -8); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(4, -8); ctx.quadraticCurveTo(12, -6, 8, 2); ctx.lineTo(1, -3); ctx.closePath(); ctx.fill();
+                break;
+            case "settler": // wagon
+                ctx.rect(-8, -6, 16, 8); ctx.stroke();
+                ctx.beginPath(); ctx.arc(-8, -6, 8, -Math.PI / 2, 0); ctx.stroke();
+                ctx.beginPath(); ctx.arc(-5, 6, 3, 0, Math.PI * 2); ctx.arc(5, 6, 3, 0, Math.PI * 2); ctx.fill();
+                break;
+            case "archer":
+                ctx.arc(-3, 0, 10, -Math.PI / 2.4, Math.PI / 2.4); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.moveTo(5, -3.5); ctx.lineTo(9, 0); ctx.lineTo(5, 3.5); ctx.stroke();
+                break;
+            case "spearman":
+                ctx.moveTo(0, 10); ctx.lineTo(0, -5); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(4, -4); ctx.lineTo(-4, -4); ctx.closePath(); ctx.fill();
+                break;
+            case "horseman": // horseshoe
+                ctx.arc(0, -1, 7.5, Math.PI * 0.85, Math.PI * 0.15); ctx.lineTo(6.5, 8); ctx.moveTo(-7.2, 2.5); ctx.lineTo(-6.5, 8); ctx.stroke();
+                break;
+            case "swordsman":
+                ctx.moveTo(0, -10); ctx.lineTo(0, 6); ctx.moveTo(-5, 3); ctx.lineTo(5, 3); ctx.moveTo(0, 6); ctx.lineTo(0, 10); ctx.stroke();
+                break;
+            case "catapult":
+                ctx.moveTo(-9, 8); ctx.lineTo(9, 8); ctx.moveTo(-6, 8); ctx.lineTo(0, -1); ctx.lineTo(6, 8); ctx.moveTo(0, -1); ctx.lineTo(-8, -8); ctx.stroke();
+                ctx.beginPath(); ctx.arc(-8, -8, 2.8, 0, Math.PI * 2); ctx.fill();
+                break;
+            case "knight": // shield
+                ctx.moveTo(-7, -9); ctx.lineTo(7, -9); ctx.lineTo(7, 1); ctx.quadraticCurveTo(7, 8, 0, 11); ctx.quadraticCurveTo(-7, 8, -7, 1); ctx.closePath(); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(0, 10); ctx.moveTo(-7, -1); ctx.lineTo(7, -1); ctx.stroke();
+                break;
+            case "warship":
+                ctx.moveTo(-10, 3); ctx.quadraticCurveTo(0, 13, 10, 3); ctx.closePath(); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -11); ctx.lineTo(8, -1); ctx.lineTo(0, -1); ctx.stroke();
+                break;
+            case "scout": // eye
+                ctx.moveTo(-10, 0); ctx.quadraticCurveTo(0, -10, 10, 0); ctx.quadraticCurveTo(0, 10, -10, 0); ctx.stroke();
+                ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
+                break;
+            case "mage": // star
+                for (int k = 0; k < 10; k++) { double r = k % 2 != 0 ? 4 : 10, a = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(Math.Cos(a) * r, Math.Sin(a) * r); }
+                ctx.closePath(); ctx.fill();
+                break;
+            case "builder": // hammer
+                ctx.moveTo(-6, 9); ctx.lineTo(3, -3); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(-3, -8); ctx.lineTo(8, -1); ctx.lineTo(5, 3); ctx.lineTo(-6, -4); ctx.closePath(); ctx.fill();
+                break;
+            case "drakerider": // wings
+                ctx.moveTo(-11, -6); ctx.quadraticCurveTo(-4, -4, 0, 6); ctx.quadraticCurveTo(4, -4, 11, -6); ctx.quadraticCurveTo(6, 2, 0, 9); ctx.quadraticCurveTo(-6, 2, -11, -6); ctx.closePath(); ctx.fill();
+                break;
+        }
+    }
+
+    /// A lit rim and soft shine so tokens read as raised pieces.
+    static void gloss(Canvas2D ctx, bool square)
+    {
+        var g = ctx.createLinearGradient(0, -19, 0, 19);
+        g.addColorStop(0, "rgba(255,255,255,0.34)"); g.addColorStop(0.5, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(0,0,0,0.28)");
+        ctx.save();
+        ctx.fillGradient = g;
+        ctx.beginPath(); if (square) ctx.roundRect(-16, -16, 32, 32, 6); else ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 1;
+        ctx.beginPath(); if (square) ctx.roundRect(-15, -15, 30, 30, 5.5); else ctx.arc(0, 0, 16.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+    }
+    public const string DARK_COLOR = "#2a1838", RAIDER_COLOR = "#6e3b22";
+    public static RaceDef? raceOfOwner(State s, int owner) => owner == NEUTRAL ? null : RACES[s.players[owner].race];
+
+    static void drawUnit(Canvas2D ctx, State s, Unit u, double px, double py, bool mine, bool inCity)
+    {
+        bool civ = isCivilian(u);
+        double cx = px + TILE / 2, cy = py + TILE / 2, scale = 1;
+        if (civ) { cx -= 15; cy += 13; scale = 0.62; } else if (inCity) { cx += 14; cy -= 15; scale = 0.78; }
+        var race = raceOfOwner(s, u.owner);
+        bool spent = mine && u.moves <= 0 && (civ || u.attacksLeft <= 0);
+        ctx.save();
+        ctx.translate(cx, cy); ctx.scale(scale, scale);
+        if (u.embarked)
+        {
+            ctx.fillStyle = "#6b4f2e";
+            ctx.beginPath(); ctx.moveTo(-23, 6); ctx.quadraticCurveTo(0, 30, 23, 6); ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = "rgba(5,12,14,0.4)";
+        ctx.beginPath(); ctx.ellipse(1, 20, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = race != null ? race.color : u.roams == "thrall" ? DARK_COLOR : !string.IsNullOrEmpty(u.roams) ? RAIDER_COLOR : NEUTRAL_COLOR;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        if (UNITS[u.type].hero) { ctx.save(); ctx.strokeStyle = "#d9a514"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 22.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+        ctx.beginPath();
+        if (civ) ctx.roundRect(-17, -17, 34, 34, 7); else ctx.arc(0, 0, 19, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        gloss(ctx, civ);
+        ctx.strokeStyle = ctx.fillStyle = race != null ? race.ink : "#f4efe2";
+        ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        glyph(ctx, u.type);
+        int tier = UNITS[u.type].tier;
+        if (!civ && tier > 1) for (int k = 0; k < tier; k++) { ctx.beginPath(); ctx.arc((k - (tier - 1) / 2.0) * 6, 14, 1.8, 0, Math.PI * 2); ctx.fill(); }
+        if (u.fortified > 0 && !civ) { ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.setLineDash(3, 3); ctx.beginPath(); ctx.arc(0, 0, 22.5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash(); }
+        if (spent) { ctx.fillStyle = "rgba(16,25,27,0.5)"; ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill(); }
+        if (mine && u.promos.Count < new[] { 15, 45, 90 }.Count((x) => u.xp >= x))
+        {
+            ctx.fillStyle = "#d9a514"; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(14, -22); ctx.lineTo(20, -12); ctx.lineTo(8, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        if (u.hp < 100)
+        {
+            ctx.fillStyle = INK; ctx.fillRect(-16, 23, 32, 6);
+            ctx.fillStyle = u.hp > 60 ? "#5f9e4a" : u.hp > 30 ? "#d6a21f" : "#c2452f";
+            ctx.fillRect(-15, 24, (30 * Math.Max(0, u.hp)) / 100, 4);
+        }
+        ctx.restore();
+    }
+
+    static void drawCity(Canvas2D ctx, State s, City c, double px, double py, Making? making)
+    {
+        var race = raceOfOwner(s, c.owner);
+        string color = race != null ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
+        ctx.save();
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
+        if (c.buildings.Contains("walls"))
+        {
+            ctx.fillStyle = "#b9ad98";
+            ctx.fillRect(px + 8, py + 30, TILE - 16, 20); ctx.strokeRect(px + 8, py + 30, TILE - 16, 20);
+            for (int k = 0; k < 5; k++) { ctx.fillRect(px + 8 + k * 10.4, py + 24, 6.5, 7); ctx.strokeRect(px + 8 + k * 10.4, py + 24, 6.5, 7); }
+        }
+        int houses = Math.Min(4, 1 + c.size / 3);
+        for (int k = 0; k < houses; k++)
+        {
+            double hx = px + 9 + k * 10.5, hy = py + 35 - (k % 2) * 6, hw = 11, hh = 12;
+            ctx.fillStyle = "rgba(5,12,14,0.3)"; ctx.fillRect(hx + 2, hy + 3, hw, hh);
+            ctx.fillStyle = "#f5ecd6"; ctx.fillRect(hx, hy, hw, hh); ctx.strokeRect(hx, hy, hw, hh);
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.moveTo(hx - 2, hy); ctx.lineTo(hx + hw / 2, hy - 9); ctx.lineTo(hx + hw + 2, hy); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+        cityBanner(ctx, s, c, px, py, making);
+    }
+    /// The name plate under a city, with its size, health and capital star.
+    public static void cityBanner(Canvas2D ctx, State s, City c, double px, double py, Making? making = null)
+    {
+        var race = raceOfOwner(s, c.owner);
+        string color = race != null ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
+        ctx.save();
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
+        ctx.font = "600 11px Georgia, \"Times New Roman\", serif";
+        double w = Math.Max(44, ctx.measureText(c.name).width + 30);
+        double lx = px + TILE / 2 - w / 2, ly = py + TILE - 13;
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath(); ctx.roundRect(lx + 1, ly + 2, w, 15, 7.5); ctx.fill();
+        ctx.fillStyle = "rgba(18,28,30,0.94)";
+        ctx.beginPath(); ctx.roundRect(lx, ly, w, 15, 7.5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.roundRect(lx, ly, 19, 15, new[] { 7.5, 0, 0, 7.5 }); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = race != null ? race.ink : "#fff";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(Js.Str(c.size), lx + 9.5, ly + 8);
+        ctx.fillStyle = "#f2ead6";
+        ctx.fillText(c.name, lx + 19 + (w - 19) / 2, ly + 8);
+        double max = cityMaxHp(c);
+        if (c.hp < max)
+        {
+            ctx.fillStyle = INK; ctx.fillRect(lx + 4, ly - 7, w - 8, 6);
+            ctx.fillStyle = c.hp > max * 0.6 ? "#5f9e4a" : c.hp > max * 0.3 ? "#d6a21f" : "#c2452f";
+            ctx.fillRect(lx + 5, ly - 6, ((w - 10) * Math.Max(0, c.hp)) / max, 4);
+        }
+        if (making != null)
+        {
+            ctx.font = "600 10px system-ui, sans-serif";
+            double mw = ctx.measureText(making.text).width + 14, mx = px + TILE / 2 - mw / 2, my = ly + 17;
+            ctx.lineWidth = 1.2;
+            ctx.fillStyle = making.idle ? "#e2b64a" : "rgba(18,28,30,0.9)";
+            ctx.beginPath(); ctx.roundRect(mx, my, mw, 13, 6.5); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = making.idle ? "#2a2110" : "#cfd8cf";
+            ctx.fillText(making.text, px + TILE / 2, my + 7);
+            ctx.lineWidth = 1.8;
+        }
+        if (c.capital)
+        {
+            ctx.fillStyle = "#d9a514"; ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (int k = 0; k < 10; k++) { double r = k % 2 != 0 ? 3 : 7, a = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(px + 14 + Math.Cos(a) * r, py + 14 + Math.Sin(a) * r); }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    static void drawQuarter(Canvas2D ctx, Tile t, string color, string ink, double px, double py)
+    {
+        double x = px + TILE / 2, y = py + TILE / 2 + 2;
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
+        ctx.fillStyle = t.pillaged ? "#b7ab95" : "#f5ecd6";
+        ctx.fillRect(x - 15, y - 6, 30, 20); ctx.strokeRect(x - 15, y - 6, 30, 20);
+        ctx.fillStyle = t.pillaged ? "#8f8674" : color;
+        ctx.beginPath(); ctx.moveTo(x - 19, y - 6); ctx.lineTo(x, y - 22); ctx.lineTo(x + 19, y - 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+        quarterSign(ctx, t.quarter!, x, y + 4);
+        ctx.fillStyle = ink;
+        if (t.pillaged) slash(ctx, x, y);
+    }
+
+    static readonly int[][] SQUARE = { new[] { -1, -1 }, new[] { 0, -1 }, new[] { -1, 0 }, new[] { 0, 0 } };
+    static readonly int[][] DIRS8 = { new[] { 1, 0 }, new[] { 0, 1 }, new[] { 1, 1 }, new[] { -1, 1 }, new[] { -1, 0 }, new[] { 0, -1 }, new[] { -1, -1 }, new[] { 1, -1 } };
+    static readonly int[][] DIRS4 = { new[] { 1, 0 }, new[] { 0, 1 }, new[] { -1, 0 }, new[] { 0, -1 } };
+
+    delegate void EachTile(int tx, int ty, int i, double px, double py);
+
+    /// Draws the map. The canvas must already be begun on the item that shows it; `v.width` and `v.height` are that item's size.
+    public static void draw(Canvas2D ctx, State s, View v)
+    {
+        var p = s.players[v.player];
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = FOG;
+        ctx.fillRect(-v.pad, -v.pad, v.width + 2 * v.pad, v.height + 2 * v.pad);
+        double z = v.cam.zoom;
+        ctx.setTransform(z, 0, 0, z * TILT, (v.width / 2) - v.cam.x * z, (v.height / 2) - v.cam.y * z * TILT);
+        // Draws something standing on a tile: full height, feet on the tile's lower edge.
+        void up(double py, Action f)
+        {
+            ctx.save(); ctx.translate(0, py + TILE); ctx.scale(1, 1 / TILT); ctx.translate(0, -(py + TILE));
+            f(); ctx.restore();
+        }
+
+        double hw = v.width / 2 + v.pad, hh = v.height / 2 + v.pad;
+        int x0 = Js.FloorI((v.cam.x - hw / v.cam.zoom) / TILE), x1 = Js.FloorI((v.cam.x + hw / v.cam.zoom) / TILE);
+        int y0 = Js.FloorI((v.cam.y - hh / v.cam.zoom / TILT) / TILE), y1 = Js.FloorI((v.cam.y + hh / v.cam.zoom / TILT) / TILE) + 1;
+        var owners = new Dictionary<int, int>();
+        foreach (var c in s.cities) owners[c.id] = c.owner;
+        bool known(int i) => v.reveal || p.explored[i] == 1;
+        bool seen(int i) => v.reveal || v.vis[i] != 0;
+        bool veiledAt(int i) => v.hidden != null && v.hidden[i] != 0;
+        int? ownerAt(int tx, int ty)
+        {
+            int i = idx(s, tx, ty);
+            var t = s.tiles[i];
+            if (t.city == null || !known(i) || veiledAt(i)) return null;
+            return owners.TryGetValue(t.city.Value, out int o) ? o : null;
+        }
+        string colorOf(int o) => o == NEUTRAL ? NEUTRAL_COLOR : RACES[s.players[o].race].color;
+        void each(EachTile f)
+        {
+            for (int ty = y0; ty <= y1; ty++) for (int tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty), tx * TILE, ty * TILE);
+        }
+        bool detail = v.cam.zoom >= 0.45;
+
+        // the small squares between four octagons take a blend of their neighbours
+        for (int ty = y0; ty <= y1 + 1; ty++) for (int tx = x0; tx <= x1 + 1; tx++)
+        {
+            double r = 0, g = 0, b = 0; int n = 0;
+            foreach (var d in SQUARE)
+            {
+                int i = idx(s, tx + d[0], ty + d[1]);
+                if (!known(i)) continue;
+                var c = RGB[s.tiles[i].terrain]; r += c[0]; g += c[1]; b += c[2]; n++;
+            }
+            if (n == 0) continue;
+            double px = tx * TILE, py = ty * TILE;
+            ctx.fillColor = new Color((float)(Math.Max(0, Js.Round(r / n) - 8) / 255), (float)(Math.Max(0, Js.Round(g / n) - 8) / 255), (float)(Math.Max(0, Js.Round(b / n) - 8) / 255));
+            ctx.beginPath(); ctx.moveTo(px, py - CUT); ctx.lineTo(px + CUT, py); ctx.lineTo(px, py + CUT); ctx.lineTo(px - CUT, py); ctx.closePath(); ctx.fill();
+        }
+        each((tx, ty, i, px, py) =>
+        {
+            if (!known(i))
+            {
+                if (!detail) return;
+                ctx.fillStyle = (tx + ty) % 2 != 0 ? "#131f22" : "#152327";
+                octagon(ctx, px, py, 1); ctx.fill();
+                return;
+            }
+            var t = s.tiles[i];
+            if (detail) drawTerrain(ctx, t, i, px, py);
+            else
+            {
+                // seen from far off the tiles are plain and sit edge to edge: no soft edge needed (the grid line covers the joins)
+                ctx.antialias = false;
+                ctx.fillStyle = t.feature == "forest" ? "#4a8a45" : TERRAIN[t.terrain]; octagon(ctx, px, py); ctx.fill();
+                ctx.antialias = true;
+            }
+            int? o = ownerAt(tx, ty);
+            if (o != null && v.lens.borders)
+            {
+                ctx.fillStyle = colorOf(o.Value);
+                ctx.globalAlpha = t.terrain == "coast" || t.terrain == "ocean" ? 0.08 : 0.16; octagon(ctx, px, py); ctx.fill(); ctx.globalAlpha = 1;
+            }
+            ctx.strokeStyle = "rgba(8,20,22,0.22)"; ctx.lineWidth = 1;
+            octagon(ctx, px, py, 0.5); ctx.stroke();
+            if (detail && (t.terrain == "coast" || t.terrain == "ocean"))
+            {
+                int ni = idx(s, tx, ty - 1); var nt = s.tiles[ni];
+                if (known(ni) && nt.terrain != "coast" && nt.terrain != "ocean")
+                {
+                    // the land behind stands above the water: a bank and a line of surf
+                    ctx.fillStyle = "#5b4a33"; ctx.fillRect(px + CUT, py, TILE - 2 * CUT, 7);
+                    ctx.fillStyle = "rgba(10,30,40,0.3)"; ctx.fillRect(px + CUT, py + 7, TILE - 2 * CUT, 5);
+                    ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.fillRect(px + CUT + 2, py + 7, TILE - 2 * CUT - 4, 1.6);
+                }
+            }
+        });
+        var cityAtI = new Dictionary<int, City>();
+        foreach (var c in s.cities) cityAtI[idx(s, c.x, c.y)] = c;
+        // rivers and roads
+        void link(bool river, Action style, bool diag)
+        {
+            style();
+            bool flag(Tile t) => river ? t.river : t.road;
+            each((tx, ty, i, px, py) =>
+            {
+                if (!known(i) || !flag(s.tiles[i])) return;
+                double cx = px + TILE / 2, cy = py + TILE / 2;
+                bool linked = false;
+                foreach (var d in diag ? DIRS8 : DIRS4)
+                {
+                    int dx = d[0], dy = d[1];
+                    int n = idx(s, tx + dx, ty + dy);
+                    var nt = s.tiles[n];
+                    if (!flag(nt) && !(river && (nt.terrain == "coast" || nt.terrain == "ocean")) && !(!river && cityAtI.ContainsKey(n))) continue;
+                    linked = true;
+                    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (dx * TILE) / 2.0, cy + (dy * TILE) / 2.0); ctx.stroke();
+                }
+                if (!linked) { ctx.beginPath(); ctx.moveTo(cx - 12, cy + 4); ctx.lineTo(cx + 12, cy - 4); ctx.stroke(); }
+            });
+        }
+        link(true, () => { ctx.strokeStyle = "#3f9fc0"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.setLineDash(); }, false);
+        link(false, () => { ctx.strokeStyle = "#d9c08a"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.setLineDash(2, 7); }, true);
+        ctx.setLineDash();
+
+        if (detail) each((tx, ty, i, px, py) => { if (known(i) && !cityAtI.ContainsKey(i) && string.IsNullOrEmpty(s.tiles[i].quarter)) up(py, () => drawTerrain(ctx, s.tiles[i], i, px, py, true)); });
+        // resources, improvements, quarters, borders
+        each((tx, ty, i, px, py) =>
+        {
+            if (!known(i)) return;
+            var t = s.tiles[i];
+            bool concealed = veiledAt(i);
+            int? o = ownerAt(tx, ty);
+            if (detail && !cityAtI.ContainsKey(i)) up(py, () =>
+            {
+                if (!string.IsNullOrEmpty(t.quarter) && !concealed && o != null) { var r = o == NEUTRAL ? null : RACES[s.players[o.Value].race]; drawQuarter(ctx, t, r != null ? r.color : NEUTRAL_COLOR, r != null ? r.ink : "#fff", px, py); }
+                if (!string.IsNullOrEmpty(t.resource) && v.lens.resources && resourceVisible(s, v.player, t))
+                    badge(ctx, px + TILE - 19, py + 19, t.resource!, RES_COLOR[RESOURCE_KIND[t.resource!]], "#fff");
+                if (t.ruin) badge(ctx, px + 17, py + TILE - 17, "ruin", "#d8cfc0", INK);
+                if (t.lair) badge(ctx, px + 17, py + TILE - 17, "lair", RAIDER_COLOR, "#fff");
+                if (!string.IsNullOrEmpty(t.improvement) && !concealed)
+                {
+                    badge(ctx, px + 19, py + 19, t.improvement!, t.pillaged ? "#b7ab95" : "#fffaf0", INK, true);
+                    if (t.pillaged) slash(ctx, px + 19, py + 19);
+                }
+            });
+            if (v.lens.yields && detail && seen(i)) up(py, () =>
+            {
+                var shown = t;
+                if (veiledAt(i)) shown = new Tile { terrain = t.terrain, hills = t.hills, feature = t.feature, river = t.river, resource = t.resource, road = t.road, pillaged = t.pillaged, city = t.city, ruin = t.ruin, lair = t.lair };
+                var y = tileYield(s, v.player, shown);
+                drawYields(ctx, new[] { ("food", y.Get("food", 0)), ("production", y.Get("production", 0)), ("gold", y.Get("gold", 0)), ("mana", y.Get("mana", 0)) }, px + TILE / 2, py + TILE - 14);
+            });
+            if (o == null || !v.lens.borders) return;
+            ctx.strokeStyle = colorOf(o.Value);
+            ctx.lineWidth = 3.5; ctx.lineCap = "round";
+            bool diff(int dx, int dy) => ownerAt(tx + dx, ty + dy) != o;
+            double a = 2, b = TILE - 2, c = CUT + 1;
+            ctx.beginPath();
+            if (diff(0, -1)) { ctx.moveTo(px + c, py + a); ctx.lineTo(px + TILE - c, py + a); }
+            if (diff(0, 1)) { ctx.moveTo(px + c, py + b); ctx.lineTo(px + TILE - c, py + b); }
+            if (diff(-1, 0)) { ctx.moveTo(px + a, py + c); ctx.lineTo(px + a, py + TILE - c); }
+            if (diff(1, 0)) { ctx.moveTo(px + b, py + c); ctx.lineTo(px + b, py + TILE - c); }
+            if (diff(-1, -1) || diff(0, -1) || diff(-1, 0)) { ctx.moveTo(px + a, py + c); ctx.lineTo(px + c, py + a); }
+            if (diff(1, -1) || diff(0, -1) || diff(1, 0)) { ctx.moveTo(px + TILE - c, py + a); ctx.lineTo(px + b, py + c); }
+            if (diff(-1, 1) || diff(0, 1) || diff(-1, 0)) { ctx.moveTo(px + a, py + TILE - c); ctx.lineTo(px + c, py + b); }
+            if (diff(1, 1) || diff(0, 1) || diff(1, 0)) { ctx.moveTo(px + b, py + TILE - c); ctx.lineTo(px + TILE - c, py + b); }
+            ctx.stroke();
+        });
+        each((tx, ty, i, px, py) =>
+        {
+            if (cityAtI.TryGetValue(i, out var c) && known(i) && !veiledAt(i))
+                up(py, () => drawCity(ctx, s, c, px, py, v.building != null && v.building.TryGetValue(c.id, out var mk) ? mk : null));
+        });
+        // haze over land that is known but not in sight
+        ctx.fillStyle = "rgba(8,16,20,0.38)";
+        each((tx, ty, i, px, py) => { if (known(i) && !seen(i)) { octagon(ctx, px, py); ctx.fill(); } });
+        // worked tiles, moves and placement spots
+        if (v.worked != null) each((tx, ty, i, px, py) =>
+        {
+            if (!v.worked.Contains(i)) return;
+            ctx.fillStyle = "rgba(255,252,240,0.85)"; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        if (v.moves != null) each((tx, ty, i, px, py) =>
+        {
+            if (!v.moves.ContainsKey(i)) return;
+            ctx.fillStyle = "rgba(255,255,255,0.24)"; octagon(ctx, px, py, 4); ctx.fill();
+            ctx.fillStyle = "rgba(255,255,255,0.92)";
+            ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2, 4.5, 0, Math.PI * 2); ctx.fill();
+        });
+        if (v.spots != null) each((tx, ty, i, px, py) =>
+        {
+            if (!v.spots.TryGetValue(i, out double n)) return;
+            ctx.fillStyle = "rgba(240,199,94,0.55)"; octagon(ctx, px, py, 4); ctx.fill();
+            ctx.strokeStyle = INK; ctx.lineWidth = 2; octagon(ctx, px, py, 4); ctx.stroke();
+            ctx.fillStyle = INK; ctx.font = "700 20px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            if (n >= 0) up(py, () => ctx.fillText($"+{Js.Str(n)}", px + TILE / 2, py + TILE / 2));
+        });
+        // units
+        var mil = new Dictionary<int, Unit>(); var civ = new Dictionary<int, Unit>();
+        foreach (var u in s.units) if (v.reveal || canSeeUnit(s, v.player, u)) (isCivilian(u) ? civ : mil)[idx(s, u.x, u.y)] = u;
+        double pulse = 0.5 + 0.5 * Math.Sin(v.now / 220);
+        each((tx, ty, i, px, py) =>
+        {
+            if (!seen(i)) return;
+            bool inCity = cityAtI.ContainsKey(i);
+            bool veiled = inCity && veiledAt(i);
+            Unit? c = veiled ? null : civ.GetValueOrDefault(i), m = veiled ? null : mil.GetValueOrDefault(i);
+            if (c != null || m != null) up(py, () =>
+            {
+                if (c != null) drawUnit(ctx, s, c, px, py, c.owner == v.player, inCity);
+                if (m != null) drawUnit(ctx, s, m, px, py, m.owner == v.player, inCity);
+                if (m != null && v.unitTargets.Contains(m.id))
+                {
+                    bool hot = v.pending?.unit == m.id;
+                    ctx.strokeStyle = hot ? "#8c1c1c" : "#c2452f"; ctx.lineWidth = hot ? 5 : 3 + pulse;
+                    ctx.beginPath(); ctx.arc(px + TILE / 2 + (inCity ? 14 : 0), py + TILE / 2 + (inCity ? -15 : 0), inCity ? 20 : 25, 0, Math.PI * 2); ctx.stroke();
+                }
+            });
+            if (cityAtI.TryGetValue(i, out var city) && v.cityTargets.Contains(city.id))
+            {
+                bool hot = v.pending?.city == city.id;
+                ctx.strokeStyle = hot ? "#8c1c1c" : "#c2452f"; ctx.lineWidth = hot ? 5 : 3 + pulse;
+                octagon(ctx, px, py, 3); ctx.stroke();
+            }
+        });
+        if (v.selected != null) each((tx, ty, i, px, py) =>
+        {
+            if (i != v.selected) return;
+            ctx.strokeStyle = INK; ctx.lineWidth = 6; octagon(ctx, px, py, 2.5); ctx.stroke();
+            ctx.strokeStyle = "#ffd866"; ctx.lineWidth = 3; octagon(ctx, px, py, 2.5); ctx.stroke();
+        });
+        // floating numbers
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        foreach (var e in v.effects)
+        {
+            double k = (v.now - e.t0) / 900;
+            if (k < 0 || k > 1) continue;
+            each((tx, ty, i, px, py) =>
+            {
+                if (i != e.i) return;
+                ctx.globalAlpha = 1 - k * k;
+                ctx.font = "700 22px Georgia, serif";
+                ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = e.color;
+                up(py, () => { ctx.strokeText(e.text, px + TILE / 2, py + 8 - k * 26); ctx.fillText(e.text, px + TILE / 2, py + 8 - k * 26); });
+            });
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    public static string unitLabel(State s, Unit u) => unitDef(s, u).name;
+    public static string resourceLabel(string r) => RESOURCE_NAME[r];
+
+    // ---- in place of the page's tokenCanvas(): a unit token drawn on a canvas, or straight into any CanvasItem ----
+
+    /// A unit token centred on (x, y), `size` across (the token itself fills 40/44 of that, as in the web version).
+    public static void token(Canvas2D ctx, string type, string color, string ink, double x, double y, double size = 44)
+    {
+        ctx.save();
+        ctx.translate(x - size / 2, y - size / 2);
+        ctx.scale(size / 44, size / 44);
+        ctx.translate(22, 22);
+        ctx.setLineDash();
+        ctx.fillStyle = color; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineJoin = "miter";
+        ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        gloss(ctx, false);
+        ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        glyph(ctx, type);
+        ctx.restore();
+    }
+    static readonly Canvas2D shared = new();
+    /// Screen pixels per unit of an item's space, for crisp edges.
+    public static double PixelRatio(CanvasItem item)
+    {
+        var vp = item.GetViewport();
+        double k = vp != null ? vp.GetFinalTransform().Scale.X : 1;
+        k *= item.GetGlobalTransformWithCanvas().Scale.X;
+        return k > 0.01 ? k : 1;
+    }
+    /// A unit token as a small picture, for menus: call from the item's `_Draw`.
+    public static void DrawToken(CanvasItem item, Vector2 centre, string type, string color, string ink, double size = 44)
+    {
+        shared.Begin(item, PixelRatio(item));
+        token(shared, type, color, ink, centre.X, centre.Y, size);
+        shared.End();
+    }
+    /// A map badge (resource, improvement, ruin, lair) as a small picture, for the key to the map: call from the item's `_Draw`.
+    public static void DrawBadge(CanvasItem item, Vector2 centre, string key, string fill, string ink, bool square = false, double scale = 1)
+    {
+        shared.Begin(item, PixelRatio(item));
+        shared.translate(centre.X, centre.Y); shared.scale(scale, scale);
+        badge(shared, 0, 0, key, fill, ink, square);
+        shared.End();
+    }
+}
