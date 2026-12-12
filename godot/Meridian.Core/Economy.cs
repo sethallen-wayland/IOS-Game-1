@@ -1,0 +1,463 @@
+// Port of src/engine/economy.ts
+namespace Meridian.Core;
+
+/// The TypeScript [string, number] pair used in breakdown lists: [0] is label, [1] is n.
+public class Line
+{
+    public string label = "";
+    public double n;
+    public Line() { }
+    public Line(string label, double n) { this.label = label; this.n = n; }
+}
+public class Housing { public int total; public List<Line> lines = new(); }
+public class RouteYield { public double gold; public double lore; public bool raided; }
+public class Content { public int need; public double supply; public double balance; public List<Line> lines = new(); }
+public class CityYields
+{
+    public JsMap<double> total = null!;
+    /// Keys: food, production, gold, lore, culture, mana.
+    public JsMap<List<Line>> lines = new();
+    public List<int> worked = new();
+    /// Percentage change applied to every yield (contentment, restlessness, difficulty).
+    public double percent;
+    public List<Line> percentLines = new();
+    public Content content = new();
+    public bool unrest;
+}
+public class Upkeep { public double gold; public double mana; }
+public class Income { public double gold; public double lore; public double mana; public double culture; }
+public class FameBreakdown
+{
+    public double population, techs, quarters, buildings, conquest, awards, wonders, allies, policies, shadow;
+}
+
+public static partial class Engine
+{
+    /// What a worked tile gives its city.
+    public static JsMap<double> tileYield(State s, int owner, Tile t)
+    {
+        var y = zeroYields();
+        var rule = ruleOf(s, owner);
+        switch (t.terrain)
+        {
+            case "grassland": y["food"] = 2; break;
+            case "plains": y["food"] = 1; y["production"] = 1; break;
+            case "tundra": y["food"] = 1; break;
+            case "coast": y["food"] = 1; y["gold"] = 1; break;
+            case "ocean": y["food"] = 1; break;
+            case "mountain": if (rule == "mountains") y["production"] = 2; break;
+            default: break;
+        }
+        if (t.feature == "forest") { y["food"] = 1; y["production"] = 1; }
+        if (t.feature == "marsh") { y["food"] = 1; y["production"] = 0; if (rule == "amphibious") { y["food"] += 1; y["production"] += 1; } }
+        if (t.hills) y["production"] += 1;
+        if (t.river) y["gold"] += 1;
+        if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged)
+        {
+            var imp = IMPROVEMENTS[t.improvement].yields;
+            foreach (var kv in imp) y[kv.Key] += kv.Value;
+            if (t.improvement == "farm" && t.resource == "grain") y["food"] += 1;
+            if (t.improvement == "mine" && t.resource == "gems") y["gold"] += 1;
+            if (t.improvement == "boats" && t.resource == "pearls") y["gold"] += 2;
+        }
+        return y;
+    }
+
+    public static int quarterLimit(State s, City c)
+    {
+        int per = ruleOf(s, c.owner) == "quarters" ? 2 : 3;
+        return 1 + (int)Math.Floor((c.size - 1) / (double)per);
+    }
+
+    /// Adjacency bonus a quarter of this type would earn on tile i for city c (already rounded down).
+    public static int adjacency(State s, City c, string type, int i)
+    {
+        double n = 0;
+        int centre = idx(s, c.x, c.y);
+        foreach (int ni in neighbors(s, i))
+        {
+            var t = s.tiles[ni];
+            string? q = !string.IsNullOrEmpty(t.quarter) && cityQuarterAt(s, ni) ? t.quarter : null;
+            bool hasQ = !string.IsNullOrEmpty(q);
+            switch (type)
+            {
+                case "academy": if (t.terrain == "mountain") n += 1; else if (t.feature == "forest") n += 0.5; break;
+                case "market": if (t.river) n += 1; if (q == "harbour") n += 1; else if (hasQ) n += 0.5; break;
+                case "forge": if (t.improvement == "mine" || t.improvement == "quarry") n += 1; else if (t.hills) n += 0.5; break;
+                case "sanctum": if (t.feature == "marsh" || t.resource == "crystal") n += 1; else if (t.feature == "forest") n += 0.5; break;
+                case "plaza": if (hasQ || ni == centre || s.cities.Any((o) => idx(s, o.x, o.y) == ni)) n += 1; break;
+                case "harbour": if (t.resource == "fish" || t.resource == "pearls" || ni == centre) n += 1; break;
+                default: break;
+            }
+        }
+        return (int)Math.Floor(n);
+    }
+    static bool cityQuarterAt(State s, int i)
+    {
+        var t = s.tiles[i];
+        return t.quarter != null && t.city != null;
+    }
+
+    public static bool hasFreshWater(State s, City c)
+    {
+        int i = idx(s, c.x, c.y);
+        return s.tiles[i].river || neighbors(s, i).Any((n) => s.tiles[n].river);
+    }
+    public static bool isCoastal(State s, City c) => neighbors(s, idx(s, c.x, c.y)).Any((n) => isWater(s.tiles[n]));
+
+    /// Tiles this city owns (within 3 of it).
+    public static List<int> cityTiles(State s, City c)
+    {
+        return within(s, c.x, c.y, 3).Where((i) => s.tiles[i].city == c.id).ToList();
+    }
+
+    public static Housing housing(State s, City c)
+    {
+        var lines = new List<Line> { new Line("Base", 2) };
+        bool fresh = hasFreshWater(s, c);
+        if (fresh) lines.Add(new Line("Fresh water", 3));
+        else if (isCoastal(s, c)) lines.Add(new Line("Coast", 1));
+        double farms = 0;
+        foreach (int i in cityTiles(s, c))
+        {
+            var t = s.tiles[i];
+            if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged && (IMPROVEMENTS[t.improvement].housing ?? 0) != 0) farms += IMPROVEMENTS[t.improvement].housing!.Value;
+        }
+        if (farms != 0) lines.Add(new Line("Farms, pastures and boats", farms));
+        var race = raceOf(s, c.owner);
+        foreach (var id in c.buildings)
+        {
+            var d = buildingDefFor(race, id);
+            double h = d.housing ?? 0;
+            if (id == "aqueduct" && !fresh) h = 4;
+            if (!string.IsNullOrEmpty(d.quarter) && !activeQuarter(c, d.quarter)) h = 0;
+            if (h != 0) lines.Add(new Line(d.name, h));
+        }
+        foreach (var id in c.wonders ?? new List<string>()) if ((WONDER_BY_ID[id].housing ?? 0) != 0) lines.Add(new Line(WONDER_BY_ID[id].name, WONDER_BY_ID[id].housing!.Value));
+        return new Housing { total = (int)Math.Floor(lines.Aggregate(0.0, (n, l) => n + l.n)), lines = lines };
+    }
+    /// How a city-state regards a player: an ally has the most influence of anyone, and at least 60. Returns ally | friend | none.
+    public static string standing(State s, City c, int pid)
+    {
+        if (c.state == null || c.owner != NEUTRAL || pid == NEUTRAL) return "none";
+        double mine = pid >= 0 && pid < c.state.influence.Count ? c.state.influence[pid] : 0;
+        if (mine < FRIEND_AT) return "none";
+        if (mine >= ALLY_AT && c.state.influence.Select((v, k) => k == pid || v < mine || (v == mine && c.state!.ally == pid)).All((x) => x)) return "ally";
+        return "friend";
+    }
+    static readonly Dictionary<string, (string k, double f, double al)> STATE_GIFT = new()
+    {
+        { "trade", ("gold", 2, 5) }, { "lore", ("lore", 2, 4) }, { "arms", ("production", 1, 2) }, { "arcane", ("mana", 2, 4) },
+    };
+    /// What a trade route earns its owner each turn. Raiders or thralls near either end stop it.
+    public static RouteYield routeYield(State s, Route r)
+    {
+        City? from = cityById(s, r.from), to = cityById(s, r.to);
+        if (from == null || to == null) return new RouteYield { gold = 0, lore = 0, raided = false };
+        if (s.units.Any((u) => !string.IsNullOrEmpty(u.roams) && (dist(s, u.x, u.y, from.x, from.y) <= 2 || dist(s, u.x, u.y, to.x, to.y) <= 2))) return new RouteYield { gold = 0, lore = 0, raided = true };
+        bool foreign = to.owner != r.owner;
+        double gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 3.0) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, "caravans") ? 1 : 0);
+        return new RouteYield { gold = gold, lore = foreign && to.owner != NEUTRAL ? 1 : 0, raided = false };
+    }
+    public static bool activeQuarter(City c, string type) => c.quarters.Any((q) => q.type == type && !q.pillaged);
+
+    /// Distinct luxuries a player has improved and can see.
+    public static List<string> luxuries(State s, int pid)
+    {
+        var seen = new HashSet<string>();
+        var list = new List<string>();
+        foreach (var c in s.cities)
+        {
+            if (c.owner != pid) continue;
+            foreach (int i in cityTiles(s, c))
+            {
+                var t = s.tiles[i];
+                if (!string.IsNullOrEmpty(t.resource) && RESOURCE_KIND[t.resource] == "luxury" && !string.IsNullOrEmpty(t.improvement) && !t.pillaged) { if (seen.Add(t.resource)) list.Add(t.resource); }
+            }
+        }
+        Js.SortStrings(list);
+        return list;
+    }
+
+    /// Contentment for each of a player's cities. Each luxury serves the four neediest cities.
+    public static Dictionary<int, Content> contentment(State s, int pid)
+    {
+        var res = new Dictionary<int, Content>();
+        var cities = s.cities.Where((c) => c.owner == pid).ToList();
+        var race = raceOf(s, pid);
+        foreach (var c in cities)
+        {
+            int need = (int)Math.Floor(Math.Max(0, c.size - 2) / 2.0);
+            var lines = new List<Line>();
+            foreach (var id in c.buildings)
+            {
+                var d = buildingDefFor(race, id);
+                if ((d.contentment ?? 0) != 0 && (string.IsNullOrEmpty(d.quarter) || activeQuarter(c, d.quarter))) lines.Add(new Line(d.name, d.contentment!.Value));
+            }
+            double supply = lines.Aggregate(0.0, (n, l) => n + l.n);
+            res[c.id] = new Content { need = need, supply = supply, balance = supply - need, lines = lines };
+        }
+        foreach (var lux in luxuries(s, pid))
+        {
+            var order = Js.Slice(Js.Sorted(cities, (a, b) => { double d = res[a.id].balance - res[b.id].balance; return d != 0 ? d : a.id - b.id; }), 0, 4);
+            foreach (var c in order)
+            {
+                var e = res[c.id];
+                e.supply++; e.balance++;
+                var line = e.lines.FirstOrDefault((l) => l.label == "Luxuries");
+                if (line != null) line.n++; else e.lines.Add(new Line("Luxuries", 1));
+            }
+        }
+        return res;
+    }
+    public const int RESTLESS_AFTER = 15;
+    public static bool isRestless(State s, int pid) => ruleOf(s, pid) == "restless" && s.turn - s.players[pid].foughtTurn >= RESTLESS_AFTER;
+
+    static JsMap<double> yieldsOf(double food, double production, double gold, double lore, double culture, double mana)
+    {
+        var y = zeroYields();
+        y["food"] = food; y["production"] = production; y["gold"] = gold; y["lore"] = lore; y["culture"] = culture; y["mana"] = mana;
+        return y;
+    }
+    static readonly Dictionary<string, JsMap<double>> WEIGHTS = new()
+    {
+        { "balanced", yieldsOf(1.1, 1, 0.6, 1, 0.6, 0.6) },
+        { "food", yieldsOf(3, 1, 0.5, 1, 0.5, 0.5) },
+        { "production", yieldsOf(1, 3, 0.5, 1, 0.5, 0.5) },
+        { "gold", yieldsOf(1, 1, 3, 1, 0.5, 0.5) },
+    };
+    static readonly string[] YIELD_KEYS = { "food", "production", "gold", "lore", "culture", "mana" };
+
+    class Cand { public int i; public JsMap<double> y = null!; public double v; }
+
+    public static CityYields cityYields(State s, City c, Dictionary<int, Content>? contentMap = null)
+    {
+        var lines = new JsMap<List<Line>>();
+        foreach (var k in YIELD_KEYS) lines[k] = new List<Line>();
+        void add(string k, string label, double n)
+        {
+            if (n == 0 || double.IsNaN(n)) return;
+            var l = lines[k].FirstOrDefault((x) => x.label == label);
+            if (l != null) l.n += n; else lines[k].Add(new Line(label, n));
+        }
+        bool neutral = c.owner == NEUTRAL;
+        var race = raceOf(s, c.owner);
+        var rule = ruleOf(s, c.owner);
+        int centreI = idx(s, c.x, c.y);
+        var cy = tileYield(s, c.owner, s.tiles[centreI]);
+        add("food", "City centre", Math.Max(3, cy["food"]));
+        add("production", "City centre", Math.Max(2, cy["production"]));
+        add("gold", "City centre", Math.Max(1, cy["gold"]));
+        add("lore", "City centre", 2);
+        add("lore", "Population", Math.Floor(c.size / 2.0));
+        add("culture", "City centre", 1);
+        if (c.capital)
+        {
+            add("production", "Capital", 1); add("gold", "Capital", 2); add("lore", "Capital", 1); add("culture", "Capital", 1);
+            if (rule == "manaUpkeep") { add("mana", "Capital", 3); add("culture", "Dark court", 2); add("production", "Dark court", 1); }
+            if (rule == "flight") { add("production", "High eyrie", 2); add("lore", "High eyrie", 2); }
+        }
+        if (rule == "hidden") { add("food", "Kitchen gardens", 1); add("gold", "Kitchen gardens", 1); }
+        if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) add("production", "Mountain roost", 1);
+        // worked tiles
+        var w = WEIGHTS[c.focus];
+        var cand = new List<Cand>();
+        bool lighthouse = c.buildings.Contains("lighthouse") && activeQuarter(c, "harbour");
+        int mines = 0;
+        if (!neutral)
+            foreach (int i in cityTiles(s, c))
+            {
+                var t = s.tiles[i];
+                if (t.improvement == "mine" && !t.pillaged) mines++;
+                if (i == centreI || !string.IsNullOrEmpty(t.quarter)) continue;
+                var y = tileYield(s, c.owner, t);
+                if (lighthouse && t.terrain == "coast") y["food"] += 1;
+                double v = y["food"] * w["food"] + y["production"] * w["production"] + y["gold"] * w["gold"] + y["mana"] * w["mana"];
+                if (v <= 0) continue;
+                bool enemy = s.units.Any((u) => idx(s, u.x, u.y) == i && u.owner != NEUTRAL && hostile(s, u.owner, c.owner) && isMilitary(unitDef(s, u)));
+                if (!enemy) cand.Add(new Cand { i = i, y = y, v = v });
+            }
+        Js.Sort(cand, (a, b) => { double d = b.v - a.v; return d != 0 ? d : a.i - b.i; });
+        var worked = new List<int>();
+        foreach (var t in Js.Slice(cand, 0, c.size))
+        {
+            worked.Add(t.i);
+            foreach (var k in new[] { "food", "production", "gold", "mana" }) add(k, "Worked tiles", t.y[k]);
+        }
+        // quarters and their buildings
+        foreach (var q in c.quarters)
+        {
+            if (q.pillaged) continue;
+            var d = QUARTERS[q.type];
+            int qi = idx(s, q.x, q.y);
+            foreach (var kv in d.@base) add(kv.Key, d.name, kv.Value);
+            if (!string.IsNullOrEmpty(d.yieldKey)) add(d.yieldKey, $"{d.name} surroundings", adjacency(s, c, q.type, qi));
+            if (rule == "forest" && s.tiles[qi].feature == "forest") { add("food", "Forest quarters", 1); add("production", "Forest quarters", 1); }
+        }
+        foreach (var id in c.buildings)
+        {
+            var d = buildingDefFor(race, id);
+            if (!string.IsNullOrEmpty(d.quarter) && !activeQuarter(c, d.quarter)) continue;
+            if (d.yields != null) foreach (var kv in d.yields) add(kv.Key, d.name, kv.Value);
+            if (id == "shrine" && rule == "forest")
+            {
+                var q = c.quarters.FirstOrDefault((x) => x.type == "sanctum")!;
+                add("food", d.name, neighbors(s, idx(s, q.x, q.y)).Where((n) => s.tiles[n].feature == "forest").Count());
+            }
+            if (id == "foundry" && rule == "mountains") add("production", d.name, mines);
+        }
+        if (!neutral)
+        {
+            // government, policies, wonders
+            if (hasGov(s, c.owner, "monarchy") && c.capital) { foreach (var k in new[] { "food", "production", "gold", "culture" }) add(k, "Monarchy", 3); }
+            if (hasGov(s, c.owner, "republic")) { add("gold", "Republic", 1); add("lore", "Republic", 1); }
+            if (hasGov(s, c.owner, "magocracy")) { add("mana", "Magocracy", 1); add("lore", "Magocracy", 1); }
+            if (hasGov(s, c.owner, "warhost")) { add("food", "Warhost", 1); add("production", "Warhost", 1); }
+            if (c.capital && hasPolicy(s, c.owner, "tradition")) { add("food", "Tradition", 2); add("culture", "Tradition", 2); }
+            if (hasPolicy(s, c.owner, "commerce") && activeQuarter(c, "market")) add("gold", "Commerce", 2);
+            if (hasPolicy(s, c.owner, "learning") && activeQuarter(c, "academy")) add("lore", "Learning", 2);
+            foreach (var id in c.wonders ?? new List<string>()) { var wd = WONDER_BY_ID[id]; foreach (var kv in wd.yields) add(kv.Key, wd.name, kv.Value); }
+            // city-states favour the capital
+            if (c.capital) foreach (var o in s.cities)
+            {
+                if (o.state == null || o.owner != NEUTRAL) continue;
+                var st = standing(s, o, c.owner);
+                if (st == "none") continue;
+                var (k, f, al) = STATE_GIFT[o.state.kind];
+                add(k, "City-states", st == "ally" ? al : f);
+            }
+            // trade
+            foreach (var r in s.routes)
+            {
+                if (r.from == c.id) { var ry = routeYield(s, r); add("gold", "Trade route", ry.gold); add("lore", "Trade route", ry.lore); }
+                else if (r.to == c.id && r.owner != c.owner && !routeYield(s, r).raided) add("gold", "Foreign traders", 1);
+            }
+        }
+        // percentage changes
+        var percentLines = new List<Line>();
+        Content? cm = null;
+        if (!neutral) (contentMap ?? contentment(s, c.owner)).TryGetValue(c.id, out cm);
+        Content content = cm ?? new Content { need = 0, supply = 0, balance = 0, lines = new List<Line>() };
+        bool unrest = false;
+        if (!neutral)
+        {
+            if (rule == "restless") { if (isRestless(s, c.owner)) percentLines.Add(new Line("Restless: no battle in 15 turns", -10)); }
+            else if (content.balance < 0)
+            {
+                percentLines.Add(new Line($"Discontent ({Js.Str(content.balance)})", -15 * Math.Min(4, -content.balance)));
+                unrest = content.balance <= -3;
+            }
+            var p = s.players[c.owner];
+            if (p.ai && p.difficulty == "hard") percentLines.Add(new Line("Hard difficulty", 25));
+        }
+        double percent = percentLines.Aggregate(0.0, (n, l) => n + l.n);
+        var total = zeroYields();
+        foreach (var k in YIELD_KEYS)
+        {
+            double v = lines[k].Aggregate(0.0, (n, l) => n + l.n);
+            if (k == "food" && (c.blessedUntil ?? 0) >= s.turn) { double extra = Math.Floor(v * 0.5); add("food", "Harvest blessing", extra); v += extra; }
+            if (k == "lore" && hasTech(s, c.owner, "loreofages")) { double extra = Math.Floor(v * 0.1); add("lore", "Lore of Ages", extra); v += extra; }
+            total[k] = Math.Max(0, Math.Floor((v * (100 + percent)) / 100));
+        }
+        return new CityYields { total = total, lines = lines, worked = worked, percent = percent, percentLines = percentLines, content = content, unrest = unrest };
+    }
+
+    public static int growthNeeded(City c) => 8 + 4 * c.size;
+    public static int cultureNeeded(City c) => 10 + 6 * c.claimed;
+    public static int tilePrice(State s, City c, int i) => 30 + 10 * dist(s, c.x, c.y, i % s.w, (int)Math.Floor(i / (double)s.w));
+
+    /// The unowned tile a city's culture would claim next, or -1.
+    public static int nextClaim(State s, City c)
+    {
+        int best = -1; double bv = -1;
+        foreach (int i in within(s, c.x, c.y, 3))
+        {
+            var t = s.tiles[i];
+            if (t.city != null) continue;
+            if (!neighbors(s, i).Any((n) => s.tiles[n].city == c.id)) continue;
+            var y = tileYield(s, c.owner, t);
+            double v = y["food"] + y["production"] + y["gold"] + (!string.IsNullOrEmpty(t.resource) && resourceVisible(s, c.owner, t) ? 3 : 0) + (t.river ? 0.5 : 0)
+              - 0.3 * dist(s, c.x, c.y, i % s.w, (int)Math.Floor(i / (double)s.w));
+            if (v > bv) { bv = v; best = i; }
+        }
+        return best;
+    }
+
+    public static Upkeep upkeep(State s, int pid)
+    {
+        double gold = 0, mana = 0;
+        foreach (var u in s.units) if (u.owner == pid) { var d = unitDef(s, u); gold += d.upkeep; mana += d.manaUpkeep ?? 0; }
+        var race = raceOf(s, pid);
+        foreach (var c in s.cities) if (c.owner == pid) foreach (var id in c.buildings) gold += buildingDefFor(race, id).upkeep;
+        if (ruleOf(s, pid) == "manaUpkeep") { mana += Math.Ceiling(gold / 2); gold = 0; }
+        return new Upkeep { gold = gold, mana = mana };
+    }
+
+    public static Income income(State s, int pid)
+    {
+        var cm = contentment(s, pid);
+        var res = new Income { gold = 0, lore = 0, mana = 0, culture = 0 };
+        foreach (var c in s.cities)
+        {
+            if (c.owner != pid) continue;
+            var y = cityYields(s, c, cm).total;
+            res.gold += y["gold"]; res.lore += y["lore"]; res.mana += y["mana"]; res.culture += y["culture"];
+        }
+        foreach (var u in s.units) if (u.owner == pid) res.mana += unitDef(s, u).manaGift ?? 0;
+        var up = upkeep(s, pid);
+        res.gold -= up.gold; res.mana -= up.mana;
+        return res;
+    }
+
+    /// Strategic resources gained each turn. Keys, in order: horses, iron, starmetal.
+    public static JsMap<double> stockIncome(State s, int pid)
+    {
+        var res = new JsMap<double> { { "horses", 0 }, { "iron", 0 }, { "starmetal", 0 } };
+        foreach (var c in s.cities)
+        {
+            if (c.owner != pid) continue;
+            foreach (int i in cityTiles(s, c))
+            {
+                var t = s.tiles[i];
+                if (!string.IsNullOrEmpty(t.resource) && !t.pillaged && STRATEGICS.Contains(t.resource) && t.improvement == RESOURCE_IMPROVEMENT[t.resource] && resourceVisible(s, pid, t)) res[t.resource]++;
+            }
+            if (c.buildings.Contains("armoury") && activeQuarter(c, "garrison"))
+                foreach (var r in STRATEGICS) if (resourceVisible(s, pid, new Tile { terrain = "plains", resource = r })) res[r]++;
+        }
+        return res;
+    }
+
+    public static double armyStrength(State s, int pid)
+    {
+        double n = 0;
+        foreach (var u in s.units) if (u.owner == pid) { var d = unitDef(s, u); n += Math.Max(d.strength, d.ranged); }
+        return n;
+    }
+
+    public static FameBreakdown fameBreakdown(State s, int pid)
+    {
+        var p = s.players[pid];
+        var cities = s.cities.Where((c) => c.owner == pid).ToList();
+        var b = new FameBreakdown
+        {
+            population = 2 * cities.Aggregate(0, (n, c) => n + c.size),
+            techs = 5 * p.techs.Count,
+            quarters = 4 * cities.Aggregate(0, (n, c) => n + c.quarters.Count),
+            buildings = 2 * cities.Aggregate(0, (n, c) => n + c.buildings.Count),
+            conquest = 30 * cities.Where((c) => c.founder != pid && c.founder != NEUTRAL).Count(),
+            awards = p.bonusFame,
+            wonders = WONDER_FAME * cities.Aggregate(0, (n, c) => n + (c.wonders ?? new List<string>()).Where((id) => id != "greatwork").Count()),
+            allies = ALLY_FAME * s.cities.Where((c) => standing(s, c, pid) == "ally").Count(),
+            policies = POLICY_FAME * p.policies.Count,
+            shadow = 0,
+        };
+        double sum = b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.wonders + b.allies + b.policies;
+        if (s.dark.city != null) b.shadow = -Math.Ceiling(sum * CITADEL_TAX);
+        return b;
+    }
+    public static double fame(State s, int pid)
+    {
+        var b = fameBreakdown(s, pid);
+        return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.wonders + b.allies + b.policies + b.shadow;
+    }
+}

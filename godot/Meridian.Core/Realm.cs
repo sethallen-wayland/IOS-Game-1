@@ -1,0 +1,370 @@
+// Port of src/engine/realm.ts
+// The realm among others: war and peace, city-states, governments and policies, trade routes.
+namespace Meridian.Core;
+
+public static partial class Engine
+{
+    static string raceName(State s, int pid) => RACES[s.players[pid].race].name;
+
+    // ---------- war and peace ----------
+    /// Two players have met once either has seen the other's city, or they are at war.
+    public static bool hasMet(State s, int a, int b)
+    {
+        if (a == b) return true;
+        if (atWar(s, a, b)) return true;
+        bool seen(int x, int y) => s.cities.Any((c) => c.owner == y && s.players[x].explored[idx(s, c.x, c.y)] != 0);
+        return seen(a, b) || seen(b, a);
+    }
+    public static War? warOf(State s, int a, int b) => s.wars.FirstOrDefault((w) => (w.a == a && w.b == b) || (w.a == b && w.b == a));
+    public static int truceUntil(State s, int a, int b)
+    {
+        var t = s.truces.FirstOrDefault((x) => (x.a == a && x.b == b) || (x.a == b && x.b == a));
+        return t != null && t.until > s.turn ? t.until : 0;
+    }
+    static string? rival(State s, int a, int b) =>
+        b < 0 || b >= s.players.Count || s.players[b] == null || b == a ? "No such rival" : !s.players[b].alive ? "They have fallen" : !hasMet(s, a, b) ? "You have not met them" : null;
+    public static string? declareBlock(State s, int a, int b)
+    {
+        var why = rival(s, a, b); if (!string.IsNullOrEmpty(why)) return why;
+        if (atWar(s, a, b)) return "You are already at war";
+        int t = truceUntil(s, a, b);
+        return t != 0 ? $"A truce holds until turn {Js.Str(t)}" : null;
+    }
+    public static void declareWar(State s, int a, int b)
+    {
+        s.wars.Add(new War { a = a, b = b, since = s.turn });
+        s.offers = s.offers.Where((o) => !((o.from == a && o.to == b) || (o.from == b && o.to == a))).ToList();
+        if (s.deals != null) s.deals = s.deals.Where((d) => !((d.from == a && d.to == b) || (d.from == b && d.to == a))).ToList();
+        pruneRoutes(s);
+        pushLog(s, $"You declared war on the {raceName(s, b)}", null, null, a);
+        pushLog(s, $"The {raceName(s, a)} have declared war on you", null, null, b, true);
+    }
+    public static string? peaceBlock(State s, int a, int b)
+    {
+        var why = rival(s, a, b); if (!string.IsNullOrEmpty(why)) return why;
+        var w = warOf(s, a, b);
+        if (w == null) return "You are not at war";
+        if (s.turn - w.since < PEACE_AFTER) return $"Too soon: the war must run {Js.Str(PEACE_AFTER)} turns";
+        var mine = s.offers.FirstOrDefault((o) => o.from == a && o.to == b);
+        if (mine != null) return mine.refused ? "They refused: ask again in a few turns" : "They have your offer already";
+        return null;
+    }
+    /// Whether a computer player takes peace from this rival: once the war has run a while and it is not clearly winning.
+    public static bool wouldAccept(State s, int from, int to)
+    {
+        var w = warOf(s, from, to);
+        if (w == null) return false;
+        int len = s.turn - w.since;
+        if (len >= 20) return true;
+        return len >= 8 && armyStrength(s, to) < 1.25 * armyStrength(s, from);
+    }
+    public static void makePeace(State s, int a, int b)
+    {
+        s.wars = s.wars.Where((w) => !((w.a == a && w.b == b) || (w.a == b && w.b == a))).ToList();
+        s.truces = s.truces.Where((t) => !((t.a == a && t.b == b) || (t.a == b && t.b == a))).ToList();
+        s.truces.Add(new Truce { a = a, b = b, until = s.turn + TRUCE_TURNS });
+        s.offers = s.offers.Where((o) => !((o.from == a && o.to == b) || (o.from == b && o.to == a))).ToList();
+        pushLog(s, $"Peace with the {raceName(s, b)}: a truce holds for {Js.Str(TRUCE_TURNS)} turns", null, null, a);
+        pushLog(s, $"Peace with the {raceName(s, a)}: a truce holds for {Js.Str(TRUCE_TURNS)} turns", null, null, b, true);
+    }
+    /// Player `a` asks `b` for peace. A computer player answers at once; a human finds the offer waiting.
+    public static void offerPeace(State s, int a, int b)
+    {
+        if (s.offers.Any((o) => o.from == b && o.to == a && !o.refused)) { makePeace(s, a, b); return; }
+        if (s.players[b].ai)
+        {
+            if (wouldAccept(s, a, b)) makePeace(s, a, b);
+            else { s.offers.Add(new Offer { from = a, to = b, turn = s.turn, refused = true }); pushLog(s, $"The {raceName(s, b)} refuse your offer of peace", null, null, a); }
+            return;
+        }
+        s.offers.Add(new Offer { from = a, to = b, turn = s.turn });
+        pushLog(s, $"The {raceName(s, a)} offer peace: answer in Realm", null, null, b, true);
+    }
+    public static Offer? offerFrom(State s, int from, int to) => s.offers.FirstOrDefault((o) => o.from == from && o.to == to && !o.refused);
+
+    // ---------- city-states ----------
+    static readonly string[] KINDS = { "trade", "lore", "arms", "arcane" };
+    /// Turns every free town into a city-state with something to offer.
+    public static void initStates(State s)
+    {
+        int start = randInt(s, KINDS.Length);
+        int n = 0;
+        foreach (var c in s.cities) if (c.owner == NEUTRAL && !c.dark) c.state = new CityState { kind = KINDS[(start + n++) % KINDS.Length], influence = s.players.Select((_) => 0.0).ToList(), met = new List<int>() };
+    }
+    public static List<City> cityStates(State s) => s.cities.Where((c) => c.state != null && c.owner == NEUTRAL).ToList();
+    /// Keeps the incumbent ally through a tie; with no incumbent among those tied, the first seat takes it.
+    public static void settleAlly(City c)
+    {
+        var st = c.state;
+        if (st == null) return;
+        double top = 0;
+        foreach (var v in st.influence) top = Math.Max(top, v);
+        if (top < ALLY_AT) { st.ally = null; return; }
+        var tied = new List<int>();
+        for (int k = 0; k < st.influence.Count; k++) if (st.influence[k] == top) tied.Add(k);
+        if (st.ally == null || !tied.Contains(st.ally.Value)) st.ally = tied[0];
+    }
+    public static void addInfluence(State s, City c, int pid, double n)
+    {
+        if (c.state == null || pid == NEUTRAL) return;
+        string before = standing(s, c, pid);
+        int? was = c.state.ally;
+        c.state.influence[pid] = Math.Max(0, Math.Min(120, c.state.influence[pid] + n));
+        settleAlly(c);
+        if (was != null && was != pid && c.state.ally != was && s.players[was.Value].alive) pushLog(s, $"{c.name} no longer counts you as its ally", c.x, c.y, was);
+        string after = standing(s, c, pid);
+        if (after != before && after != "none") pushLog(s, $"{c.name} now counts you as {(after == "ally" ? "its ally" : "a friend")}: {(after == "ally" ? STATE_KINDS[c.state.kind].ally : STATE_KINDS[c.state.kind].friend)}", c.x, c.y, pid);
+    }
+    /// A unit that comes within 2 tiles of a city-state meets it. The first to do so is remembered well.
+    public static void meetStates(State s, Unit u)
+    {
+        foreach (var c in s.cities)
+        {
+            if (c.state == null || c.owner != NEUTRAL || c.state.met.Contains(u.owner) || dist(s, c.x, c.y, u.x, u.y) > 2) continue;
+            bool first = c.state.met.Count == 0;
+            c.state.met.Add(u.owner);
+            pushLog(s, $"You have met {c.name}, a {STATE_KINDS[c.state.kind].name.ToLowerInvariant()} city-state", c.x, c.y, u.owner);
+            addInfluence(s, c, u.owner, first ? 20 : 10);
+        }
+    }
+    public static void lairCleared(State s, int pid, int x, int y)
+    {
+        foreach (var c in cityStates(s)) if (dist(s, c.x, c.y, x, y) <= 6) addInfluence(s, c, pid, 20);
+    }
+    public static void roamerSlain(State s, int pid, int x, int y)
+    {
+        if (pid == NEUTRAL) return;
+        foreach (var c in cityStates(s)) if (dist(s, c.x, c.y, x, y) <= 4) addInfluence(s, c, pid, 8);
+    }
+    /// An attack on a city-state throws away the attacker's standing there and sours the others.
+    public static void cityAttacked(State s, City c, int by)
+    {
+        if (c.state == null || by == NEUTRAL || c.owner != NEUTRAL) return;
+        c.state.influence[by] = 0;
+        // the others take offence once per assault, not once per blow
+        if (c.state.struck != null && c.state.struck.TryGetValue(by, out var last) && s.turn - last < 10) { c.state.struck[by] = s.turn; settleAlly(c); return; }
+        (c.state.struck ??= new SortedDictionary<int, int>())[by] = s.turn;
+        foreach (var o in cityStates(s)) if (o != c) { o.state!.influence[by] = Math.Max(0, o.state!.influence[by] - 10); settleAlly(o); }
+        settleAlly(c);
+    }
+    public static string? giftBlock(State s, int pid, City? c)
+    {
+        if (c == null || c.state == null || c.owner != NEUTRAL) return "Not a city-state";
+        if (!c.state.met.Contains(pid)) return "You have not met them";
+        double cost = giftCost(age(s));
+        return s.players[pid].gold < cost ? $"Needs {Js.Str(cost)} gold" : null;
+    }
+    public static double giftInfluence(State s, int pid) => Js.Round(GIFT_INFLUENCE * (hasPolicy(s, pid, "patronage") ? 1.5 : 1));
+    public static void gift(State s, int pid, City c)
+    {
+        s.players[pid].gold -= giftCost(age(s));
+        addInfluence(s, c, pid, giftInfluence(s, pid));
+    }
+
+    // ---------- governments and policies ----------
+    public static string? adoptBlock(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        if (id == null || !POLICY_BY_ID.ContainsKey(id)) return "No such policy";
+        if (p.policies.Contains(id)) return "Already adopted";
+        double cost = policyCost(p.policies.Count);
+        return p.culture < cost ? $"Needs {Js.Str(cost)} culture (have {Js.Str(Math.Floor(p.culture))})" : null;
+    }
+    public static string? governBlock(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        if (id == null || !GOVERNMENT_BY_ID.ContainsKey(id)) return "No such government";
+        if (p.government == id) return "Already your government";
+        if (age(s) < GOVERNMENT_AGE) return "Governments come with the age of Kingdoms";
+        if (!string.IsNullOrEmpty(p.government) && s.turn - p.govTurn < GOVERNMENT_COOLDOWN) return $"Your government can change again on turn {Js.Str(p.govTurn + GOVERNMENT_COOLDOWN)}";
+        return null;
+    }
+    public static List<PolicyDef> policiesLeft(State s, int pid) => POLICIES.Where((x) => !s.players[pid].policies.Contains(x.id)).ToList();
+
+    // ---------- trade routes ----------
+    public static int routeCapacity(State s, int pid)
+    {
+        int n = 1 + Math.Min(3, s.cities.Count((c) => c.owner == pid && activeQuarter(c, "market")));
+        if (hasPolicy(s, pid, "caravans")) n++;
+        if (hasWonder(s, pid, "grandbazaar")) n++;
+        return n;
+    }
+    public static List<Route> routesOf(State s, int pid) => s.routes.Where((r) => r.owner == pid).ToList();
+    public static Route? routeFrom(State s, int cityId) => s.routes.FirstOrDefault((r) => r.from == cityId);
+    public static string? routeBlock(State s, int pid, City? from, City? to)
+    {
+        if (from == null || from.owner != pid) return "Not your city";
+        if (to == null || to == from || to.dark) return "No such destination";
+        if (!hasTech(s, pid, "trade")) return "Needs Trade";
+        if (routeFrom(s, from.id) != null) return $"{from.name} already runs a route";
+        if (routesOf(s, pid).Count >= routeCapacity(s, pid)) return "No free trade route: build Markets for more";
+        if (s.players[pid].explored[idx(s, to.x, to.y)] == 0) return "You have not found that city";
+        if (to.owner != pid && to.owner != NEUTRAL && atWar(s, pid, to.owner)) return "You are at war with them";
+        if (dist(s, from.x, from.y, to.x, to.y) > ROUTE_RANGE) return $"Too far: routes reach {Js.Str(ROUTE_RANGE)} tiles";
+        return null;
+    }
+    public static List<City> routeTargets(State s, int pid, City from) => s.cities.Where((c) => string.IsNullOrEmpty(routeBlock(s, pid, from, c))).ToList();
+    public static void openRoute(State s, int pid, City from, City to)
+    {
+        s.routes.Add(new Route { owner = pid, from = from.id, to = to.id, toOwner = to.owner, until = s.turn + ROUTE_TURNS });
+    }
+    /// Drops routes whose ends are gone, changed hands, or now lie across a war.
+    public static void pruneRoutes(State s, bool expire = false)
+    {
+        var kept = new List<Route>();
+        foreach (var r in s.routes.ToList())
+        {
+            City? from = cityById(s, r.from), to = cityById(s, r.to);
+            string why = "";
+            if (from == null || to == null || from.owner != r.owner || to.owner != r.toOwner) why = "lost";
+            else if (to.owner != NEUTRAL && to.owner != r.owner && atWar(s, r.owner, to.owner)) why = "cut by war";
+            else if (expire && r.until <= s.turn) why = "run its course";
+            if (why == "") { kept.Add(r); continue; }
+            if (s.players[r.owner].alive && from != null && to != null) pushLog(s, $"The trade route from {from.name} to {to.name} has {(why == "lost" ? "been lost" : why == "cut by war" ? "been cut by war" : why)}", from.x, from.y, r.owner);
+        }
+        s.routes = kept;
+    }
+
+    // ---------- trading gold and resources between realms ----------
+    /// Resources change hands in lots of this many.
+    public const int TRADE_LOT = 5;
+    /// What one of each good is worth in gold before need is weighed.
+    public static readonly JsMap<double> GOOD_VALUE = new() { ["gold"] = 1, ["horses"] = 8, ["iron"] = 8, ["starmetal"] = 14 };
+    /// Without a trade route between two realms, a computer player wants this much more for the trouble.
+    public const double NO_ROUTE_MARKUP = 1.25;
+    static string goodName(Bundle b) => b.kind == "gold" ? $"{Js.Str(b.n)} gold" : $"{Js.Str(b.n)} {RESOURCE_NAME[b.kind].ToLowerInvariant()}";
+    static double holding(State s, int pid, string k) => k == "gold" ? s.players[pid].gold : s.players[pid].stock[k];
+    /// True while either realm runs a trade route to a city of the other.
+    public static bool tradeLinked(State s, int a, int b) =>
+        s.routes.Any((r) => (r.owner == a && r.toOwner == b) || (r.owner == b && r.toOwner == a));
+    /// What a bundle is worth to a player: scarce resources are dear, a full store is cheap.
+    public static double goodWorth(State s, int pid, Bundle b, bool receiving)
+    {
+        if (b.kind == "gold") return b.n;
+        double have = s.players[pid].stock[b.kind];
+        double f = receiving ? (have < TRADE_LOT ? 1.5 : have >= 15 ? 0.5 : 1) : have - b.n < TRADE_LOT ? 2 : have >= 15 ? 0.7 : 1;
+        return b.n * GOOD_VALUE[b.kind] * f;
+    }
+    /// Whether the goods can change hands at all, whatever the other side thinks of the price.
+    public static string? goodsBlock(State s, int a, int b, Bundle give, Bundle get, bool answering = false)
+    {
+        var o = b >= 0 && b < s.players.Count ? s.players[b] : null;
+        if (o == null || a == b || !o.alive) return "No such realm";
+        if (!hasMet(s, a, b)) return "You have not met them";
+        if (atWar(s, a, b)) return "You are at war with them";
+        if (!answering && !hasTech(s, a, "trade")) return "Needs Trade";
+        bool fine(Bundle x) => x != null && (x.kind == "gold" || STRATEGICS.Contains(x.kind)) && !double.IsInfinity(x.n) && x.n == Math.Floor(x.n) && x.n > 0 && x.n <= 2000;
+        if (!fine(give) || !fine(get) || give.kind == get.kind) return "Not a trade";
+        if (!answering && s.players[a].dealt != null && s.players[a].dealt!.TryGetValue(b, out var dealtTurn) && dealtTurn == s.turn) return "One deal a turn with each realm";
+        if (holding(s, a, give.kind) < give.n) return $"Not enough {(give.kind == "gold" ? "gold" : RESOURCE_NAME[give.kind].ToLowerInvariant())}";
+        if (holding(s, b, get.kind) < get.n) return $"They have too little {(get.kind == "gold" ? "gold" : RESOURCE_NAME[get.kind].ToLowerInvariant())}";
+        if (get.kind != "gold" && s.players[a].stock[get.kind] + get.n > STOCK_CAP) return $"No room for more {RESOURCE_NAME[get.kind].ToLowerInvariant()}";
+        if (give.kind != "gold" && o.stock[give.kind] + give.n > STOCK_CAP) return $"They have no room for more {RESOURCE_NAME[give.kind].ToLowerInvariant()}";
+        return null;
+    }
+    /// Whether computer player `b` would take what `a` proposes.
+    public static bool wouldTrade(State s, int a, int b, Bundle give, Bundle get)
+    {
+        return goodWorth(s, b, give, true) >= goodWorth(s, b, get, false) * (tradeLinked(s, a, b) ? 1 : NO_ROUTE_MARKUP);
+    }
+    public static string? tradeBlock(State s, int a, int b, Bundle give, Bundle get)
+    {
+        var why = goodsBlock(s, a, b, give, get);
+        if (!string.IsNullOrEmpty(why)) return why;
+        if (!s.players[b].ai) return (s.deals ?? new List<Deal>()).Any((d) => d.from == a && d.to == b) ? "They have your offer already" : null;
+        return wouldTrade(s, a, b, give, get) ? null : "They decline those terms";
+    }
+    static void strike(State s, int a, int b, Bundle give, Bundle get)
+    {
+        void move(int from, int to, Bundle x)
+        {
+            if (x.kind == "gold") { s.players[from].gold -= x.n; s.players[to].gold += x.n; }
+            else { s.players[from].stock[x.kind] -= x.n; s.players[to].stock[x.kind] += x.n; }
+        }
+        move(a, b, give); move(b, a, get);
+        pushLog(s, $"Trade with the {raceName(s, b)}: gave {goodName(give)}, received {goodName(get)}", null, null, a);
+        pushLog(s, $"Trade with the {raceName(s, a)}: gave {goodName(get)}, received {goodName(give)}", null, null, b);
+    }
+    static void markDealt(State s, int a, int b)
+    {
+        (s.players[a].dealt ??= new SortedDictionary<int, int>())[b] = s.turn;
+        (s.players[b].dealt ??= new SortedDictionary<int, int>())[a] = s.turn;
+    }
+    /// Player `a` puts a trade to `b`. A computer player answers at once; a person finds the deal waiting.
+    public static void proposeTrade(State s, int a, int b, Bundle give, Bundle get)
+    {
+        markDealt(s, a, b);
+        if (s.players[b].ai) { strike(s, a, b, give, get); return; }
+        (s.deals ??= new List<Deal>()).Add(new Deal { from = a, to = b, give = new Bundle { kind = give.kind, n = give.n }, get = new Bundle { kind = get.kind, n = get.n }, turn = s.turn });
+        pushLog(s, $"The {raceName(s, a)} offer {goodName(give)} for {goodName(get)}: answer in Realm", null, null, b, true);
+    }
+    public static Deal? dealFrom(State s, int from, int to) => (s.deals ?? new List<Deal>()).FirstOrDefault((d) => d.from == from && d.to == to);
+    /// Why the waiting deal from `from` cannot be answered that way by `to`.
+    public static string? dealBlock(State s, int from, int to, bool accept)
+    {
+        var d = dealFrom(s, from, to);
+        if (d == null) return "No deal from them";
+        if (!accept) return null;
+        var why = goodsBlock(s, from, to, d.give, d.get, true);
+        if (why == null) return null;
+        if (!why.StartsWith("They", StringComparison.Ordinal)) return "They can no longer keep their side";
+        const string little = "They have too little", room = "They have no room for more";
+        if (why.StartsWith(little, StringComparison.Ordinal)) return "You have too little" + why.Substring(little.Length);
+        if (why.StartsWith(room, StringComparison.Ordinal)) return "You have no room for more" + why.Substring(room.Length);
+        return why;
+    }
+    public static void answerDeal(State s, int from, int to, bool accept)
+    {
+        var d = dealFrom(s, from, to)!;
+        s.deals = (s.deals ?? new List<Deal>()).Where((x) => x != d).ToList();
+        if (accept) strike(s, from, to, d.give, d.get);
+    }
+    /// The gold a computer player would pay for, or want for, one lot of a resource. Null if it will not deal in it.
+    public static double? tradeQuote(State s, int me, int them, string dir, string res)
+    {
+        if (res == "gold") return null;
+        var lot = new Bundle { kind = res, n = TRADE_LOT };
+        double mark = tradeLinked(s, me, them) ? 1 : NO_ROUTE_MARKUP;
+        return dir == "buy" ? Math.Ceiling(goodWorth(s, them, lot, false) * mark) : Math.Floor(goodWorth(s, them, lot, true) / mark);
+    }
+
+    // ---------- each round ----------
+    static readonly string[] FREE_SOLDIER = { "champion", "swordsman", "spearman", "warrior" };
+    public static void realmRound(State s)
+    {
+        s.wars = s.wars.Where((w) => s.players[w.a].alive && s.players[w.b].alive).ToList();
+        // an unanswered offer counts as refused; a refusal is remembered for 8 turns
+        foreach (var o in s.offers) if (o.turn < s.turn - 1) o.refused = true;
+        s.offers = s.offers.Where((o) => o.turn >= s.turn - 8 && s.players[o.from].alive && s.players[o.to].alive).ToList();
+        if (s.deals != null) s.deals = s.deals.Where((d) => d.turn >= s.turn - 1 && s.players[d.from].alive && s.players[d.to].alive && !atWar(s, d.from, d.to)).ToList();
+        pruneRoutes(s, true);
+        foreach (var c in cityStates(s))
+        {
+            var st = c.state!;
+            foreach (var p in s.players)
+            {
+                if (!p.alive) { st.influence[p.id] = 0; continue; }
+                // routes carry goodwill; without them it fades
+                bool trading = s.routes.Any((r) => r.owner == p.id && r.to == c.id);
+                if (trading) addInfluence(s, c, p.id, 1);
+                else if (st.influence[p.id] > 0 && !hasPolicy(s, p.id, "patronage") && s.turn % 2 == 0) st.influence[p.id]--;
+            }
+            settleAlly(c);
+            if (st.kind == "arms" && (s.turn + c.id) % 15 == 0)
+            {
+                var ally = s.players.FirstOrDefault((p) => p.alive && standing(s, c, p.id) == "ally");
+                var home = ally == null ? null : (s.cities.FirstOrDefault((k) => k.owner == ally.id && k.capital) ?? s.cities.FirstOrDefault((k) => k.owner == ally.id));
+                if (ally != null && home != null)
+                {
+                    string type = FREE_SOLDIER.First((t) => t == "warrior" || (t == "champion" ? hasTech(s, ally.id, "plate") : t == "swordsman" ? hasTech(s, ally.id, "ironworking") : hasTech(s, ally.id, "bronze")));
+                    int i = freeTileNear(s, home.x, home.y);
+                    if (tileOwner(s, s.tiles[i]) == ally.id || i == idx(s, home.x, home.y))
+                    {
+                        var u = makeUnit(s, ally.id, type, i % s.w, i / s.w);
+                        pushLog(s, $"{c.name} sends you soldiers", u.x, u.y, ally.id);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,90 @@
+// Port of src/engine/combat.ts
+namespace Meridian.Core;
+
+public static partial class Engine
+{
+    public static void gainXp(State s, Unit u, double n)
+    {
+        if (u.owner == NEUTRAL) return;
+        u.xp += u.drilled ? Math.Ceiling(n * 1.25) : n;
+    }
+    public static void fought(State s, params int[] owners)
+    {
+        foreach (int o in owners) if (o != NEUTRAL) s.players[o].foughtTurn = s.turn;
+    }
+    static void spendAttack(Unit u, UnitDef d)
+    {
+        u.attacked = true; u.fortified = 0; u.asleep = false; u.guard = false;
+        u.attacksLeft--;
+        if (u.attacksLeft <= 0 || d.ranged == 0) u.moves = u.attacksLeft > 0 ? Math.Max(0, u.moves - 1) : 0;
+    }
+    /// Puts a unit on a tile: sight, capture of enemy civilians there, and whatever the tile holds.
+    public static void enter(State s, Unit u, int i)
+    {
+        u.x = i % s.w; u.y = i / s.w;
+        u.embarked = embarksOn(s, u, unitDef(s, u), s.tiles[i]);
+        if (u.owner != NEUTRAL) markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
+        foreach (var o in s.units.ToList())
+        {
+            if (o != u && o.x == u.x && o.y == u.y && hostile(s, o.owner, u.owner) && isCivilian(o) && !isCivilian(u))
+            {
+                int old = o.owner;
+                if (u.owner == NEUTRAL) { removeUnit(s, o); pushLog(s, $"{unitDef(s, o).name} lost to raiders", u.x, u.y, old); }
+                else { o.owner = u.owner; o.moves = 0; pushLog(s, $"{unitDef(s, o).name} captured", o.x, o.y, u.owner); }
+                checkEliminated(s, old);
+            }
+        }
+        arrive(s, u, i);
+    }
+    /// One unit attacks another. The caller has checked that the attack is legal.
+    public static void fightUnit(State s, Unit u, Unit t)
+    {
+        var ud = unitDef(s, u);
+        var pv = previewAttack(s, u, t);
+        int ti = idx(s, t.x, t.y);
+        fought(s, u.owner, t.owner);
+        spendAttack(u, ud);
+        t.hp -= pv.toDefender;
+        if (t.hp <= 0)
+        {
+            removeUnit(s, t);
+            gainXp(s, u, 10);
+            if (!string.IsNullOrEmpty(t.roams)) roamerSlain(s, u.owner, t.x, t.y);
+            if ((ud.killHeal ?? 0) != 0) u.hp = Math.Min(100, u.hp + ud.killHeal!.Value);
+            if (!pv.ranged) { u.moved = true; enter(s, u, ti); }
+            checkEliminated(s, t.owner);
+        }
+        else
+        {
+            gainXp(s, u, 5); gainXp(s, t, 3);
+            u.hp -= pv.toAttacker;
+            if (u.hp <= 0) { removeUnit(s, u); gainXp(s, t, 5); }
+        }
+    }
+    /// A unit attacks a city. The caller has checked that the attack is legal.
+    public static void fightCity(State s, Unit u, City c)
+    {
+        var ud = unitDef(s, u);
+        var pv = previewCityAttack(s, u, c);
+        fought(s, u.owner, c.owner);
+        spendAttack(u, ud);
+        cityAttacked(s, c, u.owner);
+        c.hitTurn = s.turn;
+        c.hp = Math.Max(0, c.hp - pv.toDefender);
+        gainXp(s, u, 5);
+        u.hp -= pv.toAttacker;
+        if (u.hp <= 0) { removeUnit(s, u); return; }
+        if (pv.ranged || c.hp > 0) return;
+        u.moved = true;
+        gainXp(s, u, 10);
+        if (u.owner == NEUTRAL)
+        {
+            // thralls sack a city rather than hold it
+            c.size = Math.Max(1, c.size - 1); c.food = 0; c.hp = 100;
+            removeUnit(s, u);
+            pushLog(s, $"{c.name} was sacked by thralls", c.x, c.y, c.owner, true);
+        }
+        else if (c.dark) citadelFalls(s, c, u);
+        else captureCity(s, c, u);
+    }
+}
