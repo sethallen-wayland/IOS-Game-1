@@ -1,14 +1,323 @@
 // Port of src/ui/strings.ts: every piece of interface text lives here so the game can be translated later.
-// Only the entries the Godot screens use so far; keys match the TypeScript (T.match.making, ...).
+// The entries the Godot screens use; keys match the TypeScript (T.match.making, T.match.city.growth, ...).
+// Numbers are printed as JavaScript prints them (Js.Str), so the text is the same character for character.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Meridian.Core;
+
 namespace Meridian.Game;
 
 #pragma warning disable CS8981 // keys keep the TypeScript names
 public static class T
 {
+    static string N(double n) => Js.Str(n);
+    static string S(double n) => n == 1 ? "" : "s";
+    public static string signed(double n) => $"{(n >= 0 ? "+" : "")}{Js.Str(n)}";
+
     public const string title = "Meridian";
+    public const string tagline = "Eight peoples, one unbroken world";
+
+    public static class settings
+    {
+        public const string title = "Settings", sound = "Sound", fast = "Fast computer turns", on = "On", off = "Off", back = "Back";
+    }
+
     public static class match
     {
+        public const string gold = "Gold", lore = "Lore", mana = "Mana", fame = "Fame", tech = "Research", next = "Next unit", endTurn = "End Turn", endAnyway = "End anyway";
+        public static class need
+        {
+            public const string unit = "Unit needs orders", research = "Choose research", queue = "Choose production", strike = "City can strike",
+                promo = "Promotion ready", policy = "Choose a policy", government = "Choose government";
+        }
+        public static class status
+        {
+            public const string orders = "Needs orders: tap a lit tile to move it, or choose below.";
+            public const string settler = "Needs orders: move it to open land and found a city.";
+            public const string builder = "Needs orders: move it onto a tile of your land and improve it.";
+            public const string spent = "No moves left this turn.", skipped = "Skipped for this turn.";
+            public const string asleep = "Asleep until you wake or move it.";
+            public const string guarding = "Fortified. Holds this post until you wake or move it, or an enemy comes within two tiles.";
+            public const string cityIdle = "Nothing in production. Tap Manage to choose what to build.";
+            public static string cityMaking(string what, string when) => $"Producing {what} · {when}";
+            public const string cityStrike = "Can strike an enemy in reach: tap a marked target.";
+        }
+        public static class tip
+        {
+            public const string sleep = "Stay here every turn until you wake it, even if enemies come near.", fortify = "Dig in and hold this post. Wakes when an enemy comes within two tiles.", wake = "Wake this unit so it asks for orders again.";
+            public const string skip = "Do nothing this turn only.", rest = "Stay put and heal each turn until back to full health.";
+            public const string explore = "Explore unknown land by itself each turn.", swap = "Pick the next unit or the city on this tile.";
+            public const string end = "End your turn.", endNeed = "Go to the next thing that needs you.", endAnyway = "End the turn and leave the rest as they are.";
+        }
+        public static string techReplaces(string @base, string desc) => $"replaces the {@base}: {desc}";
+        public static string techOwn(string race) => $"marks what only the {race} get.";
+        public static string techStart(IEnumerable<string> list) => $"From the start: {string.Join("; ", list)}.";
+        public const string sleep = "Sleep", wake = "Wake";
+        public static string swap(double n) => $"Swap · {N(n)} more";
         public const string makingIdle = "Choose production";
         public static string making(string what, int? turns) => turns == null ? what : $"{what} · {turns} turn{(turns == 1 ? "" : "s")}";
+        public const string chooseTech = "Choose now", techNone = "All known";
+        public static string turn(string age, double turn) => $"{age} · Turn {N(turn)}";
+        public static string thinking(string race) => $"The {race} are moving…";
+        public const string skip = "Skip";
+        public const string idle = "Tap a unit, city or tile.", hp = "Health", strength = "Strength";
+        public static string ranged(double n, double r) => $"ranged {N(n)}, reach {N(r)}";
+        public const string moves = "Moves";
+        public static string xp(double xp, double level, double? next) => $"Experience {N(xp)} · level {N(level)}{(next != null && next != 0 ? $" · next at {N(next.Value)}" : "")}";
+        public static string charges(double n) => $"{N(n)} charge{S(n)} left";
+        public const string embarked = "Embarked";
+        public static string fortified(double n) => $"Fortified +{N(n)}";
+        public const string thralls = "Thralls", raiders = "Raiders", shadow = "The Shadow";
+        public static string carries(IEnumerable<string> items) => $"Carries {string.Join(", ", items)}";
+        public const string noItems = "Carries no artifacts yet: heroes find them in ruins, lairs and the Citadel";
+        public const string ruinNote = "A ruin. The first of your units to enter claims what it holds; heroes may find artifacts.";
+        public const string lairNote = "A raider lair. It sends out raiders until one of your soldiers marches in.";
+        public const string citadelNote = "While it stands, all Fame is cut by a tenth, and thralls march on every realm. Storm it for 60 Fame.";
+        public static string spells(double left) => $"Spells · {N(left)}";
+        public const string spellTitle = "Spells";
+        public static string castHint(string name) => $"{name}: tap a highlighted tile";
+        public static string spellInfo(double mana, double left, double of) => $"{N(mana)} mana · {N(left)} of {N(of)} casts left this turn · reach: 4 tiles from a city, Sanctum or hero";
+        public const string noCasts = "No casts left this turn";
+        public static string needMana(double n) => $"Needs {N(n)} mana";
+        public static string manaCost(double n) => $"{N(n)} mana";
+        public const string noTargets = "Nothing in reach to cast that on";
+        public const string menuLabel = "Menu", dismiss = "Dismiss", noMoves = "No moves left", lastSeen = "Out of sight — what it holds now is unknown.";
+        public static readonly Dictionary<string, string> cls = new()
+        {
+            ["melee"] = "Melee", ["ranged"] = "Ranged", ["anticav"] = "Anti-cavalry", ["cavalry"] = "Cavalry", ["siege"] = "Siege", ["arcane"] = "Arcane", ["scout"] = "Scout", ["naval"] = "Ship", ["civilian"] = "Civilian",
+        };
+        public const string found = "Found city", skipUnit = "Skip turn", fortify = "Fortify";
+        public static string rest(double n) => $"Rest · +{N(n)}";
+        public const string resting = "Resting until healed.";
+        public static string heals(double n, string where) => $"Heals +{N(n)} a turn while it rests {where}.";
+        public static readonly Dictionary<string, string> healWhere = new() { ["garrison"] = "in a city with a Garrison", ["city"] = "in a city", ["home"] = "in your lands", ["field"] = "in the field" };
+        public static string repairs(double n) => $"Repairs +{N(n)} a turn";
+        public const string noRepairs = "Under attack: no repairs", explore = "Explore", stopExplore = "Stop exploring", exploring = "Exploring on its own each turn.";
+        public static string exploreDone(string name) => $"{name} has nothing left to explore";
+        public static string exploreFoe(string name) => $"{name} stopped exploring: enemy near";
+        public const string disband = "Disband", disbandConfirm = "Tap again to disband";
+        public const string pillage = "Pillage";
+        public static string upgrade(string name, double cost) => $"Upgrade to {name} · {N(cost)} gold";
+        public const string promote = "Choose a promotion";
+        public const string builderHint = "Move onto a tile inside your borders to improve it.";
+        public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["repair"] = "Repair" };
+        public const string attack = "Attack", strike = "Strike", cancel = "Cancel";
+        public static string preview(double deal, double take) => $"You deal {N(deal)}{(take != 0 ? $", take {N(take)}" : ", take none")}";
+        public static string versus(double mine, double theirs) => $"Strength {N(mine)} against {N(theirs)}";
+        public const string kills = "Defeats the target", captures = "Captures the city", dies = "Your unit would be lost";
+        public const string size = "Size", capital = "Capital", freeTown = "Free town", manage = "Manage city", strikeReady = "The walls can strike: tap a target";
+        public static string cityHealth(double hp, double max) => $"Defences {N(hp)}/{N(max)}";
+        public static string cityStrength(double n) => $"Strength {N(n)}";
+        public static string owner(string name) => $"Held by {name}";
+        public const string unowned = "Unclaimed";
+        public static string buyTile(double cost) => $"Buy tile · {N(cost)} gold";
+        public const string unexplored = "Unexplored";
+        public const string river = "River", road = "Road", hills = "Hills", pillaged = "pillaged";
+        public static string tileYield(IEnumerable<string> parts) { var l = parts.ToList(); return l.Count > 0 ? string.Join(" · ", l) : "No yield"; }
+        /// Keys in the order the buttons are shown.
+        public static readonly Dictionary<string, string> lens = new() { ["yields"] = "Yields", ["borders"] = "Borders", ["resources"] = "Resources" };
+
+        public static class realm
+        {
+            public const string button = "Realm", title = "Your realm";
+            public const string victory = "Ways to win", victoryInfo = "The first realm to reach any of these wins at once. If no one has by turn 1,000, the most Fame wins.";
+            public static readonly Dictionary<string, string> kinds = new() { ["conquest"] = "Conquest", ["wonders"] = "Wonders", ["league"] = "League", ["lore"] = "Lore" };
+            public static readonly Dictionary<string, Func<double, string>> goals = new()
+            {
+                ["conquest"] = (n) => $"Hold all {N(n)} first cities", ["wonders"] = (n) => $"Hold {N(n)} wonders",
+                ["league"] = (n) => $"Be the ally of {N(n)} city-states", ["lore"] = (n) => "Learn every tech, then build the Great Work",
+            };
+            public const string closed = "Not possible yet", closedLeague = "Too few city-states remain";
+            public static string youHave(double have, double need) => $"You {N(have)}/{N(need)}";
+            public static string rivalHas(string name, double have, double need) => $"{name} {N(have)}/{N(need)}";
+            public const string government = "Government", noGovernment = "None yet", governLater = "Governments come with the age of Kingdoms.", current = "Current";
+            public const string policies = "Policies";
+            public static string culture(double have, double cost, double per) => $"Culture {N(have)}/{N(cost)} · {signed(per)} a turn";
+            public const string allPolicies = "Every policy is adopted.";
+            public const string adopted = "Adopted", ready = "Ready to adopt";
+            public static class trade
+            {
+                public const string title = "Trade", linked = "a trade route joins you: fair prices", unlinked = "no trade route between you: prices are a quarter worse";
+                public const string nothing = "neither side has a resource to spare", needTrade = "Research Trade to buy and sell with them.";
+                public static string gold(double n) => $"{N(n)} gold";
+                public static string res(double n, string name) => $"{N(n)} {name.ToLowerInvariant()}";
+                public static string buy(double n, string name, double gold) => $"Buy {N(n)} {name.ToLowerInvariant()} · {N(gold)} gold";
+                public static string sell(double n, string name, double gold) => $"Sell {N(n)} {name.ToLowerInvariant()} · {N(gold)} gold";
+                public static string offer(string give, string get) => $"They offer {give} for {get}.";
+                public const string accept = "Accept trade";
+            }
+            public const string rivals = "Rivals";
+            public static string unmet(double n) => $"{N(n)} realm{S(n)} not yet met.";
+            public const string noRivals = "You have met no one yet.";
+            public const string peace = "At peace";
+            public static string war(double n) => $"At war · {N(n)} turn{S(n)}";
+            public static string truce(double t) => $"Truce until turn {N(t)}";
+            public static string army(double mine, double theirs) => theirs > mine * 1.3 ? "Their army is stronger" : mine > theirs * 1.3 ? "Your army is stronger" : "Armies evenly matched";
+            public const string declare = "Declare war", declareConfirm = "Tap again to declare war", offerPeace = "Offer peace", accept = "Accept peace", decline = "Decline", offered = "They offer peace.";
+            public const string states = "City-states", noStates = "You have met no city-states yet. Send a unit close to one.";
+            public static string influence(double n) => $"Influence {N(n)}";
+            public static readonly Dictionary<string, string> standing = new() { ["ally"] = "Ally", ["friend"] = "Friend", ["none"] = "No ties" };
+            public static string thresholds(double friend, double ally) => $"Friend at {N(friend)}, ally at {N(ally)} with the most influence of anyone.";
+            public static string allyOf(string name) => $"Allied to the {name}";
+            public static string gift(double cost, double n) => $"Gift {N(cost)} gold · +{N(n)}";
+            public const string show = "Show";
+            public const string routes = "Trade routes";
+            public static string routeCount(double have, double cap) => $"{N(have)} of {N(cap)} in use";
+            public const string routeHint = "Open a route from a city’s panel. Markets add routes.";
+            public static string routeLine(string from, string to) => $"{from} → {to}";
+            public static string routeYield(double gold, double lore, double until) => $"+{N(gold)} gold{(lore != 0 ? $", +{N(lore)} lore" : "")} · until turn {N(until)}";
+            public const string raided = "Stopped: raiders are near", endRoute = "End";
+            public const string wonders = "Wonders";
+            public static string stands(string city, string who) => $"Stands in {city} ({who})";
+            public const string yours = "yours", unbuilt = "Not yet built";
+            public static string fameEach(double n) => $"Each wonder is worth {N(n)} Fame.";
+            public const string atPeaceNote = "You are at peace. Declare war from Realm to attack.", atWarNote = "You are at war.";
+            public static string stateNote(string kind, string friend, string ally) => $"{kind} city-state. Friends get {friend}; its ally gets {ally}.";
+            public const string notMet = "Send a unit next to it to meet them.";
+        }
+
+        public const string notes = "Needs you", noNotes = "Nothing needs you.";
+        public const string news = "News", dismissNews = "Dismiss", showOnMap = "Show", newsKept = "You can read these again under the bell, in History.";
+        public const string history = "History", clearHistory = "Clear", noHistory = "Nothing has happened yet.";
+        public static string turnNo(double n) => $"Turn {N(n)}";
+
+        public static class key
+        {
+            public const string title = "Map key";
+            public static readonly Dictionary<string, string> heads = new()
+            {
+                ["luxury"] = "Luxuries (purple)", ["strategic"] = "Strategic resources (grey)", ["bonus"] = "Bonus resources (green)", ["improvement"] = "Improvements (square)", ["place"] = "Places",
+            };
+            public static readonly Dictionary<string, string> kindNote = new()
+            {
+                ["luxury"] = "Each different luxury you have improved keeps your people more content.",
+                ["strategic"] = "Stockpiled each turn once improved. Some units need them, and they can be traded.",
+                ["bonus"] = "Extra food, production or gold on the tile once improved.",
+            };
+            public static readonly Dictionary<string, string> kind = new()
+            {
+                ["luxury"] = "a luxury: each different one you improve keeps your people more content",
+                ["strategic"] = "a strategic resource: improved, it adds to your stockpile for units and trade",
+                ["bonus"] = "a bonus resource: improved, the tile yields more",
+            };
+            public static string resource(string name, string kind, string imp) => $"{name} is {kind}. A builder improves it with a {imp.ToLowerInvariant()}.";
+            public static string improve(string imp) => $"Improve with a {imp.ToLowerInvariant()}";
+            public static string yields(IEnumerable<string> list) => string.Join(", ", list);
+            public const string ruin = "Ruin", lair = "Raider lair";
+        }
+
+        public static class note
+        {
+            public const string research = "Choose what to research";
+            public static string queue(string c) => $"{c} needs a build order";
+            public static string promo(string u) => $"{u} has earned a promotion";
+            public static string unrest(string c) => $"{c} is in unrest";
+            public static string attacked(string c) => $"{c} was attacked";
+            public static string strike(string c) => $"{c} can strike an enemy";
+            public const string policy = "A new policy can be adopted", government = "Choose a government";
+            public static string offer(string race) => $"The {race} offer peace";
+            public static string deal(string race) => $"The {race} offer a trade";
+            public static string broke(string what, double have, double per) => $"Running out of {what} ({N(have)}, {N(per)} a turn): units will disband. Disband some yourself or raise your income.";
+            public static string fallen(string hero, double turns) => $"{hero} returns in {N(turns)} turn{S(turns)}";
+        }
+
+        public static class menu
+        {
+            public const string resume = "Resume", exit = "Save and exit", abandon = "Abandon match", abandonConfirm = "Tap again to abandon", sound = "Sound";
+            public const string keys = "Keys: Enter end turn or next task · Shift+Enter end anyway · N next unit · F fortify or sleep · R research · Esc back";
+        }
+
+        public const string techTitle = "Research";
+        public static string techProgress(double have, double per) => $"{N(have)} lore banked · {signed(per)} a turn";
+        public const string known = "Known", researching = "Researching";
+        public static string queued(double n) => $"Queued {N(n)}";
+        public static string turns(double n) => double.IsFinite(n) ? $"{N(n)} turn{S(n)}" : "never";
+        public static string needs(string name) => $"Needs {name}";
+        public const string close = "Close";
+        public static string tier(double n) => $"Tier {N(n)}";
+        public static readonly Dictionary<string, string> terrain = new()
+        {
+            ["grassland"] = "Grassland", ["plains"] = "Plains", ["desert"] = "Desert", ["tundra"] = "Tundra", ["mountain"] = "Mountain", ["coast"] = "Coast", ["ocean"] = "Ocean",
+        };
+        public static readonly Dictionary<string, string> feature = new() { ["forest"] = "Forest", ["marsh"] = "Marsh" };
+        public static readonly Dictionary<string, string> yieldName = new()
+        {
+            ["food"] = "Food", ["production"] = "Production", ["gold"] = "Gold", ["lore"] = "Lore", ["culture"] = "Culture", ["mana"] = "Mana",
+        };
+
+        public static class city
+        {
+            public static string growth(double have, double need, double net, double? turns) => $"Food store {N(have)}/{N(need)} · {signed(net)} a turn{(turns == null ? "" : $" · grows in {N(turns.Value)}")}";
+            public const string full = "Housing is full: the city cannot grow", crowded = "Nearly full: growth is halved";
+            public static string housing(double size, double cap) => $"Housing {N(size)}/{N(cap)}";
+            public static string content(double need, double have) => $"Contentment {N(have)}/{N(need)}";
+            public const string contentOk = "Content", orcs = "Orcs ignore contentment";
+            public const string unrest = "Unrest: nothing grows or is built";
+            public static string percent(double n) => $"{signed(n)}% to all yields";
+            public static string culture(double have, double need, double turns) => $"Culture {N(have)}/{N(need)} · next tile in {N(turns)}";
+            public const string focus = "Focus";
+            public static readonly Dictionary<string, string> focuses = new() { ["balanced"] = "Balanced", ["food"] = "Food", ["production"] = "Production", ["gold"] = "Gold" };
+            public const string queue = "Build queue", empty = "Nothing queued. Pick something below.";
+            public static string rush(double cost) => $"Rush · {N(cost)} gold";
+            public static string rushMana(double cost) => $"Rush · {N(cost)} mana";
+            public const string waiting = "Waiting";
+            public static string drakes(double have, double limit, bool near, bool riding) =>
+                $"Drake riders: {N(have)} of {N(limit)}. {(near ? "This city is near a mountain and adds one to the limit." : "This city is not within 2 tiles of a mountain.")}{(riding ? "" : " Research Riding to train them.")}";
+            public static string progress(double have, double cost) => $"{N(have)}/{N(cost)}";
+            public const string units = "Units", wonders = "Wonders", route = "Trade route";
+            public static string routeTo(string name) => $"Trading with {name}";
+            public const string noRoutes = "No city in reach, or no free route.", buildings = "Buildings", quarters = "Quarters", repairs = "Repairs", place = "Choose a tile";
+            public static string placing(string name) => $"Choose a tile for the {name}. Numbers show its bonus.";
+            public const string noSpots = "No free tile for this quarter";
+            public const string queueFull = "The queue is full", settlerNote = "Founds a city; costs 1 population", builderNote = "Improves tiles: 3 charges";
+            public static string unitLine(string cls, double str, double ranged, double move) => $"{cls} · strength {N(str)}{(ranged != 0 ? $", ranged {N(ranged)}" : "")} · move {N(move)}";
+            public const string garrisonNote = "Trains better soldiers", noAdjacency = "no adjacency";
+            public static string quarterLimit(double have, double limit) => $"{N(have)} of {N(limit)}";
+            public const string built = "Built", nothing = "Research more to unlock this.";
+            public const string breakdown = "Tap a yield to see where it comes from.";
+        }
+    }
+
+    public static readonly string[] tutorial =
+    {
+        "Tap your Settler, then Found city to raise your capital.",
+        "Open Research and choose a goal. The path to it is queued for you.",
+        "Tap your city, press Manage city, and queue something to build.",
+        "Send your Warrior to explore: tap it, then a highlighted tile.",
+        "Press End Turn. The world wraps: keep scrolling in any direction.",
+    };
+
+    public static class result
+    {
+        public const string victory = "Victory", defeat = "Defeat", fell = "Your last city has fallen.";
+        public static string outscored(string race) => $"The {race} earned more Fame.";
+        public const string won = "Your people stand above the rest.";
+        public static readonly Dictionary<string, (string mine, Func<string, string> theirs)> how = new()
+        {
+            ["conquest"] = ("Every seat of power is yours.", (r) => $"The {r} hold every seat of power."),
+            ["wonders"] = ("Your wonders will outlast the age.", (r) => $"The {r} raised enough wonders to be remembered above all."),
+            ["league"] = ("The city-states stand with you.", (r) => $"The city-states stand with the {r}."),
+            ["lore"] = ("The Great Work is finished.", (r) => $"The {r} finished the Great Work."),
+        };
+        public const string conquest = "No rival remains.";
+        public static readonly Dictionary<string, string> kind = new()
+        {
+            ["conquest"] = "Conquest victory", ["wonders"] = "Wonder victory", ["league"] = "League victory", ["lore"] = "Lore victory", ["fame"] = "Fame victory", ["last"] = "Last realm standing",
+        };
+        public static string onTurn(string kind, double turn) => $"{kind} · turn {N(turn)}";
+        public static readonly Dictionary<string, string> explain = new()
+        {
+            ["conquest"] = "Conquest: one realm holds every realm's first capital at once. Guard your own capital to deny it.",
+            ["wonders"] = "Wonder: one realm has five wonders standing in its cities. Build wonders first, or capture a city that holds one.",
+            ["league"] = "League: one realm is the ally of most city-states. Gifts and trade routes win them over.",
+            ["lore"] = "Lore: a realm that has researched every technology builds the Great Work in one of its cities. You are warned when a rival knows every technology; capturing the city that is building it stops them.",
+            ["fame"] = "Fame: nobody won outright by the last turn, so the realm with the most Fame wins.",
+            ["last"] = "Every other realm has fallen.",
+        };
+        public const string population = "Population", techs = "Techs", quarters = "Quarters", buildings = "Buildings", conquest2 = "Captured cities", awards = "Awards and deeds",
+            shadow = "The Citadel stands", wonders = "Wonders", allies = "Allied city-states", policies = "Policies", total = "Fame";
+        public const string star = "New mastery star earned", again = "Play again", home = "Home";
+        public const string you = " (you)", fallen = " — fallen";
     }
 }

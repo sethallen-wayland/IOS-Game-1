@@ -98,3 +98,17 @@ answers, gifts, spells, routes. Each attempt is recorded with the game's answer 
 refusal text), 2,000 attempts in all, about 1,440 of them refused. The C# gives the same answer every
 time and the match state stays identical. Attempts are picked at random from a list, so rare cases
 (accepting a trade, a spell that lands) appear only a few times or not at all.
+
+## Hexes instead of octagons (Seth, 12 December 2026: "Switch both versions to hexes")
+
+A rules change, made in the TypeScript first and mirrored in C#, so the two stay one game.
+
+- Pointy-top hexes in odd-r offset coordinates: same w x h tile array, odd rows sit half a tile to the
+  right. Neighbour order: NW, NE, W, E, SW, SE. The world still wraps both ways; map heights must be even.
+- Distance is hex distance on the wrapped world. Radii keep their numbers, so a 2-tile reach is 19
+  tiles (was 25) and a 3-tile reach is 37 (was 49). My call: no numbers are retuned until the balance
+  matches have been run on hexes.
+- Saved matches from the square grid cannot be loaded (state version is bumped).
+- Order of work: rules and computer players in TypeScript; then the web game's 2D and 3D maps and tap
+  picking; then `Grid.cs` and the other C# files, re-recorded matches, and the checker; then the Godot
+  map; then balance.
