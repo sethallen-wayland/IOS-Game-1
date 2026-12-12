@@ -215,7 +215,7 @@ export const POLICY_BY_ID: Record<string, PolicyDef> = Object.fromEntries(POLICI
 export const policyCost = (n: number) => 5 * n * n + 25 * n + 30;
 export const POLICY_FAME = 4;
 
-export interface WonderDef { id: string; name: string; cost: number; tech: TechId; yields: Partial<Yields>; desc: string; housing?: number; coastal?: boolean }
+export interface WonderDef { id: string; name: string; cost: number; tech: TechId; yields: Partial<Yields>; desc: string; housing?: number; coastal?: boolean; mountain?: boolean }
 export const WONDERS: WonderDef[] = [
   { id: 'gardens', name: 'Terraced Gardens', cost: 160, tech: 'irrigation', yields: { food: 4 }, housing: 2, desc: '+4 food, +2 housing' },
   { id: 'records', name: 'Hall of Records', cost: 180, tech: 'scholarship', yields: { lore: 5 }, desc: '+5 lore' },
@@ -223,11 +223,12 @@ export const WONDERS: WonderDef[] = [
   { id: 'anvil', name: 'Anvil of Ages', cost: 200, tech: 'guilds', yields: { production: 5 }, desc: '+5 production' },
   { id: 'moonwell', name: 'Moonwell', cost: 200, tech: 'enchanting', yields: { mana: 5 }, desc: '+5 mana, +1 spell cast a turn' },
   { id: 'heroeshall', name: 'Hall of Heroes', cost: 220, tech: 'drill', yields: { culture: 3 }, desc: '+3 culture; fallen heroes return in half the time' },
+  { id: 'cloudforge', name: 'Cloud Forge', cost: 240, tech: 'ironworking', yields: { production: 4, culture: 2 }, mountain: true, desc: '+4 production, +2 culture (city within 2 tiles of a mountain)' },
   { id: 'grandbazaar', name: 'Grand Bazaar', cost: 260, tech: 'banking', yields: { gold: 4 }, desc: '+4 gold, +1 trade route' },
   { id: 'skyspire', name: 'Sky Spire', cost: 320, tech: 'academies', yields: { lore: 4, culture: 4 }, desc: '+4 lore, +4 culture' },
 ];
 /** The last project of a realm that knows everything: finishing it wins the match. Any number of realms may race for it. */
-export const GREAT_WORK: WonderDef = { id: 'greatwork', name: 'The Great Work', cost: 450, tech: 'loreofages', yields: {}, desc: 'Needs every tech. Finishing it wins the match.' };
+export const GREAT_WORK: WonderDef = { id: 'greatwork', name: 'The Great Work', cost: 900, tech: 'loreofages', yields: {}, desc: 'Needs every tech. Finishing it wins the match.' };
 export const WONDER_BY_ID: Record<string, WonderDef> = Object.fromEntries([...WONDERS, GREAT_WORK].map((x) => [x.id, x]));
 export const WONDER_VICTORY = 5;
 export const WONDER_FAME = 12;
@@ -293,7 +294,7 @@ export const QUARTER_LIST: QuarterType[] = ['academy', 'market', 'forge', 'sanct
 
 export interface BuildingDef {
   id: BuildingId; name: string; cost: number; tech: TechId; quarter?: QuarterType; after?: BuildingId;
-  yields?: Partial<Yields>; housing?: number; contentment?: number; upkeep: number; desc: string; needsRiver?: boolean;
+  yields?: Partial<Yields>; housing?: number; contentment?: number; upkeep: number; desc: string; needsRiver?: boolean; needsMountain?: boolean;
 }
 const b = (id: string, name: string, cost: number, tech: string, desc: string, e: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, cost, tech, desc, upkeep: 1, ...e });
 export const BUILDING_LIST: BuildingDef[] = [
@@ -301,6 +302,7 @@ export const BUILDING_LIST: BuildingDef[] = [
   b('monument', 'Monument', 50, 'storytelling', '+2 culture', { yields: { culture: 2 } }),
   b('walls', 'Walls', 80, 'masonry', '+100 city health and a ranged strike', { upkeep: 0 }),
   b('watermill', 'Watermill', 70, 'irrigation', '+1 food, +1 production (river city)', { yields: { food: 1, production: 1 }, needsRiver: true }),
+  b('deepmine', 'Deep mine', 80, 'bronze', '+2 production (city within 2 tiles of a mountain)', { yields: { production: 2 }, needsMountain: true }),
   b('tavern', 'Tavern', 80, 'brewing', '+1 contentment', { contentment: 1 }),
   b('aqueduct', 'Aqueduct', 100, 'engineering', '+2 housing, or +4 without fresh water', { housing: 2 }),
   b('library', 'Library', 80, 'scholarship', '+2 lore', { quarter: 'academy', yields: { lore: 2 } }),

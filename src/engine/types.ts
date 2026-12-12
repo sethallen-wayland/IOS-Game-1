@@ -175,7 +175,8 @@ export interface Player {
   govTurn: number;
 }
 
-export interface LogEntry { turn: number; text: string; x?: number; y?: number; player?: number }
+/** `alert` marks news the player must be shown and dismiss: war, a lost city, disbanded units. */
+export interface LogEntry { turn: number; text: string; x?: number; y?: number; player?: number; alert?: boolean }
 
 export interface State {
   version: number;

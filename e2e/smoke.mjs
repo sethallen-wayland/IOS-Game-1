@@ -31,6 +31,7 @@ try {
   step('start a match');
 
   const endTurn = async () => {
+    if (await page.locator('#news-ok').isVisible()) await page.click('#news-ok');
     await page.click((await page.locator('#end-anyway').isVisible()) ? '#end-anyway' : '#end-turn');
   };
   // found the capital with the settler

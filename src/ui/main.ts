@@ -250,7 +250,9 @@ async function result(s: State) {
   const table = s.players.slice().sort((a, c) => fame(s, c.id) - fame(s, a.id)).map((p) => h('div.score', { class: p.id === 0 ? 'me' : '' },
     h('span.dot', { style: `background:${RACES[p.race].color}` }), h('span', null, `${RACES[p.race].name}${p.id === 0 ? T.result.you : ''}${p.alive ? '' : T.result.fallen}`), h('b', null, String(fame(s, p.id)))));
   page('result',
-    h('div.hero', { class: won ? 'won' : 'lost' }, h('h1', { id: 'result-title' }, won ? T.result.victory : T.result.defeat), h('p', null, why)),
+    h('div.hero', { class: won ? 'won' : 'lost' }, h('h1', { id: 'result-title' }, won ? T.result.victory : T.result.defeat), h('p', null, why),
+      s.victory ? h('p.kind', { id: 'result-kind' }, T.result.onTurn(T.result.kind[s.victory], Math.min(s.turn, s.endless ? 1000 : s.maxTurns))) : null),
+    s.victory ? h('p.muted.explain', { id: 'result-explain' }, T.result.explain[s.victory]) : null,
     gained ? h('p.newstar', null, '★ ', T.result.star) : null,
     h('div.card', null, ...table),
     h('div.card', null, line(T.result.population, b.population), line(T.result.techs, b.techs), line(T.result.quarters, b.quarters), line(T.result.buildings, b.buildings), line(T.result.conquest2, b.conquest), line(T.result.awards, b.awards), b.wonders ? line(T.result.wonders, b.wonders) : null, b.allies ? line(T.result.allies, b.allies) : null, b.policies ? line(T.result.policies, b.policies) : null, b.shadow ? line(T.result.shadow, b.shadow) : null, h('div.score.total', null, h('span', null, T.result.total), h('b', null, String(myFame)))),

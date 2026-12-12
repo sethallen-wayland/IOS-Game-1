@@ -39,9 +39,9 @@ export function resourceVisible(s: State, owner: number, t: Tile): boolean {
   return !tech || hasTech(s, owner, tech);
 }
 
-export function pushLog(s: State, text: string, x?: number, y?: number, player?: number): void {
-  s.log.push({ turn: s.turn, text, x, y, player });
-  if (s.log.length > 60) s.log.splice(0, s.log.length - 60);
+export function pushLog(s: State, text: string, x?: number, y?: number, player?: number, alert = false): void {
+  s.log.push(alert ? { turn: s.turn, text, x, y, player, alert } : { turn: s.turn, text, x, y, player });
+  if (s.log.length > 240) s.log.splice(0, s.log.length - 240);
 }
 
 // ---------- promotions ----------

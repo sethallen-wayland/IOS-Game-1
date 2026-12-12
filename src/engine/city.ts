@@ -82,6 +82,8 @@ export function foundBlock(s: State, owner: number, x: number, y: number): strin
 }
 
 // ---------- the build queue ----------
+/** True when a mountain stands within 2 tiles of the city. */
+export const nearMountain = (s: State, c: City) => within(s, c.x, c.y, 2).some((i) => s.tiles[i].terrain === 'mountain');
 export function drakeLimit(s: State, pid: number): number {
   let n = 0;
   for (const c of s.cities) {
@@ -146,6 +148,7 @@ export function itemBlock(s: State, c: City, item: QueueItem, others: QueueItem[
     const at = wonderCity(s, item.id);
     if (at) return at.owner === c.owner ? `Already stands in ${at.name}` : 'Already built elsewhere in the world';
     if (d.coastal && !isCoastal(s, c)) return 'Needs a coastal city';
+    if (d.mountain && !nearMountain(s, c)) return 'Needs a mountain within 2 tiles';
     if (others.some((q) => q.kind === 'wonder' && q.id === item.id)) return 'Already in the queue';
     const other = s.cities.find((o) => o !== c && o.owner === c.owner && o.queue.some((q) => q.kind === 'wonder' && q.id === item.id));
     return other ? `Already being built in ${other.name}` : null;
@@ -160,6 +163,7 @@ export function itemBlock(s: State, c: City, item: QueueItem, others: QueueItem[
     if (d.quarter && !activeQuarter(c, d.quarter)) return `Repair the ${QUARTERS[d.quarter].name} first`;
     if (d.after && !c.buildings.includes(d.after)) return `Needs a ${buildingDefFor(race, d.after).name}`;
     if (d.needsRiver && !hasFreshWater(s, c)) return 'Needs a river';
+    if (d.needsMountain && !nearMountain(s, c)) return 'Needs a mountain within 2 tiles';
     return null;
   }
   if (item.kind === 'quarter') {
@@ -348,6 +352,7 @@ export function captureCity(s: State, c: City, by: Unit): void {
   markExplored(s, by.owner, c.x, c.y, 3);
   ensureCapital(s, by.owner);
   pushLog(s, `${c.name} was captured`, c.x, c.y, by.owner);
+  if (old !== NEUTRAL && by.owner !== old) pushLog(s, `${c.name} has fallen to ${by.owner === NEUTRAL ? 'raiders' : `the ${RACES[s.players[by.owner].race].name}`}`, c.x, c.y, old, true);
   pruneRoutes(s);
   if (old !== NEUTRAL) { ensureCapital(s, old); checkEliminated(s, old); }
 }

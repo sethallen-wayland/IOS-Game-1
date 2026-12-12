@@ -72,7 +72,7 @@ export function fightCity(s: State, u: Unit, c: City): void {
     // thralls sack a city rather than hold it
     c.size = Math.max(1, c.size - 1); c.food = 0; c.hp = 100;
     removeUnit(s, u);
-    pushLog(s, `${c.name} was sacked by thralls`, c.x, c.y, c.owner);
+    pushLog(s, `${c.name} was sacked by thralls`, c.x, c.y, c.owner, true);
   } else if (c.dark) citadelFalls(s, c, u);
   else captureCity(s, c, u);
 }

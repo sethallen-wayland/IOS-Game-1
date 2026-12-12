@@ -269,3 +269,17 @@ button.tech em { font-style: normal; font-size: 10px; line-height: 1.15; color: 
 button.tech em strong, .techrace strong { color: #e2b64a; font-weight: 700; }
 button.tech.current em, button.tech.current em strong { color: #4a3a12; }
 .techrace { font-size: 12px; margin: 2px 0 6px; color: var(--ink2); }
+
+/* news that must be dismissed, the history list, the map key, the reason on the result screen */
+.newsrow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 6px 0; border-left: 3px solid #e2b64a; background: rgba(255,255,255,.04); border-radius: 6px; }
+.newsrow p { flex: 1; margin: 0; font-size: 14px; }
+.panelhead.sub { margin-top: 12px; border: 0; padding: 0; } .panelhead.sub h4 { margin: 0; flex: 1; }
+.history { max-height: 44vh; overflow-y: auto; }
+.history p.log { margin: 0; padding: 5px 2px; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13px; }
+.history p.log b { color: var(--ink2); font-weight: 600; font-size: 11px; margin-right: 4px; }
+.history p.log.alert { color: #f0cb6c; }
+.keyrow { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.keyrow canvas { width: 26px; height: 26px; flex: none; }
+.keyrow div { display: flex; flex-direction: column; } .keyrow b { font-size: 13px; } .keyrow span { font-size: 12px; color: var(--ink2); }
+.hero p.kind { font-weight: 700; letter-spacing: .04em; margin-top: 4px; }
+p.explain { margin: 8px 4px 12px; text-align: center; }

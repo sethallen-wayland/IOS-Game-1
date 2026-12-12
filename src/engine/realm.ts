@@ -40,7 +40,7 @@ export function declareWar(s: State, a: number, b: number): void {
   if (s.deals) s.deals = s.deals.filter((d) => !((d.from === a && d.to === b) || (d.from === b && d.to === a)));
   pruneRoutes(s);
   pushLog(s, `You declared war on the ${raceName(s, b)}`, undefined, undefined, a);
-  pushLog(s, `The ${raceName(s, a)} have declared war on you`, undefined, undefined, b);
+  pushLog(s, `The ${raceName(s, a)} have declared war on you`, undefined, undefined, b, true);
 }
 export function peaceBlock(s: State, a: number, b: number): string | null {
   const why = rival(s, a, b); if (why) return why;
@@ -65,7 +65,7 @@ export function makePeace(s: State, a: number, b: number): void {
   s.truces.push({ a, b, until: s.turn + TRUCE_TURNS });
   s.offers = s.offers.filter((o) => !((o.from === a && o.to === b) || (o.from === b && o.to === a)));
   pushLog(s, `Peace with the ${raceName(s, b)}: a truce holds for ${TRUCE_TURNS} turns`, undefined, undefined, a);
-  pushLog(s, `Peace with the ${raceName(s, a)}: a truce holds for ${TRUCE_TURNS} turns`, undefined, undefined, b);
+  pushLog(s, `Peace with the ${raceName(s, a)}: a truce holds for ${TRUCE_TURNS} turns`, undefined, undefined, b, true);
 }
 /** Player `a` asks `b` for peace. A computer player answers at once; a human finds the offer waiting. */
 export function offerPeace(s: State, a: number, b: number): void {
@@ -76,7 +76,7 @@ export function offerPeace(s: State, a: number, b: number): void {
     return;
   }
   s.offers.push({ from: a, to: b, turn: s.turn });
-  pushLog(s, `The ${raceName(s, a)} offer peace`, undefined, undefined, b);
+  pushLog(s, `The ${raceName(s, a)} offer peace: answer in Realm`, undefined, undefined, b, true);
 }
 export const offerFrom = (s: State, from: number, to: number) => s.offers.find((o) => o.from === from && o.to === to && !o.refused);
 
@@ -263,7 +263,7 @@ export function proposeTrade(s: State, a: number, b: number, give: Bundle, get: 
   markDealt(s, a, b);
   if (s.players[b].ai) { strike(s, a, b, give, get); return; }
   (s.deals ??= []).push({ from: a, to: b, give: { ...give }, get: { ...get }, turn: s.turn });
-  pushLog(s, `The ${raceName(s, a)} offer ${goodName(give)} for ${goodName(get)}`, undefined, undefined, b);
+  pushLog(s, `The ${raceName(s, a)} offer ${goodName(give)} for ${goodName(get)}: answer in Realm`, undefined, undefined, b, true);
 }
 export const dealFrom = (s: State, from: number, to: number): Deal | undefined => (s.deals ?? []).find((d) => d.from === from && d.to === to);
 /** Why the waiting deal from `from` cannot be answered that way by `to`. */

@@ -188,3 +188,17 @@ There was never a clock on a turn; the only timer was the turn limit shown in th
 - **Cap:** a played match (`endless`) ends by Fame after turn 1,000 (`TURN_CAP`). Ages keep their old pace.
 - **Long matches, 40 small computer-only games:** none passed turn 193 (shortest 96, most 155–185). Endings: Lore 28, Wonder 11, League 1; no Fame, no Conquest. The cap is a safety net; Lore is what ends a long match. Wins per 20 seats: Drakkull 8, Elves 6, Orcs 6, Dark Elves 6, Humans 5, Dwarves 4, Lizardfolk 3, Halflings 2.
 - **Standard check with the buff, 120 small games under the old limit:** wins per 60 seats: Orcs 19, Lizardfolk 18, Drakkull 16, Dark Elves 15, Humans 14, Elves 14, Dwarves 14, Halflings 10. All inside the 12.5%–50% band. Endings: Fame 73, Wonder 29, Lore 14, League 4.
+
+## Playtest feedback pass (my calls)
+
+Feedback: every loss read "finished the Great Work" with no reason; Dark Elf units disbanding with a one-second notice; no notice of a war that cost a city; unknown map icons ("the pepper"); mountains have nothing to do; Drake riders are fine as they are.
+
+- **News that must be dismissed.** Log entries can be marked `alert`. War declared on you, a city of yours falling, a city sacked, units disbanded for unpaid upkeep, a rival one step from victory, and peace or trade offers now open a News panel at the start of your turn that stays until dismissed. A city falling is now told to the loser (it was only told to the captor).
+- **Bug fixed.** The turn-start message only looked at entries stamped with the new turn number, so anything rivals did after your move (declaring war included) was never shown. News is now everything since the last entry you saw.
+- **History.** The bell panel lists the last 120 entries for you with their turn, alerts in gold, tap to go to the place, and a Clear button. The log keeps 240 entries (was 60). Ordinary messages stay on screen about four seconds (was two and a half).
+- **Upkeep warning.** When gold or mana will run out next turn, the bell carries a warning before units disband. The disband message now says which of the two ran out.
+- **Why a match ended.** The result screen names the victory and the turn, and explains in a sentence how that victory is won and how to stop it.
+- **Lore victory slowed.** The Great Work costs 900 production (was 450), and the one-step warning says what the rival still has to do.
+- **Map key.** Menu → Map key shows every resource, improvement and place picture with its name and use. Tapping a tile with a resource says what kind it is and how to improve it. (The "pepper" is Spice, a luxury.)
+- **Mountains.** A city within 2 tiles of a mountain can build the Deep mine (+2 production, needs Bronze) and the Cloud Forge wonder (+4 production, +2 culture, needs Iron Working).
+- **Drake riders:** left as they are.

@@ -1,6 +1,6 @@
 import { aiNextAction, exploreStep, resetAiMemo } from '../ai/ai';
 import {
-  adjacency, BUILDINGS, dealBlock, dealFrom, tradeLinked, tradeQuote, TRADE_LOT, drakeCount, drakeLimit, within, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
+  adjacency, BUILDINGS, RESOURCE_IMPROVEMENT, RESOURCE_KIND, dealBlock, dealFrom, tradeLinked, tradeQuote, TRADE_LOT, drakeCount, drakeLimit, within, AGES, age, applyAction, ARTIFACT_BY_ID, castBlock, castsAllowed, reachTiles, knownSpells, SPELL_BY_ID, spellCost, attackBlock, availableTechs, BUILDING_LIST, buildingDefFor, canDo, canSeeUnit, canStrike, cityAttackBlock,
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
@@ -9,14 +9,14 @@ import {
   adoptBlock, ALLY_AT, armyStrength, atWar, cityStates, declareBlock, FRIEND_AT, giftBlock, giftCost, giftInfluence, governBlock, GOVERNMENT_AGE, GOVERNMENTS,
   hasMet, hostile, offerFrom, peaceBlock, POLICIES, policyCost, routeCapacity, routeFrom, routesOf, routeTargets, routeYield, standing, STATE_KINDS,
   truceUntil, warOf, unitHealing, cityRepair, underAttack, WONDER_FAME, wonderCity, WONDERS, GREAT_WORK, WONDER_BY_ID, EARLY_VICTORIES, victoryProgress,
-  type Action, type Bundle, type City, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
+  type Action, type Bundle, type City, type LogEntry, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
 import { TUTORIAL_DONE, type Profile } from '../profile';
 import { attachCamera, fitZoom } from './camera';
 import { createStage } from './render3d';
 import { icon, ICONS, type IconKind } from './icons';
 import { confirmButton, h, sleep } from './dom';
-import { draw, TILE, type Camera, type Effect, type Lens, type View } from './render';
+import { badge, draw, RES_COLOR, TILE, type Camera, type Effect, type Lens, type View } from './render';
 import { sfx } from './sound';
 import { signed, T } from './strings';
 
@@ -77,6 +77,14 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   let busy = false, skipAI = false, alive = true, raf = 0, toastTimer = 0, saveTimer = 0;
   const lens: Lens = { yields: false, borders: true, resources: true };
   const skipped = new Set<number>();
+  // the last log entry the player has been shown: everything after it is news
+  let seenLog: LogEntry | null = s.log[s.log.length - 1] ?? null;
+  function freshNews(): LogEntry[] {
+    const at = seenLog ? s.log.indexOf(seenLog) : -1;
+    const out = s.log.slice(at + 1).filter((l) => l.player === ME);
+    seenLog = s.log[s.log.length - 1] ?? null;
+    return out;
+  }
   let building = new Map<number, { text: string; idle: boolean }>();
   const effects: Effect[] = [];
   const cam: Camera = { x: 0, y: 0, zoom: 1 };
@@ -122,7 +130,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   function toast(text: string) {
     elToast.textContent = text; elToast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => elToast.classList.remove('show'), 2400);
+    toastTimer = window.setTimeout(() => elToast.classList.remove('show'), 4200);
   }
   function tutorial(step: number) {
     if (host.profile.tutorial === step) { host.profile.tutorial = step >= T.tutorial.length - 1 ? TUTORIAL_DONE : step + 1; host.saveProfile(); }
@@ -253,6 +261,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true, need: T.match.need.promo });
     if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) out.push({ text: T.match.note.policy, go: () => openRealm(), blocking: true, need: T.match.need.policy });
     if (!p.government && age(s) >= GOVERNMENT_AGE) out.push({ text: T.match.note.government, go: () => openRealm(), blocking: true, need: T.match.need.government });
+    { const inc = income(s, ME);
+      for (const k of ['gold', 'mana'] as const) if (p[k] + inc[k] < 0 && inc[k] < 0) out.push({ text: T.match.note.broke(T.match[k].toLowerCase(), p[k], inc[k]), go: () => closeOverlay(), blocking: false }); }
     for (const d of s.deals ?? []) if (d.to === ME) out.push({ text: T.match.note.deal(RACES[s.players[d.from].race].name), go: () => openRealm(), blocking: false });
     for (const o of s.offers) if (o.to === ME && !o.refused) out.push({ text: T.match.note.offer(RACES[s.players[o.from].race].name), go: () => openRealm(), blocking: false });
     for (const f of p.fallen) out.push({ text: T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.max(1, f.back - s.turn)), go: () => closeOverlay(), blocking: false });
@@ -379,8 +389,8 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
   function beginTurn() {
     skipped.clear();
-    const mine = s.log.filter((l) => l.turn === s.turn && l.player === ME);
-    if (mine.length && s.turn > 1) toast(mine.slice(-2).map((l) => l.text).join(' · '));
+    const news = freshNews(), alerts = news.filter((l) => l.alert), minor = news.filter((l) => !l.alert);
+    if (minor.length && s.turn > 1) toast(minor.slice(-2).map((l) => l.text).join(' · '));
     // show what rest and repairs gave back
     const now = performance.now();
     for (const u of s.units) if (u.owner === ME && u.healed) effects.push({ i: idx(s, u.x, u.y), text: `+${u.healed}`, color: '#7ddc6a', t0: now });
@@ -388,6 +398,16 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     runExplorers();
     selectNext(false);
     refresh();
+    if (alerts.length) openNews(alerts);
+  }
+  /** News the player has to see: it stays up until dismissed. */
+  function openNews(list: LogEntry[]) {
+    sfx.tap();
+    show(h('div.panel.menu.news', { id: 'news' },
+      h('div.panelhead', null, h('h2', null, T.match.news), h('button.act.primary', { id: 'news-ok', onclick: () => { closeOverlay(); refresh(); } }, T.match.dismissNews)),
+      list.map((l) => h('div.newsrow', null, h('p', null, l.text),
+        l.x !== undefined && l.y !== undefined ? h('button.mini', { onclick: () => { closeOverlay(); centre(l.x!, l.y!); select({ kind: 'tile', i: idx(s, l.x!, l.y!) }); } }, T.match.showOnMap) : null)),
+      h('p.muted', null, T.match.newsKept)));
   }
   function finish() {
     if (!alive) return;
@@ -617,6 +637,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
         const res = t.resource && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
         const name = [T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature ? T.match.feature[t.feature] : null, res].filter(Boolean).join(' · ');
         kids.push(h('div.head', null, h('h3', null, name)));
+        if (res && t.resource) kids.push(h('p.note', null, T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name)));
         if (t.ruin) kids.push(h('p.note', null, T.match.ruinNote));
         if (t.lair) kids.push(h('p.note', null, T.match.lairNote));
         const o = concealed ? undefined : tileOwner(s, t);
@@ -961,10 +982,32 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     casting = null;
     sfx.tap();
     const list = notes();
+    const past = s.log.filter((l) => l.player === ME).slice(-120).reverse();
     show(h('div.panel.menu', null,
       h('div.panelhead', null, h('h2', null, T.match.notes), h('button.act', { id: 'close-notes', onclick: closeOverlay }, T.match.close)),
       list.length ? list.map((n, k) => h('button.wide', { id: `note-${k}`, onclick: () => { closeOverlay(); n.go(); } }, n.text)) : h('p.muted', null, T.match.noNotes),
-      ...s.log.filter((l) => l.player === ME).slice(-6).reverse().map((l) => h('p.log', null, `${l.turn}: ${l.text}`))));
+      h('div.panelhead.sub', null, h('h4', null, T.match.history), past.length ? h('button.mini', { id: 'clear-history', onclick: () => { s.log = s.log.filter((l) => l.player !== ME); seenLog = s.log[s.log.length - 1] ?? null; save(); openNotes(); } }, T.match.clearHistory) : null),
+      past.length ? h('div.history', { id: 'history' }, past.map((l) => h('p.log', { class: l.alert ? 'alert' : '', onclick: () => { if (l.x === undefined || l.y === undefined) return; closeOverlay(); centre(l.x, l.y); select({ kind: 'tile', i: idx(s, l.x, l.y) }); } },
+        h('b', null, T.match.turnNo(l.turn)), ` ${l.text}`))) : h('p.muted', null, T.match.noHistory)));
+  }
+  /** A key to the pictures on the map. */
+  function openKey() {
+    const pic = (glyph: string, fill: string, square = false) => {
+      const c = h('canvas.keypic') as HTMLCanvasElement; c.width = 52; c.height = 52;
+      const g = c.getContext('2d')!; g.scale(2, 2); badge(g, 13, 13, glyph, fill, '#fff', square);
+      return c;
+    };
+    const row = (c: Node, name: string, note: string) => h('div.keyrow', null, c, h('div', null, h('b', null, name), h('span', null, note)));
+    const K = T.match.key, kids: Node[] = [];
+    for (const kind of ['luxury', 'strategic', 'bonus'] as const) {
+      kids.push(h('h4', null, K.heads[kind]), h('p.muted', null, K.kindNote[kind]));
+      for (const r of Object.keys(RESOURCE_KIND) as (keyof typeof RESOURCE_KIND)[]) if (RESOURCE_KIND[r] === kind)
+        kids.push(row(pic(r, RES_COLOR[kind]), RESOURCE_NAME[r], K.improve(IMPROVEMENTS[RESOURCE_IMPROVEMENT[r]].name)));
+    }
+    kids.push(h('h4', null, K.heads.improvement));
+    for (const id of Object.keys(IMPROVEMENTS) as (keyof typeof IMPROVEMENTS)[]) kids.push(row(pic(id, '#8a6a3c', true), IMPROVEMENTS[id].name, K.yields(YIELDS.filter((k) => IMPROVEMENTS[id].yields[k]).map((k) => `+${IMPROVEMENTS[id].yields[k]} ${T.match.yieldName[k].toLowerCase()}`))));
+    kids.push(h('h4', null, K.heads.place), row(pic('ruin', '#6e3b22'), K.ruin, T.match.ruinNote), row(pic('lair', '#6e3b22'), K.lair, T.match.lairNote));
+    show(h('div.panel.menu', { id: 'key' }, h('div.panelhead', null, h('h2', null, K.title), h('button.act', { id: 'close-key', onclick: closeOverlay }, T.match.close)), ...kids));
   }
   function openMenu() {
     sfx.tap();
@@ -977,6 +1020,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       h('p.note', null, RACES[s.players[ME].race].ruleText),
       h('button.wide.primary', { id: 'resume', onclick: closeOverlay }, T.match.menu.resume),
       soundBtn,
+      h('button.wide', { id: 'map-key', onclick: () => openKey() }, T.match.key.title),
       h('button.wide', { id: 'save-exit', onclick: () => { save(true); destroy(); host.exit(false); } }, T.match.menu.exit),
       confirmButton('wide', T.match.menu.abandon, T.match.menu.abandonConfirm, () => { destroy(); host.exit(true); }),
       h('p.foot.keys', null, T.match.menu.keys)));

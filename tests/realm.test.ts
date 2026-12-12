@@ -235,7 +235,7 @@ describe('victories', () => {
     expect(canDo(s, { type: 'queue', city: a.id, item: { kind: 'wonder', id: 'greatwork' } })).toMatch(/every tech/);
     tech(s, 0, ...TECH_LIST.map((t) => t.id));
     applyAction(s, { type: 'queue', city: a.id, item: { kind: 'wonder', id: 'greatwork' } });
-    a.progress['wonder:greatwork'] = 449;
+    a.progress['wonder:greatwork'] = 899;
     applyAction(s, { type: 'endTurn' }); applyAction(s, { type: 'endTurn' });
     expect(s.victory).toBe('lore');
     expect(s.winner).toBe(0);

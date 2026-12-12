@@ -136,7 +136,7 @@ export function startTurn(s: State, pid: number): void {
       const u = pool.shift()!;
       net += share(u);
       removeUnit(s, u, true);
-      pushLog(s, `${unitDef(s, u).name} disbanded: upkeep unpaid`, u.x, u.y, pid);
+      pushLog(s, `${unitDef(s, u).name} disbanded: no ${key} left to pay its upkeep`, u.x, u.y, pid, true);
     }
   }
   research(s, pid);

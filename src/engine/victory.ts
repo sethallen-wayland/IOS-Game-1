@@ -35,8 +35,13 @@ export function checkVictory(s: State, pid: number): void {
     if (nearVictory(kind, p) && !s.warned.includes(key)) {
       s.warned.push(key);
       const name = RACES[s.players[pid].race].name;
-      for (const o of s.players) if (o.alive && o.id !== pid) pushLog(s, `The ${name} are one step from a ${VICTORY_NAME[kind]} victory`, undefined, undefined, o.id);
+      for (const o of s.players) if (o.alive && o.id !== pid) pushLog(s, `The ${name} are one step from a ${VICTORY_NAME[kind]} victory: ${NEAR_HINT[kind]}`, undefined, undefined, o.id, true);
     }
   }
 }
+/** What a rival still has to do when it is one step from each victory. */
+const NEAR_HINT: Record<(typeof EARLY_VICTORIES)[number], string> = {
+  conquest: 'one more seat of power and they win', wonders: 'one more wonder and they win',
+  league: 'one more allied city-state and they win', lore: 'they know every technology and win when their Great Work is built',
+};
 export const VICTORY_NAME: Record<VictoryKind, string> = { conquest: 'Conquest', wonders: 'Wonder', league: 'League', lore: 'Lore', fame: 'Fame', last: 'Conquest' };
