@@ -202,3 +202,9 @@ Feedback: every loss read "finished the Great Work" with no reason; Dark Elf uni
 - **Map key.** Menu → Map key shows every resource, improvement and place picture with its name and use. Tapping a tile with a resource says what kind it is and how to improve it. (The "pepper" is Spice, a luxury.)
 - **Mountains.** A city within 2 tiles of a mountain can build the Deep mine (+2 production, needs Bronze) and the Cloud Forge wonder (+4 production, +2 culture, needs Iron Working).
 - **Drake riders:** left as they are.
+
+**Balance after the feedback pass.**
+- First run (Great Work 900, Deep mine, Cloud Forge), 120 small games under the old limit: Halflings fell to 7 of 60, under the 12.5% floor; Drakkull rose to 21. Endings: Fame 73, Wonder 43, League 3, Lore 1.
+- Fix: Halfling cities make +1 food and +1 gold ("Kitchen gardens").
+- Re-run: wins per 60 seats: Drakkull 19, Lizardfolk 17, Dwarves 16, Dark Elves 16, Elves 15, Orcs 15, Halflings 12, Humans 10. All inside the band. Endings: Fame 72, Wonder 41, League 6, Lore 1.
+- Long matches (40 games, 1,000-turn cap, before the Halfling fix): Lore 25, Wonder 14, League 1; median end turn 177, longest 206. Doubling the Great Work delays the end only slightly.
