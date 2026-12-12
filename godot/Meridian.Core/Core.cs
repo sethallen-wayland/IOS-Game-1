@@ -1,0 +1,83 @@
+// Port of src/engine/core.ts
+namespace Meridian.Core;
+
+public static partial class Engine
+{
+    public static string? raceOf(State s, int owner) => owner == NEUTRAL ? null : s.players[owner].race;
+    public static string? ruleOf(State s, int owner) => owner == NEUTRAL ? null : RACES[s.players[owner].race].rule;
+    public static bool hasTech(State s, int owner, string tech) => owner != NEUTRAL && s.players[owner].techs.Contains(tech);
+    public static bool atWar(State s, int a, int b) => s.wars.Any((w) => (w.a == a && w.b == b) || (w.a == b && w.b == a));
+    /// True when units of these two owners may fight: the wild is hostile to all, players only when at war.
+    public static bool hostile(State s, int a, int b) => a != b && (a == NEUTRAL || b == NEUTRAL || atWar(s, a, b));
+    public static bool hasPolicy(State s, int owner, string id) => owner != NEUTRAL && s.players[owner].policies.Contains(id);
+    public static bool hasGov(State s, int owner, string id) => owner != NEUTRAL && s.players[owner].government == id;
+    public static City? wonderCity(State s, string id) => s.cities.FirstOrDefault((c) => c.wonders != null && c.wonders.Contains(id));
+    public static bool hasWonder(State s, int owner, string id)
+    {
+        var c = wonderCity(s, id);
+        return c != null && c.owner == owner;
+    }
+    public static UnitDef unitDef(State s, Unit u) => unitDefFor(raceOf(s, u.owner), u.type);
+    public static bool isMilitary(UnitDef d) => d.cls != "civilian";
+    public static Unit? unitById(State s, int id) => s.units.FirstOrDefault((u) => u.id == id);
+    public static City? cityById(State s, int id) => s.cities.FirstOrDefault((c) => c.id == id);
+    public static City? cityAtI(State s, int i) => s.cities.FirstOrDefault((c) => idx(s, c.x, c.y) == i);
+    public static City? cityAt(State s, int x, int y) => cityAtI(s, idx(s, x, y));
+    public static List<Unit> unitsAtI(State s, int i) => s.units.Where((u) => idx(s, u.x, u.y) == i).ToList();
+    public static Unit? militaryAtI(State s, int i) => s.units.FirstOrDefault((u) => idx(s, u.x, u.y) == i && u.type != "settler" && u.type != "builder");
+    public static Unit? civilianAtI(State s, int i) => s.units.FirstOrDefault((u) => idx(s, u.x, u.y) == i && (u.type == "settler" || u.type == "builder"));
+    public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
+
+    /// Player who owns the borders a tile lies in, or null.
+    public static int? tileOwner(State s, Tile t)
+    {
+        return t.city == null ? null : cityById(s, t.city.Value)?.owner;
+    }
+    public static int ageLength(State s) => Math.Max(1, (int)Math.Floor(s.maxTurns / 5.0));
+    public static int age(State s) => Math.Min(4, (int)Math.Floor((s.turn - 1) / (double)ageLength(s)));
+    public static bool isWater(Tile t) => t.terrain == "coast" || t.terrain == "ocean";
+    public static bool isLand(Tile t) => !isWater(t);
+    public static bool isOpenLand(Tile t) => !isWater(t) && t.terrain != "mountain";
+
+    public static bool resourceVisible(State s, int owner, Tile t)
+    {
+        if (string.IsNullOrEmpty(t.resource)) return false;
+        RESOURCE_REVEAL.TryGetValue(t.resource, out var tech);
+        return string.IsNullOrEmpty(tech) || hasTech(s, owner, tech);
+    }
+
+    public static void pushLog(State s, string text, int? x = null, int? y = null, int? player = null, bool alert = false)
+    {
+        s.log.Add(alert ? new LogEntry { turn = s.turn, text = text, x = x, y = y, player = player, alert = alert } : new LogEntry { turn = s.turn, text = text, x = x, y = y, player = player });
+        if (s.log.Count > 240) Js.Splice(s.log, 0, s.log.Count - 240);
+    }
+
+    // ---------- promotions ----------
+    public static int levelEarned(Unit u) => XP_LEVELS.Count((x) => u.xp >= x);
+    public static bool promoOwed(Unit u) => u.promos.Count < levelEarned(u);
+    /// The promotions a unit may choose from right now.
+    public static List<PromoDef> promoChoices(State s, Unit u)
+    {
+        if (!promoOwed(u)) return new List<PromoDef>();
+        if (!PROMOS.TryGetValue(unitDef(s, u).cls, out var set) || set == null) return new List<PromoDef>();
+        int n = u.promos.Count;
+        if (n == 0) return set.Take(2).ToList();
+        if (n == 1) return set.Skip(2).Take(2).ToList();
+        return set.Where((p) => !u.promos.Contains(p.id)).ToList();
+    }
+    public static double promoSum(Unit u, string key)
+    {
+        double n = 0;
+        foreach (var id in u.promos) n += (PROMO_BY_ID.TryGetValue(id, out var p) && p != null ? p.Num(key) : null) ?? 0;
+        if (u.items != null) foreach (var id in u.items) n += (ARTIFACT_BY_ID.TryGetValue(id, out var a) && a != null ? a.Num(key) : null) ?? 0;
+        return n;
+    }
+    public static string cityName(State s, int owner)
+    {
+        var p = s.players[owner];
+        IList<string> names = RACES[p.race].cities;
+        int n = p.citiesFounded++;
+        return n < names.Count ? names[n] : $"{names[n % names.Count]} {Js.Str(Math.Floor(n / (double)names.Count) + 1)}";
+    }
+    public static double cityMaxHp(City c) => 200 + (c.buildings.Contains("walls") ? 100 : 0);
+}
