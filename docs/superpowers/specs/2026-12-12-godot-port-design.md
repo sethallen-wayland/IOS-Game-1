@@ -89,3 +89,12 @@ places the computer players use it have not produced a different choice in the r
 Things the translators noticed in the TypeScript and left as they are (worth a look some day):
 a garrison never makes a melee attack even when it would kill; "Warlord nearby" counts any adjacent
 own unit with an aura, civilians included; a city strike gives no experience for a kill.
+
+## Actions a person takes: now covered
+
+Two more recordings (`person-a`, `person-b`) mix in what a person might try on their turn: sleep,
+fortify, wake, rest, explore, disband, queue changes, focus, rush, buying tiles, war, peace, trades,
+answers, gifts, spells, routes. Each attempt is recorded with the game's answer (allowed, or the exact
+refusal text), 2,000 attempts in all, about 1,440 of them refused. The C# gives the same answer every
+time and the match state stays identical. Attempts are picked at random from a list, so rare cases
+(accepting a trade, a spell that lands) appear only a few times or not at all.

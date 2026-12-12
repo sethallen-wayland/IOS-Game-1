@@ -47,6 +47,10 @@ Trace Load(string name)
     var t = new Trace { name = name, config = Json.Parse<GameConfig>(r.GetProperty("config").GetRawText()) };
     foreach (var a in r.GetProperty("actions").EnumerateArray()) { t.actions.Add(Json.Parse<Act>(a.GetRawText())); t.raw.Add(a.Clone()); }
     foreach (var h in r.GetProperty("hashes").EnumerateObject()) t.hashes[int.Parse(h.Name)] = h.Value.GetString()!;
+    if (r.TryGetProperty("probes", out var probes))
+        foreach (var pr in probes.EnumerateObject())
+            t.probes[int.Parse(pr.Name)] = pr.Value.EnumerateArray().Select(x => (Json.Parse<Act>(x.GetProperty("a").GetRawText()), x.GetProperty("why").GetString(), x.GetProperty("a").GetRawText())).ToList();
+    t.person = t.config.players.Any(p => !p.ai);
     return t;
 }
 
@@ -67,7 +71,15 @@ bool Replay(Trace t)
             }
             good = n;
         }
-        if (n == t.actions.Count) return true;
+        if (t.probes.TryGetValue(n, out var tried))
+            foreach (var (a, why, raw) in tried)
+            {
+                string? got;
+                try { got = Engine.canDo(s, a); } catch (Exception e) { got = "THREW " + e.Message; }
+                t.probed++;
+                if (got != why) { Console.WriteLine($"  {t.name}: before action {n + 1}, {raw} should give \"{why ?? "allowed"}\" but C# gives \"{got ?? "allowed"}\""); return false; }
+            }
+        if (n == t.actions.Count) { if (t.probed > 0) Console.WriteLine($"  {t.name}: {t.probed} attempted actions gave the same answer"); return true; }
         try { Engine.applyAction(s, t.actions[n]); }
         catch (Exception e)
         {
@@ -79,6 +91,7 @@ bool Replay(Trace t)
 
 bool AiRun(Trace t)
 {
+    if (t.person) return true; // these recordings mix in a person's actions; the computer players are checked on the others
     Ai.resetAiMemo();
     var s = Engine.createGame(t.config);
     for (int n = 0; n < t.actions.Count; n++)
@@ -102,6 +115,7 @@ bool AiRun(Trace t)
 
 bool Bench(Trace t)
 {
+    if (t.person) return true;
     Ai.resetAiMemo();
     var s = Engine.createGame(t.config);
     var sw = Stopwatch.StartNew();
@@ -142,4 +156,7 @@ class Trace
     public List<Act> actions = new();
     public List<JsonElement> raw = new();
     public Dictionary<int, string> hashes = new();
+    public Dictionary<int, List<(Act a, string? why, string raw)>> probes = new();
+    public bool person;
+    public int probed;
 }
