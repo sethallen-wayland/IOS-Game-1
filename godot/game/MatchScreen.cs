@@ -655,7 +655,7 @@ public partial class MatchScreen : Control
         bool ico = Icons.ICONS.ContainsKey(id);
         Color ink = id switch { "gold" => Ui.C("#f6d877"), "lore" => Ui.C("#9ed4f5"), "mana" => Ui.C("#cfa8f3"), _ => Ui.Ink };
         var head = Ui.Text(label.ToUpperInvariant(), 9.5, Ui.Ink2, 500, false, false); head.HorizontalAlignment = HorizontalAlignment.Right;
-        var line = Ui.Row(3, ico ? new IconView(id, 15) : new Dot(Ui.Ink2) { CustomMinimumSize = new Vector2(Ui.Px(9), Ui.Px(9)) }, Ui.Text(N(value), 16, ink, 700, false, false));
+        var line = Ui.Row(ico ? 3 : 5, ico ? new IconView(id, 15) : new Dot(Ui.Ink2) { CustomMinimumSize = new Vector2(Ui.Px(9), Ui.Px(9)) }, Ui.Text(N(value), 16, ink, 700, false, false));
         if (per != null) { var pt = Ui.Text(T.signed(per.Value), 11, per < 0 ? Ui.Warn : Ui.Good, 400, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkEnd; line.AddChild(pt); }
         line.Alignment = BoxContainer.AlignmentMode.End;
         var box = Ui.Col(-2, head, line); box.Name = $"stat-{id}";

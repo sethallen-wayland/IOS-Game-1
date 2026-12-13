@@ -11,6 +11,9 @@ namespace Meridian.Game;
 /// would use: taps on map tiles, presses of the buttons by their names (the ids of the web page), and keys. One step a frame.
 ///   select:unit|city|none   open:<panel>   close   press:<id>   tap:x,y   quick:x,y   key:Enter|ShiftEnter|Esc|N|R|F
 ///   found (the settler founds a city)   move (the first unit that can, to a tile in reach)   attack (the first unit with a target: tap, then confirm)
+///   aim (as attack, but stops at the preview)   spot (tap the first highlighted spot: quarter placement, spell target)
+///   click:x,y   rclick:x,y   hover:x,y (real pointer events, in window units)
+///   list:<prefix> (names of the controls that start with it; faded or disabled ones are marked)   scroll:N (the open panel, to N units down)
 ///   end   endany   wait (for the person's turn)   frames:N   shot:/abs/path.png   say (prints where the match stands)
 ///   turns:N (end N turns, giving any orders the turn needs through `endany`)
 public partial class TestDriver : Node
@@ -104,6 +107,47 @@ public partial class TestDriver : Node
                     }
                     break;
                 }
+                case "aim":
+                {
+                    result = "nothing in reach to attack";
+                    foreach (var u in s.units.Where((x) => x.owner == me && !Engine.isCivilian(x)).ToList())
+                    {
+                        screen.SelectUnit(u.id);
+                        if (screen.UnitTargets.Count > 0) { var t = Engine.unitById(s, screen.UnitTargets.First())!; screen.onTap(t.x, t.y, false); result = $"{Engine.unitDef(s, u).name} aims at {Engine.unitDef(s, t).name}"; break; }
+                        if (screen.CityTargets.Count > 0) { var c = Engine.cityById(s, screen.CityTargets.First())!; screen.onTap(c.x, c.y, false); result = $"{Engine.unitDef(s, u).name} aims at {c.name}"; break; }
+                    }
+                    break;
+                }
+                case "spot":
+                {
+                    // taps the first highlighted spot (quarter placement or spell target)
+                    var spots = screen.Spots;
+                    if (spots == null || spots.Count == 0) { result = "no spots"; break; }
+                    int i = spots.Keys.First();
+                    screen.onTap(i % s.w, i / s.w, false); result = $"tapped {i % s.w},{i / s.w} of {spots.Count} spots";
+                    break;
+                }
+                case "click": case "rclick": case "hover":
+                {
+                    // a real pointer event through the window, in window units: what a mouse would send
+                    var q = arg.Split(','); var at = new Vector2(float.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture));
+                    var vp = GetViewport();
+                    vp.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+                    if (cmd != "hover")
+                    {
+                        var b = cmd == "click" ? MouseButton.Left : MouseButton.Right;
+                        vp.PushInput(new InputEventMouseButton { ButtonIndex = b, Pressed = true, Position = at, GlobalPosition = at, ButtonMask = b == MouseButton.Left ? MouseButtonMask.Left : MouseButtonMask.Right });
+                        vp.PushInput(new InputEventMouseButton { ButtonIndex = b, Pressed = false, Position = at, GlobalPosition = at });
+                    }
+                    result = $"{Sel()}, panel {screen.OpenPanel ?? "none"}";
+                    break;
+                }
+                case "list":
+                    result = string.Join(" ", screen.FindChildren(arg + "*", "", true, false).OfType<Control>().Select((c) => c.Name + (c.Modulate.A < 1 || (c is BaseButton b && b.Disabled) ? "(off)" : "")));
+                    break;
+                case "scroll":
+                    foreach (var sc in screen.FindChildren("body", "ScrollContainer", true, false).OfType<ScrollContainer>()) sc.ScrollVertical = int.Parse(arg);
+                    break;
                 case "end": screen.endTurn(false); result = screen.MyTurn ? $"still my turn: {Sel()}, panel {screen.OpenPanel ?? "none"}" : "ended"; waitTurn = !screen.MyTurn; break;
                 case "endany": screen.endTurn(true); result = screen.MyTurn ? "still my turn" : "ended"; waitTurn = !screen.MyTurn; break;
                 case "turns":

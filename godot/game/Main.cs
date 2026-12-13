@@ -164,12 +164,12 @@ public partial class Main : Node, IMatchHost
         centre.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         dim.AddChild(centre);
         var panel = new PanelContainer { CustomMinimumSize = new Vector2(Ui.Px(520), 0) };
-        panel.AddThemeStyleboxOverride("panel", Ui.Box(Ui.PanelBg, Ui.Trim, 14, 1, 22, 18));
+        panel.AddThemeStyleboxOverride("panel", Ui.Box(Ui.PanelBg, Ui.Trim, 14, 1, 22, 12));
         centre.AddChild(panel);
         var col = Ui.Col(6);
         panel.AddChild(col);
         Label mid(string text, double px, Color color, int weight = 400, bool serif = false) { var l = Ui.Text(text, px, color, weight, serif); l.HorizontalAlignment = HorizontalAlignment.Center; return l; }
-        col.AddChild(Ui.Named(mid(won ? T.result.victory : T.result.defeat, 46, won ? Ui.Good : Ui.Accent, 700, true), "result-title"));
+        col.AddChild(Ui.Named(mid(won ? T.result.victory : T.result.defeat, 40, won ? Ui.Good : Ui.Accent, 700, true), "result-title"));
         if (why != "") col.AddChild(mid(why, 15, Ui.Ink2, 400, true));
         if (s.victory != null)
         {
@@ -182,7 +182,7 @@ public partial class Main : Node, IMatchHost
             c.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Card, Ui.Line, 12, 1, 14, 6));
             var v = Ui.Col(0);
             var list = rows.ToList();
-            for (int k = 0; k < list.Count; k++) { v.AddChild(Ui.Margin(list[k], 0, 6, 0, 6)); if (k < list.Count - 1) v.AddChild(Ui.Rule()); }
+            for (int k = 0; k < list.Count; k++) { v.AddChild(Ui.Margin(list[k], 0, 5, 0, 5)); if (k < list.Count - 1) v.AddChild(Ui.Rule()); }
             c.AddChild(v);
             return c;
         }
