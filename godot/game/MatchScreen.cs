@@ -1,0 +1,999 @@
+// Port of src/ui/match.ts: everything the player does in a match. This file holds the match loop, what a tap on the map does,
+// the bars and the sheet for the selected thing; the panels are in CityPanel.cs, TechPanel.cs, RealmPanel.cs and Panels.cs.
+// Rules stay in Meridian.Core: the screen only asks (canDo and the query functions) and applies actions.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Game;
+
+/// What the match screen needs from whoever shows it (match.ts MatchHost; `profile` is spread into Tutorial, Sound and Fast).
+public interface IMatchHost
+{
+    /// profile.tutorial: the step of the first-match hints the player is on; MatchScreen.TUTORIAL_DONE when they are over.
+    int Tutorial { get; set; }
+    /// profile.settings.sound
+    bool Sound { get; }
+    /// profile.settings.fast: shorter pauses while the computer players move.
+    bool Fast { get; }
+    void SaveProfile();
+    void SaveMatch(State s);
+    /// Called once when the match is over for the player (won, lost or eliminated).
+    void Finished(State s);
+    /// Leave to the home screen; `abandon` discards the saved match.
+    void Exit(bool abandon);
+    void SetSound(bool on);
+}
+
+/// What is selected: a unit or city (by id) or a tile (by index).
+public sealed class Sel
+{
+    public string kind = ""; public int id;
+    public static Sel Unit(int id) => new() { kind = "unit", id = id };
+    public static Sel City(int id) => new() { kind = "city", id = id };
+    public static Sel Tile(int i) => new() { kind = "tile", id = i };
+    public bool Same(Sel? o) => o != null && o.kind == kind && o.id == id;
+}
+
+public partial class MatchScreen : Control
+{
+    public const int TUTORIAL_DONE = 99;
+    static readonly string[] YIELDS = { "food", "production", "gold", "lore", "culture", "mana" };
+
+    readonly State s;
+    readonly IMatchHost host;
+    /// The seat the person plays.
+    readonly int ME;
+    public MapView Map { get; private set; } = null!;
+    public State State => s;
+
+    // ---- what the web version keeps in closures ----
+    Sel? sel;
+    int? pendingUnit, pendingCity; bool pendingStrike;
+    (int city, string type)? placing;
+    string? casting;
+    int? panelCity;
+    string? shownYield;
+    Dictionary<int, double>? moves;
+    HashSet<int> unitTargets = new(), cityTargets = new();
+    Dictionary<int, double>? spots;
+    HashSet<int>? worked;
+    bool busy, skipAI, alive = true;
+    readonly HashSet<int> skipped = new();
+    LogEntry? seenLog;
+    double toastUntil, saveAt, finishAt, aiResume;
+    int aiShown = -2;
+    byte[] vis => Map.View.vis;
+    byte[]? hidden => Map.View.hidden;
+    Lens lens => Map.View.lens;
+
+    // ---- for tests and unattended runs ----
+    /// The person's seat is played by the computer, through the same act() the buttons use.
+    public bool Autoplay;
+    /// How long the computer players may think in one frame (the web gives them 14 ms between paints).
+    public double AiBudgetMs = 14;
+    public bool Busy => busy;
+    public bool Alive => alive;
+    public bool MyTurn => myTurn();
+    public string? OpenPanel => overlay.Visible ? shell?.Kind : null;
+    /// Things that went wrong while running (exceptions caught so the window keeps going): tests check it is zero.
+    public int Faults { get; private set; }
+
+    // ---- controls ----
+    PanelContainer topBar = null!, bottom = null!, elHint = null!, elBanner = null!, elToast = null!;
+    Label elTurn = null!, toastLabel = null!, bannerLabel = null!, hintLabel = null!;
+    HBoxContainer elStats = null!, elLens = null!, bottomBar = null!;
+    Button btnNotes = null!, btnMenu = null!;
+    AutoScroll sheetScroll = null!;
+    ColorRect overlay = null!;
+
+    public MatchScreen(State state, IMatchHost host, int me = 0)
+    {
+        s = state; this.host = host; ME = Math.Clamp(me, 0, state.players.Count - 1);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        Theme = Ui.MakeTheme();
+        seenLog = s.log.Count > 0 ? s.log[^1] : null;
+    }
+#pragma warning disable CS8618
+    public MatchScreen() { s = new State(); host = null!; } // for the engine only
+#pragma warning restore CS8618
+
+    static double Now => MapView.Now;
+    static bool Y(string? reason) => !string.IsNullOrEmpty(reason);
+    static string N(double n) => Js.Str(n);
+    string raceName(int owner) => owner == NEUTRAL ? T.match.freeTown : RACES[s.players[owner].race].name;
+    string unitSide(Unit u) => u.roams == "thrall" ? T.match.thralls : u.roams != null || (u.owner == NEUTRAL && s.tiles[idx(s, u.x, u.y)].lair) ? T.match.raiders : raceName(u.owner);
+    Control sideTag(string text, string color) => Ui.Tag(text, Ui.C(color), Colors.White);
+    Control raceTag(int owner, string extra = "")
+    {
+        var r = owner == NEUTRAL ? null : RACES[s.players[owner].race];
+        return Ui.Tag($"{raceName(owner)}{extra}", Ui.C(r != null ? r.color : "#8a8170"), Ui.C(r != null ? r.ink : "#fff"));
+    }
+    bool myTurn() => !busy && alive && !s.over && s.current == ME;
+
+    // ---------- building the screen ----------
+    public override void _Ready()
+    {
+        Map = new MapView { Name = "Map" };
+        AddChild(Map);
+        Map.TileClicked += (x, y) => onTap(x, y, false);
+        Map.TileQuickClicked += (x, y) => onTap(x, y, true);
+
+        // the top bar: age and turn, what the realm has, the bell and the menu
+        topBar = new PanelContainer { Name = "topbar" };
+        var barBox = new StyleBoxFlat { BgColor = Ui.BarBg, BorderColor = Ui.Trim, BorderWidthBottom = 1, ShadowColor = new Color(0, 0, 0, 0.45f), ShadowSize = Ui.Px(8), ShadowOffset = new Vector2(0, 3) };
+        barBox.ContentMarginLeft = Ui.Px(14); barBox.ContentMarginRight = Ui.Px(10); barBox.ContentMarginTop = barBox.ContentMarginBottom = Ui.Px(6);
+        topBar.AddThemeStyleboxOverride("panel", barBox);
+        elTurn = Ui.Text("", 15, Ui.Lit, 600, true, false); elTurn.Name = "turn"; elTurn.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        elStats = Ui.Row(18); elStats.Name = "statrow"; elStats.Alignment = BoxContainer.AlignmentMode.End; elStats.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        btnNotes = Ui.Btn("", "mini", () => openNotes(), "notes", T.match.notes);
+        btnMenu = Ui.Btn("", "mini", () => openMenu(), "menu", T.match.menuLabel);
+        btnMenu.CustomMinimumSize = new Vector2(Ui.Px(44), Ui.Px(38));
+        btnMenu.Draw += () =>
+        {
+            float w = Ui.Px(18), cx = btnMenu.Size.X / 2, cy = btnMenu.Size.Y / 2;
+            for (int k = -1; k <= 1; k++) btnMenu.DrawLine(new Vector2(cx - w / 2, cy + k * Ui.Px(6)), new Vector2(cx + w / 2, cy + k * Ui.Px(6)), Ui.Ink, 2, true);
+        };
+        topBar.AddChild(Ui.Row(12, elTurn, elStats, Ui.Spacer(false, 4), btnNotes, btnMenu));
+        AddChild(topBar);
+
+        elLens = Ui.Row(5); elLens.Name = "lenses";
+        AddChild(elLens);
+
+        // the hint of the first match
+        elHint = new PanelContainer { Name = "hint", Visible = false };
+        elHint.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.C("#2c3d33"), Ui.Trim, 10, 1, 12, 6), 6));
+        hintLabel = Ui.Text("", 13.5);
+        hintLabel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        elHint.AddChild(Ui.Row(8, hintLabel, Ui.Btn("×", "bare", () => { host.Tutorial = TUTORIAL_DONE; host.SaveProfile(); refreshBars(); }, "hint-close", T.match.dismiss)));
+        AddChild(elHint);
+
+        // whose turn it is while the computer players move
+        elBanner = new PanelContainer { Name = "banner", Visible = false };
+        var bannerBox = Shadowed(Ui.Box(Ui.Light, null, 22, 0, 4, 4), 8); bannerBox.ContentMarginLeft = Ui.Px(16);
+        elBanner.AddThemeStyleboxOverride("panel", bannerBox);
+        bannerLabel = Ui.Text("", 13.5, Ui.LightInk, 500, false, false); bannerLabel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        elBanner.AddChild(Ui.Row(10, bannerLabel, Ui.Btn(T.match.skip, "dark", () => { skipAI = true; }, "skip-ai")));
+        AddChild(elBanner);
+
+        // the sheet for what is selected, above Research and End Turn
+        bottom = new PanelContainer { Name = "bottom" };
+        bottom.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.C("#1a2526"), Ui.Trim, 12, 1, 0, 0), 14));
+        sheetScroll = new AutoScroll(3) { Name = "sheet", MaxHeight = () => Size.Y * 0.46f };
+        bottomBar = Ui.Row(6); bottomBar.Name = "bottombar";
+        bottom.AddChild(Ui.Col(0, Ui.Margin(sheetScroll, 12, 9, 2, 4), Ui.Margin(bottomBar, 8, 6, 8, 8)));
+        AddChild(bottom);
+
+        elToast = new PanelContainer { Name = "toast", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+        elToast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(10 / 255f, 16 / 255f, 17 / 255f, 0.94f), Ui.Trim, 18, 1, 14, 8));
+        toastLabel = Ui.Text("", 13.5, Ui.Ink, 400, false, false); toastLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        elToast.AddChild(toastLabel);
+
+        overlay = new ColorRect { Name = "overlay", Color = new Color(4 / 255f, 8 / 255f, 9 / 255f, 0.66f), Visible = false, MouseFilter = MouseFilterEnum.Stop };
+        overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(overlay);
+        AddChild(elToast); // above panels, as on the page (z-index 5 inside the match, but reasons must be readable over a panel too)
+
+        Ai.resetAiMemo();
+        Map.SetState(s, ME);
+        Resized += Place;
+        refresh();
+        Place();
+        if (s.players[s.current].ai) startComputers(); else beginTurn();
+    }
+    static StyleBoxFlat Shadowed(StyleBoxFlat b, int size) { b.ShadowColor = new Color(0, 0, 0, 0.5f); b.ShadowSize = Ui.Px(size); b.ShadowOffset = new Vector2(0, Ui.Px(3)); return b; }
+
+    /// Puts the floating parts where they belong for the size of the window. Called every frame: their sizes follow their contents.
+    void Place()
+    {
+        float W = Size.X, H = Size.Y, m = Ui.Px(12);
+        if (W <= 0 || H <= 0) return;
+        float topH = topBar.GetCombinedMinimumSize().Y;
+        topBar.Position = Vector2.Zero; topBar.Size = new Vector2(W, topH);
+        var ls = elLens.GetCombinedMinimumSize();
+        elLens.Size = ls; elLens.Position = new Vector2(W - ls.X - Ui.Px(10), topH + Ui.Px(8));
+        if (elHint.Visible)
+        {
+            float hw = Math.Min(Ui.Px(560), W - ls.X - 3 * m);
+            elHint.Size = new Vector2(hw, 0); elHint.Size = new Vector2(hw, elHint.GetCombinedMinimumSize().Y);
+            elHint.Position = new Vector2(m, topH + Ui.Px(8));
+        }
+        if (elBanner.Visible)
+        {
+            var bs = elBanner.GetCombinedMinimumSize();
+            elBanner.Size = bs; elBanner.Position = new Vector2((float)Math.Round((W - bs.X) / 2), topH + Ui.Px(10));
+        }
+        if (elToast.Visible)
+        {
+            var ts = elToast.GetCombinedMinimumSize();
+            elToast.Size = ts; elToast.Position = new Vector2((float)Math.Round((W - ts.X) / 2), topH + Ui.Px(elBanner.Visible ? 58 : 14));
+        }
+        float bw = Math.Min(Ui.Px(430), W - 2 * m);
+        bottom.Size = new Vector2(bw, 0);
+        float bh = bottom.GetCombinedMinimumSize().Y;
+        bottom.Size = new Vector2(bw, bh); bottom.Position = new Vector2(W - bw - m, H - bh - m);
+        PlacePanel();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (host == null) return;
+        double now = Now;
+        if (elToast.Visible && now > toastUntil) elToast.Visible = false;
+        if (saveAt > 0 && now >= saveAt) { saveAt = 0; if (alive) host.SaveMatch(s); }
+        if (finishAt > 0 && now >= finishAt) { finishAt = 0; host.Finished(s); }
+        if (busy) stepComputers();
+        else if (Autoplay && alive) stepAutoplay();
+        Place();
+    }
+
+    // ---------- small things ----------
+    int? selTile()
+    {
+        if (sel == null) return null;
+        if (sel.kind == "tile") return sel.id;
+        if (sel.kind == "unit") { var u = unitById(s, sel.id); return u != null ? idx(s, u.x, u.y) : null; }
+        var c = cityById(s, sel.id); return c != null ? idx(s, c.x, c.y) : null;
+    }
+    void centre(int x, int y) => Map.CenterOn(x, y);
+    public void toast(string text)
+    {
+        var font = Ui.Font();
+        float max = Math.Max(200, Size.X * 0.6f), w = font.GetStringSize(text, HorizontalAlignment.Left, -1, Ui.Px(13.5)).X;
+        toastLabel.AutowrapMode = w > max ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+        toastLabel.CustomMinimumSize = new Vector2(w > max ? max : 0, 0);
+        toastLabel.Text = text;
+        elToast.Visible = true; elToast.Size = Vector2.Zero;
+        toastUntil = Now + 4200;
+        LastToast = text;
+    }
+    /// The last thing a toast said: for tests.
+    public string? LastToast { get; private set; }
+    void tutorial(int step)
+    {
+        if (host.Tutorial == step) { host.Tutorial = step >= T.tutorial.Length - 1 ? TUTORIAL_DONE : step + 1; host.SaveProfile(); }
+    }
+    /// Saving a large world is slow, so writes are gathered.
+    void save(bool now = false)
+    {
+        saveAt = 0;
+        if (now) { host.SaveMatch(s); return; }
+        saveAt = Now + 1200;
+    }
+
+    // ---------- actions ----------
+    /// The one way the person's orders reach the rules: checks, applies, shows the damage, saves.
+    public bool act(Act a)
+    {
+        if (!myTurn()) return false;
+        string? why = canDo(s, a);
+        if (Y(why)) { toast(why!); return false; }
+        var fx = damageBefore(a);
+        try { applyAction(s, a); } catch (GameError e) { toast(e.Message); return false; }
+        damageAfter(fx);
+        switch (a.type)
+        {
+            case "move": tutorial(3); break;
+            case "research": tutorial(1); break;
+            case "queue": tutorial(2); break;
+            case "found": tutorial(0); break;
+        }
+        if (s.over || !s.players[ME].alive) { refresh(); finish(); return true; }
+        save();
+        return true;
+    }
+    sealed class Fx { public List<(Unit u, double hp, int i)> units = new(); public List<(City c, double hp)> cities = new(); }
+    Fx damageBefore(Act a)
+    {
+        var fx = new Fx();
+        void addU(int id) { var u = unitById(s, id); if (u != null) fx.units.Add((u, u.hp, idx(s, u.x, u.y))); }
+        if (a.type == "attack") { addU(a.unit); addU(a.target); }
+        if (a.type == "attackCity") { addU(a.unit); var c = cityById(s, a.city); if (c != null) fx.cities.Add((c, c.hp)); }
+        if (a.type == "strike") addU(a.target);
+        return fx;
+    }
+    void damageAfter(Fx fx)
+    {
+        for (int k = 0; k < fx.units.Count; k++)
+        {
+            var e = fx.units[k];
+            double lost = e.hp - (s.units.Contains(e.u) ? e.u.hp : 0);
+            if (lost > 0) Map.AddEffect(e.i, $"-{N(lost)}", "#b3261e", k * 120);
+        }
+        foreach (var e in fx.cities) { double lost = e.hp - e.c.hp; if (lost > 0) Map.AddEffect(idx(s, e.c.x, e.c.y), $"-{N(lost)}", "#b3261e"); }
+    }
+
+    void select(Sel? next) { sel = next; clearPending(); casting = null; refresh(); }
+    void clearPending() { pendingUnit = null; pendingCity = null; pendingStrike = false; }
+    bool canAct(Unit u) => u.owner == ME && !skipped.Contains(u.id) && !u.asleep && !u.exploring && u.moves > 0;
+    /// Skip a unit for this turn only.
+    void hold(Unit u) => skipped.Add(u.id);
+    /// Put a unit to sleep until it is woken, moved, or an enemy comes near.
+    void sleepUnit(Unit u, bool guard = false) { if (myTurn() && act(new Act { type = "sleep", unit = u.id, guard = guard })) selectNext(true); }
+    /// The player's units and city on one tile, in the order Swap steps through them.
+    List<Sel> stack(int i)
+    {
+        var here = s.units.Where((u) => u.owner == ME && idx(s, u.x, u.y) == i).ToList();
+        var list = here.Where((u) => !isCivilian(u)).Concat(here.Where((u) => isCivilian(u))).Select((u) => Sel.Unit(u.id)).ToList();
+        var c = s.cities.FirstOrDefault((x) => x.owner == ME && idx(s, x.x, x.y) == i);
+        if (c != null) list.Add(Sel.City(c.id));
+        return list;
+    }
+    Control? swapButton()
+    {
+        int? i = selTile();
+        if (i == null || sel == null || sel.kind == "tile") return null;
+        var all = stack(i.Value);
+        int at = all.FindIndex((o) => o.Same(sel));
+        if (at < 0 || all.Count < 2) return null;
+        return Ui.Btn(T.match.swap(all.Count - 1), "act", () => select(all[(at + 1) % all.Count]), "swap", T.match.tip.swap);
+    }
+    /// What a city is producing and how long it will take.
+    (bool idle, string? name, int? turns) making(City c)
+    {
+        var item = c.queue.Count > 0 ? c.queue[0] : null;
+        if (item == null) return (true, null, null);
+        string name = itemName(s, c, item);
+        int? turns = Y(waitBlock(s, c, item)) ? null : (int)Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0)) / Math.Max(1, cityYields(s, c).total.Get("production", 0))));
+        return (false, name, turns);
+    }
+    /// Moves every unit that was told to explore on its own.
+    void runExplorers()
+    {
+        if (!myTurn()) return;
+        bool any = false;
+        foreach (var u in s.units.ToList())
+        {
+            if (u.owner != ME || !u.exploring) continue;
+            string name = unitDef(s, u).name;
+            void stop(string text) { applyAction(s, new Act { type = "explore", unit = u.id, on = false }); toast(text); }
+            for (int k = 0; k < 6 && u.moves > 0 && unitById(s, u.id) != null; k++)
+            {
+                bool foe = s.units.Any((o) => hostile(s, ME, o.owner) && canSeeUnit(s, ME, o) && dist(s, u.x, u.y, o.x, o.y) <= 2);
+                if (foe) { stop(T.match.exploreFoe(name)); break; }
+                var a = Ai.exploreStep(s, u);
+                if (a == null || Y(canDo(s, a))) { if (k == 0) stop(T.match.exploreDone(name)); break; }
+                applyAction(s, a); any = true;
+            }
+        }
+        if (any) save();
+    }
+    void selectNext(bool pan)
+    {
+        var mine = s.units.Where(canAct).ToList();
+        if (mine.Count == 0) { select(null); return; }
+        int cur = sel?.kind == "unit" ? mine.FindIndex((u) => u.id == sel.id) : -1;
+        var next = mine[(cur + 1) % mine.Count];
+        if (pan) centre(next.x, next.y);
+        select(Sel.Unit(next.id));
+    }
+
+    // ---------- notifications ----------
+    sealed class Note { public string text = ""; public Action go = () => { }; public bool blocking; public string? need; }
+    List<Note> notes()
+    {
+        var list = new List<Note>();
+        var p = s.players[ME];
+        if (!Y(p.research) && availableTechs(s, ME).Count > 0) list.Add(new Note { text = T.match.note.research, go = openTech, blocking = true, need = T.match.need.research });
+        foreach (var c in s.cities)
+        {
+            if (c.owner != ME) continue;
+            void open() { centre(c.x, c.y); openCity(c.id); }
+            void show() { closeOverlay(); centre(c.x, c.y); select(Sel.City(c.id)); }
+            if (c.queue.Count == 0) list.Add(new Note { text = T.match.note.queue(c.name), go = open, blocking = true, need = T.match.need.queue });
+            if (cityYields(s, c).unrest) list.Add(new Note { text = T.match.note.unrest(c.name), go = open });
+            if (canStrike(c) && s.units.Any((u) => !Y(strikeBlock(s, c, u)))) list.Add(new Note { text = T.match.note.strike(c.name), go = show, blocking = true, need = T.match.need.strike });
+            if (c.hitTurn >= s.turn - 1 && c.hitTurn >= 0 && s.units.Any((e) => hostile(s, e.owner, ME) && !isCivilian(e) && dist(s, c.x, c.y, e.x, e.y) <= 3))
+                list.Add(new Note { text = T.match.note.attacked(c.name), go = show });
+        }
+        foreach (var u in s.units)
+            if (u.owner == ME && promoChoices(s, u).Count > 0)
+                list.Add(new Note { text = T.match.note.promo(unitDef(s, u).name), go = () => { closeOverlay(); centre(u.x, u.y); select(Sel.Unit(u.id)); }, blocking = true, need = T.match.need.promo });
+        if (p.policies.Count < POLICIES.Count && p.culture >= policyCost(p.policies.Count)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(), blocking = true, need = T.match.need.policy });
+        if (!Y(p.government) && age(s) >= GOVERNMENT_AGE) list.Add(new Note { text = T.match.note.government, go = () => openRealm(), blocking = true, need = T.match.need.government });
+        {
+            var inc = income(s, ME);
+            if (p.gold + inc.gold < 0 && inc.gold < 0) list.Add(new Note { text = T.match.note.broke(T.match.gold.ToLowerInvariant(), p.gold, inc.gold), go = closeOverlay });
+            if (p.mana + inc.mana < 0 && inc.mana < 0) list.Add(new Note { text = T.match.note.broke(T.match.mana.ToLowerInvariant(), p.mana, inc.mana), go = closeOverlay });
+        }
+        foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(RACES[s.players[d.from].race].name), go = () => openRealm() });
+        foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(RACES[s.players[o.from].race].name), go = () => openRealm() });
+        foreach (var f in p.fallen) list.Add(new Note { text = T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.Max(1, f.back - s.turn)), go = closeOverlay });
+        return list;
+    }
+    /// The next thing that needs the player before the turn can end: its label and how to get there.
+    (string label, Action go)? nextNeed()
+    {
+        if (s.units.Any(canAct)) return (T.match.need.unit, () => { closeOverlay(); selectNext(true); });
+        var n = notes().FirstOrDefault((x) => x.blocking);
+        return n != null ? (n.need ?? n.text, n.go) : null;
+    }
+
+    // ---------- the map ----------
+    /// A tap on a tile. `quick` is the right mouse button: act at once, without the preview.
+    public void onTap(int tx, int ty, bool quick)
+    {
+        if (busy || s.over || !alive) return;
+        int i = idx(s, tx, ty);
+        if (casting != null)
+        {
+            string spell = casting;
+            casting = null;
+            if (spots != null && spots.ContainsKey(i)) act(new Act { type = "cast", spell = spell, x = tx, y = ty });
+            refresh();
+            return;
+        }
+        if (placing != null)
+        {
+            var c = cityById(s, placing.Value.city);
+            if (c != null && spots != null && spots.ContainsKey(i))
+            {
+                string type = placing.Value.type;
+                placing = null;
+                act(new Act { type = "queue", city = c.id, item = new QueueItem { kind = "quarter", id = type, x = i % s.w, y = i / s.w } });
+                openCity(c.id);
+            }
+            else { int id = placing.Value.city; placing = null; openCity(id); }
+            return;
+        }
+        var hid = hidden;
+        bool explored = s.players[ME].explored[i] != 0;
+        var here = s.units.Where((u) => idx(s, u.x, u.y) == i && canSeeUnit(s, ME, u) && !(hid != null && hid[i] != 0 && s.tiles[i].city != null && u.owner != ME && s.cities.Any((c) => c.x == u.x && c.y == u.y))).ToList();
+        var cityHere = explored && !(hid != null && hid[i] != 0) ? s.cities.FirstOrDefault((c) => idx(s, c.x, c.y) == i) : null;
+        if (sel?.kind == "unit")
+        {
+            var u = unitById(s, sel.id);
+            if (u != null && u.owner == ME)
+            {
+                var foe = here.FirstOrDefault((e) => unitTargets.Contains(e.id));
+                if (cityHere != null && cityTargets.Contains(cityHere.id))
+                {
+                    if (pendingCity == cityHere.id || quick) { doAttack(new Act { type = "attackCity", unit = u.id, city = cityHere.id }); return; }
+                    clearPending(); pendingCity = cityHere.id; refresh(); return;
+                }
+                if (foe != null)
+                {
+                    if (pendingUnit == foe.id || quick) { doAttack(new Act { type = "attack", unit = u.id, target = foe.id }); return; }
+                    clearPending(); pendingUnit = foe.id; refresh(); return;
+                }
+                if (moves != null && moves.ContainsKey(i))
+                {
+                    if (act(new Act { type = "move", unit = u.id, x = tx, y = ty })) refresh();
+                    return;
+                }
+            }
+        }
+        if (sel?.kind == "city")
+        {
+            var c = cityById(s, sel.id);
+            var foe = here.FirstOrDefault((e) => unitTargets.Contains(e.id));
+            if (c != null && foe != null)
+            {
+                if (pendingUnit == foe.id || quick) { doAttack(new Act { type = "strike", city = c.id, target = foe.id }); return; }
+                clearPending(); pendingUnit = foe.id; pendingStrike = true; refresh(); return;
+            }
+        }
+        if (quick) return;
+        if (cityHere != null && cityHere.owner == ME && sel?.kind == "city" && sel.id == cityHere.id) { openCity(cityHere.id); return; }
+        var opts = new List<Sel>();
+        foreach (var u in here.Where((x) => !isCivilian(x))) opts.Add(Sel.Unit(u.id));
+        foreach (var u in here.Where((x) => isCivilian(x))) opts.Add(Sel.Unit(u.id));
+        if (cityHere != null) opts.Add(Sel.City(cityHere.id));
+        opts.Add(Sel.Tile(i));
+        int at = -1;
+        if (sel != null && selTile() == i) at = opts.FindIndex((o) => o.Same(sel));
+        select(opts[(at + 1) % opts.Count]);
+    }
+    void doAttack(Act a)
+    {
+        if (act(a))
+        {
+            clearPending();
+            if (sel?.kind == "unit" && unitById(s, sel.id) == null) sel = null;
+            refresh();
+        }
+    }
+
+    public void endTurn(bool anyway = false)
+    {
+        if (!myTurn()) return;
+        var need = anyway ? null : nextNeed();
+        if (need != null) { need.Value.go(); return; }
+        tutorial(4);
+        sel = null; clearPending(); placing = null; casting = null;
+        closeOverlay();
+        try { applyAction(s, new Act { type = "endTurn" }); } catch (GameError e) { toast(e.Message); return; }
+        startComputers();
+    }
+
+    // ---------- the computer players ----------
+    void startComputers()
+    {
+        busy = true; skipAI = false; aiResume = 0; aiShown = -2;
+        refresh();
+    }
+    /// One frame's worth of the computer players' moves (match.ts runComputers, which waits between paints instead).
+    void stepComputers()
+    {
+        if (Now < aiResume) return;
+        if (!(alive && !s.over && s.players[ME].alive && s.players[s.current].ai))
+        {
+            elBanner.Visible = false;
+            busy = false;
+            if (!alive) return;
+            save(true);
+            if (s.over || !s.players[ME].alive) { refresh(); finish(); return; }
+            beginTurn();
+            return;
+        }
+        int pid = s.current;
+        if (aiShown != pid) { aiShown = pid; bannerLabel.Text = T.match.thinking(raceName(pid)); elBanner.Visible = true; elBanner.Size = Vector2.Zero; }
+        double t0 = Now;
+        bool shown = false;
+        while (alive && !s.over && s.current == pid && Now - t0 < AiBudgetMs)
+        {
+            Act a;
+            try { a = Ai.aiNextAction(s); }
+            catch (Exception e) { Fault("computer player", e); a = new Act { type = "endTurn" }; }
+            var fx = damageBefore(a);
+            bool watch = !skipAI && fx.units.Any((e) => vis[e.i] != 0);
+            try { applyAction(s, a); }
+            catch (Exception e)
+            {
+                if (e is not GameError) Fault($"computer player's {a.type}", e);
+                applyAction(s, new Act { type = "endTurn" });
+            }
+            if (watch || fx.cities.Any((e) => vis[idx(s, e.c.x, e.c.y)] != 0)) { damageAfter(fx); shown = true; break; }
+        }
+        Map.Refresh();
+        aiResume = shown && !skipAI ? Now + (host.Fast ? 80 : 300) : 0;
+    }
+    void Fault(string where, Exception e) { Faults++; GD.PushError($"Meridian: {where} failed: {e}"); }
+
+    /// The person's seat played by the computer, for unattended runs: every order goes through act(), as a button's would.
+    void stepAutoplay()
+    {
+        if (!myTurn()) return;
+        if (overlay.Visible) closeOverlay();
+        double t0 = Now;
+        for (int n = 0; n < 400 && myTurn() && Now - t0 < AiBudgetMs; n++)
+        {
+            Act a;
+            try { a = Ai.aiNextAction(s); }
+            catch (Exception e) { Fault("autoplay", e); a = new Act { type = "endTurn" }; }
+            if (a.type == "endTurn" || !act(a)) { endTurn(true); break; }
+        }
+        if (myTurn()) refresh();
+    }
+
+    List<LogEntry> freshNews()
+    {
+        int at = seenLog != null ? s.log.IndexOf(seenLog) : -1;
+        var fresh = s.log.Skip(at + 1).Where((l) => l.player == ME).ToList();
+        seenLog = s.log.Count > 0 ? s.log[^1] : null;
+        return fresh;
+    }
+    void beginTurn()
+    {
+        skipped.Clear();
+        var news = freshNews();
+        var alerts = news.Where((l) => l.alert).ToList(); var minor = news.Where((l) => !l.alert).ToList();
+        if (minor.Count > 0 && s.turn > 1) toast(string.Join(" · ", minor.Skip(Math.Max(0, minor.Count - 2)).Select((l) => l.text)));
+        // show what rest and repairs gave back
+        foreach (var u in s.units) if (u.owner == ME && u.healed is double hl && hl != 0) Map.AddEffect(idx(s, u.x, u.y), $"+{N(hl)}", "#7ddc6a");
+        foreach (var c in s.cities) if (c.owner == ME && c.repaired is double rp && rp != 0) Map.AddEffect(idx(s, c.x, c.y), $"+{N(rp)}", "#7ddc6a", 150);
+        runExplorers();
+        selectNext(false);
+        refresh();
+        if (alerts.Count > 0 && !Autoplay) openNews(alerts);
+    }
+    void finish()
+    {
+        if (!alive) return;
+        alive = false;
+        saveAt = 0;
+        finishAt = Now + 700;
+        Map.Repaint();
+    }
+
+    // ---------- refreshing ----------
+    /// Works out again everything that is shown, from the state. Called after every change, as on the page.
+    public void refresh()
+    {
+        Map.Refresh();
+        var hid = hidden;
+        moves = null; unitTargets = new HashSet<int>(); cityTargets = new HashSet<int>(); spots = null; worked = null;
+        if (sel?.kind == "unit")
+        {
+            var u = unitById(s, sel.id);
+            if (u == null || !canSeeUnit(s, ME, u)) sel = null;
+            else if (u.owner == ME && myTurn())
+            {
+                moves = reachable(s, u);
+                foreach (var e in s.units) if (e.owner != ME && !Y(attackBlock(s, u, e))) unitTargets.Add(e.id);
+                foreach (var c in s.cities) if (c.owner != ME && !Y(cityAttackBlock(s, u, c)) && !(hid != null && hid[idx(s, c.x, c.y)] != 0)) cityTargets.Add(c.id);
+            }
+        }
+        if (sel?.kind == "city")
+        {
+            var c = cityById(s, sel.id);
+            if (c == null || (hid != null && hid[idx(s, c.x, c.y)] != 0)) sel = null;
+            else if (c.owner == ME)
+            {
+                worked = new HashSet<int>(cityYields(s, c).worked);
+                if (myTurn() && canStrike(c)) foreach (var e in s.units) if (!Y(strikeBlock(s, c, e))) unitTargets.Add(e.id);
+            }
+        }
+        if (placing != null)
+        {
+            var c = cityById(s, placing.Value.city);
+            if (c != null) { spots = new Dictionary<int, double>(); foreach (int i in quarterSpots(s, c, placing.Value.type)) spots[i] = adjacency(s, c, placing.Value.type, i); }
+        }
+        if (casting != null && placing == null)
+        {
+            spots = new Dictionary<int, double>();
+            foreach (int i in reachTiles(s, ME)) if (!Y(castBlock(s, ME, casting, i % s.w, i / s.w))) spots[i] = -1;
+            if (spots.Count == 0) { casting = null; spots = null; }
+        }
+        if (pendingUnit != null && !unitTargets.Contains(pendingUnit.Value)) clearPending();
+        if (pendingCity != null && !cityTargets.Contains(pendingCity.Value)) clearPending();
+        var v = Map.View;
+        v.selected = selTile(); v.moves = moves; v.unitTargets = unitTargets; v.cityTargets = cityTargets; v.spots = spots; v.worked = worked;
+        v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
+        Map.Repaint();
+        refreshBars();
+        renderSheet();
+        if (panelCity != null && overlay.Visible) renderCity();
+    }
+
+    Control stat(string id, string label, double value, double? per = null)
+    {
+        bool ico = Icons.ICONS.ContainsKey(id);
+        Color ink = id switch { "gold" => Ui.C("#f6d877"), "lore" => Ui.C("#9ed4f5"), "mana" => Ui.C("#cfa8f3"), _ => Ui.Ink };
+        var head = Ui.Text(label.ToUpperInvariant(), 9.5, Ui.Ink2, 500, false, false); head.HorizontalAlignment = HorizontalAlignment.Right;
+        var line = Ui.Row(3, ico ? new IconView(id, 15) : new Dot(Ui.Ink2) { CustomMinimumSize = new Vector2(Ui.Px(9), Ui.Px(9)) }, Ui.Text(N(value), 16, ink, 700, false, false));
+        if (per != null) { var pt = Ui.Text(T.signed(per.Value), 11, per < 0 ? Ui.Warn : Ui.Good, 400, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkEnd; line.AddChild(pt); }
+        line.Alignment = BoxContainer.AlignmentMode.End;
+        var box = Ui.Col(-2, head, line); box.Name = $"stat-{id}";
+        return box;
+    }
+    void refreshBars()
+    {
+        var p = s.players[ME];
+        var inc = income(s, ME);
+        elTurn.Text = T.match.turn(AGES[age(s)], s.turn);
+        var kids = new List<Control?> { stat("gold", T.match.gold, p.gold, inc.gold), stat("lore", T.match.lore, p.lore, inc.lore) };
+        if (p.mana != 0 || inc.mana != 0 || p.race == "darkelves") kids.Add(stat("mana", T.match.mana, p.mana, inc.mana));
+        var si = stockIncome(s, ME);
+        foreach (string k in STRATEGICS) if (p.stock.Get(k, 0) != 0 || si.Get(k, 0) != 0) kids.Add(stat(k, RESOURCE_NAME[k], p.stock.Get(k, 0), si.Get(k, 0)));
+        kids.Add(stat("fame", T.match.fame, fame(s, ME)));
+        Ui.Fill(elStats, kids);
+
+        bool needsTech = !Y(p.research) && availableTechs(s, ME).Count > 0;
+        double perTurn = Math.Max(1, inc.lore);
+        string techText = Y(p.research) ? $"{TECHS[p.research!].name} · {T.match.turns(Math.Max(1, Math.Ceiling((techCost(p.research!) - p.lore) / perTurn)))}" : needsTech ? T.match.chooseTech : T.match.techNone;
+        bool nudge = needsTech && myTurn();
+        var btnTech = new Tap(nudge ? Ui.C("#e4b854") : Ui.Face, Ui.Edge, 10, 6, 4) { Name = "tech", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.3f, CustomMinimumSize = new Vector2(0, Ui.Px(46)) };
+        var tl = Ui.Text(T.match.tech.ToUpperInvariant(), 9.5, nudge ? Ui.C("#5a4718") : new Color(Ui.Ink, 0.7f), 500, false, false); tl.HorizontalAlignment = HorizontalAlignment.Center;
+        var tb = Ui.Clip(techText, 12.5, nudge ? Ui.LitInk : Ui.Ink, 700); tb.HorizontalAlignment = HorizontalAlignment.Center;
+        var tcol = Ui.Col(0, tl, tb); tcol.Alignment = BoxContainer.AlignmentMode.Center;
+        btnTech.AddChild(tcol);
+        btnTech.Pressed += openTech;
+        Ui.Off(btnTech, busy);
+
+        var list = myTurn() ? notes() : new List<Note>();
+        btnNotes.Text = list.Count > 0 ? list.Count.ToString() : "·";
+        Ui.Style(btnNotes, list.Any((n) => n.blocking) ? "armed" : "mini");
+        btnNotes.CustomMinimumSize = new Vector2(Ui.Px(36), Ui.Px(36));
+        foreach (string st in new[] { "normal", "hover", "pressed", "disabled" }) if (btnNotes.GetThemeStylebox(st) is StyleBoxFlat sb) { sb.SetCornerRadiusAll(Ui.Px(18)); sb.ContentMarginLeft = sb.ContentMarginRight = 0; }
+
+        var need = myTurn() ? nextNeed() : null;
+        var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);
+        btnEnd.CustomMinimumSize = new Vector2(0, Ui.Px(46)); btnEnd.AddThemeFontSizeOverride("font_size", Ui.Px(14));
+        btnEnd.SizeFlagsHorizontal = SizeFlags.ExpandFill; btnEnd.SizeFlagsStretchRatio = 1.25f; btnEnd.ClipText = true; btnEnd.Disabled = busy;
+        Button? btnNext = null;
+        if (need != null)
+        {
+            btnNext = Ui.Btn(T.match.endAnyway, "bar", () => endTurn(true), "end-anyway", T.match.tip.endAnyway);
+            btnNext.SizeFlagsHorizontal = SizeFlags.ExpandFill; btnNext.ClipText = true; btnNext.Disabled = busy;
+        }
+        Ui.Fill(bottomBar, new Control?[] { btnTech, btnNext, btnEnd });
+
+        var lensKids = new List<Control?> { Ui.Btn(T.match.realm.button, "realm", () => openRealm(), "realm") };
+        if (knownSpells(s, ME).Count > 0) lensKids.Add(Ui.Btn(T.match.spells(Math.Max(0, castsAllowed(s, ME) - p.casts)), "spell", openSpells, "spells"));
+        foreach (var b in lensKids) ((Button)b!).Disabled = busy;
+        foreach (var (k, label) in T.match.lens)
+        {
+            bool on = k == "yields" ? lens.yields : k == "borders" ? lens.borders : lens.resources;
+            lensKids.Add(Ui.Btn(label, on ? "lens-on" : "lens", () =>
+            {
+                if (k == "yields") lens.yields = !lens.yields; else if (k == "borders") lens.borders = !lens.borders; else lens.resources = !lens.resources;
+                refreshBars(); Map.Repaint();
+            }, $"lens-{k}"));
+        }
+        Ui.Fill(elLens, lensKids);
+
+        int step = host.Tutorial;
+        if (step >= 0 && step < T.tutorial.Length && !busy) { hintLabel.Text = T.tutorial[step]; elHint.Visible = true; }
+        else elHint.Visible = false;
+    }
+
+    static string strengthText(List<(string, double)> lines) => string.Join(", ", lines.Select((l, k) => k == 0 ? $"{l.Item1} {N(l.Item2)}" : $"{l.Item1} {T.signed(l.Item2)}"));
+    IEnumerable<Control> previewBox(Preview pv, string targetName, Action go, string label)
+    {
+        string head = $"{targetName}: {T.match.preview(pv.toDefender, pv.toAttacker)}{(pv.kills ? $" · {(label == T.match.attack && pendingCity != null ? T.match.captures : T.match.kills)}" : "")}{(pv.dies ? $" · {T.match.dies}" : "")}";
+        yield return Ui.Text(head, 15, Ui.Warn, 600);
+        yield return Ui.Note($"{T.match.versus(pv.attStr, pv.defStr)} — {strengthText(pv.attLines)} / {strengthText(pv.defLines)}");
+        yield return SheetRow(Ui.Btn(label, "danger", go, "confirm-attack"), Ui.Btn(T.match.cancel, "act", () => { clearPending(); refresh(); }, "cancel-attack"));
+    }
+    static Control SheetRow(params Control?[] kids) => Ui.Margin(Ui.Flow(kids), 0, 5, 0, 2);
+    static Control Head(string title, Control? tag)
+    {
+        var h3 = Ui.Text(title, 18, Ui.Ink, 700, true);
+        return Ui.Row(8, h3, tag);
+    }
+
+    /// The sheet at the bottom: what is selected, what it can do.
+    void renderSheet()
+    {
+        var kids = new List<Control?>();
+        var p = s.players[ME];
+        bool mine = myTurn();
+        if (casting != null)
+        {
+            var d = SPELL_BY_ID[casting];
+            kids.Add(Ui.Text(T.match.castHint(d.name))); kids.Add(Ui.Note(d.desc));
+            kids.Add(SheetRow(Ui.Btn(T.match.cancel, "act", () => { casting = null; refresh(); }, "cancel-cast")));
+        }
+        else if (placing != null)
+        {
+            kids.Add(Ui.Text(T.match.city.placing(QUARTERS[placing.Value.type].name)));
+            kids.Add(SheetRow(Ui.Btn(T.match.cancel, "act", () => { int id = placing!.Value.city; placing = null; openCity(id); }, "cancel-place")));
+        }
+        else if (sel == null)
+        {
+            kids.Add(Ui.Muted(T.match.idle));
+            var log = s.log.Where((l) => l.player == ME).ToList();
+            foreach (var l in log.Skip(Math.Max(0, log.Count - 3))) kids.Add(Ui.Text(l.text, 13, Ui.Ink2));
+        }
+        else if (sel.kind == "unit") unitSheet(kids, unitById(s, sel.id)!, p, mine);
+        else if (sel.kind == "city") citySheet(kids, cityById(s, sel.id)!, mine);
+        else tileSheet(kids, sel.id, p, mine);
+        Ui.Fill(sheetScroll.Body, kids);
+    }
+
+    void unitSheet(List<Control?> kids, Unit u, Player p, bool mine)
+    {
+        var d = unitDef(s, u);
+        string str = d.ranged > 0 ? $"{N(d.strength)} ({T.match.ranged(d.ranged, unitRange(s, u))})" : N(d.strength);
+        kids.Add(Head(d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), u.roams == "thrall" ? "#2a1838" : u.roams != null || s.tiles[idx(s, u.x, u.y)].lair ? "#6e3b22" : "#8a8170") : raceTag(u.owner)));
+        var bits = new List<string> { $"{T.match.hp} {N(u.hp)}" };
+        if (d.cls != "civilian") bits.Add($"{T.match.strength} {str}");
+        if (u.owner == ME) bits.Add($"{T.match.moves} {N(u.moves)}/{N(u.embarked ? 3 : d.move + promoSum(u, "move"))}");
+        if (u.embarked) bits.Add(T.match.embarked);
+        if (u.fortified != 0 && d.cls != "civilian") bits.Add(T.match.fortified(u.fortified * 3));
+        kids.Add(Ui.Stats(string.Join(" · ", bits)));
+        if (u.owner == ME && mine)
+        {
+            string? tip = u.resting ? null : u.asleep ? (u.guard ? T.match.status.guarding : T.match.status.asleep) : u.exploring ? T.match.exploring : u.moves <= 0 ? T.match.status.spent : skipped.Contains(u.id) ? T.match.status.skipped
+                : u.type == "settler" ? T.match.status.settler : u.type == "builder" ? T.match.status.builder : T.match.status.orders;
+            if (tip != null) kids.Add(Ui.Tip(tip, canAct(u), "unit-tip"));
+        }
+        if (u.owner == ME && u.hp < 100) { var hl = unitHealing(s, u); kids.Add(Ui.Note((u.resting ? $"{T.match.resting} " : "") + T.match.heals(hl.amount, T.match.healWhere[hl.where]))); }
+        if (u.owner == ME && d.cls != "civilian")
+        {
+            int lvl = levelEarned(u);
+            kids.Add(Ui.Stats(T.match.xp(u.xp, lvl, lvl < XP_LEVELS.Count ? XP_LEVELS[lvl] : null) + (u.promos.Count > 0 ? $" · {string.Join(", ", u.promos.Select((id) => PROMO_BY_ID[id].name))}" : "")));
+        }
+        if (u.type == "builder" && u.owner == ME) kids.Add(Ui.Stats(T.match.charges(u.charges ?? 0)));
+        if (d.hero && u.owner == ME) kids.Add(Ui.Stats(u.items != null && u.items.Count > 0 ? T.match.carries(u.items.Select((id) => $"{ARTIFACT_BY_ID[id].name} ({ARTIFACT_BY_ID[id].desc.ToLowerInvariant()})")) : T.match.noItems));
+        if (Y(d.note)) kids.Add(Ui.Note(d.note!));
+        if (u.owner != ME && u.owner != NEUTRAL && !atWar(s, ME, u.owner)) kids.Add(Ui.Note(T.match.realm.atPeaceNote));
+        if (!(u.owner == ME && mine)) return;
+
+        var choices = promoChoices(s, u);
+        if (pendingUnit != null)
+        {
+            var t = unitById(s, pendingUnit.Value)!;
+            kids.AddRange(previewBox(previewAttack(s, u, t), unitDef(s, t).name, () => doAttack(new Act { type = "attack", unit = u.id, target = t.id }), T.match.attack));
+            return;
+        }
+        if (pendingCity != null)
+        {
+            var c = cityById(s, pendingCity.Value)!;
+            kids.AddRange(previewBox(previewCityAttack(s, u, c), c.name, () => doAttack(new Act { type = "attackCity", unit = u.id, city = c.id }), T.match.attack));
+            return;
+        }
+        if (choices.Count > 0)
+        {
+            var strip = Ui.Flow();
+            foreach (var c in choices)
+            {
+                var chip = new Tap(Ui.Face, Ui.Edge, 10, 10, 4) { Name = $"promo-{c.id}" }.With(Ui.Text(c.name, 13.5, Ui.Ink, 700, false, false), Ui.Text(c.desc, 11, Ui.Ink2, 400, false, false));
+                chip.Pressed += () => { if (act(new Act { type = "promote", unit = u.id, promo = c.id })) refresh(); };
+                strip.AddChild(chip);
+            }
+            kids.Add(Ui.Margin(Ui.Col(4, Ui.Text(T.match.promote.ToUpperInvariant(), 10.5, Ui.Ink2, 600), strip), 0, 4, 0, 2));
+        }
+        var row = new List<Control?>();
+        if (u.type == "settler")
+        {
+            string? prob = u.moves <= 0 ? T.match.noMoves : foundBlock(s, ME, u.x, u.y);
+            row.Add(Ui.Off(Ui.Btn(T.match.found, "primary", () =>
+            {
+                if (Y(prob)) { toast(prob!); return; }
+                int at = idx(s, u.x, u.y);
+                if (act(new Act { type = "found", unit = u.id })) { var c2 = s.cities.FirstOrDefault((c) => idx(s, c.x, c.y) == at); sel = c2 != null ? Sel.City(c2.id) : null; refresh(); }
+            }, "found-city"), Y(prob)));
+        }
+        if (u.type == "builder")
+        {
+            var jobs = u.moves > 0 ? jobsHere(s, u) : new List<string>();
+            foreach (string j in jobs)
+                row.Add(Ui.Btn(T.match.job.TryGetValue(j, out var jn) ? jn : IMPROVEMENTS[j].name, "act", () => { if (act(new Act { type = "work", unit = u.id, job = j })) { if (unitById(s, u.id) == null) sel = null; refresh(); } }, $"job-{j}"));
+            if (jobs.Count == 0 && u.moves > 0) kids.Add(Ui.Note(T.match.builderHint));
+        }
+        if (!Y(pillageBlock(s, u))) row.Add(Ui.Btn(T.match.pillage, "act", () => { if (act(new Act { type = "pillage", unit = u.id })) refresh(); }, "pillage"));
+        var next = d.upgradesTo != null && !isCivilian(u) ? unitDefFor(p.race, d.upgradesTo) : null;
+        string? up = next != null ? upgradeBlock(s, u) : null;
+        if (d.upgradesTo != null && next != null && (!Y(next.tech) || p.techs.Contains(next.tech!)))
+            row.Add(Ui.Off(Ui.Btn(T.match.upgrade(next.name, upgradeCost(s, u) ?? 0), "act", () => { if (Y(up)) { toast(up!); return; } if (act(new Act { type = "upgrade", unit = u.id })) refresh(); }, "upgrade"), Y(up)));
+        if (!isCivilian(u))
+            row.Add(Ui.Btn(u.exploring ? T.match.stopExplore : T.match.explore, u.exploring ? "armed" : "act", () =>
+            {
+                if (!act(new Act { type = "explore", unit = u.id, on = !u.exploring })) return;
+                if (u.exploring) { runExplorers(); selectNext(true); } else refresh();
+            }, "explore", T.match.tip.explore));
+        if (u.hp < 100 && !u.resting) row.Add(Ui.Btn(T.match.rest(unitHealing(s, u).amount), "act", () => { if (act(new Act { type = "rest", unit = u.id })) selectNext(true); }, "rest", T.match.tip.rest));
+        if (u.asleep) row.Add(Ui.Btn(T.match.wake, "act", () => { if (act(new Act { type = "wake", unit = u.id })) refresh(); }, "wake", T.match.tip.wake));
+        else if (!isCivilian(u)) row.Add(Ui.Btn(T.match.fortify, "act", () => sleepUnit(u, true), "fortify", T.match.tip.fortify));
+        if (!u.asleep) row.Add(Ui.Btn(T.match.sleep, "act", () => sleepUnit(u), "sleep", T.match.tip.sleep));
+        if (canAct(u)) row.Add(Ui.Btn(T.match.skipUnit, "act", () => { hold(u); selectNext(true); }, "skip-unit", T.match.tip.skip));
+        row.Add(swapButton());
+        row.Add(Ui.Confirm("act", T.match.disband, T.match.disbandConfirm, () => { if (act(new Act { type = "disband", unit = u.id })) { sel = null; refresh(); } }, "disband"));
+        kids.Add(SheetRow(row.ToArray()));
+    }
+
+    string defences(City c) => T.match.cityHealth(c.hp, cityMaxHp(c)) + (c.owner == ME && c.hp < cityMaxHp(c) ? $" ({(underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c)))})" : "");
+
+    void citySheet(List<Control?> kids, City c, bool mine)
+    {
+        bool seen = c.owner == ME || vis[idx(s, c.x, c.y)] != 0;
+        kids.Add(Head(c.name, c.dark ? sideTag(T.match.shadow, "#2a1838") : raceTag(c.owner, seen ? $" · {T.match.size} {c.size}" : "")));
+        double str = cityStrength(s, c).Sum((l) => l.Item2);
+        if (seen) kids.Add(Ui.Stats($"{defences(c)} · {T.match.cityStrength(str)}{(c.capital ? $" · {T.match.capital}" : "")}"));
+        if (c.dark) kids.Add(Ui.Note(T.match.citadelNote));
+        if (c.state != null && c.owner == NEUTRAL)
+        {
+            var k = STATE_KINDS[c.state.kind];
+            kids.Add(Ui.Note(T.match.realm.stateNote(k.name, k.friend, k.ally)));
+            if (c.state.met.Contains(ME))
+            {
+                string? why = giftBlock(s, ME, c);
+                kids.Add(Ui.Stats($"{T.match.realm.influence(c.state.influence[ME])} · {T.match.realm.standing[standing(s, c, ME)]}"));
+                kids.Add(SheetRow(Ui.Off(Ui.Btn(T.match.realm.gift(giftCost(age(s)), giftInfluence(s, ME)), "act", () => { if (!mine) return; if (Y(why)) { toast(why!); return; } if (act(new Act { type = "gift", city = c.id })) refresh(); }, "gift"), Y(why))));
+            }
+            else kids.Add(Ui.Muted(T.match.realm.notMet));
+        }
+        else if (c.owner != ME && c.owner != NEUTRAL) kids.Add(Ui.Note(atWar(s, ME, c.owner) ? T.match.realm.atWarNote : T.match.realm.atPeaceNote));
+        if (c.owner != ME && vis[idx(s, c.x, c.y)] == 0) kids.Add(Ui.Note(T.match.lastSeen));
+        if (c.owner != ME) return;
+
+        var y = cityYields(s, c).total;
+        var yrow = Ui.Row(12);
+        foreach (string k in YIELDS.Where((q) => y.Get(q, 0) != 0))
+            yrow.AddChild(Ui.Tipped(Ui.Row(4, new IconView(k, 15), Ui.Text(N(y[k]), 13.5, Ui.Ink, 600, false, false)), T.match.yieldName[k]));
+        kids.Add(yrow);
+        if (pendingStrike && pendingUnit != null)
+        {
+            var t = unitById(s, pendingUnit.Value)!;
+            kids.AddRange(previewBox(previewStrike(s, c, t), unitDef(s, t).name, () => doAttack(new Act { type = "strike", city = c.id, target = t.id }), T.match.strike));
+            return;
+        }
+        var mk = making(c);
+        kids.Add(Ui.Tip(mk.idle ? T.match.status.cityIdle : T.match.status.cityMaking(mk.name!, mk.turns == null ? T.match.city.waiting : T.match.turns(mk.turns.Value)), mk.idle, "city-tip"));
+        if (unitTargets.Count > 0) kids.Add(Ui.Tip(T.match.status.cityStrike, true));
+        kids.Add(SheetRow(Ui.Btn(T.match.manage, "primary", () => openCity(c.id), "open-city"), swapButton()));
+    }
+
+    void tileSheet(List<Control?> kids, int i, Player p, bool mine)
+    {
+        if (p.explored[i] == 0) { kids.Add(Ui.Muted(T.match.unexplored)); return; }
+        var t = s.tiles[i];
+        bool concealed = hidden != null && hidden[i] != 0;
+        var seenTile = concealed ? new Tile { terrain = t.terrain, hills = t.hills, feature = t.feature, river = t.river, resource = t.resource, road = t.road, pillaged = t.pillaged, city = t.city, ruin = t.ruin, lair = t.lair } : t;
+        var y = tileYield(s, ME, seenTile);
+        string? res = t.resource != null && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
+        string name = string.Join(" · ", new[] { T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature != null ? T.match.feature[t.feature] : null, res }.Where((x) => Y(x)));
+        kids.Add(Head(name, null));
+        if (res != null && t.resource != null) kids.Add(Ui.Note(T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name)));
+        if (t.ruin) kids.Add(Ui.Note(T.match.ruinNote));
+        if (t.lair) kids.Add(Ui.Note(T.match.lairNote));
+        int? o = concealed ? null : tileOwner(s, t);
+        var extra = new[]
+        {
+            t.river ? T.match.river : null, t.road ? T.match.road : null,
+            t.improvement != null && !concealed ? $"{IMPROVEMENTS[t.improvement].name}{(t.pillaged ? $" ({T.match.pillaged})" : "")}" : null,
+            t.quarter != null && !concealed ? $"{QUARTERS[t.quarter].name}{(t.pillaged ? $" ({T.match.pillaged})" : "")}" : null,
+            o == null ? T.match.unowned : T.match.owner(raceName(o.Value)),
+        }.Where((x) => Y(x));
+        kids.Add(Ui.Stats($"{T.match.tileYield(YIELDS.Where((k) => y.Get(k, 0) != 0).Select((k) => $"{N(y[k])} {T.match.yieldName[k].ToLowerInvariant()}"))} · {string.Join(" · ", extra)}"));
+        if (mine && t.city == null)
+        {
+            int x = i % s.w, ty = i / s.w;
+            var buyer = Js.Sorted(s.cities.Where((c) => c.owner == ME && !Y(claimBlock(s, c, x, ty))), (a, b) => tilePrice(s, a, i) - tilePrice(s, b, i)).FirstOrDefault();
+            if (buyer != null)
+            {
+                var buy = new Act { type = "buyTile", city = buyer.id, x = x, y = ty };
+                string? why = canDo(s, buy);
+                kids.Add(SheetRow(Ui.Off(Ui.Btn(T.match.buyTile(tilePrice(s, buyer, i)), "act", () => { if (Y(why)) { toast(why!); return; } if (act(buy)) refresh(); }, "buy-tile"), Y(why))));
+            }
+        }
+    }
+
+    // ---------- keys ----------
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is not InputEventKey k || !k.Pressed || k.Echo || !alive || k.MetaPressed || k.CtrlPressed || k.AltPressed) return;
+        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+        if (!PressKey(k.Keycode, k.ShiftPressed)) return;
+        GetViewport().SetInputAsHandled();
+    }
+    /// What a key does (match.ts onKey). Returns false for keys the screen does not use.
+    public bool PressKey(Key key, bool shift = false)
+    {
+        if (!alive) return false;
+        bool open = overlay.Visible;
+        if (key == Godot.Key.Escape)
+        {
+            if (casting != null) { casting = null; refresh(); }
+            else if (placing != null) { int id = placing.Value.city; placing = null; openCity(id); }
+            else if (open) { closeOverlay(); refresh(); }
+            else select(null);
+        }
+        else if (open) return false;
+        else if (key == Godot.Key.Enter || key == Godot.Key.KpEnter) endTurn(shift);
+        else if (key == Godot.Key.N) selectNext(true);
+        else if (key == Godot.Key.R) openTech();
+        else if (key == Godot.Key.F) { var u = sel?.kind == "unit" ? unitById(s, sel.id) : null; if (u != null && u.owner == ME && !u.asleep) sleepUnit(u, !isCivilian(u)); }
+        else return false;
+        return true;
+    }
+
+    // ---------- for tests: reach the same handlers a person would ----------
+    /// Opens a panel by name: city | tech | spells | realm | notes | key | menu | news.
+    public void Open(string panel)
+    {
+        switch (panel)
+        {
+            case "city": { var c = (sel?.kind == "city" ? cityById(s, sel.id) : null) ?? s.cities.FirstOrDefault((x) => x.owner == ME && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == ME); if (c != null) { centre(c.x, c.y); openCity(c.id); } break; }
+            case "tech": openTech(); break;
+            case "spells": openSpells(); break;
+            case "realm": openRealm(); break;
+            case "notes": openNotes(); break;
+            case "key": openKey(); break;
+            case "menu": openMenu(); break;
+            case "news": { var mine = s.log.Where((l) => l.player == ME).ToList(); var alerts = mine.Where((l) => l.alert).ToList(); openNews((alerts.Count > 0 ? alerts : mine).TakeLast(4).ToList()); break; }
+            case "none": closeOverlay(); refresh(); break;
+        }
+    }
+    /// Selects the player's first unit or city (and looks at it), or nothing.
+    public void SelectFirst(string kind)
+    {
+        if (kind == "unit") { var u = s.units.FirstOrDefault(canAct) ?? s.units.FirstOrDefault((x) => x.owner == ME); if (u != null) { centre(u.x, u.y); select(Sel.Unit(u.id)); } }
+        else if (kind == "city") { var c = s.cities.FirstOrDefault((x) => x.owner == ME && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == ME); if (c != null) { centre(c.x, c.y); select(Sel.City(c.id)); } }
+        else select(null);
+    }
+    public void SelectUnit(int id) { var u = unitById(s, id); if (u != null) { centre(u.x, u.y); select(Sel.Unit(id)); } }
+    public Sel? Selected => sel;
+    public IReadOnlyDictionary<int, double>? Moves => moves;
+    public IReadOnlyCollection<int> UnitTargets => unitTargets;
+    public IReadOnlyCollection<int> CityTargets => cityTargets;
+    public IReadOnlyDictionary<int, double>? Spots => spots;
+    /// Presses the control with a name (the ids of the web page: found-city, end-turn, build-warrior, tech-bronze ...).
+    public bool PressId(string id) => Ui.Press(FindChild(id, true, false));
+}

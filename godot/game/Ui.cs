@@ -168,7 +168,7 @@ public static class Ui
         b.CustomMinimumSize = new Vector2(Px(minW), Px(minH));
     }
     /// button.off: looks unavailable but can still be pressed, to say why.
-    public static T Off<T>(T c, bool off) where T : Control { c.Modulate = off ? new Color(1, 1, 1, 0.5f) : Colors.White; return c; }
+    public static TC Off<TC>(TC c, bool off) where TC : Control { c.Modulate = off ? new Color(1, 1, 1, 0.5f) : Colors.White; return c; }
 
     /// A button that must be pressed twice: the first press changes its label, the second acts (dom.ts confirmButton).
     public static Button Confirm(string kind, string label, string armed, Action act, string? name = null)
@@ -220,9 +220,9 @@ public static class Ui
     {
         return new ColorRect { Color = color ?? Line, CustomMinimumSize = new Vector2(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
     }
-    public static T Expand<T>(T c) where T : Control { c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; return c; }
-    public static T Named<T>(T c, string name) where T : Node { c.Name = name; return c; }
-    public static T Tipped<T>(T c, string tip) where T : Control { c.TooltipText = tip; if (c.MouseFilter == Control.MouseFilterEnum.Ignore) c.MouseFilter = Control.MouseFilterEnum.Pass; return c; }
+    public static TC Expand<TC>(TC c) where TC : Control { c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; return c; }
+    public static TC Named<TC>(TC c, string name) where TC : Node { c.Name = name; return c; }
+    public static TC Tipped<TC>(TC c, string tip) where TC : Control { c.TooltipText = tip; if (c.MouseFilter == Control.MouseFilterEnum.Ignore) c.MouseFilter = Control.MouseFilterEnum.Pass; return c; }
     public static MarginContainer Margin(Control kid, int left = 0, int top = 0, int right = 0, int bottom = 0)
     {
         var m = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
