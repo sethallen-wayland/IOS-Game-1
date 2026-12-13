@@ -201,6 +201,36 @@ public partial class Map3DView
         a.facing = Face(Mathf.Atan2(d.X, d.Z), a.mesh.ship);
     }
 
+    // From high up every unit is a playing piece in its owner's colour, all of them drawn as one thing.
+    MultiMeshInstance3D? farUnits; bool farOn;
+    void FarUnits()
+    {
+        bool far = View.cam.zoom < FarZoom;
+        if (!far && !farOn) return;
+        if (farUnits == null)
+        {
+            var m = new MB(); var grey = new Color(0.5f, 0.5f, 0.52f);
+            m.Frustum(new Vector3(0, 0, 0), 0.5f, 0.46f, 0.1f, 8, Colors.White, 0, grey);
+            m.Frustum(new Vector3(0, 0.1f, 0), 0.26f, 0.1f, 0.62f, 6, new Color(0.93f, 0.93f, 0.93f), 0, null, 1, 0);
+            m.Blob(new Vector3(0, 0.84f, 0), new Vector3(0.19f, 0.19f, 0.19f), Colors.White, 5, 3, 0, 1);
+            farUnits = new MultiMeshInstance3D { Name = "FarUnits", MaterialOverride = SolidMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = m.Build() } };
+            farUnits.CustomAabb = new Aabb(new Vector3(-10000, -10, -10000), new Vector3(20000, 30, 20000));
+            actorRoot.AddChild(farUnits);
+        }
+        farOn = far; farUnits.Visible = far;
+        foreach (var a in actors.Values) a.node.Visible = !far;
+        if (!far) return;
+        var mm = farUnits.Multimesh;
+        if (mm.InstanceCount != actors.Count) mm.InstanceCount = actors.Count;
+        int n = 0;
+        foreach (var a in actors.Values)
+        {
+            mm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(Vector3.One * 1.25f), a.pos));
+            mm.SetInstanceColor(n, MB.Store(Pal.Team(ctx!.ColorOf(a.u.owner)))); n++;
+        }
+    }
+
     /// Puts every node where it belongs this frame. Returns whether anything is still in motion.
     bool Animate(double now, bool camMoved)
     {
@@ -212,7 +242,7 @@ public partial class Map3DView
             var s = State!;
             var p = Near(Hex3.Centre(ca.c.x, ca.c.y)); p.Y = Hex3.TopY(s.tiles[ca.tile]);
             ca.node.Position = p;
-            ca.node.Scale = new Vector3(1.18f, 1.45f, 1.18f);
+            ca.node.Scale = new Vector3(1.28f, 1.55f, 1.28f);
         }
         foreach (var a in actors.Values)
         {
@@ -253,6 +283,7 @@ public partial class Map3DView
             busy |= active;
         }
         actorsMoved = false;
+        FarUnits();
         for (int q = puffs.Count - 1; q >= 0; q--)
         {
             var pf = puffs[q]; float k = (float)((now - pf.t0) / 520);

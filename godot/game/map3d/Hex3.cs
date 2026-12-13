@@ -41,7 +41,24 @@ public sealed class MapCtx
     public MapCtx(State s, View v)
     {
         this.s = s; this.v = v; p = s.players[v.player];
-        foreach (var c in s.cities) { cityAt[idx(s, c.x, c.y)] = c; owners[c.id] = c.owner; }
+        foreach (var c in s.cities)
+        {
+            cityAt[idx(s, c.x, c.y)] = c; owners[c.id] = c.owner; byId[c.id] = c;
+            foreach (var q in c.queue) if (q.kind == "quarter" && q.x != null && q.y != null) queued[idx(s, q.x.Value, q.y.Value)] = (q.id, c.owner);
+        }
+    }
+    readonly Dictionary<int, City> byId = new();
+    readonly Dictionary<int, (string type, int owner)> queued = new();
+    /// A quarter being raised on this tile, if the viewer may know of it.
+    public (string type, int owner)? QueuedAt(int i) => queued.TryGetValue(i, out var q) && Known(i) && !Veiled(i) && (q.owner == v.player || Seen(i)) ? q : null;
+    /// Which of a quarter's two buildings stand (bit 0 the first, bit 1 the second).
+    public int QuarterBits(int i)
+    {
+        var t = s.tiles[i];
+        if (t.quarter == null || t.city == null || !byId.TryGetValue(t.city.Value, out var c)) return 0;
+        int bits = 0, n = 0;
+        foreach (var b in BUILDING_LIST) if (b.quarter == t.quarter) { if (c.buildings.Contains(b.id)) bits |= 1 << n; n++; }
+        return bits;
     }
     public bool Known(int i) => v.reveal || p.explored[i] == 1;
     public bool Seen(int i) => v.reveal || (i < v.vis.Length && v.vis[i] != 0);
@@ -70,7 +87,8 @@ public sealed class MapCtx
         h.Add(veiled ? null : t.improvement); h.Add(veiled ? null : t.quarter);
         h.Add(v.lens.borders ? OwnerAt(i) ?? -2 : -3);
         h.Add(!veiled && cityAt.ContainsKey(i));
-        if (!veiled && t.quarter != null) h.Add(OwnerAt(i) ?? -2);
+        if (!veiled && t.quarter != null) { h.Add(OwnerAt(i) ?? -2); h.Add(QuarterBits(i)); }
+        if (queued.Count > 0 && QueuedAt(i) is { } qd) { h.Add(qd.type); h.Add(77); }
         return h.ToHashCode() | 2;
     }
 }

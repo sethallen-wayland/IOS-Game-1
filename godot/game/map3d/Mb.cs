@@ -38,7 +38,7 @@ public class MB
     public static Color BurntTint(Color c)
     {
         float g = c.R * 0.3f + c.G * 0.59f + c.B * 0.11f;
-        return new Color((c.R * 0.3f + g * 0.7f) * 0.6f + 0.06f, (c.G * 0.3f + g * 0.7f) * 0.54f + 0.05f, (c.B * 0.3f + g * 0.7f) * 0.5f + 0.05f, c.A);
+        return new Color((c.R * 0.35f + g * 0.65f) * 0.5f + 0.2f, (c.G * 0.35f + g * 0.65f) * 0.45f + 0.17f, (c.B * 0.35f + g * 0.65f) * 0.42f + 0.15f, c.A);
     }
     /// The stored form of a colour (part of the way from display to linear values: the look the samples were approved with).
     public static Color Store(Color c) { var l = c.Lerp(c.SrgbToLinear(), 0.6f); l.A = c.A; return l; }
@@ -221,8 +221,8 @@ public static class Pal
     public static readonly Color Steel = H("#b4bcc8"), DSteel = H("#737b88"), Wood = H("#8a5a34"), DWood = H("#5a3a22"), LWood = H("#b98a55");
     public static readonly Color Skin = H("#e6b08c"), Fair = H("#f3d2b8"), Leather = H("#6e4527"), Gold = H("#e8b93a"), Ivory = H("#efe6cf"), Cream = H("#f1e7cd");
     public static readonly Color Dark = H("#2a2b33");
-    public static readonly Color Grass = H("#8cc25a"), Plains = H("#b6c264"), Desert = H("#e6cb8c"), Tundra = H("#b9c8d0"), Forest = H("#6aa84a"), Hill = H("#9aba58"), Mtn = H("#8e9a80"),
-        Soil = H("#8a6744"), SoilD = H("#6b4d33"), Sand = H("#f0deaa"), Deep = H("#2c6f9c"), Rock = H("#8f9096"), RockD = H("#74727a"), Snow = H("#f6f9fc"),
+    public static readonly Color Grass = H("#8cc25a"), Plains = H("#a9b55b"), Desert = H("#dcc084"), Tundra = H("#a6b7c1"), Forest = H("#6aa84a"), Hill = H("#9aba58"), Mtn = H("#8e9a80"),
+        Soil = H("#8a6744"), SoilD = H("#6b4d33"), Sand = H("#e8d6a2"), Deep = H("#2c6f9c"), Rock = H("#8f9096"), RockD = H("#74727a"), Snow = H("#f6f9fc"),
         Road = H("#d9b77e"), RoadD = H("#b9955f"), River = H("#4fb7ea"), Stone = H("#c9c6bd"), StoneD = H("#a19d94"), RoofT = H("#c8643c"), Wall = H("#efe2c4"), Marsh = H("#6f9a62");
     public static Color Dk(Color c, float f = 0.75f) => new Color(c.R * f, c.G * f, c.B * f, c.A);
     public static Color Lt(Color c, float f = 0.25f) => c.Lerp(Colors.White, f);

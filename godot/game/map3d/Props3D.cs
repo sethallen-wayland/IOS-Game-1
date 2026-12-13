@@ -14,6 +14,35 @@ public static class PropMeshes
     static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
     /// Props too small to matter from far away: hidden when the camera is high, and they cast no shadow.
     public static bool Small(Prop p) => p == Prop.Tuft || p == Prop.Reed || p == Prop.Rock;
+    static readonly ArrayMesh?[] farCache = new ArrayMesh?[(int)Prop.Count];
+    /// The same prop for a camera high above the map: a handful of triangles with the same outline and colours.
+    public static ArrayMesh GetFar(Prop kind)
+    {
+        if (farCache[(int)kind] is ArrayMesh have) return have;
+        var m = new MB();
+        switch (kind)
+        {
+            case Prop.Conifer:
+            case Prop.ConiferSnow:
+            {
+                var c1 = MB.Hex("#37824e"); bool snow = kind == Prop.ConiferSnow;
+                m.Frustum(V(0, 0.1f, 0), 0.29f, 0.1f, 0.5f, 4, snow ? MB.Hex("#3f7a5a") : Pal.Lt(c1, 0.04f), 0, null, 1, 0);
+                m.Frustum(V(0, 0.6f, 0), 0.17f, 0, 0.41f, 4, snow ? Pal.Snow : Pal.Lt(c1, 0.14f), 0.6f, null, 1, 0);
+                break;
+            }
+            case Prop.Broadleaf:
+            {
+                var c1 = MB.Hex("#6cb54c");
+                m.Blob(V(0, 0.56f, 0), V(0.31f, 0.4f, 0.31f), Pal.Lt(c1, 0.05f), 5, 2, 0.12f, 5, Pal.Lt(c1, 0.14f));
+                break;
+            }
+            case Prop.Cactus:
+                m.Frustum(V(0, 0, 0), 0.06f, 0.04f, 0.38f, 4, MB.Hex("#5e9b56")); m.Box(V(0.02f, 0.2f, 0), V(0.24f, 0.05f, 0.05f), MB.Hex("#5e9b56"));
+                break;
+            default: return farCache[(int)kind] = Get(kind);
+        }
+        return farCache[(int)kind] = m.Build();
+    }
     public static ArrayMesh Get(Prop kind)
     {
         if (cache[(int)kind] is ArrayMesh have) return have;
@@ -239,8 +268,8 @@ public sealed partial class TileBuilder
         {
             // what is left: scorched ground and a few black beams
             k.Burnt = false;
-            m.Disc(V(0, 0.014f, 0), 0.5f, 7, Hex("#2a2622"), 0.4f, 0.8f);
-            m.Rod(V(-0.3f, 0, -0.1f), V(-0.1f, 0.3f, 0.02f), 0.02f, Hex("#1c1917")); m.Rod(V(0.25f, 0, 0.1f), V(0.12f, 0.24f, -0.06f), 0.02f, Hex("#1c1917")); m.Rod(V(-0.2f, 0.02f, 0.3f), V(0.25f, 0.02f, 0.35f), 0.02f, Hex("#1c1917"));
+            m.Disc(V(0, 0.014f, 0), 0.5f, 7, Hex("#4a423a"), 0.4f, 0.8f);
+            Wreck(0, 0.75f, 1);
         }
         k.Burnt = false;
     }
@@ -267,10 +296,13 @@ public sealed partial class TileBuilder
     // ---------- quarters: one plain building each, roofed in the owner's colour ----------
     void Quarter(Tile t, int owner)
     {
-        k.Burnt = t.pillaged;
         var team = Pal.Team(c.ColorOf(owner)); var teamD = Pal.Dk(team, 0.82f);
         using var _ = k.At(pt, 0); var m = k.S;
-        if (t.quarter != "harbour") Paved(0.86f, Hex("#cdbb94"));
+        int bits = c.QuarterBits(c.s.tiles.IndexOf(t)); bool b1 = (bits & 1) != 0, b2 = (bits & 2) != 0;
+        if (t.quarter != "harbour") Paved(0.86f, t.pillaged ? Hex("#8f8676") : Hex("#cdbb94"));
+        k.Burnt = t.pillaged;
+        // a pillaged quarter is the same place fallen in: walls at half height, everything ash-grey, then rubble and embers on top
+        using var __ = k.Stretch(V(0, 0, 0), t.pillaged ? V(1, 0.5f, 1) : V(1, 1, 1));
         switch (t.quarter)
         {
             case "academy":
@@ -282,6 +314,18 @@ public sealed partial class TileBuilder
                 m.Box(V(-0.1f, 0.2f, -0.06f), V(0.12f, 0.3f, 0.02f), Pal.DWood);
                 for (int q = 0; q < 3; q++) m.Box(V(-0.1f + Mathf.Cos(q * 2.1f + 1.57f) * 0.29f, 0.42f, -0.35f + Mathf.Sin(q * 2.1f + 1.57f) * 0.29f), V(0.07f, 0.12f, 0.07f), Hex("#5b7fa8"));
                 m.BoxB(V(-0.5f, 0, 0.45f), V(0.2f, 0.08f, 0.14f), Pal.StoneD); k.G.Blob(V(-0.5f, 0.14f, 0.45f), V(0.06f, 0.06f, 0.06f), Hex("#9ed4f5"), 5, 3, 0, 3);
+                if (b1)
+                {   // library: a long hall, tall blue windows, a scroll-rack by the door
+                    House(V(-0.5f, 0, 0.1f), 70, 0.5f, 0.3f, 0.26f, Pal.Ivory, Hex("#3f6fae"), 1, false);
+                    for (int q = 0; q < 3; q++) k.G.Box(V(-0.36f + 0.02f * q, 0.16f, -0.08f + q * 0.14f), V(0.012f, 0.14f, 0.05f), Hex("#9ed4f5"));
+                    m.BoxB(V(-0.22f, 0, 0.5f), V(0.16f, 0.14f, 0.07f), Pal.Wood); for (int q = 0; q < 3; q++) m.Box(V(-0.27f + q * 0.05f, 0.17f, 0.5f), V(0.035f, 0.07f, 0.06f), q == 1 ? Hex("#b8402a") : Hex("#3f8f5a"));
+                }
+                if (b2)
+                {   // college: a second, taller tower with a gold cap and an orrery ring
+                    m.Frustum(V(0.42f, 0, 0.42f), 0.16f, 0.13f, 0.86f, 6, Pal.Ivory, 0, null, 1, 0); m.Frustum(V(0.42f, 0.86f, 0.42f), 0.18f, 0.18f, 0.04f, 6, Pal.StoneD); m.Frustum(V(0.42f, 0.9f, 0.42f), 0.16f, 0, 0.3f, 6, Pal.Gold);
+                    for (int q = 0; q < 8; q++) { float a0 = q * Mathf.Tau / 8, a1 = (q + 1) * Mathf.Tau / 8; k.G.Rod(V(0.42f + Mathf.Cos(a0) * 0.24f, 1.0f + Mathf.Sin(a0) * 0.06f, 0.42f + Mathf.Sin(a0) * 0.24f), V(0.42f + Mathf.Cos(a1) * 0.24f, 1.0f + Mathf.Sin(a1) * 0.06f, 0.42f + Mathf.Sin(a1) * 0.24f), 0.01f, Hex("#9ed4f5"), 3); }
+                    m.Box(V(0.42f, 0.5f, 0.56f), V(0.06f, 0.14f, 0.02f), Hex("#5b7fa8"));
+                }
                 break;
             case "market":
                 foreach (var (at, yaw, stripe) in new[] { (V(-0.48f, 0, -0.38f), 15f, team), (V(0.4f, 0, -0.48f), -20f, Hex("#e0b040")), (V(0.56f, 0, 0.28f), -75f, team), (V(-0.5f, 0, 0.4f), 70f, Hex("#d9643a")) })
@@ -294,6 +338,16 @@ public sealed partial class TileBuilder
                     }
                 Barrel(V(0.1f, 0, -0.62f)); Crate(V(-0.1f, 0, 0.66f), 0.11f); Crate(V(0.05f, 0, 0.62f), 0.09f);
                 Banner(V(0, 0, -0.66f), team, 0.6f, 0.22f, 0.16f);
+                if (b1)
+                {   // bazaar: a great round striped tent in the middle of the stalls
+                    for (int q = 0; q < 8; q++) { float a0 = q * Mathf.Tau / 8, a1 = (q + 1) * Mathf.Tau / 8; var col = q % 2 == 0 ? team : Pal.Cream; Vector3 p0 = V(Mathf.Cos(a0) * 0.3f, 0.22f, Mathf.Sin(a0) * 0.3f - 0.05f), p1 = V(Mathf.Cos(a1) * 0.3f, 0.22f, Mathf.Sin(a1) * 0.3f - 0.05f); m.Tri(p0, p1, V(0, 0.62f, -0.05f), col, V(0, -1, -0.05f)); if (q != 2) m.Quad(V(p0.X * 0.92f, 0, p0.Z * 0.92f), V(p1.X * 0.92f, 0, p1.Z * 0.92f), p1, p0, Pal.Dk(col, 0.9f), V(0, 0.1f, -0.05f)); }
+                    m.Rod(V(0, 0.6f, -0.05f), V(0, 0.8f, -0.05f), 0.01f, Pal.DWood, 3); m.Pennant(V(0, 0.8f, -0.05f), V(0, 0.7f, -0.05f), V(0.16f, 0.75f, -0.03f), Pal.Gold);
+                }
+                if (b2)
+                {   // counting house: a stone vault with a gilt door and a heap of coin
+                    m.BoxB(V(0.1f, 0, 0.52f), V(0.36f, 0.3f, 0.26f), Pal.Stone, 0.94f, 0.94f); m.BoxB(V(0.1f, 0.3f, 0.52f), V(0.4f, 0.05f, 0.3f), Pal.StoneD); m.Frustum(V(0.1f, 0.35f, 0.52f), 0.14f, 0, 0.14f, 4, Pal.Gold, Mathf.Pi / 4);
+                    m.Box(V(0.1f, 0.13f, 0.655f), V(0.1f, 0.2f, 0.012f), Pal.Gold); k.G.Blob(V(0.36f, 0.03f, 0.66f), V(0.06f, 0.035f, 0.05f), Hex("#ffd45a"), 5, 2, 0.2f, 2, null, true);
+                }
                 break;
             case "forge":
                 m.BoxB(V(-0.15f, 0, -0.42f), V(0.6f, 0.3f, 0.42f), Hex("#8d8780"), 0.96f, 0.96f);
@@ -303,6 +357,18 @@ public sealed partial class TileBuilder
                 m.BoxB(V(-0.5f, 0, 0.35f), V(0.1f, 0.08f, 0.1f), Pal.DWood); m.BoxB(V(-0.5f, 0.08f, 0.35f), V(0.2f, 0.06f, 0.08f), Pal.DSteel, 1, 1, Pal.Steel);
                 m.BoxB(V(0.5f, 0, 0.35f), V(0.26f, 0.12f, 0.2f), Pal.Dark); m.Blob(V(0.5f, 0.12f, 0.35f), V(0.11f, 0.06f, 0.08f), Hex("#3a3a44"), 5, 2, 0.3f, 6, null, true);
                 Barrel(V(0.1f, 0, 0.6f));
+                if (b1)
+                {   // workshop: an open shed, a great cog wheel on its wall, timber stacked outside
+                    m.BoxB(V(-0.5f, 0, -0.02f), V(0.3f, 0.24f, 0.3f), Pal.Wood, 1, 1); m.Gable(V(-0.5f, 0.24f, -0.02f), 0.36f, 0.36f, 0.14f, team, Pal.Wood);
+                    using (k.Rot(V(-0.34f, 0.2f, -0.02f), 0, 0, 90)) { m.Frustum(V(0, 0, 0), 0.13f, 0.13f, 0.03f, 8, Pal.DSteel, 0, Pal.Steel); for (int q = 0; q < 8; q++) m.Box(V(Mathf.Cos(q * Mathf.Tau / 8) * 0.14f, 0.015f, Mathf.Sin(q * Mathf.Tau / 8) * 0.14f), V(0.04f, 0.03f, 0.04f), Pal.DSteel); }
+                    for (int q = 0; q < 3; q++) using (k.Rot(V(-0.28f, 0.03f + q * 0.045f, 0.52f), 0, 12, 90)) m.Frustum(V(0, -0.15f, 0), 0.025f, 0.025f, 0.3f, 5, Pal.LWood);
+                }
+                if (b2)
+                {   // foundry: a blast furnace, its mouth white-hot, a channel of molten metal
+                    m.Frustum(V(0.45f, 0, 0.0f), 0.2f, 0.13f, 0.62f, 6, Hex("#6b4d3f"), 0, null, 1, 0); m.Frustum(V(0.45f, 0.62f, 0), 0.15f, 0.15f, 0.05f, 6, Pal.Dark); k.G.Disc(V(0.45f, 0.675f, 0), 0.1f, 6, Hex("#ffb04a"));
+                    k.G.Box(V(0.45f, 0.1f, 0.185f), V(0.1f, 0.12f, 0.012f), Hex("#fff0a0")); k.G.Box(V(0.45f, 0.02f, 0.4f), V(0.05f, 0.012f, 0.4f), Hex("#ff8a2a"));
+                    Cities.Smoke(k, V(0.45f, 0.72f, 0), 1.3f);
+                }
                 break;
             case "sanctum":
                 for (int q = 0; q < 6; q++)
@@ -313,6 +379,16 @@ public sealed partial class TileBuilder
                 m.Frustum(V(0, 0, -0.42f), 0.26f, 0.2f, 0.1f, 6, Pal.StoneD);
                 Crystal(V(0, 0.1f, -0.42f), 0.5f, 0.09f, Hex("#cfa8f3")); Crystal(V(0.12f, 0.1f, -0.4f), 0.26f, 0.05f, Hex("#9f7ae0"), 14); Crystal(V(-0.12f, 0.1f, -0.46f), 0.3f, 0.05f, Hex("#b68cf0"), -12, 30);
                 Banner(V(-0.55f, 0, 0.5f), team, 0.5f, 0.2f, 0.16f); Banner(V(0.55f, 0, 0.5f), team, 0.5f, 0.2f, 0.16f);
+                if (b1)
+                {   // shrine: a little pillared house of light
+                    m.BoxB(V(-0.42f, 0, 0.12f), V(0.3f, 0.05f, 0.26f), Pal.Stone); foreach (float sx in new[] { -1f, 1f }) foreach (float sz in new[] { -1f, 1f }) m.Frustum(V(-0.42f + sx * 0.11f, 0.05f, 0.12f + sz * 0.09f), 0.02f, 0.018f, 0.22f, 5, Pal.Ivory, 0, null, 1, 0);
+                    m.Gable(V(-0.42f, 0.27f, 0.12f), 0.32f, 0.28f, 0.1f, team, Pal.Ivory); k.G.Blob(V(-0.42f, 0.14f, 0.12f), V(0.05f, 0.07f, 0.05f), Hex("#f0d8ff"), 5, 3, 0, 4);
+                }
+                if (b2)
+                {   // spire: a needle of pale stone holding a crystal high over the ring
+                    m.Frustum(V(0.4f, 0, 0.1f), 0.12f, 0.05f, 0.95f, 5, Hex("#b9b6c8"), 0, null, 1, 0); m.Frustum(V(0.4f, 0.95f, 0.1f), 0.09f, 0.09f, 0.03f, 5, Pal.Gold);
+                    Crystal(V(0.4f, 0.98f, 0.1f), 0.34f, 0.06f, Hex("#cfa8f3"));
+                }
                 break;
             case "plaza":
                 m.Disc(V(0, 0.016f, 0), 0.6f, 12, Hex("#e2d6b8"));
@@ -325,6 +401,16 @@ public sealed partial class TileBuilder
                 }
                 m.Frustum(V(0.42f, 0, 0.42f), 0.13f, 0.13f, 0.06f, 8, Pal.StoneD); k.G.Disc(V(0.42f, 0.062f, 0.42f), 0.1f, 8, Hex("#7fd4ee"));
                 Banner(V(-0.5f, 0, 0.45f), team, 0.55f, 0.24f, 0.17f);
+                if (b1)
+                {   // theatre: half a ring of stone seats round a stage
+                    for (int r = 0; r < 3; r++) for (int q = 0; q < 6; q++) { float a = Mathf.Pi * (0.08f + 0.84f * q / 5); float rr = 0.2f + r * 0.085f; m.BoxB(V(-0.36f + Mathf.Cos(a) * rr, 0, 0.3f + Mathf.Sin(a) * rr * 0.9f), V(0.1f, 0.04f + r * 0.045f, 0.085f), r % 2 == 0 ? Pal.Stone : Pal.Ivory); }
+                    m.BoxB(V(-0.36f, 0, 0.24f), V(0.26f, 0.03f, 0.1f), Pal.LWood); m.Quad2(V(-0.5f, 0.03f, 0.2f), V(-0.22f, 0.03f, 0.2f), V(-0.22f, 0.24f, 0.2f), V(-0.5f, 0.24f, 0.2f), team);
+                }
+                if (b2)
+                {   // great hall: a long high-roofed hall with banners at its door
+                    m.BoxB(V(0.2f, 0, -0.5f), V(0.7f, 0.26f, 0.3f), Pal.Wall); m.Gable(V(0.2f, 0.26f, -0.5f), 0.78f, 0.38f, 0.3f, team, Pal.Wall);
+                    m.Box(V(0.2f, 0.12f, -0.346f), V(0.1f, 0.2f, 0.012f), Pal.DWood); foreach (float sx in new[] { -1f, 1f }) m.Box(V(0.2f + sx * 0.2f, 0.2f, -0.346f), V(0.06f, 0.2f, 0.012f), Pal.Gold);
+                }
                 break;
             case "garrison":
             {
@@ -339,6 +425,16 @@ public sealed partial class TileBuilder
                 Banner(V(0.42f, 0.68f, -0.38f), team, 0.3f, 0.22f, 0.14f);
                 m.Rod(V(-0.3f, 0, 0.25f), V(-0.3f, 0.26f, 0.25f), 0.014f, Pal.DWood); m.Rod(V(-0.4f, 0.18f, 0.25f), V(-0.2f, 0.18f, 0.25f), 0.012f, Pal.DWood); m.Blob(V(-0.3f, 0.3f, 0.25f), V(0.04f, 0.045f, 0.04f), Hex("#d8c9a0"), 5, 3, 0, 4);
                 m.Frustum(V(0.3f, 0, 0.25f), 0.09f, 0.09f, 0.02f, 8, Pal.Cream); m.Frustum(V(0.3f, 0.02f, 0.25f), 0.05f, 0.05f, 0.005f, 8, Hex("#d83a34"));
+                if (b1)
+                {   // barracks: a second long hall and rows of tents
+                    m.BoxB(V(-0.38f, 0, 0.08f), V(0.3f, 0.16f, 0.2f), Hex("#8d8780")); m.Gable(V(-0.38f, 0.16f, 0.08f), 0.36f, 0.26f, 0.12f, team, Hex("#8d8780"));
+                    for (int q = 0; q < 3; q++) m.Frustum(V(-0.05f + q * 0.16f, 0, 0.02f), 0.07f, 0, 0.13f, 4, Pal.Cream, Mathf.Pi / 4);
+                }
+                if (b2)
+                {   // armoury: a squat stone store, shields on its wall, a rack of spears
+                    m.BoxB(V(0.38f, 0, 0.12f), V(0.26f, 0.24f, 0.24f), Pal.StoneD, 0.94f, 0.94f); m.BoxB(V(0.38f, 0.24f, 0.12f), V(0.3f, 0.04f, 0.28f), Pal.Dark);
+                    for (int q = 0; q < 3; q++) { m.Frustum(V(0.3f + q * 0.08f, 0.13f, 0.245f), 0.035f, 0.035f, 0.01f, 6, q == 1 ? Pal.Steel : team); m.Rod(V(0.12f + q * 0.03f, 0, 0.3f), V(0.14f + q * 0.03f, 0.4f, 0.24f), 0.006f, Pal.LWood, 3); }
+                }
                 break;
             }
             case "harbour":
@@ -356,6 +452,17 @@ public sealed partial class TileBuilder
                     House(V(-0.26f, 0.015f, -0.56f), 0, 0.42f, 0.26f, 0.2f, Pal.Wall, team, 1, false);
                     Barrel(V(0.2f, 0.015f, -0.62f), 0.045f); Crate(V(0.36f, 0.015f, -0.5f), 0.1f); Crate(V(0.3f, 0.015f, -0.36f), 0.08f);
                     m.Frustum(V(0.46f, 0.015f, -0.7f), 0.07f, 0.05f, 0.5f, 6, Pal.Ivory, 0, null, 1, 0); m.Frustum(V(0.46f, 0.515f, -0.7f), 0.075f, 0.075f, 0.02f, 6, Pal.StoneD); k.G.Frustum(V(0.46f, 0.535f, -0.7f), 0.045f, 0.045f, 0.06f, 5, Hex("#ffe08a")); m.Frustum(V(0.46f, 0.595f, -0.7f), 0.08f, 0, 0.08f, 6, team);
+                    if (b1)
+                    {   // lighthouse: a tall banded tower at the pier's end
+                        for (int q = 0; q < 4; q++) m.Frustum(V(0, 0.03f + q * 0.2f, 0.72f), 0.1f - q * 0.012f, 0.088f - q * 0.012f, 0.2f, 7, q % 2 == 0 ? Pal.Ivory : team, 0, null, 1, 0);
+                        m.Frustum(V(0, 0.83f, 0.72f), 0.09f, 0.09f, 0.02f, 7, Pal.StoneD); k.G.Frustum(V(0, 0.85f, 0.72f), 0.05f, 0.05f, 0.09f, 5, Hex("#fff0a0")); m.Frustum(V(0, 0.94f, 0.72f), 0.09f, 0, 0.1f, 7, Hex("#b8402a"));
+                    }
+                    if (b2)
+                    {   // shipyard: a hull on the slip, ribs still bare
+                        using (k.At(V(-0.42f, 0.04f, 0.2f), 90, 1.25f)) SmallBoat(Pal.Cream, team, false);
+                        for (int q = 0; q < 4; q++) foreach (float sx in new[] { -1f, 1f }) m.Rod(V(-0.42f + sx * 0.2f, -0.2f, 0.02f + q * 0.12f), V(-0.42f + sx * 0.16f, 0.26f, 0.02f + q * 0.12f), 0.01f, Pal.LWood, 3);
+                        m.Rod(V(-0.62f, 0.26f, 0.02f), V(-0.62f, 0.26f, 0.38f), 0.01f, Pal.LWood, 3);
+                    }
                     using (k.At(V(0.32f, -0.07f, 0.45f), 10, 0.9f)) SmallBoat(Pal.Cream, team, false);
                 }
                 break;
@@ -365,7 +472,32 @@ public sealed partial class TileBuilder
                 break;
         }
         k.Burnt = false;
-        if (t.pillaged) { m.Rod(V(-0.3f, 0, 0.2f), V(-0.1f, 0.34f, 0.1f), 0.022f, Hex("#1c1917")); m.Rod(V(0.3f, 0, 0.3f), V(0.14f, 0.26f, 0.18f), 0.022f, Hex("#1c1917")); }
+        if (t.pillaged) Wreck(t.quarter == "harbour" ? 0.09f : 0, 1, 2);
+    }
+    /// What pillage leaves on top of the fallen buildings: rubble, charred beams, embers still alight, smoke.
+    void Wreck(float y, float sc, float ys)
+    {
+        var m = k.S; var g = new Rng((int)(pt.X * 13), (int)(pt.Z * 7));
+        using var _ = k.Stretch(V(0, y, 0), V(sc, ys * sc, sc));
+        for (int q = 0; q < 7; q++)
+        {
+            float a = q * 0.9f + g.F(); float r = 0.2f + 0.4f * g.F(); var p = V(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+            m.Blob(p + V(0, 0.02f, 0), V(0.07f + 0.05f * g.F(), 0.04f, 0.06f), q % 2 == 0 ? Hex("#8d8780") : Hex("#5f5a55"), 5, 2, 0.3f, q + 3, null, true);
+            if (q % 2 == 0) m.Rod(p + V(0.05f, 0, 0.04f), p + V(g.R(-0.12f, 0.12f), 0.2f + 0.14f * g.F(), g.R(-0.1f, 0.1f)), 0.018f, Hex("#3a2f28"), 4);
+            if (q % 3 == 0) k.G.Blob(p + V(-0.04f, 0.035f, 0.05f), V(0.035f, 0.02f, 0.03f), Hex("#ff7a1a"), 4, 2, 0.2f, q);
+        }
+        m.Rod(V(-0.3f, 0.03f, 0.25f), V(0.2f, 0.1f, 0.35f), 0.02f, Hex("#3a2f28"), 4);
+        Cities.Smoke(k, V(-0.15f, 0.12f, -0.2f), 1.5f, Hex("#6a6460")); Cities.Smoke(k, V(0.3f, 0.1f, 0.15f), 1.1f, Hex("#7d7772"));
+    }
+    /// A quarter still being raised: the paved yard, a shell in scaffolding.
+    void QuarterWorks(string type, int owner)
+    {
+        var team = Pal.Team(c.ColorOf(owner));
+        using var _ = k.At(pt, 0);
+        if (type != "harbour") Paved(0.86f, Hex("#cdbb94"));
+        using var __ = k.At(V(0, type == "harbour" ? 0.07f : 0.012f, -0.2f));
+        if (type == "harbour") k.S.Box(V(0, 0, 0), V(1.0f, 0.03f, 0.7f), Pal.LWood, 1, 1, null, true);
+        Wonders.Works(k, 0.7f, 0.5f, team);
     }
 
     // ---------- ruins and lairs ----------

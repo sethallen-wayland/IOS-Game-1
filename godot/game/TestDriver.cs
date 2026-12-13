@@ -356,6 +356,7 @@ public partial class TestDriver : Node
                 case "reveal": screen.Map.Reveal = arg != "0"; break;
                 case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
                 case "seq": { var q = arg.Split(','); seqPrefix = q[0]; seqLeft = int.Parse(q[1]); seqAt = 0; break; }
+                case "nolod": Map3D.Map3DView.NoLod = arg != "off"; result = $"far models off: {Map3D.Map3DView.NoLod}"; break;
                 case "show":
                 {
                     // for looking at a race: the capital grown to a size-8 city with buildings and two quarters on a cleared plain, and
@@ -390,11 +391,14 @@ public partial class TestDriver : Node
                         foreach (int n2 in Engine.neighbors(s, h)) if (s.tiles[n2].quarter == null && s.tiles[n2].city != null && Engine.cityById(s, s.tiles[n2].city!.Value) == null) { }
                         foreach (int n2 in Engine.neighbors(s, h).Skip(0).Take(2)) if (s.tiles[n2].quarter == null && n2 != Engine.idx(s, c.x, c.y)) s.tiles[n2].terrain = "coast";
                     }
-                    else { quarter(near[0], "academy", "library"); quarter(near[1], "forge", "workshop"); }
+                    else if (!wonders) { quarter(near[0], "academy", "library"); quarter(near[1], "forge", "workshop"); }
                     if (wonders)
                     {
                         c.wonders = Engine.WONDERS.Select((w) => w.id).Where((id) => id != "skyspire").ToList();
-                        if (arg.Contains("great")) c.wonders.Add("greatwork"); else { c.queue.Add(new QueueItem { kind = "wonder", id = "skyspire" }); c.progress["wonder:skyspire"] = 100; }
+                        // wonders1 / wonders2: half of them each, so every landmark can be seen clear of the others
+                        if (arg.Contains("wonders1")) c.wonders = c.wonders.Take(5).ToList();
+                        else if (arg.Contains("wonders2")) { c.wonders = c.wonders.Skip(5).ToList(); c.wonders.Add("skyspire"); c.wonders.Add("greatwork"); }
+                        if (arg.Contains("great")) c.wonders.Add("greatwork"); else if (!arg.Contains("wonders2")) { c.queue.Add(new QueueItem { kind = "wonder", id = "skyspire" }); c.progress["wonder:skyspire"] = 100; }
                         int qi = near[3]; c.queue.Add(new QueueItem { kind = "quarter", id = "market", x = qi % s.w, y = qi / s.w }); c.progress["quarter:market"] = 20;
                     }
                     int placed = 0;

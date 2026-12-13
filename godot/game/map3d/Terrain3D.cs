@@ -83,7 +83,7 @@ public sealed partial class TileBuilder
         "plains" => Pal.Plains, "desert" => Pal.Desert, "tundra" => Pal.Tundra, "mountain" => Pal.Mtn,
         _ => Pal.Grass,
     };
-    static Color HillColor(Tile t) => t.terrain switch { "plains" => Hex("#b3bd58"), "desert" => Hex("#dfbf78"), "tundra" => Hex("#cfd8dc"), _ => Pal.Hill };
+    static Color HillColor(Tile t) => t.terrain switch { "plains" => Hex("#a8b355"), "desert" => Hex("#d6b874"), "tundra" => Hex("#b9c6cc"), _ => Pal.Hill };
 
     /// Everything on one tile. (tx, ty) need not be wrapped: the tile is built where those coordinates put it.
     public void Tile(int tx, int ty)
@@ -141,7 +141,7 @@ public sealed partial class TileBuilder
         Body(p, y, top, side, soil, nbTop);
 
         // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here
-        bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.ruin || t.lair;
+        bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.ruin || t.lair || c.QueuedAt(i) != null;
         keep.Add((pt, built ? 0.74f : 0.4f));
         bool resource = t.resource != null && c.v.lens.resources && resourceVisible(s, c.v.player, t);
         if (resource) keep.Add((pt + ResourceAt, 0.3f));
@@ -155,6 +155,7 @@ public sealed partial class TileBuilder
         if (city == null)
         {
             if (!veiled && t.quarter != null && owner != null) Quarter(t, owner.Value);
+            else if (c.QueuedAt(i) is { } qd) QuarterWorks(qd.type, qd.owner);
             else if (!veiled && t.improvement != null) Improvement(t, i, owner);
             if (t.ruin) Ruin(); else if (t.lair) Lair();
             if (resource) Resource(t.resource!, false);
@@ -203,6 +204,7 @@ public sealed partial class TileBuilder
         }
         if (owner != null && c.v.lens.borders) Border(i, p, WaterY, nb, owner.Value, true);
         if (!veiled && t.quarter != null && owner != null) Quarter(t, owner.Value);
+        else if (c.QueuedAt(i) is { } qd) QuarterWorks(qd.type, qd.owner);
         else if (!veiled && t.improvement != null) Improvement(t, i, owner);
         if (t.resource != null && c.v.lens.resources && resourceVisible(s, c.v.player, t)) Resource(t.resource, true);
     }
@@ -240,14 +242,15 @@ public sealed partial class TileBuilder
             {
                 var sp = Spot(0.42f, 0.92f, 0.12f); if (!sp.HasValue) continue;
                 // a glade at the front of the tile, so that whoever stands in the wood can be seen
-                var rel = sp.Value - pt; if (rel.Z > -0.05f && Mathf.Abs(rel.X) < 0.5f) continue;
+                var rel = sp.Value - pt; if (rel.Z > -0.2f && Mathf.Abs(rel.X) < 0.56f) continue;
+                float low = rel.Z < -0.5f ? 0.74f : 1; // the far rim stands before the next tile north: shorter there, so its unit shows
                 bool near = false; foreach (var o in placed) if (o.DistanceTo(sp.Value) < 0.3f) near = true;
                 if (near) continue;
                 placed.Add(sp.Value);
                 float f = g.F();
-                if (t.terrain == "tundra") AddProp(Prop.ConiferSnow, sp.Value, g.R(0.6f, 0.9f));
-                else if (f < 0.55f) AddProp(Prop.Conifer, sp.Value, g.R(0.62f, 0.95f), Leaf(0.1f));
-                else AddProp(Prop.Broadleaf, sp.Value, g.R(0.55f, 0.75f), f > 0.93f ? new Color(1.5f, 0.95f, 0.5f) : Leaf(0.14f));
+                if (t.terrain == "tundra") AddProp(Prop.ConiferSnow, sp.Value, g.R(0.6f, 0.9f) * low);
+                else if (f < 0.55f) AddProp(Prop.Conifer, sp.Value, g.R(0.62f, 0.95f) * low, Leaf(0.1f));
+                else AddProp(Prop.Broadleaf, sp.Value, g.R(0.55f, 0.75f) * low, f > 0.93f ? new Color(1.5f, 0.95f, 0.5f) : Leaf(0.14f));
             }
             trees = placed.Count;
         }
@@ -264,12 +267,12 @@ public sealed partial class TileBuilder
                     if (sp.HasValue) { if (t.terrain == "grassland") AddProp(Prop.Broadleaf, sp.Value, g.R(0.45f, 0.6f), g.F() < 0.2f ? new Color(1.5f, 0.95f, 0.5f) : Leaf(0.14f)); else m.Blob(sp.Value + V(0, 0.05f, 0), V(0.12f, 0.09f, 0.11f), Hex("#a9b84e"), 5, 3, 0.2f, g.I(99)); }
                 }
                 if (g.F() < 0.4f) { var sp = Spot(0.45f, 0.82f, 0.08f); if (sp.HasValue) AddProp(Prop.Rock, sp.Value, g.R(0.06f, 0.11f)); }
-                if (t.terrain == "plains" && !forest && !marsh && !t.hills) for (int q = 0; q < 2; q++) { var sp = Spot(0.3f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(0.3f, 0.03f, 0.2f), Pal.Lt(Pal.Plains, 0.12f), 6, 2, 0.2f, g.I(99), null, true); }
+                if (t.terrain == "plains" && !forest && !marsh && !t.hills) for (int q = 0; q < 2; q++) { var sp = Spot(0.3f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(0.3f, 0.03f, 0.2f), Pal.Lt(Pal.Plains, 0.06f), 6, 2, 0.2f, g.I(99), null, true); }
                 break;
             }
             case "desert":
             {
-                if (!t.hills) for (int q = 0; q < 3; q++) { var sp = Spot(0.3f, 0.72f, 0.22f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.3f, 0.48f), g.R(0.06f, 0.1f), g.R(0.2f, 0.3f)), Pal.Lt(Pal.Desert, 0.18f), 7, 2, 0.15f, g.I(99), Pal.Lt(Pal.Desert, 0.3f), true); }
+                if (!t.hills) for (int q = 0; q < 3; q++) { var sp = Spot(0.3f, 0.72f, 0.22f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.3f, 0.48f), g.R(0.06f, 0.1f), g.R(0.2f, 0.3f)), Pal.Lt(Pal.Desert, 0.1f), 7, 2, 0.15f, g.I(99), Pal.Lt(Pal.Desert, 0.2f), true); }
                 for (int q = 0; q < 2; q++)
                 {
                     var sp = Spot(0.45f, 0.82f, 0.1f); if (!sp.HasValue) continue;
@@ -279,7 +282,7 @@ public sealed partial class TileBuilder
             }
             case "tundra":
             {
-                for (int q = 0; q < 3; q++) { var sp = Spot(0.2f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.2f, 0.4f), 0.05f, g.R(0.15f, 0.3f)), Pal.Snow, 6, 2, 0.2f, g.I(99), null, true); }
+                for (int q = 0; q < 3; q++) { var sp = Spot(0.2f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.2f, 0.4f), 0.05f, g.R(0.15f, 0.3f)), Hex("#dde6ec"), 6, 2, 0.2f, g.I(99), null, true); }
                 if (!forest && !built) for (int q = 0; q < 2; q++) { var sp = Spot(0.5f, 0.82f, 0.12f); if (sp.HasValue) { if (g.F() < 0.35f) AddProp(Prop.ConiferSnow, sp.Value, g.R(0.45f, 0.7f)); else AddProp(Prop.Rock, sp.Value, g.R(0.1f, 0.16f), new Color(1.05f, 1.1f, 1.2f)); } }
                 for (int q = 0; q < 4; q++) { var sp = Spot(0, 0.85f, 0.03f); if (sp.HasValue) AddProp(Prop.Tuft, sp.Value, 1.2f, Hex("#a8b08a")); }
                 break;

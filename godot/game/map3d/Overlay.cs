@@ -112,14 +112,34 @@ public partial class Map3DView
         }
 
         // cities: the name plate with size, health and what is being made
+        // (where plates would lie over one another the more important stays whole: the viewer's own before others', capitals first,
+        // then whatever is nearer the middle of the screen; the rest fade back to a faint plate without its second line)
+        var plates = new List<(CityActor ca, Vector2 sp, Rect2 box, double rank)>();
+        ctx2.font = "600 11px Georgia, \"Times New Roman\", serif";
         foreach (var ca in cityActors.Values)
         {
             var p = Near(Hex3.Centre(ca.c.x, ca.c.y)); p.Y = Hex3.TopY(s.tiles[ca.tile]);
             var sp = Project(p + new Vector3(0, 0, 0.98f));
             if (!screen.HasPoint(sp)) continue;
-            at(sp, k * 1.12);
-            ctx2.globalAlpha = ca.dim ? 0.78 : 1;
-            Making? mk = v.building != null && v.building.TryGetValue(ca.c.id, out var q) ? q : null;
+            float w = (float)((Math.Max(44, ctx2.measureText(ca.c.name).width + 30) + 26) * k * 1.12), h = (float)(40 * k * 1.12);
+            double rank = (ca.c.owner == v.player ? 1e6 : 0) + (ca.c.capital ? 5e5 : 0) - sp.DistanceTo(screen.GetCenter());
+            plates.Add((ca, sp, new Rect2(sp.X - w / 2, sp.Y - h * 0.3f, w, h), rank));
+        }
+        plates.Sort((x, y) => y.rank.CompareTo(x.rank));
+        var kept = new List<Rect2>(); var order = new List<(CityActor ca, Vector2 sp, bool faint)>();
+        foreach (var pl in plates)
+        {
+            bool hit = false;
+            foreach (var r in kept) if (r.Intersects(pl.box)) { hit = true; break; }
+            if (!hit) kept.Add(pl.box);
+            order.Add((pl.ca, pl.sp, hit));
+        }
+        order.Reverse();
+        foreach (var (ca, sp, faint) in order.OrderByDescending((o) => o.faint))
+        {
+            at(sp, k * (faint ? 0.9 : 1.12));
+            ctx2.globalAlpha = faint ? 0.3 : ca.dim ? 0.78 : 1;
+            Making? mk = !faint && v.building != null && v.building.TryGetValue(ca.c.id, out var q) ? q : null;
             MapRender.cityBanner(ctx2, s, ca.c, -MapRender.TILE / 2, -(MapRender.TILE - 13) + 2, mk, false);
             if (ca.c.capital)
             {

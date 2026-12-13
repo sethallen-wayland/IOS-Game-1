@@ -325,12 +325,18 @@ void fragment() {
         // at once, so that whoever asks where a tile is on screen straight after moving the view is told the truth
         if (cam != null && IsInsideTree()) UpdateCamera();
     }
+    /// Below this zoom the map is drawn in its far form. NoLod (for measuring) turns that off.
+    public static bool NoLod; float FarZoom => NoLod ? -1 : 0.52f;
     void UpdateCamera()
     {
         Pose(View.cam.zoom, yaw, out var off, out camBasis, out dist, out pitch);
         camPos = Target + off;
         cam.Transform = new Transform3D(camBasis, camPos);
         sun.DirectionalShadowMaxDistance = Math.Max(40, dist * 2.1f);
+        // shadows thin out as the camera climbs and are gone before the far models come in: nothing pops
+        float sh = Mathf.Clamp(((float)View.cam.zoom - FarZoom) / 0.22f, 0, 1);
+        sun.ShadowOpacity = sh; sun.ShadowEnabled = sh > 0.01f || NoLod;
+        if (NoLod) sun.ShadowOpacity = 1;
         env.FogDepthBegin = dist * 1.15f; env.FogDepthEnd = dist * 4.5f;
         // the ground in view (and a margin for what stands tall or lies low)
         float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
@@ -581,14 +587,14 @@ void fragment() {
     sealed class Copy
     {
         public Node3D root = null!; public MeshInstance3D solid = null!, water = null!;
-        public MultiMeshInstance3D?[] props = new MultiMeshInstance3D?[(int)Prop.Count];
+        public MultiMeshInstance3D?[] props = new MultiMeshInstance3D?[(int)Prop.Count]; public MeshInstance3D? farProps;
     }
     sealed class Chunk
     {
         public readonly int x0, y0, x1, y1;
         public readonly float minX, maxX, minZ, maxZ;
         public int want, have; public bool built; public int tris;
-        public ArrayMesh? solid, water; public readonly MultiMesh?[] props = new MultiMesh?[(int)Prop.Count];
+        public ArrayMesh? solid, water; public readonly MultiMesh?[] props = new MultiMesh?[(int)Prop.Count]; public List<(Transform3D at, Color tint)>[]? lists; public ArrayMesh? farMesh;
         public readonly List<Copy> copies = new();
         public Chunk(int x0, int y0, int x1, int y1)
         {
@@ -604,6 +610,8 @@ void fragment() {
     {
         todo.Clear();
         bool detail = View.cam.zoom >= 0.8;
+        // from high up: trees as a few triangles each, and no shadows (they have faded out by then; see UpdateCamera)
+        bool far = View.cam.zoom < FarZoom;
         foreach (var c in chunks)
         {
             int n = 0;
@@ -615,7 +623,14 @@ void fragment() {
                 var cp = c.copies[n++];
                 cp.root.Position = new Vector3(kx * worldW, 0, kz * worldH);
                 cp.root.Visible = c.built;
-                for (int p = 0; p < cp.props.Length; p++) if (cp.props[p] != null && PropMeshes.Small((Prop)p)) cp.props[p]!.Visible = detail;
+                for (int p = 0; p < cp.props.Length; p++) if (cp.props[p] != null) cp.props[p]!.Visible = !far && (detail || !PropMeshes.Small((Prop)p));
+                if (far && c.built)
+                {
+                    c.farMesh ??= BakeFar(c);
+                    if (cp.farProps == null) { cp.farProps = new MeshInstance3D { MaterialOverride = SolidMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; cp.root.AddChild(cp.farProps); }
+                    if (cp.farProps.Mesh != c.farMesh) cp.farProps.Mesh = c.farMesh;
+                }
+                if (cp.farProps != null) cp.farProps.Visible = far;
             }
             for (int q = n; q < c.copies.Count; q++) c.copies[q].root.Visible = false;
             if (n > 0 && (!c.built || c.have != c.want))
@@ -678,6 +693,30 @@ void fragment() {
                 else cp.props[p]!.Multimesh = c.props[p];
             }
         }
+        c.lists = props.items; c.farMesh = null;
         c.have = c.want; c.built = true;
+    }
+    /// All of a chunk's trees as one mesh of far models: one thing to draw where there were several.
+    static ArrayMesh BakeFar(Chunk c)
+    {
+        var vs = new List<Vector3>(); var ns = new List<Vector3>(); var cs = new List<Color>();
+        for (int p = 0; p < (int)Prop.Count; p++)
+        {
+            var list = c.lists![p];
+            if (list.Count == 0 || PropMeshes.Small((Prop)p)) continue;
+            var arr = PropMeshes.GetFar((Prop)p).SurfaceGetArrays(0);
+            var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var n = arr[(int)Mesh.ArrayType.Normal].AsVector3Array(); var col = arr[(int)Mesh.ArrayType.Color].AsColorArray();
+            foreach (var (at, tint) in list)
+            {
+                var nb = at.Basis.Inverse().Transposed();
+                for (int q = 0; q < v.Length; q++) { vs.Add(at * v[q]); ns.Add((nb * n[q]).Normalized()); var k = col[q]; cs.Add(new Color(k.R * tint.R, k.G * tint.G, k.B * tint.B, k.A)); }
+            }
+        }
+        var m = new ArrayMesh();
+        if (vs.Count == 0) return m;
+        var o = new Godot.Collections.Array(); o.Resize((int)Mesh.ArrayType.Max);
+        o[(int)Mesh.ArrayType.Vertex] = vs.ToArray(); o[(int)Mesh.ArrayType.Normal] = ns.ToArray(); o[(int)Mesh.ArrayType.Color] = cs.ToArray();
+        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o);
+        return m;
     }
 }
