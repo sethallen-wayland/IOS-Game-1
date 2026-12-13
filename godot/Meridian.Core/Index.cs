@@ -6,6 +6,7 @@ public static partial class Engine
     public static State createGame(GameConfig config)
     {
         if (!MAP_SIZES.TryGetValue(config.size, out var cfg) || cfg == null) throw new GameError("Unknown map size");
+        if (cfg.h % 2 != 0) throw new GameError("Map height must be even: the hex rows must keep their parity across the seam");
         if (config.players.Count < 2 || config.players.Count > cfg.players) throw new GameError($"This map takes 2 to {cfg.players} players");
         long seed = unchecked((uint)config.seed);
         var s = new State

@@ -135,7 +135,7 @@ public static class Ui
     public static void Style(Button b, string kind)
     {
         Color bg = Face, hover = FaceHover, down = FaceDown, ink = Ink, border = Edge;
-        int radius = 10, padX = 14, padY = 6; double size = 15; int weight = 600; float minH = 40, minW = 0;
+        int radius = 10, padX = 14, padY = 6; double size = 14; int weight = 600; float minH = 40, minW = 0;
         switch (kind)
         {
             case "primary": case "danger": case "wide-primary": case "bar-primary": bg = C("#b9442d"); hover = C("#cf5239"); down = C("#9a3220"); ink = AccentInk; border = C("#6b1f12"); break;
@@ -152,7 +152,7 @@ public static class Ui
             case "mini": radius = 8; padX = 0; padY = 0; minH = 34; minW = 34; size = 15; break;
             case "wide": case "wide-primary": minH = 44; break;
             case "lens": case "lens-on": case "realm": case "spell": radius = 15; padX = 11; padY = 2; minH = 30; size = 12.5; weight = kind is "realm" or "spell" ? 600 : 500; break;
-            case "bar": case "bar-primary": padX = 6; minH = 46; size = 14; break;
+            case "bar": case "bar-primary": padX = 6; minH = 46; size = 13.5; break;
             case "light": case "dark": radius = 16; padX = 12; padY = 2; minH = 32; size = 13.5; break;
             case "bare": padX = 0; padY = 0; minH = 32; minW = 32; size = 20; weight = 400; break;
         }

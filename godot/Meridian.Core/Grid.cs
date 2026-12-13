@@ -18,30 +18,51 @@ public static partial class Engine
         if (d > size / 2.0) d -= size;
         return d;
     }
-    /// Steps between two tiles: diagonals count as 1, across either seam.
-    public static int dist(State s, int ax, int ay, int bx, int by) => Math.Max(Math.Abs(delta(s.w, ax, bx)), Math.Abs(delta(s.h, ay, by)));
+    /// Hex steps between two tiles, across either seam (pointy-top hexes, odd rows half a tile to the right).
+    /// Doubled coordinates X = 2x + (y & 1): rows wrap over h, columns over 2w.
+    public static int dist(State s, int ax, int ay, int bx, int by)
+    {
+        int h = s.h, w2 = s.w * 2;
+        int dy = (by - ay) % h;
+        if (dy < 0) dy += h;
+        if (dy * 2 > h) dy = h - dy;
+        int dx = (2 * (bx - ax) + (by & 1) - (ay & 1)) % w2;
+        if (dx < 0) dx += w2;
+        if (dx > s.w) dx = w2 - dx;
+        return dx > dy ? (dx + dy) / 2 : dy;
+    }
     public static int distI(State s, int a, int b) => dist(s, a % s.w, a / s.w, b % s.w, b / s.w);
 
-    static readonly int[][] DIRS = { new[] { -1, -1 }, new[] { 0, -1 }, new[] { 1, -1 }, new[] { -1, 0 }, new[] { 1, 0 }, new[] { -1, 1 }, new[] { 0, 1 }, new[] { 1, 1 } };
-    /// The eight neighbouring tile indexes.
+    /// The six neighbouring tile indexes, in the order NW, NE, W, E, SW, SE.
     public static List<int> neighbors(State s, int i)
     {
-        int x = i % s.w, y = i / s.w;
-        var o = new List<int>(8);
-        foreach (var d in DIRS) o.Add(idx(s, x + d[0], y + d[1]));
-        return o;
+        int w = s.w, h = s.h;
+        int x = i % w, y = i / w;
+        int up = (y == 0 ? h - 1 : y - 1) * w, row = y * w, down = (y == h - 1 ? 0 : y + 1) * w;
+        int xw = x == 0 ? w - 1 : x - 1, xe = x == w - 1 ? 0 : x + 1;
+        return (y & 1) != 0
+            ? new List<int>(6) { up + x, up + xe, row + xw, row + xe, down + x, down + xe }
+            : new List<int>(6) { up + xw, up + x, row + xw, row + xe, down + xw, down + x };
     }
-    /// Every tile index within r steps of (x, y), including the centre.
+    /// Every tile index within r hex steps of (x, y), including the centre, without duplicates:
+    /// rows from dy = -r to +r, within a row west to east.
     public static List<int> within(State s, int x, int y, int r)
     {
         var o = new List<int>();
-        var seen = new HashSet<int>();
+        HashSet<int>? seen = 2 * r + 1 > s.w || 2 * r + 1 > s.h ? new HashSet<int>() : null;
+        int cx = 2 * x + (y & 1);
         for (int dy = -r; dy <= r; dy++)
-            for (int dx = -r; dx <= r; dx++)
+        {
+            int yy = y + dy, p = yy & 1;
+            int row = wrapY(s, yy) * s.w;
+            int span = 2 * r - Math.Abs(dy);
+            for (int X = cx - span; X <= cx + span; X += 2)
             {
-                int i = idx(s, x + dx, y + dy);
-                if (seen.Add(i)) o.Add(i);
+                int i = row + wrapX(s, (X - p) / 2);
+                if (seen != null && !seen.Add(i)) continue;
+                o.Add(i);
             }
+        }
         return o;
     }
 }

@@ -129,10 +129,8 @@ public static partial class Engine
                 path.Add(cur);
                 int x = cur % s.w, y = cur / s.w;
                 int next = -1; double low = double.PositiveInfinity;
-                foreach (var dir in RIVER_DIRS)
+                foreach (int n in neighbors(s, cur))
                 {
-                    int dx = dir[0], dy = dir[1];
-                    int n = idx(s, x + dx, y + dy);
                     if (path.Contains(n) || s.tiles[n].terrain == "mountain") continue;
                     double e = isWater(s.tiles[n]) ? -1 : elev[n] + rand(s) * 0.02;
                     if (e < low) { low = e; next = n; }
@@ -246,7 +244,7 @@ public static partial class Engine
             var sites = main.Where((i) =>
             {
                 var t = s.tiles[i];
-                return !t.hills && neighbors(s, i).Count((n) => isOpenLand(s.tiles[n])) >= 5;
+                return !t.hills && neighbors(s, i).Count((n) => isOpenLand(s.tiles[n])) >= 4;
             }).ToList();
             Js.Sort(sites, (a, b) => a - b);
             if (sites.Count < races.Count * 12 && attempt < 12) continue;

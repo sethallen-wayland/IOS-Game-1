@@ -112,3 +112,21 @@ A rules change, made in the TypeScript first and mirrored in C#, so the two stay
 - Order of work: rules and computer players in TypeScript; then the web game's 2D and 3D maps and tap
   picking; then `Grid.cs` and the other C# files, re-recorded matches, and the checker; then the Godot
   map; then balance.
+
+### Hex rules: result (13 December 2026)
+
+- TypeScript: `grid.ts` (`neighbors`, `dist`, `within`) is hex; rivers follow the six neighbours;
+  `createGame` refuses an odd map height; state version 6. Everything else already went through the
+  grid functions. `npm test`: 140 passed, 8 skipped (10 new hex tests, including distance checked
+  against breadth-first search on wrapped maps).
+- One number changed (my call via the translator, open to change): a start or town site needs 4 of
+  its 6 neighbours open (was 5 of 8).
+- C#: the same changes in `Grid.cs`, `Mapgen.cs`, `Index.cs`. Re-recorded matches: replay and
+  computer-player checks pass on all seven.
+- Balance on hexes (120 small matches, wins per 60 seats): halflings 22, darkelves 20, elves 14,
+  orcs 14, drakkull 14, dwarves 13, lizardfolk 13, humans 10. All inside 12.5%-50%, so nothing is
+  retuned. Endings: fame 69, wonders 43, league 8.
+- What feels different: cities start with 6 tiles (was 8) and reach 37 at radius 3 (was 49);
+  flanking tops out at +10 (was +14); quarter adjacency runs lower; no free diagonal, so journeys
+  and ranges cover less ground.
+- Still to do: the web game's 2D and 3D maps and tap picking; the Godot map.

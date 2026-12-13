@@ -212,7 +212,7 @@ public partial class MatchScreen : Control
             var ts = elToast.GetCombinedMinimumSize();
             elToast.Size = ts; elToast.Position = new Vector2((float)Math.Round((W - ts.X) / 2), topH + Ui.Px(elBanner.Visible ? 58 : 14));
         }
-        float bw = Math.Min(Ui.Px(430), W - 2 * m);
+        float bw = Math.Min(Ui.Px(450), W - 2 * m);
         bottom.Size = new Vector2(bw, 0);
         float bh = bottom.GetCombinedMinimumSize().Y;
         bottom.Size = new Vector2(bw, bh); bottom.Position = new Vector2(W - bw - m, H - bh - m);
@@ -693,7 +693,7 @@ public partial class MatchScreen : Control
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);
-        btnEnd.CustomMinimumSize = new Vector2(0, Ui.Px(46)); btnEnd.AddThemeFontSizeOverride("font_size", Ui.Px(14));
+        btnEnd.CustomMinimumSize = new Vector2(0, Ui.Px(46)); btnEnd.AddThemeFontSizeOverride("font_size", Ui.Px(13.5));
         btnEnd.SizeFlagsHorizontal = SizeFlags.ExpandFill; btnEnd.SizeFlagsStretchRatio = 1.25f; btnEnd.ClipText = true; btnEnd.Disabled = busy;
         Button? btnNext = null;
         if (need != null)
