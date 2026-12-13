@@ -8,10 +8,13 @@ import { city, snap, tech, tile, unit, world } from './helpers';
 const reach = (s: State, u: Unit, x: number, y: number) => reachable(s, u).get(idx(s, x, y));
 
 describe('movement', () => {
-  it('moves two tiles on open ground, diagonals costing one', () => {
+  it('moves two tiles on open ground, each of the six neighbours costing one', () => {
     const s = world(); const u = unit(s, 0, 'warrior', 5, 5);
-    expect(reach(s, u, 7, 7)).toBe(0);
-    expect(reach(s, u, 6, 4)).toBe(1);
+    for (const [x, y] of [[5, 4], [6, 4], [4, 5], [6, 5], [5, 6], [6, 6]]) expect(reach(s, u, x, y)).toBe(1);
+    expect(reach(s, u, 6, 7)).toBe(0);
+    expect(reach(s, u, 4, 4)).toBe(0); // (4,4) and (4,6) touched (5,5) on the square grid; on hexes they are two steps away
+    expect(reach(s, u, 4, 6)).toBe(0);
+    expect(reach(s, u, 7, 7)).toBeUndefined();
     expect(reach(s, u, 8, 5)).toBeUndefined();
   });
   it('wraps around both seams', () => {
@@ -22,12 +25,12 @@ describe('movement', () => {
   });
   it('charges 2 for forest, hills and marsh but lets a last point enter', () => {
     const s = world(); const u = unit(s, 0, 'warrior', 5, 5);
-    tile(s, 6, 5).feature = 'forest'; tile(s, 7, 5).hills = true; tile(s, 6, 6).feature = 'marsh';
+    tile(s, 6, 5).feature = 'forest'; tile(s, 7, 4).hills = true; tile(s, 6, 6).feature = 'marsh';
     expect(reach(s, u, 6, 5)).toBe(0);
     expect(reach(s, u, 6, 6)).toBe(0);
     tile(s, 6, 4).terrain = 'plains';
     applyAction(s, { type: 'move', unit: u.id, x: 6, y: 4 });
-    expect(reach(s, u, 7, 5)).toBe(0);
+    expect(reach(s, u, 7, 4)).toBe(0);
     const sc = unit(s, 0, 'scout', 5, 8); tile(s, 6, 8).feature = 'forest'; tile(s, 7, 8).hills = true;
     expect(reach(s, sc, 7, 8)).toBe(1);
   });
@@ -62,7 +65,7 @@ describe('movement', () => {
   });
   it('stops beside enemy soldiers, except cavalry and scouts', () => {
     const s = world(); const u = unit(s, 0, 'warrior', 5, 5);
-    unit(s, 1, 'warrior', 7, 7);
+    unit(s, 1, 'warrior', 6, 7);
     expect(reach(s, u, 6, 6)).toBe(0);
     expect(reach(s, u, 6, 4)).toBe(1);
     tech(s, 0, 'riding'); const h = unit(s, 0, 'horseman', 5, 6);
@@ -97,10 +100,10 @@ describe('sight', () => {
   it('sees 2 tiles, scouts 3, cities 3, across the seam', () => {
     const s = world(); unit(s, 0, 'warrior', 0, 0);
     let v = visibleTiles(s, 0);
-    expect(v[idx(s, 2, 2)]).toBe(1); expect(v[idx(s, 3, 0)]).toBe(0); expect(v[idx(s, -2, -2)]).toBe(1);
+    expect(v[idx(s, 1, 2)]).toBe(1); expect(v[idx(s, 2, 0)]).toBe(1); expect(v[idx(s, 3, 0)]).toBe(0); expect(v[idx(s, 2, 2)]).toBe(0); expect(v[idx(s, -1, -2)]).toBe(1);
     unit(s, 0, 'scout', 10, 10); city(s, 0, 15, 15);
     v = visibleTiles(s, 0);
-    expect(v[idx(s, 13, 10)]).toBe(1); expect(v[idx(s, 18, 18)]).toBe(1); expect(v[idx(s, 19, 15)]).toBe(0);
+    expect(v[idx(s, 13, 10)]).toBe(1); expect(v[idx(s, 17, 18)]).toBe(1); expect(v[idx(s, 18, 18)]).toBe(0); expect(v[idx(s, 19, 15)]).toBe(0);
   });
   it('hides a Shade and a Greenbow in forest unless adjacent', () => {
     const s = world(['darkelves', 'elves', 'humans']);

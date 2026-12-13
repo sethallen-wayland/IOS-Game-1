@@ -81,9 +81,9 @@ describe('growth, housing and contentment', () => {
 });
 
 describe('culture and borders', () => {
-  it('starts with 8 tiles, claims the best tile, and sells tiles', () => {
+  it('starts with 6 tiles, claims the best tile, and sells tiles', () => {
     const s = world(); const c = city(s, 0, 5, 5);
-    expect(s.tiles.filter((t) => t.city === c.id).length).toBe(9);
+    expect(s.tiles.filter((t) => t.city === c.id).length).toBe(7); // the centre and its six neighbours
     expect(cultureNeeded(c)).toBe(10);
     tile(s, 7, 5).resource = 'grain';
     c.culture = 8; startTurn(s, 0);
@@ -182,7 +182,7 @@ describe('quarters', () => {
     const s = world(); const c = city(s, 0, 5, 5, 3); tech(s, 0, 'runes', 'rites', 'scholarship'); c.size = 0;
     tile(s, 7, 5).terrain = 'mountain'; tile(s, 6, 5).feature = 'forest';
     c.size = 1;
-    expect(quarterSpots(s, c, 'academy').length).toBe(8);
+    expect(quarterSpots(s, c, 'academy').length).toBe(6);
     expect(canDo(s, { type: 'queue', city: c.id, item: { kind: 'quarter', id: 'academy', x: 9, y: 5 } })).toMatch(/owned/);
     applyAction(s, { type: 'queue', city: c.id, item: { kind: 'quarter', id: 'academy', x: 6, y: 5 } });
     expect(canDo(s, { type: 'queue', city: c.id, item: { kind: 'quarter', id: 'sanctum', x: 4, y: 5 } })).toMatch(/population 3/);
@@ -222,9 +222,9 @@ describe('builders', () => {
     expect(s.units.includes(b)).toBe(false);
     const b2 = unit(s, 0, 'builder', 12, 12);
     expect(canDo(s, { type: 'work', unit: b2.id, job: 'farm' })).toMatch(/borders/);
-    b2.x = 4; b2.y = 4; tile(s, 4, 4).hills = true;
+    b2.x = 5; b2.y = 4; tile(s, 5, 4).hills = true;
     expect(jobsHere(s, b2)).toEqual(['mine', 'road']);
-    tile(s, 4, 4).resource = 'iron'; // hidden until Bronze: still just hills
+    tile(s, 5, 4).resource = 'iron'; // hidden until Bronze: still just hills
     expect(jobsHere(s, b2)).toEqual(['mine', 'road']);
   });
 });

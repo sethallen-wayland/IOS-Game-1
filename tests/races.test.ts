@@ -73,7 +73,7 @@ describe('Dwarves', () => {
     unit(s, 0, 'scout', 11, 13);
     expect(canDo(s, { type: 'attack', unit: ram.id, target: t.id })).toBeNull();
     c.quarters.push({ type: 'forge', x: 6, y: 5, pillaged: false }); tile(s, 6, 5).quarter = 'forge';
-    c.buildings.push('workshop', 'foundry'); tile(s, 4, 5).improvement = 'mine'; tile(s, 4, 4).improvement = 'mine';
+    c.buildings.push('workshop', 'foundry'); tile(s, 4, 5).improvement = 'mine'; tile(s, 5, 4).improvement = 'mine';
     expect(cityYields(s, c).lines.production).toContainEqual(['Deep forge', 6]);
   });
 });

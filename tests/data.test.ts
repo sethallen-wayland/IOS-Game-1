@@ -54,21 +54,26 @@ describe('the wrapping grid', () => {
   it('measures distance across both seams', () => {
     expect(dist(g, 0, 0, 39, 0)).toBe(1);
     expect(dist(g, 0, 0, 0, 25)).toBe(1);
-    expect(dist(g, 1, 1, 38, 24)).toBe(3);
-    expect(dist(g, 0, 0, 20, 13)).toBe(20);
+    expect(dist(g, 0, 0, 39, 25)).toBe(1); // NW of an even row, across both seams
+    expect(dist(g, 0, 0, 1, 25)).toBe(2); // was a diagonal neighbour on the square grid
+    expect(dist(g, 1, 1, 38, 24)).toBe(5);
+    expect(dist(g, 0, 0, 20, 13)).toBe(26);
     expect(dist(g, 5, 5, 8, 6)).toBe(3);
   });
-  it('gives every tile eight neighbours, corners included', () => {
+  it('gives every tile six neighbours, corners included', () => {
     for (const i of [0, 39, idx(g, 0, 25), idx(g, 39, 25), idx(g, 10, 10)]) {
       const n = neighbors(g, i);
-      expect(new Set(n).size).toBe(8);
+      expect(n.length).toBe(6); expect(new Set(n).size).toBe(6);
       for (const k of n) expect(dist(g, i % 40, Math.floor(i / 40), k % 40, Math.floor(k / 40))).toBe(1);
     }
     expect(neighbors(g, 0)).toContain(idx(g, 39, 25));
+    expect(neighbors(g, 0)).not.toContain(idx(g, 1, 25));
+    expect(neighbors(g, idx(g, 39, 25))).toContain(0);
   });
   it('within() wraps and never repeats', () => {
-    expect(within(g, 0, 0, 2).length).toBe(25);
-    expect(within(g, 0, 0, 2)).toContain(idx(g, 38, 24));
+    expect(within(g, 0, 0, 2).length).toBe(19);
+    expect(within(g, 0, 0, 2)).toContain(idx(g, 39, 24));
+    expect(within(g, 0, 0, 2)).not.toContain(idx(g, 38, 24));
     expect(new Set(within({ w: 4, h: 4 }, 0, 0, 3)).size).toBe(16);
   });
   it('has the four map sizes', () => {

@@ -59,7 +59,7 @@ describe('heroes', () => {
   });
   it('grow stronger with level, lend strength to neighbours, and carry artifacts', () => {
     const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
-    const h = unit(s, 0, 'warlord', 9, 9), w = unit(s, 0, 'warrior', 9, 10), e = unit(s, 1, 'warrior', 10, 9);
+    const h = unit(s, 0, 'warlord', 9, 9), w = unit(s, 0, 'warrior', 10, 10), e = unit(s, 1, 'warrior', 10, 9);
     const base = previewAttack(s, h, e).attStr;
     h.xp = 50;
     expect(previewAttack(s, h, e).attStr).toBe(base + 8);

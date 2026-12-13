@@ -40,7 +40,7 @@ export function dist(s: Dim, ax: number, ay: number, bx: number, by: number): nu
   let dx = (2 * (bx - ax) + (by & 1) - (ay & 1)) % w2;
   if (dx < 0) dx += w2;
   if (dx > s.w) dx = w2 - dx;
-  return dx > dy ? (dx + dy) / 2 : dy;
+  return dx > dy ? (dx + dy) / 2 : dy + 0; // + 0: never -0
 }
 export const distI = (s: Dim, a: number, b: number) => dist(s, a % s.w, Math.floor(a / s.w), b % s.w, Math.floor(b / s.w));
 
