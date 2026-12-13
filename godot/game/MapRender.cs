@@ -440,7 +440,7 @@ public static class MapRender
         cityBanner(ctx, s, c, px, py, making);
     }
     /// The name plate under a city, with its size, health and capital star.
-    public static void cityBanner(Canvas2D ctx, State s, City c, double px, double py, Making? making = null)
+    public static void cityBanner(Canvas2D ctx, State s, City c, double px, double py, Making? making = null, bool star = true)
     {
         var race = raceOfOwner(s, c.owner);
         string color = race != null ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
@@ -478,7 +478,7 @@ public static class MapRender
             ctx.fillText(making.text, px + TILE / 2, my + 7);
             ctx.lineWidth = 1.8;
         }
-        if (c.capital)
+        if (c.capital && star)
         {
             ctx.fillStyle = "#d9a514"; ctx.lineWidth = 1;
             ctx.beginPath();

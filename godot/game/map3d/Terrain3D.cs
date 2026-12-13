@@ -1,0 +1,499 @@
+// The ground of the 3D map: bevelled hex tiles at stepped heights, water, hills, peaks, rivers, roads, borders, cloud over the unknown.
+// What stands on the ground (improvements, quarters, resources, ruins) is in Props3D.cs.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Meridian.Core;
+using static Meridian.Core.Engine;
+using static Meridian.Game.Map3D.Hex3;
+
+namespace Meridian.Game.Map3D;
+
+/// The small things scattered by the hundred, drawn as instances of one mesh each.
+public enum Prop { Conifer, ConiferSnow, Broadleaf, Rock, Tuft, Cactus, Reed, Cloud, Count }
+public sealed class PropList
+{
+    public readonly List<(Transform3D at, Color tint)>[] items = new List<(Transform3D, Color)>[(int)Prop.Count];
+    public PropList() { for (int k = 0; k < items.Length; k++) items[k] = new(); }
+    public void Add(Prop kind, Vector3 p, float yaw, float scale, Color tint, float squash = 1)
+        => items[(int)kind].Add((new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(scale, scale * squash, scale)), p), tint));
+}
+
+public sealed partial class TileBuilder
+{
+    readonly MapCtx c; readonly Kit k; readonly PropList props;
+    State s => c.s;
+    static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+    static Color Hex(string h) => new Color(h);
+
+    // per tile
+    readonly List<(Vector3 p, float r)> keep = new();
+    Rng g = new(0, 0);
+    Vector3 pt; bool fog; Color fogMul = Colors.White;
+
+    public TileBuilder(MapCtx ctx, Kit kit, PropList props) { c = ctx; k = kit; this.props = props; }
+
+    bool Clear(Vector3 p, float d) { foreach (var q in keep) { float dx = p.X - q.p.X, dz = p.Z - q.p.Z; float rr = d + q.r; if (dx * dx + dz * dz < rr * rr) return false; } return true; }
+    Vector3? Spot(float rmin, float rmax, float clear = 0.1f)
+    {
+        for (int t = 0; t < 10; t++)
+        {
+            float a = g.R(0, Mathf.Tau), r = Mathf.Sqrt(g.R(rmin * rmin, rmax * rmax));
+            var p = pt + V(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r * 0.92f);
+            if (Clear(p, clear)) return p;
+        }
+        return null;
+    }
+    void AddProp(Prop kind, Vector3 p, float scale, Color? tint = null, float squash = 1)
+    {
+        var t = tint ?? Colors.White;
+        if (fog) t = new Color(t.R * fogMul.R, t.G * fogMul.G, t.B * fogMul.B);
+        props.Add(kind, p, g.R(0, Mathf.Tau), scale, t, squash);
+    }
+
+    /// The body of a tile: top, bevel, and sides as deep as the lower ground around it asks.
+    void Body(Vector3 p, float y, Color top, Color side, Color soil, float[] nbTop, float lip = 0.1f)
+    {
+        var m = k.S;
+        float ri = R - lip, ro = R - 0.015f, bev = 0.07f;
+        var up = V(0, y, 0); var o = p + V(0, y - 0.5f, 0);
+        for (int n = 0; n < 6; n++)
+        {
+            Vector3 c0 = Cnr[n], c1 = Cnr[(n + 1) % 6];
+            Vector3 i0 = p + up + c0 * (ri / R), i1 = p + up + c1 * (ri / R), o0 = p + c0 * (ro / R) + V(0, y - bev, 0), o1 = p + c1 * (ro / R) + V(0, y - bev, 0);
+            m.Tri(p + up, i0, i1, top, o);
+            m.Quad(i0, i1, o1, o0, Pal.Lt(top, 0.16f), o);
+            float drop = y - nbTop[SideOf[n]];
+            float sy = y - (drop > 0.02f ? 0.26f : 0.16f);
+            Vector3 s0 = p + c0 * (ro / R) + V(0, sy, 0), s1 = p + c1 * (ro / R) + V(0, sy, 0);
+            m.Quad(o0, o1, s1, s0, side, o);
+            if (drop > 0.2f)
+            {
+                float by = y - drop - 0.32f;
+                Vector3 b0 = p + c0 * (ro / R) + V(0, by, 0), b1 = p + c1 * (ro / R) + V(0, by, 0);
+                m.Quad(s0, s1, b1, b0, soil, o);
+            }
+        }
+    }
+
+    static readonly Color cloudA = Hex("#18262c"), cloudB = Hex("#1c2c33");
+    static Color TopColor(Tile t) => t.terrain switch
+    {
+        "plains" => Pal.Plains, "desert" => Pal.Desert, "tundra" => Pal.Tundra, "mountain" => Pal.Mtn,
+        _ => Pal.Grass,
+    };
+    static Color HillColor(Tile t) => t.terrain switch { "plains" => Hex("#b3bd58"), "desert" => Hex("#dfbf78"), "tundra" => Hex("#cfd8dc"), _ => Pal.Hill };
+
+    /// Everything on one tile. (tx, ty) need not be wrapped: the tile is built where those coordinates put it.
+    public void Tile(int tx, int ty)
+    {
+        int i = idx(s, tx, ty);
+        var p = Centre(tx, ty);
+        var m = k.S;
+        var nb = new int[6]; var nbTop = new float[6];
+        for (int e = 0; e < 6; e++) { var (nx, ny) = MapRender.hexNeighbor(tx, ty, e); nb[e] = idx(s, nx, ny); nbTop[e] = c.Top(nb[e]); }
+        g = new Rng(i % s.w, i / s.w);
+        keep.Clear();
+        k.Fog = false; k.Burnt = false; fog = false;
+
+        if (!c.Known(i))
+        {
+            // the unknown: a dark slab, and cloud banked up where it meets known land
+            bool edge = false; foreach (int n in nb) if (c.Known(n)) edge = true;
+            Body(p, CloudY, ((tx + ty) & 1) != 0 ? cloudA : cloudB, Hex("#141f24"), Hex("#10191d"), nbTop, 0.06f);
+            if (edge)
+            {
+                pt = p + V(0, CloudY, 0);
+                for (int e = 0; e < 6; e++)
+                {
+                    if (!c.Known(nb[e])) continue;
+                    for (int q = 0; q < 2; q++)
+                    {
+                        var at = pt + Mid[e] * g.R(0.55f, 0.95f) + (Cnr[MapRender.EDGE[e][0]] - Cnr[MapRender.EDGE[e][1]]) * g.R(-0.4f, 0.4f);
+                        AddProp(Prop.Cloud, at + V(0, g.R(0.0f, 0.1f), 0), g.R(0.4f, 0.62f), null, g.R(0.55f, 0.8f));
+                    }
+                }
+                AddProp(Prop.Cloud, pt + V(g.R(-0.2f, 0.2f), 0, g.R(-0.2f, 0.2f)), g.R(0.5f, 0.7f), null, 0.6f);
+            }
+            return;
+        }
+
+        var t = s.tiles[i];
+        fog = !c.Seen(i);
+        k.Fog = fog; fogMul = fog ? new Color(0.5f, 0.54f, 0.6f) : Colors.White;
+        bool veiled = c.Veiled(i);
+        float y = TopY(t);
+        pt = p + V(0, y, 0);
+        var city = c.CityShown(i);
+        int? owner = c.OwnerAt(i);
+
+        if (Wet(t)) { Water(t, i, p, nb, nbTop, owner, veiled); k.Fog = false; return; }
+
+        bool coastal = false; foreach (int n in nb) if (Wet(s.tiles[n]) && c.Known(n)) coastal = true;
+        bool forest = t.feature == "forest", marsh = t.feature == "marsh", mountain = t.terrain == "mountain";
+        Color top = TopColor(t);
+        if (forest && t.terrain != "tundra" && t.terrain != "desert") top = Pal.Forest;
+        if (t.hills && !mountain) top = HillColor(t);
+        if (marsh) top = Pal.Marsh;
+        Color side = coastal ? Pal.Dk(Pal.Sand, 0.92f) : Pal.Dk(top, 0.8f);
+        Color soil = t.terrain == "desert" ? Hex("#c9a56a") : t.terrain == "tundra" ? Hex("#8d8f96") : mountain ? Pal.RockD : Pal.Soil;
+        Body(p, y, top, side, soil, nbTop);
+
+        // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here
+        bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.ruin || t.lair;
+        keep.Add((pt, built ? 0.74f : 0.4f));
+        bool resource = t.resource != null && c.v.lens.resources && resourceVisible(s, c.v.player, t);
+        if (resource) keep.Add((pt + ResourceAt, 0.3f));
+        if (t.river) Links(tx, ty, i, true, y, nb, nbTop);
+        if (t.road) Links(tx, ty, i, false, y, nb, nbTop);
+        if (t.river && t.road && city == null) Bridge(tx, ty, i, nb);
+
+        if (city == null) Scatter(t, i, built, forest, marsh, mountain);
+        if (owner != null && c.v.lens.borders) Border(i, p, y, nb, owner.Value, false);
+
+        if (city == null)
+        {
+            if (!veiled && t.quarter != null && owner != null) Quarter(t, owner.Value);
+            else if (!veiled && t.improvement != null) Improvement(t, i, owner);
+            if (t.ruin) Ruin(); else if (t.lair) Lair();
+            if (resource) Resource(t.resource!, false);
+        }
+        k.Fog = false; k.Burnt = false;
+    }
+
+    /// Where on a tile its resource is shown: toward the north-east corner, clear of the middle.
+    public static readonly Vector3 ResourceAt = new Vector3(0.5f, 0, -0.46f);
+
+    void Water(Tile t, int i, Vector3 p, int[] nb, float[] nbTop, int? owner, bool veiled)
+    {
+        var m = k.S;
+        bool deep = t.terrain == "ocean"; float bed = deep ? -0.62f : -0.36f;
+        var bedTop = new float[6]; for (int e = 0; e < 6; e++) bedTop[e] = c.Known(nb[e]) && Wet(s.tiles[nb[e]]) ? (s.tiles[nb[e]].terrain == "ocean" ? -0.62f : -0.36f) : 0;
+        Body(p, bed, deep ? Pal.Deep : Pal.Sand, deep ? Pal.Dk(Pal.Deep, 0.85f) : Pal.Dk(Pal.Sand, 0.85f), Pal.SoilD, bedTop);
+        var wc = deep ? new Color(0.16f, 0.5f, 0.8f, 0.84f) : new Color(0.22f, 0.74f, 0.86f, 0.74f);
+        var wp = p + V(0, WaterY, 0); var below = wp - V(0, 1, 0);
+        for (int n = 0; n < 6; n++)
+        {
+            Vector3 e0 = Cnr[n], e1 = Cnr[(n + 1) % 6];
+            k.W.Tri(wp, wp + e0, wp + e1, wc, below);
+            int e = SideOf[n];
+            if (!c.Known(nb[e])) continue;
+            if (!Wet(s.tiles[nb[e]]))
+            {
+                // surf along the shore
+                m.Quad(wp + e0 * 0.99f + V(0, 0.008f, 0), wp + e1 * 0.99f + V(0, 0.008f, 0), wp + e1 * 0.9f + V(0, 0.008f, 0), wp + e0 * 0.9f + V(0, 0.008f, 0), Hex("#f2fbff"), below);
+                k.W.Quad(wp + e0 * 0.9f + V(0, 0.006f, 0), wp + e1 * 0.9f + V(0, 0.006f, 0), wp + e1 * 0.78f + V(0, 0.006f, 0), wp + e0 * 0.78f + V(0, 0.006f, 0), new Color(1, 1, 1, 0.35f), below);
+            }
+        }
+        // a few ripples, clear of the middle
+        for (int q = 0; q < 3; q++)
+        {
+            var at = wp + V(g.R(-0.7f, 0.7f), 0.006f, g.R(-0.7f, 0.7f)); float l = g.R(0.15f, 0.3f);
+            if (at.DistanceTo(wp) < 0.5f) continue;
+            k.W.Quad(at + V(-l, 0, -0.012f), at + V(l, 0, -0.012f), at + V(l, 0, 0.012f), at + V(-l, 0, 0.012f), new Color(1, 1, 1, deep ? 0.3f : 0.45f), below);
+        }
+        pt = wp;
+        bool built = !veiled && (t.improvement != null || t.quarter != null);
+        if (!deep && !built && t.resource == null && g.F() < 0.14f)
+        {
+            var at = p + V(g.R(-0.5f, 0.5f), WaterY - 0.09f, g.R(-0.6f, -0.3f));
+            m.Blob(at + V(0, 0.06f, 0), V(0.17f, 0.11f, 0.14f), Pal.Rock.Lerp(Pal.RockD, g.F()), 5, 3, 0.28f, g.I(9999));
+            m.Blob(at + V(0.2f, 0.04f, 0.08f), V(0.1f, 0.07f, 0.08f), Pal.RockD, 5, 3, 0.28f, g.I(9999));
+        }
+        if (owner != null && c.v.lens.borders) Border(i, p, WaterY, nb, owner.Value, true);
+        if (!veiled && t.quarter != null && owner != null) Quarter(t, owner.Value);
+        else if (!veiled && t.improvement != null) Improvement(t, i, owner);
+        if (t.resource != null && c.v.lens.resources && resourceVisible(s, c.v.player, t)) Resource(t.resource, true);
+    }
+
+    void Scatter(Tile t, int i, bool built, bool forest, bool marsh, bool mountain)
+    {
+        var m = k.S;
+        if (mountain)
+        {
+            bool cold = false; foreach (int n in neighbors(s, i)) if (s.tiles[n].terrain == "tundra") cold = true;
+            var bc = cold ? Hex("#8a8f98") : Hex("#8a8272");
+            Peak(pt + V(g.R(-0.1f, 0.1f), -0.02f, -0.12f), 0.72f, g.R(1.35f, 1.8f), true, bc);
+            Peak(pt + V(-0.48f, -0.02f, 0.36f), 0.42f, g.R(0.7f, 1.0f), cold || g.F() < 0.4f, bc);
+            Peak(pt + V(0.5f, -0.02f, 0.3f), 0.4f, g.R(0.6f, 0.9f), cold, bc);
+            for (int q = 0; q < 2; q++) AddProp(Prop.Rock, pt + V(g.R(-0.7f, 0.7f), 0, g.R(0.55f, 0.8f)), g.R(0.08f, 0.15f));
+            return;
+        }
+        if (t.hills)
+        {
+            var hc = HillColor(t);
+            for (int q = 0; q < 3; q++)
+            {
+                float a = q * 2.1f + g.R(0, 1); float rr = built ? 0.78f : q == 0 ? 0.52f : 0.62f; var at = pt + V(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr * 0.9f);
+                float sz = built ? 0.26f : q == 0 ? 0.46f : 0.36f;
+                if (!Clear(at, sz * 0.35f)) continue;
+                m.Blob(at, V(sz, sz * 0.5f, sz * 0.9f), hc, 7, 3, 0.12f, g.I(99), Pal.Lt(hc, 0.14f), true);
+                if (g.F() < 0.5f) AddProp(Prop.Rock, at + V(sz * 0.5f, sz * 0.2f, sz * 0.3f), 0.1f);
+            }
+        }
+        int trees = 0;
+        if (forest)
+        {
+            int want = built ? 5 : 9; var placed = new List<Vector3>();
+            for (int q = 0; q < want * 5 && placed.Count < want; q++)
+            {
+                var sp = Spot(0.42f, 0.92f, 0.12f); if (!sp.HasValue) continue;
+                // a glade at the front of the tile, so that whoever stands in the wood can be seen
+                var rel = sp.Value - pt; if (rel.Z > -0.05f && Mathf.Abs(rel.X) < 0.5f) continue;
+                bool near = false; foreach (var o in placed) if (o.DistanceTo(sp.Value) < 0.3f) near = true;
+                if (near) continue;
+                placed.Add(sp.Value);
+                float f = g.F();
+                if (t.terrain == "tundra") AddProp(Prop.ConiferSnow, sp.Value, g.R(0.6f, 0.9f));
+                else if (f < 0.55f) AddProp(Prop.Conifer, sp.Value, g.R(0.62f, 0.95f), Leaf(0.1f));
+                else AddProp(Prop.Broadleaf, sp.Value, g.R(0.55f, 0.75f), f > 0.93f ? new Color(1.5f, 0.95f, 0.5f) : Leaf(0.14f));
+            }
+            trees = placed.Count;
+        }
+        switch (t.terrain)
+        {
+            case "grassland":
+            case "plains":
+            {
+                var tc = marsh ? Hex("#5f8f4a") : t.terrain == "grassland" ? Hex("#6fae45") : Hex("#d9c856");
+                for (int q = 0; q < (forest ? 3 : 7); q++) { var sp = Spot(0, 0.86f, 0.03f); if (sp.HasValue) AddProp(Prop.Tuft, sp.Value, g.R(1f, 1.6f), tc); }
+                if (!forest && !marsh && !built && g.F() < 0.42f)
+                {
+                    var sp = Spot(0.5f, 0.82f, 0.14f);
+                    if (sp.HasValue) { if (t.terrain == "grassland") AddProp(Prop.Broadleaf, sp.Value, g.R(0.45f, 0.6f), g.F() < 0.2f ? new Color(1.5f, 0.95f, 0.5f) : Leaf(0.14f)); else m.Blob(sp.Value + V(0, 0.05f, 0), V(0.12f, 0.09f, 0.11f), Hex("#a9b84e"), 5, 3, 0.2f, g.I(99)); }
+                }
+                if (g.F() < 0.4f) { var sp = Spot(0.45f, 0.82f, 0.08f); if (sp.HasValue) AddProp(Prop.Rock, sp.Value, g.R(0.06f, 0.11f)); }
+                if (t.terrain == "plains" && !forest && !marsh && !t.hills) for (int q = 0; q < 2; q++) { var sp = Spot(0.3f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(0.3f, 0.03f, 0.2f), Pal.Lt(Pal.Plains, 0.12f), 6, 2, 0.2f, g.I(99), null, true); }
+                break;
+            }
+            case "desert":
+            {
+                if (!t.hills) for (int q = 0; q < 3; q++) { var sp = Spot(0.3f, 0.72f, 0.22f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.3f, 0.48f), g.R(0.06f, 0.1f), g.R(0.2f, 0.3f)), Pal.Lt(Pal.Desert, 0.18f), 7, 2, 0.15f, g.I(99), Pal.Lt(Pal.Desert, 0.3f), true); }
+                for (int q = 0; q < 2; q++)
+                {
+                    var sp = Spot(0.45f, 0.82f, 0.1f); if (!sp.HasValue) continue;
+                    if (g.F() < 0.55f) AddProp(Prop.Cactus, sp.Value, g.R(0.8f, 1.2f)); else AddProp(Prop.Rock, sp.Value, g.R(0.1f, 0.17f), new Color(1.35f, 1.05f, 0.75f));
+                }
+                break;
+            }
+            case "tundra":
+            {
+                for (int q = 0; q < 3; q++) { var sp = Spot(0.2f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.2f, 0.4f), 0.05f, g.R(0.15f, 0.3f)), Pal.Snow, 6, 2, 0.2f, g.I(99), null, true); }
+                if (!forest && !built) for (int q = 0; q < 2; q++) { var sp = Spot(0.5f, 0.82f, 0.12f); if (sp.HasValue) { if (g.F() < 0.35f) AddProp(Prop.ConiferSnow, sp.Value, g.R(0.45f, 0.7f)); else AddProp(Prop.Rock, sp.Value, g.R(0.1f, 0.16f), new Color(1.05f, 1.1f, 1.2f)); } }
+                for (int q = 0; q < 4; q++) { var sp = Spot(0, 0.85f, 0.03f); if (sp.HasValue) AddProp(Prop.Tuft, sp.Value, 1.2f, Hex("#a8b08a")); }
+                break;
+            }
+        }
+        if (marsh)
+        {
+            // pools and reeds
+            for (int q = 0; q < 3; q++)
+            {
+                var sp = Spot(0.3f, 0.75f, 0.2f); if (!sp.HasValue) continue;
+                float r = g.R(0.2f, 0.34f);
+                m.Disc(sp.Value + V(0, 0.008f, 0), r * 1.2f, 7, Hex("#4f7a4e"), g.R(0, 3), 0.75f);
+                m.Disc(sp.Value + V(0, 0.014f, 0), r, 7, Hex("#3f8fa0"), g.R(0, 3), 0.72f);
+                k.G.Disc(sp.Value + V(r * 0.2f, 0.018f, -r * 0.1f), r * 0.3f, 5, Hex("#6fb4c4"), 0, 0.5f);
+                for (int z = 0; z < 3; z++) AddProp(Prop.Reed, sp.Value + V(g.R(-1, 1) * r, 0, g.R(-1, 1) * r * 0.7f), g.R(0.8f, 1.3f));
+            }
+        }
+    }
+    Color Leaf(float spread) { float f = g.R(-spread, spread); return new Color(1 + f, 1 + f * 0.5f, 1 - f); }
+
+    void Peak(Vector3 b, float r, float h, bool snowCap, Color baseCol)
+    {
+        var m = k.S;
+        int n = 7; float[] fy = { 0, 0.36f, 0.68f }; float[] fr = { 1, 0.66f, 0.34f };
+        var apexOff = V(g.R(-0.12f, 0.12f) * r, 0, g.R(-0.12f, 0.12f) * r);
+        var rings = new Vector3[3, n];
+        for (int a = 0; a < 3; a++) for (int j = 0; j < n; j++)
+        {
+            float an = Mathf.Tau * (j + 0.5f * a) / n + g.R(-0.12f, 0.12f); float rr = r * fr[a] * g.R(0.82f, 1.15f);
+            rings[a, j] = b + apexOff * fy[a] + V(Mathf.Cos(an) * rr, h * fy[a] * g.R(0.9f, 1.1f), Mathf.Sin(an) * rr);
+        }
+        var apex = b + apexOff + V(0, h, 0); var o = b + V(0, h * 0.3f, 0);
+        Color c0 = baseCol, c1 = Pal.Rock, c2 = snowCap ? Pal.Snow : Pal.Lt(Pal.Rock, 0.2f);
+        for (int j = 0; j < n; j++)
+        {
+            int j2 = (j + 1) % n;
+            m.Tri(rings[0, j], rings[0, j2], rings[1, j], c0, o); m.Tri(rings[0, j2], rings[1, j2], rings[1, j], c0.Lerp(c1, 0.5f), o);
+            m.Tri(rings[1, j], rings[1, j2], rings[2, j], c1, o); m.Tri(rings[1, j2], rings[2, j2], rings[2, j], snowCap && g.F() < 0.45f ? c2 : c1, o);
+            m.Tri(rings[2, j], rings[2, j2], apex, c2, o);
+        }
+    }
+
+    // ---------- rivers and roads: the same links between tiles as the 2D map draws ----------
+
+    /// The sides a river or road leaves a tile by (MapRender.draw's `link`), and whether it stands alone.
+    List<int> LinkSides(int tx, int ty, int[] nb, bool river, out bool lone)
+    {
+        Func<Tile, bool> flag = river ? (q) => q.river : (q) => q.road;
+        var list = new List<int>();
+        bool linked = false, mouth = false; int ends = 0;
+        for (int e = 0; e < 6; e++) if (flag(s.tiles[nb[e]])) ends++;
+        for (int e = 0; e < 6; e++)
+        {
+            var nt = s.tiles[nb[e]];
+            if (flag(nt)) { linked = true; if (MapRender.spareLink(s, tx, ty, e, flag)) continue; }
+            else if (river ? !Wet(nt) || mouth || ends > 1 : !c.cityAt.ContainsKey(nb[e])) continue;
+            else if (river) mouth = true;
+            linked = true;
+            list.Add(e);
+        }
+        lone = !linked;
+        return list;
+    }
+    /// Where a river or road passes through the middle of a tile: a little off centre, so lines wander.
+    Vector3 Hub(int i, bool river) => V((MB.Hash(i, 3, river ? 1 : 2) - 0.5f) * (river ? 0.5f : 0.3f), 0, (MB.Hash(i, 7, river ? 1 : 2) - 0.5f) * (river ? 0.5f : 0.3f));
+
+    void Links(int tx, int ty, int i, bool river, float y, int[] nb, float[] nbTop)
+    {
+        var m = k.S;
+        var sides = LinkSides(tx, ty, nb, river, out bool lone);
+        var hub = pt + Hub(i, river);
+        Color bank = Hex("#cfc07a"), water = Pal.River, core = Pal.Lt(Pal.River, 0.25f);
+        if (sides.Count == 0)
+        {
+            if (!lone) return;
+            if (river) { m.Disc(hub + V(0, 0.008f, 0), 0.4f, 8, bank, 0.3f, 0.8f); m.Disc(hub + V(0, 0.016f, 0), 0.3f, 8, water, 0.3f, 0.8f); m.Disc(hub + V(0.05f, 0.022f, 0), 0.12f, 6, core, 0.3f, 0.8f); }
+            else { var a = hub + V(-0.4f, 0, 0.13f); var b = hub + V(0.4f, 0, -0.13f); Lay(new List<Vector3> { a, hub, b }, (b - a).Normalized(), (b - a).Normalized(), false, y); }
+            keep.Add((hub, 0.42f));
+            return;
+        }
+        // where the line crosses each side: the height both tiles agree on, and past a river's mouth the drop to the sea
+        Vector3 End(int e, out Vector3 tangent, out bool toSea)
+        {
+            tangent = Mid[e];
+            var nt = s.tiles[nb[e]];
+            toSea = river && Wet(nt);
+            float ey = toSea ? y : Math.Max(y, Wet(nt) ? y : nbTop[e]);
+            return V(pt.X, ey, pt.Z) + Mid[e];
+        }
+        if (sides.Count == 2)
+        {
+            var a = End(sides[0], out var ta, out bool seaA); var b = End(sides[1], out var tb, out bool seaB);
+            var path = new List<Vector3>();
+            if (seaA) path.Add(V(a.X, WaterY + 0.004f, a.Z) + ta * 0.2f);
+            int n = 10;
+            for (int q = 0; q <= n; q++)
+            {
+                float u = q / (float)n, w = 1 - u;
+                var at = a * (w * w) + hub * (2 * w * u) + b * (u * u);
+                float ramp = u < 0.3f ? 1 - u / 0.3f : u > 0.7f ? (u - 0.7f) / 0.3f : 0; ramp = ramp * ramp * (3 - 2 * ramp);
+                at.Y = Mathf.Lerp(y, u < 0.5f ? a.Y : b.Y, ramp);
+                path.Add(at);
+            }
+            if (seaB) path.Add(V(b.X, WaterY + 0.004f, b.Z) + tb * 0.2f);
+            Lay(path, -ta, tb, river, y);
+        }
+        else
+        {
+            foreach (int e in sides)
+            {
+                var a = End(e, out var ta, out bool sea);
+                var path = new List<Vector3>();
+                int n = 5;
+                for (int q = 0; q <= n; q++)
+                {
+                    float u = q / (float)n;
+                    var at = hub.Lerp(a, u);
+                    float ramp = u > 0.4f ? (u - 0.4f) / 0.6f : 0; ramp = ramp * ramp * (3 - 2 * ramp);
+                    at.Y = Mathf.Lerp(y, a.Y, ramp);
+                    path.Add(at);
+                }
+                if (sea) path.Add(V(a.X, WaterY + 0.004f, a.Z) + ta * 0.2f);
+                var dir = (a - hub); dir.Y = 0; dir = dir.Normalized();
+                Lay(path, dir, ta, river, y);
+            }
+            // the meeting place (or a spring, or a road's end)
+            if (river) { float r = sides.Count == 1 ? 0.3f : 0.2f; m.Disc(hub + V(0, 0.008f, 0), r + 0.09f, 8, bank, 0.3f); m.Disc(hub + V(0, 0.016f, 0), r, 8, water, 0.3f); m.Disc(hub + V(0, 0.022f, 0), r * 0.4f, 6, core, 0.3f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
+            else { m.Disc(hub + V(0, 0.026f, 0), 0.19f, 8, Pal.RoadD, 0.3f); m.Disc(hub + V(0, 0.032f, 0), 0.14f, 8, Pal.Road, 0.3f); }
+            keep.Add((hub, 0.3f));
+        }
+    }
+    /// Lays a river or a road along a path (points on the ground, already at their heights).
+    void Lay(List<Vector3> path, Vector3 t0, Vector3 t1, bool river, float tileY)
+    {
+        var m = k.S;
+        if (river)
+        {
+            Ribbon(m, path, t0, t1, 0.52f, 0.008f, Hex("#cfc07a"), tileY);
+            Ribbon(m, path, t0, t1, 0.36f, 0.016f, Pal.River, float.NaN);
+            Ribbon(m, path, t0, t1, 0.14f, 0.022f, Pal.Lt(Pal.River, 0.25f), float.NaN);
+        }
+        else
+        {
+            Ribbon(m, path, t0, t1, 0.34f, 0.026f, Pal.RoadD, tileY);
+            Ribbon(m, path, t0, t1, 0.23f, 0.032f, Pal.Road, float.NaN);
+        }
+        for (int q = 0; q < path.Count; q += 2) keep.Add((path[q], river ? 0.3f : 0.22f));
+    }
+    static void Ribbon(MB m, List<Vector3> pts, Vector3 t0, Vector3 t1, float w, float lift, Color col, float skirtTo)
+    {
+        Vector3 pl = default, pr = default;
+        for (int q = 0; q < pts.Count; q++)
+        {
+            Vector3 t = q == 0 ? t0 : q == pts.Count - 1 ? t1 : pts[q + 1] - pts[q - 1];
+            t.Y = 0; t = t.Normalized();
+            var nrm = new Vector3(-t.Z, 0, t.X);
+            var l = pts[q] + nrm * w / 2 + new Vector3(0, lift, 0); var r = pts[q] - nrm * w / 2 + new Vector3(0, lift, 0);
+            if (q > 0)
+            {
+                m.Quad(pl, pr, r, l, col, (pl + r) / 2 + new Vector3(0, -1, 0));
+                if (!float.IsNaN(skirtTo) && (pts[q].Y > skirtTo + 0.02f || pts[q - 1].Y > skirtTo + 0.02f))
+                {
+                    // an embankment where the line climbs to higher ground
+                    var mid = (pl + pr + l + r) / 4; var dk = Pal.Dk(col, 0.8f);
+                    m.Quad(pl, l, new Vector3(l.X, skirtTo, l.Z), new Vector3(pl.X, skirtTo, pl.Z), dk, mid);
+                    m.Quad(pr, r, new Vector3(r.X, skirtTo, r.Z), new Vector3(pr.X, skirtTo, pr.Z), dk, mid);
+                }
+            }
+            pl = l; pr = r;
+        }
+    }
+    void Bridge(int tx, int ty, int i, int[] nb)
+    {
+        var roads = LinkSides(tx, ty, nb, false, out _);
+        var rivers = LinkSides(tx, ty, nb, true, out _);
+        if (roads.Count == 0 || rivers.Count == 0) return;
+        var hubR = pt + Hub(i, false);
+        var d = Mid[roads[0]];
+        float yaw = Mathf.RadToDeg(Mathf.Atan2(-d.Z, d.X));
+        var at = pt + Hub(i, true);
+        // the bridge sits where the road meets the river: on the road's line, nearest the river's middle
+        var along = hubR + d * Mathf.Clamp((at - hubR).Dot(d), -0.2f, 0.5f);
+        using var scope = k.At(along, yaw, 0.62f); var m = k.S;
+        m.Box(V(0, 0.1f, 0), V(0.5f, 0.05f, 0.42f), Pal.Stone);
+        foreach (float sx in new[] { -1f, 1f })
+        {
+            var o = V(sx * 0.4f, -0.2f, 0);
+            m.Quad(V(sx * 0.25f, 0.125f, -0.21f), V(sx * 0.25f, 0.125f, 0.21f), V(sx * 0.66f, 0.04f, 0.21f), V(sx * 0.66f, 0.04f, -0.21f), Pal.Stone, o);
+            foreach (float sz in new[] { -1f, 1f })
+            {
+                m.Quad(V(sx * 0.25f, 0.125f, sz * 0.21f), V(sx * 0.66f, 0.04f, sz * 0.21f), V(sx * 0.66f, 0.0f, sz * 0.21f), V(sx * 0.25f, 0.0f, sz * 0.21f), Pal.StoneD, o);
+                m.Rod(V(sx * 0.25f, 0.19f, sz * 0.23f), V(sx * 0.62f, 0.1f, sz * 0.23f), 0.03f, Pal.StoneD);
+                m.BoxB(V(sx * 0.64f, 0.0f, sz * 0.23f), V(0.08f, 0.17f, 0.08f), Pal.Stone);
+            }
+        }
+        foreach (float sz in new[] { -1f, 1f }) m.Box(V(0, 0.17f, sz * 0.23f), V(0.52f, 0.08f, 0.06f), Pal.StoneD);
+    }
+
+    // ---------- borders ----------
+
+    /// A lit strip along every side that faces other land than the owner's.
+    void Border(int i, Vector3 p, float y, int[] nb, int owner, bool wet)
+    {
+        var col = Pal.Team(c.ColorOf(owner));
+        var lite = Pal.Lt(col, 0.25f);
+        for (int e = 0; e < 6; e++)
+        {
+            if (c.OwnerAt(nb[e]) == owner) continue;
+            Vector3 a = Cnr[MapRender.EDGE[e][0]], b = Cnr[MapRender.EDGE[e][1]];
+            float f0 = 0.93f, f1 = 0.84f, f2 = 0.8f, h = y + (wet ? 0.02f : 0.036f);
+            var o = p + V(0, y - 1, 0);
+            k.G.Quad(p + a * f0 + V(0, h, 0), p + b * f0 + V(0, h, 0), p + b * f1 + V(0, h, 0), p + a * f1 + V(0, h, 0), lite, o);
+            k.S.Quad(p + a * f1 + V(0, h, 0), p + b * f1 + V(0, h, 0), p + b * f2 + V(0, h, 0), p + a * f2 + V(0, h, 0), Pal.Dk(col, 0.8f), o);
+        }
+    }
+}

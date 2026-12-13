@@ -137,7 +137,7 @@ public partial class TestDriver : Node
                     if (spots == null || spots.Count == 0) { result = "no spots"; break; }
                     int i = spots.Keys.Last(); var at = TilePoint(i % s.w, i / s.w, 2, 0.5);
                     var hit = screen.Map.TileAt(at);
-                    Click(screen.Map.GetGlobalTransformWithCanvas() * at);
+                    Click(screen.Map.Node.GetGlobalTransformWithCanvas() * at);
                     result = $"{(hit == (i % s.w, i / s.w) ? "OK" : "WRONG")}: spot {i % s.w},{i / s.w} of [{string.Join(" ", spots.Keys.Select((k) => $"{k % s.w},{k / s.w}"))}]; point {at} is tile {hit}; tile now holds {s.tiles[i].quarter ?? "nothing"}; queue [{string.Join(" | ", s.cities.Where((c) => c.owner == me).Select((c) => string.Join(",", c.queue.Select((q) => $"{q.id}@{q.x},{q.y}"))))}]";
                     break;
                 }
@@ -183,7 +183,7 @@ public partial class TestDriver : Node
                     var at = TilePoint(tx, ty, q.Length > 2 ? int.Parse(q[1]) : -1, q.Length > 2 ? double.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture) : 0);
                     var hit = screen.Map.TileAt(at);
                     int fx = u.x, fy = u.y;
-                    Click(screen.Map.GetGlobalTransformWithCanvas() * at);
+                    Click(screen.Map.Node.GetGlobalTransformWithCanvas() * at);
                     bool ok = hit == (tx, ty) && (!lit || (u.x == tx && u.y == ty));
                     result = $"{(ok ? "OK" : "WRONG")}: from {fx},{fy} neighbour {q[0]} is {tx},{ty} ({(lit ? "lit" : "not lit")}); point {at} is tile {hit}; unit now at {u.x},{u.y}";
                     break;
@@ -192,11 +192,11 @@ public partial class TestDriver : Node
                 {
                     // every tile, at its centre and most of the way to each corner, is the tile the map picks there; and the tiles drawn
                     // around a tile are the ones the rules call its neighbours
-                    var map = screen.Map; int bad = 0, n = 0, badN = 0;
+                    var map = screen.Map; int bad = 0, n = 0, badN = 0, flat = 0;
                     double z = map.View.cam.zoom;
                     for (int ty = 0; ty < s.h; ty++) for (int tx = 0; tx < s.w; tx++)
                     {
-                        for (int c = -1; c < 6; c++) { n++; if (map.TileAt(TilePoint(tx, ty, c, 0.9)) != (tx, ty)) { bad++; if (bad < 5) result += $"[{tx},{ty} corner {c}] "; } }
+                        for (int c = -1; c < 6; c++) { n++; var got = map.TileAt(TilePoint(tx, ty, c, 0.9)); if (got != (tx, ty)) { bad++; var gt = s.tiles[Engine.idx(s, got.x, got.y)]; if (!(gt.hills || gt.terrain == "mountain")) flat++; if (bad < 5) result += $"[{tx},{ty} corner {c}] "; } }
                         var near = Engine.neighbors(s, Engine.idx(s, tx, ty));
                         var a = map.TileToScreen(tx, ty);
                         for (int k = 0; k < 6; k++)
@@ -208,7 +208,48 @@ public partial class TestDriver : Node
                             if (Math.Abs(Math.Sqrt((c1.x - c0.x) * (c1.x - c0.x) + (c1.y - c0.y) * (c1.y - c0.y)) - MapRender.TILE) > 1e-6) badN++;
                         }
                     }
-                    result += $"{n - bad} of {n} points pick their tile; {badN} neighbour mismatches; zoom {z:F2}, camera {map.View.cam.x:F0},{map.View.cam.y:F0}";
+                    result += $"{n - bad} of {n} points pick their tile ({bad - flat} of the rest pick a hill or mountain standing in front, {flat} something else); {badN} neighbour mismatches; zoom {z:F2}, camera {map.View.cam.x:F0},{map.View.cam.y:F0}";
+                    break;
+                }
+                case "pick3":
+                {
+                    // as pick, for a map with a horizon: the camera goes over the whole world, and each tile is tried where it is on screen
+                    var map = screen.Map; int bad = 0, n = 0, flat = 0; var tried = new HashSet<int>();
+                    double cx0 = map.View.cam.x, cy0 = map.View.cam.y;
+                    var rect = new Rect2(Vector2.Zero, map.Node.Size).Grow(-20);
+                    for (int cy = 0; cy < s.h; cy += 3) for (int cx = 0; cx < s.w; cx += 5)
+                    {
+                        map.CenterOn(cx, cy);
+                        for (int dy = -5; dy <= 5; dy++) for (int dx = -7; dx <= 7; dx++)
+                        {
+                            int i = Engine.idx(s, cx + dx, cy + dy), tx = i % s.w, ty = i / s.w;
+                            for (int c = -1; c < 6; c++)
+                            {
+                                var at = TilePoint(tx, ty, c, 0.9); if (!rect.HasPoint(at)) continue;
+                                n++; tried.Add(i); var got = map.TileAt(at);
+                                if (got == (tx, ty)) continue;
+                                bad++; var gt = s.tiles[Engine.idx(s, got.x, got.y)];
+                                if (Map3D.Hex3.TopY(gt) <= Map3D.Hex3.TopY(s.tiles[i]) && !gt.hills) { flat++; if (flat < 5) result += $"[{tx},{ty} {s.tiles[i].terrain}{(s.tiles[i].hills ? "+hills" : "")} corner {c} picks {got} {gt.terrain}] "; }
+                            }
+                        }
+                    }
+                    map.View.cam.x = cx0; map.View.cam.y = cy0; map.Repaint();
+                    result += $"{n - bad} of {n} points on screen pick their tile, over {tried.Count} of {s.tiles.Count} tiles ({bad - flat} of the rest pick higher ground standing in front, {flat} something else); zoom {map.View.cam.zoom:F2}";
+                    break;
+                }
+                case "clicktile":
+                {
+                    // a real click where a tile is drawn; "city", "unit" or "open" for the capital, the player's first unit in the open, an empty tile beside it
+                    int tx, ty;
+                    var open = s.units.FirstOrDefault((e) => e.owner == me && s.tiles[Engine.idx(s, e.x, e.y)].city == null);
+                    if (arg == "city") { var c = s.cities.First((e) => e.owner == me); tx = c.x; ty = c.y; }
+                    else if (arg == "unit" && open != null) { tx = open.x; ty = open.y; }
+                    else if (arg == "open" && open != null) { int nb = Engine.neighbors(s, Engine.idx(s, open.x, open.y)).First((i) => s.tiles[i].city == null && !s.units.Any((e) => e.x == i % s.w && e.y == i / s.w)); tx = nb % s.w; ty = nb / s.w; }
+                    else { var q = arg.Split(','); tx = int.Parse(q[0]); ty = int.Parse(q[1]); }
+                    screen.Map.CenterOn(tx, ty);
+                    var at = TilePoint(tx, ty, -1, 0);
+                    Click(screen.Map.Node.GetGlobalTransformWithCanvas() * at);
+                    result = $"{tx},{ty}: {Sel()}";
                     break;
                 }
                 case "blob":
@@ -238,6 +279,131 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "dump": System.IO.File.WriteAllText(arg, Meridian.Core.Json.Text(s)); break;
+                case "map": screen.UseMap3D(arg != "2d"); main.SetMap3D(arg != "2d"); result = $"{screen.Map.GetType().Name}, camera {screen.Map.View.cam.x:F0},{screen.Map.View.cam.y:F0} zoom {screen.Map.View.cam.zoom:F2}, {Sel()}"; break;
+                case "rot": (screen.Map as Map3D.Map3DView)?.Rotate(int.Parse(arg)); break;
+                case "pitch": if (screen.Map is Map3D.Map3DView m3) { m3.PitchOverride = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); m3.Repaint(); } break;
+                case "dark": s.dark.arrives = s.turn; result = "the Citadel rises at the next turn"; break;
+                case "stats": result = screen.Map.Stats; break;
+                case "parade":
+                {
+                    // for looking at the figures: one unit of every kind round a tile, the viewer's and a rival's by turns; ships and two
+                    // embarked units on the water nearby (changes the match)
+                    var q = arg.Split(','); int x0 = int.Parse(q[0]), y0 = int.Parse(q[1]);
+                    var land = new Queue<string>(Engine.UNITS.Keys.Where((k) => Engine.UNITS[k].cls != "naval"));
+                    var sea = new Queue<string>(Engine.UNITS.Keys.Where((k) => Engine.UNITS[k].cls == "naval").Concat(new[] { "warrior", "settler", "horseman" }));
+                    int n = 0, rival = (me + 1) % s.players.Count;
+                    var tiles = Enumerable.Range(0, s.tiles.Count).Select((i) => (i, d: Engine.dist(s, x0, y0, i % s.w, i / s.w))).Where((e) => e.d <= 5).OrderBy((e) => e.d).ThenBy((e) => e.i);
+                    foreach (var (i, d) in tiles)
+                    {
+                        var t = s.tiles[i]; int tx = i % s.w, ty = i / s.w;
+                        if (t.city != null || t.terrain == "mountain" || s.units.Any((e) => e.x == tx && e.y == ty)) continue;
+                        bool wet = t.terrain == "ocean" || t.terrain == "coast";
+                        var from = wet ? sea : land;
+                        if (from.Count == 0) continue;
+                        string type = from.Dequeue();
+                        var nu = Engine.makeUnit(s, n++ % 3 == 2 ? rival : me, type, tx, ty);
+                        if (wet && Engine.UNITS[type].cls != "naval") nu.embarked = true;
+                    }
+                    screen.Map.CenterOn(x0, y0); screen.refresh();
+                    result = $"{n} units placed; {land.Count + sea.Count} without a place";
+                    break;
+                }
+                case "foe":
+                {
+                    // raiders beside the player's first soldier in the open (changes the match), to look at targets and fights
+                    var mine = s.units.FirstOrDefault((x) => x.owner == me && !Engine.isCivilian(x) && s.tiles[Engine.idx(s, x.x, x.y)].city == null) ?? s.units.FirstOrDefault((x) => x.owner == me && !Engine.isCivilian(x));
+                    if (mine == null) { result = "no soldier"; break; }
+                    int made = 0;
+                    foreach (int nb in Engine.neighbors(s, Engine.idx(s, mine.x, mine.y)))
+                    {
+                        var t = s.tiles[nb]; int tx = nb % s.w, ty = nb / s.w;
+                        if (made >= (arg == "" ? 2 : int.Parse(arg)) || t.city != null || t.terrain == "mountain" || t.terrain == "ocean" || t.terrain == "coast" || s.units.Any((e) => e.x == tx && e.y == ty)) continue;
+                        var f = Engine.makeUnit(s, Engine.NEUTRAL, made == 0 ? "warrior" : "archer", tx, ty); f.roams = "raider"; f.hp = 70; made++;
+                    }
+                    screen.SelectUnit(mine.id); screen.refresh();
+                    result = $"{made} raiders beside the {mine.type} at {mine.x},{mine.y}; {screen.UnitTargets.Count} targets";
+                    break;
+                }
+                case "nbrs":
+                {
+                    // real clicks on each of the six neighbours, from a tile in an even row and from one in an odd row: the selected unit
+                    // is put back and rested before each (changes the match)
+                    var u = screen.Selected?.kind == "unit" ? Engine.unitById(s, screen.Selected.id) : null;
+                    if (u == null) { result = "no unit selected"; break; }
+                    bool open(int i) { var t = s.tiles[i]; return t.city == null && t.terrain != "mountain" && t.terrain != "ocean" && t.terrain != "coast" && !t.hills && t.feature == null && !s.units.Any((e) => e != u && e.x == i % s.w && e.y == i / s.w); }
+                    int okN = 0, n = 0;
+                    for (int parity = 0; parity < 2; parity++)
+                    {
+                        int origin = Enumerable.Range(0, s.tiles.Count).Where((i) => (i / s.w) % 2 == parity && open(i) && Engine.neighbors(s, i).All(open)).OrderBy((i) => Engine.dist(s, u.x, u.y, i % s.w, i / s.w)).DefaultIfEmpty(-1).First();
+                        if (origin < 0) { result += $"[no open tile in a row of parity {parity}] "; continue; }
+                        for (int k = 0; k < 6; k++)
+                        {
+                            u.x = origin % s.w; u.y = origin / s.w; u.moves = Engine.unitDef(s, u).move; u.embarked = false;
+                            screen.Map.CenterOn(u.x, u.y); screen.SelectUnit(u.id);
+                            int to = Engine.neighbors(s, origin)[k], tx = to % s.w, ty = to / s.w;
+                            var at = TilePoint(tx, ty, k % 2 == 0 ? -1 : k, 0.6);
+                            var hit = screen.Map.TileAt(at);
+                            Click(screen.Map.Node.GetGlobalTransformWithCanvas() * at);
+                            n++; bool ok = hit == (tx, ty) && u.x == tx && u.y == ty; if (ok) okN++;
+                            else result += $"[WRONG: from {origin % s.w},{origin / s.w} neighbour {k} is {tx},{ty}; point {at} picks {hit}; unit at {u.x},{u.y}] ";
+                        }
+                        result += $"row {origin / s.w} ({(parity == 0 ? "even" : "odd")}) from {origin % s.w},{origin / s.w}; ";
+                    }
+                    result = $"{(okN == n && n == 12 ? "OK" : "WRONG")}: {okN} of {n} neighbour clicks moved the unit there; " + result;
+                    break;
+                }
+                case "roads":
+                {
+                    // the computer players lay no roads: join each realm's cities with them, to look at roads (changes the match)
+                    int laid = 0;
+                    foreach (var grp in s.cities.Where((c) => c.owner >= 0).GroupBy((c) => c.owner))
+                    {
+                        var cs = grp.ToList();
+                        for (int k = 1; k < cs.Count; k++)
+                        {
+                            var b = cs[k]; var a = cs.Take(k).OrderBy((o) => Engine.dist(s, o.x, o.y, b.x, b.y)).First();
+                            int at = Engine.idx(s, a.x, a.y), goal = Engine.idx(s, b.x, b.y);
+                            for (int guard = 0; at != goal && guard < 40; guard++)
+                            {
+                                s.tiles[at].road = true; laid++;
+                                var next = Engine.neighbors(s, at).Where((i) => { var t = s.tiles[i]; return t.terrain != "ocean" && t.terrain != "coast" && t.terrain != "mountain"; })
+                                    .OrderBy((i) => Engine.dist(s, i % s.w, i / s.w, b.x, b.y)).ThenBy((i) => i).DefaultIfEmpty(-1).First();
+                                if (next < 0 || Engine.dist(s, next % s.w, next / s.w, b.x, b.y) >= Engine.dist(s, at % s.w, at / s.w, b.x, b.y)) break;
+                                at = next;
+                            }
+                            if (at == goal) s.tiles[goal].road = true;
+                        }
+                    }
+                    screen.refresh(); result = $"{laid} tiles of road";
+                    break;
+                }
+                case "find":
+                {
+                    // centres the map on the first thing of a kind (for pictures)
+                    (int x, int y)? at = null; int skip = q0(arg, out string what);
+                    bool civ(Unit e) => Engine.isCivilian(e);
+                    IEnumerable<(int x, int y)> all = what switch
+                    {
+                        "ship" => s.units.Where((e) => Engine.UNITS[e.type].cls == "naval").Select((e) => (e.x, e.y)),
+                        "embarked" => s.units.Where((e) => e.embarked).Select((e) => (e.x, e.y)),
+                        "battle" => s.units.Where((e) => !civ(e) && e.owner >= 0 && s.units.Any((o) => !civ(o) && o.owner != e.owner && Engine.dist(s, e.x, e.y, o.x, o.y) == 1)).Select((e) => (e.x, e.y)),
+                        "citadel" => s.cities.Where((c) => s.dark.city == c.id).Select((c) => (c.x, c.y)),
+                        "bigcity" => s.cities.OrderByDescending((c) => c.size).Select((c) => (c.x, c.y)),
+                        "walls" => s.cities.Where((c) => c.buildings.Contains("walls")).OrderByDescending((c) => c.size).Select((c) => (c.x, c.y)),
+                        "free" => s.cities.Where((c) => c.owner == Engine.NEUTRAL && s.dark.city != c.id).Select((c) => (c.x, c.y)),
+                        "stack" => s.units.Where((e) => civ(e) && s.units.Any((o) => !civ(o) && o.x == e.x && o.y == e.y) && s.tiles[Engine.idx(s, e.x, e.y)].city == null).Select((e) => (e.x, e.y)),
+                        "lair" => Enumerable.Range(0, s.tiles.Count).Where((i) => s.tiles[i].lair).Select((i) => (i % s.w, i / s.w)),
+                        "ruin" => Enumerable.Range(0, s.tiles.Count).Where((i) => s.tiles[i].ruin).Select((i) => (i % s.w, i / s.w)),
+                        "road" => Enumerable.Range(0, s.tiles.Count).Where((i) => s.tiles[i].road && s.tiles[i].city == null).Select((i) => (i % s.w, i / s.w)),
+                        "frontier" => Enumerable.Range(0, s.tiles.Count).Where((i) => Engine.tileOwner(s, s.tiles[i]) is int o && o >= 0 && Engine.neighbors(s, i).Any((n) => Engine.tileOwner(s, s.tiles[n]) is int o2 && o2 >= 0 && o2 != o)).Select((i) => (i % s.w, i / s.w)),
+                        "seam" => Enumerable.Range(0, s.h).Where((y) => s.tiles[y * s.w].terrain != "ocean" && s.tiles[y * s.w + s.w - 1].terrain != "ocean").Select((y) => (0, y)).Concat(new[] { (0, 0) }),
+                        _ => s.units.Where((e) => e.type == what).Select((e) => (e.x, e.y)).Concat(Enumerable.Range(0, s.tiles.Count).Where((i) => s.tiles[i].terrain == what || s.tiles[i].feature == what || s.tiles[i].improvement == what || s.tiles[i].quarter == what || s.tiles[i].resource == what).Select((i) => (i % s.w, i / s.w))),
+                    };
+                    var list = all.ToList();
+                    if (list.Count > 0) at = list[Math.Min(skip, list.Count - 1)];
+                    if (at is (int fx, int fy)) { screen.Map.CenterOn(fx, fy); result = $"{what} at {fx},{fy} ({list.Count} found)"; } else result = $"no {what}";
+                    break;
+                }
                 case "centre": { var q = arg.Split(','); screen.Map.CenterOn(int.Parse(q[0]), int.Parse(q[1])); break; }
                 case "zoom": screen.Map.SetZoom(double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)); result = $"zoom {screen.Map.View.cam.zoom:F3}"; break;
                 case "list":
@@ -274,9 +440,7 @@ public partial class TestDriver : Node
     /// Where on the map control a point of a tile is: its centre, or the fraction f of the way to corner c.
     Vector2 TilePoint(int tx, int ty, int c, double f)
     {
-        var at = screen.Map.TileToScreen(tx, ty); double z = screen.Map.View.cam.zoom;
-        if (c >= 0) at += new Vector2((float)(MapRender.HEX[c][0] * f * z), (float)(MapRender.HEX[c][1] * f * z * MapRender.TILT));
-        return at;
+        return screen.Map.TilePoint(tx, ty, c, f);
     }
     void Click(Vector2 at)
     {
@@ -285,5 +449,6 @@ public partial class TestDriver : Node
         vp.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at, ButtonMask = MouseButtonMask.Left });
         vp.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at });
     }
+    static int q0(string arg, out string what) { var p = arg.Split(','); what = p[0]; return p.Length > 1 ? int.Parse(p[1]) : 0; }
     string Sel() => screen.Selected == null ? "nothing selected" : $"selected {screen.Selected.kind} {screen.Selected.id}";
 }

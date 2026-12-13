@@ -9,7 +9,7 @@ namespace Meridian.Game;
 
 /// The map of a match: draws it (MapRender), and lets the player pan, zoom and pick tiles.
 /// Camera maths is a port of src/ui/camera.ts; the world wraps both ways and has no edges.
-public partial class MapView : Control
+public partial class MapView : Control, IMapView
 {
     /// A click or tap that was not a drag. Coordinates are wrapped into the map.
     public event Action<int, int>? TileClicked;
@@ -20,11 +20,14 @@ public partial class MapView : Control
 
     /// Everything the drawing reads. Set selected, moves, unitTargets, cityTargets, pending, spots, worked, lens, building
     /// directly, then call Repaint(). `effects` may be added to at any time (or use AddEffect).
-    public readonly View View = new();
+    public View View { get; }
     public State? State { get; private set; }
     public int Player => View.player;
     /// Arrow keys, WASD and +/- move the map. Turn off while a panel that takes keys is open.
-    public bool KeyboardEnabled = true;
+    public bool KeyboardEnabled { get; set; } = true;
+    public bool Fast { get; set; }
+    public Control Node => this;
+    public string Stats => $"2D map drawn in {LastDrawMs:F1} ms, {LastDrawVertices} vertices";
     /// Time spent building the last picture, and its size: for tuning.
     public double LastDrawMs, LastFlushMs; public int LastDrawVertices, LastFlushes;
 
@@ -40,8 +43,10 @@ public partial class MapView : Control
     double moved, pinch; bool tapOk, dragging;
     int hoverX = int.MinValue, hoverY = int.MinValue;
 
-    public MapView()
+    public MapView() : this(null) { }
+    public MapView(View? shared)
     {
+        View = shared ?? new View();
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         ClipContents = true;
         MouseFilter = MouseFilterEnum.Stop;
@@ -70,22 +75,29 @@ public partial class MapView : Control
         if (first is City fc) CenterOn(fc.x, fc.y); else if (first is Unit fu) CenterOn(fu.x, fu.y);
         Refresh();
     }
+    public void Attach(State s, int player) { State = s; View.player = player; Refresh(); }
+    public void Strike(int unitId, int toTile) { }
+    /// What the viewer can see, what is concealed from them, and what their cities are making: shared by both map views.
+    public static void Recompute(State s, View v)
+    {
+        int me = v.player;
+        v.vis = visibleTiles(s, me);
+        v.hidden = null;
+        if (s.players.Any((p) => p.id != me && p.race == "halflings"))
+        {
+            v.hidden = new byte[s.w * s.h];
+            for (int i = 0; i < s.tiles.Count; i++) if (s.tiles[i].city != null && detailHidden(s, me, i)) v.hidden[i] = 1;
+        }
+        var building = new Dictionary<int, Making>();
+        foreach (var c in s.cities) if (c.owner == me) building[c.id] = MakingOf(s, c);
+        v.building = building;
+    }
     /// Works out again what the player can see (and what their cities are making), then draws. Call after every change to the state.
     public void Refresh()
     {
         var s = State;
         if (s == null) return;
-        int me = View.player;
-        View.vis = visibleTiles(s, me);
-        View.hidden = null;
-        if (s.players.Any((p) => p.id != me && p.race == "halflings"))
-        {
-            View.hidden = new byte[s.w * s.h];
-            for (int i = 0; i < s.tiles.Count; i++) if (s.tiles[i].city != null && detailHidden(s, me, i)) View.hidden[i] = 1;
-        }
-        var building = new Dictionary<int, Making>();
-        foreach (var c in s.cities) if (c.owner == me) building[c.id] = MakingOf(s, c);
-        View.building = building;
+        Recompute(s, View);
         Settle();
         dirty = true;
     }
@@ -124,6 +136,12 @@ public partial class MapView : Control
         double wx = c.x - cam.x, wy = c.y - cam.y;
         if (State != null) { wx = Nearest(wx, State.w * MapRender.TILE); wy = Nearest(wy, State.h * MapRender.ROW); }
         return new Vector2((float)(Size.X / 2 + wx * cam.zoom), (float)(Size.Y / 2 + wy * cam.zoom * MapRender.TILT));
+    }
+    public Vector2 TilePoint(int x, int y, int corner, double f)
+    {
+        var at = TileToScreen(x, y); double z = View.cam.zoom;
+        if (corner >= 0) at += new Vector2((float)(MapRender.HEX[corner][0] * f * z), (float)(MapRender.HEX[corner][1] * f * z * MapRender.TILT));
+        return at;
     }
 
     // ---------- camera (camera.ts) ----------

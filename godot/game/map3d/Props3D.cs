@@ -1,0 +1,491 @@
+// What stands on the ground of the 3D map: the scattered instanced props, improvements, quarters, resources, ruins and lairs.
+using System;
+using System.Collections.Generic;
+using Godot;
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Game.Map3D;
+
+/// The meshes of the instanced props, built once.
+public static class PropMeshes
+{
+    static readonly ArrayMesh?[] cache = new ArrayMesh?[(int)Prop.Count];
+    static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+    /// Props too small to matter from far away: hidden when the camera is high, and they cast no shadow.
+    public static bool Small(Prop p) => p == Prop.Tuft || p == Prop.Reed || p == Prop.Rock;
+    public static ArrayMesh Get(Prop kind)
+    {
+        if (cache[(int)kind] is ArrayMesh have) return have;
+        var m = new MB(); var g = new Rng(3, (int)kind);
+        switch (kind)
+        {
+            case Prop.Conifer:
+            case Prop.ConiferSnow:
+            {
+                var c1 = MB.Hex("#37824e"); bool snow = kind == Prop.ConiferSnow;
+                m.Frustum(V(0, 0, 0), 0.05f, 0.04f, 0.2f, 5, Pal.DWood, 0, null, 1, 0);
+                m.Frustum(V(0, 0.14f, 0), 0.3f, 0.13f, 0.32f, 6, snow ? MB.Hex("#3f7a5a") : c1, 0, null, 1, 0);
+                m.Frustum(V(0, 0.4f, 0), 0.23f, 0.09f, 0.3f, 6, snow ? Pal.Lt(c1, 0.5f) : Pal.Lt(c1, 0.08f), 0.5f, null, 1, 0);
+                m.Frustum(V(0, 0.65f, 0), 0.15f, 0, 0.36f, 6, snow ? Pal.Snow : Pal.Lt(c1, 0.16f), 1f, null, 1, 0);
+                break;
+            }
+            case Prop.Broadleaf:
+            {
+                var c1 = MB.Hex("#6cb54c");
+                m.Rod(V(0, 0, 0), V(0, 0.45f, 0), 0.045f, 0.035f, MB.Hex("#7a5236"), 5);
+                m.Blob(V(0, 0.66f, 0), V(0.3f, 0.3f, 0.3f), c1, 6, 4, 0.16f, 5, Pal.Lt(c1, 0.14f));
+                m.Blob(V(0.1f, 0.48f, 0.06f), V(0.2f, 0.17f, 0.2f), Pal.Dk(c1, 0.9f), 5, 3, 0.16f, 9);
+                break;
+            }
+            case Prop.Rock: m.Blob(V(0, 0.3f, 0), V(1, 0.65f, 0.8f), Pal.Rock.Lerp(Pal.RockD, 0.4f), 5, 3, 0.28f, 77); break;
+            case Prop.Tuft:
+                for (int i = 0; i < 3; i++) { float a = i * 2.1f; m.Frustum(V(Mathf.Cos(a) * 0.03f, 0, Mathf.Sin(a) * 0.03f), 0.022f, 0, 0.07f + 0.02f * i, 3, Colors.White, a); }
+                break;
+            case Prop.Cactus:
+            {
+                float h = 0.36f; var cc = MB.Hex("#5e9b56");
+                m.Frustum(V(0, 0, 0), 0.05f, 0.045f, h, 6, cc, 0, null, 1, 0); m.Frustum(V(0, h, 0), 0.045f, 0, 0.04f, 6, cc);
+                m.Rod(V(0, h * 0.45f, 0), V(0.1f, h * 0.5f, 0), 0.03f, cc, 5); m.Rod(V(0.1f, h * 0.5f, 0), V(0.1f, h * 0.8f, 0), 0.03f, 0.02f, cc, 5);
+                m.Rod(V(0, h * 0.3f, 0), V(-0.09f, h * 0.35f, 0), 0.03f, cc, 5); m.Rod(V(-0.09f, h * 0.35f, 0), V(-0.09f, h * 0.62f, 0), 0.03f, 0.02f, cc, 5);
+                break;
+            }
+            case Prop.Reed:
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = i * 1.7f; var b = V(Mathf.Cos(a) * 0.04f, 0, Mathf.Sin(a) * 0.04f); var tip = b + V(Mathf.Cos(a) * 0.03f, 0.2f + 0.04f * i, Mathf.Sin(a) * 0.03f);
+                    m.Rod(b, tip, 0.008f, MB.Hex("#5d8a3e"), 3);
+                    if (i % 2 == 0) m.Rod(tip, tip + V(0, 0.06f, 0), 0.016f, MB.Hex("#6b4a2c"), 4);
+                }
+                break;
+            case Prop.Cloud:
+            {
+                var c0 = MB.Hex("#22323a");
+                m.Blob(V(0, 0.2f, 0), V(1, 0.5f, 0.9f), c0, 7, 4, 0.14f, 21, MB.Hex("#2f434d"));
+                m.Blob(V(0.6f, 0.1f, 0.3f), V(0.6f, 0.34f, 0.55f), c0, 6, 3, 0.14f, 22, MB.Hex("#2b3e47"));
+                m.Blob(V(-0.55f, 0.1f, -0.2f), V(0.55f, 0.3f, 0.5f), c0, 6, 3, 0.14f, 23, MB.Hex("#2b3e47"));
+                break;
+            }
+        }
+        var mesh = m.Build();
+        cache[(int)kind] = mesh;
+        return mesh;
+    }
+}
+
+public sealed partial class TileBuilder
+{
+    // ---------- shared parts ----------
+    void House(Vector3 p, float yaw, float w, float d, float h, Color wall, Color roof, float sc = 1, bool chimney = true)
+    {
+        using var _ = k.At(p, yaw, sc); var m = k.S;
+        m.BoxB(V(0, 0, 0), V(w, h, d), wall);
+        m.Gable(V(0, h, 0), w * 1.16f, d * 1.25f, h * 0.85f, roof, wall);
+        m.Box(V(0, h * 0.4f, d / 2), V(w * 0.2f, h * 0.8f, 0.012f), Pal.DWood);
+        m.Box(V(w * 0.3f, h * 0.6f, d / 2), V(w * 0.14f, h * 0.3f, 0.012f), Hex("#5b7fa8"));
+        if (chimney) m.BoxB(V(w * 0.28f, h, -d * 0.2f), V(w * 0.14f, h * 0.95f, w * 0.14f), Pal.StoneD);
+    }
+    void Banner(Vector3 b, Color team, float poleH, float len, float hh)
+    {
+        var m = k.S; m.Rod(b - V(0, 0.05f, 0), b + V(0, poleH, 0), 0.012f, Pal.DWood, 4);
+        var t = b + V(0, poleH, 0);
+        m.Tri2(t, t + V(len, -hh * 0.5f, 0.03f), t + V(0, -hh, 0), team);
+    }
+    void Patch(Vector3 p, float yaw, float w, float d, Color a, Color b, int rows, float rh = 0.035f)
+    {
+        using var _ = k.At(p, yaw); var m = k.S;
+        m.BoxB(V(0, 0, 0), V(w, 0.02f, d), a);
+        for (int q = 0; q < rows; q++) m.BoxB(V(0, 0.02f, -d / 2 + d * (q + 0.5f) / rows), V(w * 0.96f, rh, d / rows * 0.55f), b);
+    }
+    void Fence(Vector3 a, Vector3 b, int posts)
+    {
+        var m = k.S;
+        for (int q = 0; q <= posts; q++) { var at = a.Lerp(b, q / (float)posts); m.Rod(at, at + V(0, 0.1f, 0), 0.012f, Pal.DWood, 4); }
+        m.Rod(a + V(0, 0.07f, 0), b + V(0, 0.07f, 0), 0.008f, Pal.Wood, 3);
+    }
+    void Crate(Vector3 p, float sz, Color? col = null) => k.S.BoxB(p, V(sz, sz * 0.8f, sz), col ?? Pal.Wood, 1, 1, Pal.LWood);
+    void Barrel(Vector3 p, float r = 0.05f) { k.S.Frustum(p, r, r, r * 2.2f, 7, Pal.Wood, 0, Pal.LWood); k.S.Frustum(p + V(0, r * 0.9f, 0), r * 1.06f, r * 1.06f, r * 0.3f, 7, Pal.DSteel, 0, null, 1, 0); }
+    void Sheep(Vector3 p, float yaw, Color wool)
+    {
+        using var _ = k.At(p, yaw); var m = k.S;
+        m.Blob(V(0, 0.09f, 0), V(0.075f, 0.065f, 0.105f), wool, 6, 3, 0.1f, 3);
+        m.Blob(V(0, 0.115f, 0.11f), V(0.035f, 0.038f, 0.045f), Pal.Dark, 5, 3, 0, 4);
+        foreach (float sx in new[] { -1f, 1f }) foreach (float sz in new[] { -1f, 1f }) m.Rod(V(sx * 0.04f, 0.05f, sz * 0.06f), V(sx * 0.04f, 0, sz * 0.06f), 0.012f, Pal.Dark, 3);
+    }
+    void Quadruped(Vector3 p, float yaw, float sc, Color col, Color mane, bool antlers)
+    {
+        using var _ = k.At(p, yaw, sc); var s = k.S;
+        s.Blob(V(0, 0.42f, 0), V(0.125f, 0.135f, 0.29f), col, 6, 3, 0.03f, 1);
+        foreach (float sx in new[] { -1f, 1f }) foreach (float sz in new[] { -1f, 1f }) s.Rod(V(sx * 0.08f, 0.38f, sz * 0.2f), V(sx * 0.085f, 0, sz * 0.21f + 0.01f), 0.042f, 0.03f, col, 4);
+        s.Rod(V(0, 0.45f, 0.2f), V(0, 0.68f, 0.36f), 0.085f, 0.06f, col, 5);
+        s.Rod(V(0, 0.7f, 0.33f), V(0, 0.6f, 0.53f), 0.065f, 0.04f, col, 5);
+        if (antlers) foreach (float sx in new[] { -1f, 1f }) { s.Rod(V(sx * 0.04f, 0.73f, 0.34f), V(sx * 0.14f, 0.92f, 0.3f), 0.016f, Pal.Ivory, 3); s.Rod(V(sx * 0.1f, 0.84f, 0.31f), V(sx * 0.2f, 0.88f, 0.36f), 0.013f, 0, Pal.Ivory, 3); }
+        else s.Rod(V(0, 0.5f, 0.16f), V(0, 0.76f, 0.31f), 0.035f, mane, 4);
+        s.Rod(V(0, 0.47f, -0.27f), V(0, 0.24f, -0.35f), 0.04f, 0.015f, mane, 4);
+    }
+    void Crystal(Vector3 p, float h, float r, Color col, float lean = 0, float yaw = 0)
+    {
+        using var _ = k.Rot(p, lean, yaw, lean * 0.6f);
+        k.G.Frustum(V(0, 0, 0), r, r * 0.8f, h * 0.7f, 5, col, 0, null, 1, 0);
+        k.G.Frustum(V(0, h * 0.7f, 0), r * 0.8f, 0, h * 0.3f, 5, Pal.Lt(col, 0.35f));
+    }
+    void Flame(Vector3 p, float sz)
+    {
+        k.G.Frustum(p, sz, 0, sz * 2.6f, 5, Hex("#ff9a2e"));
+        k.G.Frustum(p + V(sz * 0.2f, 0, sz * 0.1f), sz * 0.6f, 0, sz * 1.6f, 4, Hex("#ffd45a"));
+    }
+    void Paved(float r, Color col) => k.S.Disc(V(0, 0.012f, 0), r, 6, col, Mathf.Pi / 6);
+
+    // ---------- improvements ----------
+    void Improvement(Tile t, int i, int? owner)
+    {
+        k.Burnt = t.pillaged;
+        var team = owner != null ? Pal.Team(c.ColorOf(owner.Value)) : Pal.RoofT;
+        var gi = new Rng(i, 5);
+        using var _ = k.At(pt, 0); var m = k.S;
+        switch (t.improvement)
+        {
+            case "farm":
+                Patch(V(-0.42f, 0, 0.42f), 12, 0.62f, 0.5f, Hex("#d9ae45"), Hex("#f0cf63"), 6, 0.06f);
+                Patch(V(0.42f, 0, 0.44f), -8, 0.6f, 0.48f, Hex("#7a5a3c"), Hex("#6fae48"), 5, 0.045f);
+                Patch(V(-0.62f, 0, -0.18f), 78, 0.5f, 0.34f, Hex("#7a5a3c"), Hex("#94683f"), 5, 0.02f);
+                House(V(0.05f, 0, -0.6f), 8, 0.3f, 0.22f, 0.17f, Pal.Wall, Hex("#c9a35a"));
+                using (k.Rot(V(-0.3f, 0.05f, -0.5f), 0, 30, 90)) m.Frustum(V(0, -0.05f, 0), 0.05f, 0.05f, 0.1f, 8, Hex("#e3c35c"), 0, null, 1, 2);
+                Fence(V(-0.7f, 0, 0.12f), V(-0.12f, 0, 0.14f), 4);
+                break;
+            case "mine":
+                using (k.At(V(0, 0, 0), -20, 0.8f))
+                {
+                    m.Blob(V(0, 0.16f, -0.62f), V(0.6f, 0.52f, 0.42f), Pal.Rock, 7, 4, 0.2f, 11, Pal.Lt(Pal.Rock, 0.12f));
+                    m.Blob(V(-0.56f, 0.08f, -0.3f), V(0.26f, 0.22f, 0.24f), Pal.RockD, 6, 3, 0.25f, 12); m.Blob(V(0.56f, 0.07f, -0.36f), V(0.24f, 0.2f, 0.2f), Pal.RockD, 6, 3, 0.25f, 13);
+                    m.Box(V(0, 0.14f, -0.26f), V(0.26f, 0.28f, 0.2f), Hex("#1d1a1f"));
+                    m.Rod(V(-0.15f, 0, -0.16f), V(-0.14f, 0.33f, -0.16f), 0.025f, Pal.Wood); m.Rod(V(0.15f, 0, -0.16f), V(0.14f, 0.33f, -0.16f), 0.025f, Pal.Wood); m.Box(V(0, 0.33f, -0.16f), V(0.4f, 0.05f, 0.06f), Pal.Wood);
+                    k.G.Blob(V(0.2f, 0.27f, -0.12f), V(0.025f, 0.03f, 0.025f), Hex("#ffd36b"), 4, 3, 0, 1);
+                    foreach (float sx in new[] { -1f, 1f }) m.Rod(V(sx * 0.06f, 0.012f, -0.2f), V(sx * 0.06f, 0.012f, 0.7f), 0.01f, Pal.DSteel, 3);
+                    for (int q = 0; q < 6; q++) m.Box(V(0, 0.006f, -0.1f + q * 0.14f), V(0.2f, 0.012f, 0.035f), Pal.DWood);
+                    m.BoxB(V(0, 0.04f, 0.62f), V(0.16f, 0.1f, 0.22f), Pal.Wood, 1.2f, 1.1f); m.Blob(V(0, 0.15f, 0.62f), V(0.07f, 0.05f, 0.09f), Pal.Gold, 5, 3, 0.3f, 14);
+                    m.Blob(V(0.5f, 0.05f, 0.42f), V(0.14f, 0.09f, 0.12f), Pal.RockD, 6, 3, 0.3f, 15); m.Blob(V(0.54f, 0.1f, 0.4f), V(0.05f, 0.04f, 0.05f), Pal.Gold, 4, 3, 0.3f, 16);
+                }
+                break;
+            case "lumbercamp":
+                for (int q = 0; q < 3; q++) using (k.Rot(V(-0.52f, 0.045f + (q == 2 ? 0.075f : 0), 0.38f + (q == 2 ? 0.045f : q * 0.09f)), 0, 12, 90)) m.Frustum(V(0, -0.22f, 0), 0.045f, 0.045f, 0.44f, 6, Pal.Wood, 0, Pal.LWood, 1, 2);
+                for (int q = 0; q < 3; q++) using (k.Rot(V(0.5f, 0.045f + (q == 2 ? 0.075f : 0), -0.2f + (q == 2 ? 0.045f : q * 0.09f)), 0, 80, 90)) m.Frustum(V(0, -0.2f, 0), 0.045f, 0.045f, 0.4f, 6, Hex("#7a4e2c"), 0, Pal.LWood, 1, 2);
+                House(V(-0.2f, 0, -0.6f), -10, 0.3f, 0.22f, 0.15f, Pal.Wood, Hex("#4f7a3a"), 1, false);
+                foreach (var sp in new[] { V(0.55f, 0, 0.45f), V(0.25f, 0, 0.62f), V(-0.68f, 0, -0.12f) }) { m.Frustum(sp, 0.06f, 0.05f, 0.07f, 6, Pal.Wood, 0, Pal.LWood); }
+                m.Rod(V(0.5f, 0.07f, 0.45f), V(0.6f, 0.25f, 0.5f), 0.012f, Pal.DWood, 4); m.Box(V(0.52f, 0.1f, 0.46f), V(0.02f, 0.07f, 0.09f), Pal.Steel);
+                break;
+            case "pasture":
+            {
+                var ring = new Vector3[7];
+                for (int q = 0; q < 7; q++) { float a = Mathf.Tau * q / 7 + 0.3f; ring[q] = V(Mathf.Cos(a) * 0.74f, 0, Mathf.Sin(a) * 0.68f); }
+                for (int q = 0; q < 7; q++) if (q != 1) Fence(ring[q], ring[(q + 1) % 7], 2);
+                Sheep(V(-0.48f, 0, -0.25f), 40, Pal.Cream); Sheep(V(0.45f, 0, -0.3f), -70, Pal.Cream); Sheep(V(-0.2f, 0, 0.5f), 120, Hex("#d8cdb8")); Sheep(V(0.5f, 0, 0.3f), 200, Pal.Cream);
+                m.BoxB(V(0.1f, 0, -0.55f), V(0.3f, 0.06f, 0.1f), Pal.DWood, 1, 1, Hex("#6fb4c4"));
+                m.Blob(V(-0.5f, 0.06f, 0.25f), V(0.11f, 0.1f, 0.11f), Hex("#e3c35c"), 6, 3, 0.1f, 3);
+                break;
+            }
+            case "camp":
+                foreach (var (at, yaw, col) in new[] { (V(-0.45f, 0, -0.45f), 20f, Hex("#c9a56a")), (V(0.4f, 0, -0.5f), -25f, Hex("#b98a55")) })
+                    using (k.At(at, yaw))
+                    {
+                        m.Frustum(V(0, 0, 0), 0.26f, 0.02f, 0.36f, 6, col, 0.5f, null, 1, 0);
+                        m.Tri(V(-0.07f, 0, 0.225f), V(0.07f, 0, 0.225f), V(0, 0.2f, 0.13f), Pal.Dark, V(0, 0.1f, -1));
+                        m.Rod(V(0, 0.34f, 0), V(0, 0.44f, 0), 0.01f, Pal.DWood, 3);
+                    }
+                m.Disc(V(-0.05f, 0.012f, 0.5f), 0.11f, 7, Pal.RockD); Flame(V(-0.05f, 0.02f, 0.5f), 0.045f);
+                m.Rod(V(0.42f, 0, 0.35f), V(0.42f, 0.22f, 0.35f), 0.012f, Pal.DWood, 3); m.Rod(V(0.7f, 0, 0.2f), V(0.7f, 0.22f, 0.2f), 0.012f, Pal.DWood, 3); m.Rod(V(0.42f, 0.21f, 0.35f), V(0.7f, 0.21f, 0.2f), 0.009f, Pal.Wood, 3);
+                m.Quad2(V(0.47f, 0.2f, 0.325f), V(0.55f, 0.2f, 0.28f), V(0.55f, 0.07f, 0.28f), V(0.47f, 0.08f, 0.325f), Hex("#a8744a")); m.Quad2(V(0.58f, 0.2f, 0.265f), V(0.66f, 0.2f, 0.22f), V(0.66f, 0.09f, 0.22f), V(0.58f, 0.06f, 0.265f), Hex("#c7a27c"));
+                break;
+            case "quarry":
+                m.BoxB(V(-0.1f, 0, -0.56f), V(0.95f, 0.14f, 0.4f), Pal.Stone, 0.96f, 0.9f, Pal.Lt(Pal.Stone, 0.2f));
+                m.BoxB(V(-0.3f, 0.14f, -0.64f), V(0.5f, 0.13f, 0.26f), Pal.StoneD, 0.95f, 0.9f, Pal.Stone);
+                m.BoxB(V(-0.62f, 0, -0.12f), V(0.3f, 0.1f, 0.4f), Pal.StoneD, 0.94f, 0.94f, Pal.Stone);
+                foreach (var (at, sz) in new[] { (V(0.5f, 0, 0.42f), 0.16f), (V(0.66f, 0, 0.3f), 0.13f), (V(0.52f, 0.13f, 0.4f), 0.12f), (V(-0.4f, 0, 0.52f), 0.14f) }) m.BoxB(at, V(sz * 1.3f, sz * 0.8f, sz), Hex("#dedbd2"));
+                { var b = V(0.48f, 0, -0.42f); m.Rod(b + V(-0.1f, 0, 0.08f), b + V(0, 0.5f, 0), 0.018f, Pal.Wood); m.Rod(b + V(0.1f, 0, 0.08f), b + V(0, 0.5f, 0), 0.018f, Pal.Wood); m.Rod(b + V(0, 0, -0.12f), b + V(0, 0.5f, 0), 0.018f, Pal.Wood); m.Rod(b + V(0, 0.5f, 0), b + V(0, 0.2f, 0.02f), 0.005f, Pal.Ivory, 3); m.BoxB(b + V(0, 0.1f, 0.02f), V(0.1f, 0.09f, 0.1f), Hex("#dedbd2")); }
+                break;
+            case "plantation":
+            {
+                Color fruit = t.resource switch { "wine" => Hex("#7b3fa0"), "silk" => Hex("#f4f0f7"), "spice" => Hex("#d9482b"), "incense" => Hex("#d9a53c"), _ => Hex("#e0683c") };
+                for (int r = 0; r < 4; r++)
+                {
+                    float z = -0.3f + r * 0.28f; float half = r == 0 || r == 3 ? 0.5f : 0.72f;
+                    m.BoxB(V(0, 0, z), V(half * 2, 0.02f, 0.14f), Hex("#7a5a3c"));
+                    for (float x = -half + 0.1f; x < half; x += 0.2f)
+                    {
+                        if (Math.Abs(x) < 0.28f && r > 0 && r < 3) continue;
+                        m.Blob(V(x, 0.08f, z), V(0.085f, 0.075f, 0.075f), Hex("#4f9443"), 5, 3, 0.15f, gi.I(99), Hex("#62a84e"));
+                        m.Blob(V(x + 0.03f, 0.13f, z + 0.03f), V(0.028f, 0.028f, 0.028f), fruit, 4, 2, 0, 1);
+                    }
+                }
+                House(V(-0.1f, 0, -0.66f), 5, 0.26f, 0.18f, 0.14f, Pal.Wall, team, 1, false);
+                Crate(V(0.3f, 0, -0.62f), 0.1f); Crate(V(0.44f, 0, -0.58f), 0.08f, fruit);
+                break;
+            }
+            case "boats":
+                foreach (var (at, yaw, sc) in new[] { (V(-0.4f, 0, 0.3f), 35f, 1f), (V(0.45f, 0, -0.35f), -50f, 0.85f) })
+                    using (k.At(at, yaw, sc)) SmallBoat(Pal.Cream, team);
+                for (int q = 0; q < 5; q++) { float a = 1.2f + q * 0.5f; var b = V(Mathf.Cos(a) * 0.42f + 0.2f, 0.01f, Mathf.Sin(a) * 0.34f + 0.2f); m.Blob(b, V(0.035f, 0.035f, 0.035f), q % 2 == 0 ? Hex("#e2533a") : Pal.Cream, 4, 3, 0, 1); }
+                break;
+            case "well":
+                m.Frustum(V(0, 0, -0.5f), 0.26f, 0.24f, 0.12f, 8, Pal.Stone, 0, null, 1, 0);
+                k.G.Disc(V(0, 0.1f, -0.5f), 0.19f, 8, Hex("#7fe8ff"));
+                foreach (float sx in new[] { -1f, 1f }) m.Rod(V(sx * 0.24f, 0, -0.5f), V(sx * 0.2f, 0.42f, -0.5f), 0.022f, Pal.StoneD);
+                m.Frustum(V(0, 0.42f, -0.5f), 0.3f, 0, 0.16f, 4, Hex("#5a3f94"), Mathf.Pi / 4);
+                Crystal(V(-0.55f, 0, -0.15f), 0.32f, 0.06f, Hex("#9ff3ff"), 8); Crystal(V(0.55f, 0, -0.2f), 0.26f, 0.05f, Hex("#c7a8ff"), -10); Crystal(V(0.4f, 0, 0.5f), 0.2f, 0.045f, Hex("#9ff3ff"), 12, 40); Crystal(V(-0.45f, 0, 0.5f), 0.24f, 0.05f, Hex("#c7a8ff"), -6, 80);
+                for (int q = 0; q < 6; q++) { float a = Mathf.Tau * q / 6; m.BoxB(V(Mathf.Cos(a) * 0.36f, 0, -0.5f + Mathf.Sin(a) * 0.36f), V(0.07f, 0.03f, 0.07f), Pal.StoneD); }
+                break;
+        }
+        if (t.pillaged)
+        {
+            // what is left: scorched ground and a few black beams
+            k.Burnt = false;
+            m.Disc(V(0, 0.014f, 0), 0.5f, 7, Hex("#2a2622"), 0.4f, 0.8f);
+            m.Rod(V(-0.3f, 0, -0.1f), V(-0.1f, 0.3f, 0.02f), 0.02f, Hex("#1c1917")); m.Rod(V(0.25f, 0, 0.1f), V(0.12f, 0.24f, -0.06f), 0.02f, Hex("#1c1917")); m.Rod(V(-0.2f, 0.02f, 0.3f), V(0.25f, 0.02f, 0.35f), 0.02f, Hex("#1c1917"));
+        }
+        k.Burnt = false;
+    }
+    /// A small open boat, bow toward +Z, on the water (the waterline is at y = 0).
+    void SmallBoat(Color sail, Color trim, bool mast = true)
+    {
+        var m = k.S;
+        float[] zs = { -0.3f, -0.18f, 0f, 0.18f, 0.32f }; float[] w = { 0.03f, 0.1f, 0.12f, 0.09f, 0.01f }; float[] gy = { 0.1f, 0.07f, 0.06f, 0.07f, 0.12f };
+        for (int q = 0; q < 4; q++)
+        {
+            var o = V(0, 0.03f, (zs[q] + zs[q + 1]) / 2);
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                m.Quad(V(sx * w[q], gy[q], zs[q]), V(sx * w[q + 1], gy[q + 1], zs[q + 1]), V(sx * w[q + 1] * 0.5f, -0.03f, zs[q + 1]), V(sx * w[q] * 0.5f, -0.03f, zs[q]), q % 2 == 0 ? Pal.Wood : Hex("#7a4e2c"), o);
+                m.Quad(V(sx * w[q] * 0.9f, gy[q] - 0.03f, zs[q]), V(sx * w[q + 1] * 0.9f, gy[q + 1] - 0.03f, zs[q + 1]), V(0, gy[q + 1] - 0.03f, zs[q + 1]), V(0, gy[q] - 0.03f, zs[q]), Pal.LWood, V(0, -1, 0));
+            }
+        }
+        m.Box(V(0, 0.075f, 0), V(0.24f, 0.015f, 0.04f), trim);
+        if (!mast) return;
+        m.Rod(V(0, 0.03f, 0.04f), V(0, 0.46f, 0.04f), 0.012f, Pal.Wood, 4);
+        m.Tri2(V(0, 0.44f, 0.05f), V(0, 0.14f, 0.05f), V(0.02f, 0.14f, -0.24f), sail);
+    }
+
+    // ---------- quarters: one plain building each, roofed in the owner's colour ----------
+    void Quarter(Tile t, int owner)
+    {
+        k.Burnt = t.pillaged;
+        var team = Pal.Team(c.ColorOf(owner)); var teamD = Pal.Dk(team, 0.82f);
+        using var _ = k.At(pt, 0); var m = k.S;
+        if (t.quarter != "harbour") Paved(0.86f, Hex("#cdbb94"));
+        switch (t.quarter)
+        {
+            case "academy":
+                m.Frustum(V(-0.1f, 0, -0.35f), 0.3f, 0.26f, 0.62f, 8, Pal.Stone, 0, null, 1, 0);
+                m.Frustum(V(-0.1f, 0.62f, -0.35f), 0.32f, 0.32f, 0.05f, 8, Pal.StoneD);
+                m.Blob(V(-0.1f, 0.67f, -0.35f), V(0.28f, 0.26f, 0.28f), team, 8, 3, 0, 1, Pal.Lt(team, 0.15f), true);
+                m.Rod(V(-0.1f, 0.9f, -0.35f), V(-0.1f, 1.12f, -0.35f), 0.015f, Pal.Gold, 4); k.G.Blob(V(-0.1f, 1.14f, -0.35f), V(0.045f, 0.045f, 0.045f), Hex("#9ed4f5"), 5, 3, 0, 2);
+                House(V(0.45f, 0, -0.1f), -80, 0.4f, 0.26f, 0.22f, Pal.Wall, teamD, 1, false);
+                m.Box(V(-0.1f, 0.2f, -0.06f), V(0.12f, 0.3f, 0.02f), Pal.DWood);
+                for (int q = 0; q < 3; q++) m.Box(V(-0.1f + Mathf.Cos(q * 2.1f + 1.57f) * 0.29f, 0.42f, -0.35f + Mathf.Sin(q * 2.1f + 1.57f) * 0.29f), V(0.07f, 0.12f, 0.07f), Hex("#5b7fa8"));
+                m.BoxB(V(-0.5f, 0, 0.45f), V(0.2f, 0.08f, 0.14f), Pal.StoneD); k.G.Blob(V(-0.5f, 0.14f, 0.45f), V(0.06f, 0.06f, 0.06f), Hex("#9ed4f5"), 5, 3, 0, 3);
+                break;
+            case "market":
+                foreach (var (at, yaw, stripe) in new[] { (V(-0.48f, 0, -0.38f), 15f, team), (V(0.4f, 0, -0.48f), -20f, Hex("#e0b040")), (V(0.56f, 0, 0.28f), -75f, team), (V(-0.5f, 0, 0.4f), 70f, Hex("#d9643a")) })
+                    using (k.At(at, yaw))
+                    {
+                        m.BoxB(V(0, 0, 0), V(0.34f, 0.1f, 0.2f), Pal.Wood, 1, 1, Pal.LWood);
+                        foreach (float sx in new[] { -1f, 1f }) foreach (float sz in new[] { -1f, 1f }) m.Rod(V(sx * 0.16f, 0, sz * 0.09f), V(sx * 0.16f, 0.3f, sz * 0.09f), 0.01f, Pal.DWood, 3);
+                        for (int q = 0; q < 4; q++) { float x0 = -0.2f + q * 0.1f; m.Quad2(V(x0, 0.34f, -0.12f), V(x0 + 0.1f, 0.34f, -0.12f), V(x0 + 0.1f, 0.26f, 0.16f), V(x0, 0.26f, 0.16f), q % 2 == 0 ? stripe : Pal.Cream); }
+                        m.Blob(V(-0.08f, 0.12f, 0.02f), V(0.05f, 0.035f, 0.05f), Hex("#d9482b"), 4, 2, 0.2f, 3); m.Blob(V(0.07f, 0.12f, 0), V(0.05f, 0.035f, 0.05f), Hex("#e3c35c"), 4, 2, 0.2f, 4);
+                    }
+                Barrel(V(0.1f, 0, -0.62f)); Crate(V(-0.1f, 0, 0.66f), 0.11f); Crate(V(0.05f, 0, 0.62f), 0.09f);
+                Banner(V(0, 0, -0.66f), team, 0.6f, 0.22f, 0.16f);
+                break;
+            case "forge":
+                m.BoxB(V(-0.15f, 0, -0.42f), V(0.6f, 0.3f, 0.42f), Hex("#8d8780"), 0.96f, 0.96f);
+                m.Gable(V(-0.15f, 0.3f, -0.42f), 0.68f, 0.5f, 0.22f, teamD, Hex("#8d8780"));
+                m.BoxB(V(0.32f, 0, -0.5f), V(0.22f, 0.78f, 0.22f), Pal.StoneD, 0.8f, 0.8f); k.G.Disc(V(0.32f, 0.785f, -0.5f), 0.07f, 5, Hex("#ff9a2e"));
+                m.Box(V(-0.15f, 0.13f, -0.2f), V(0.2f, 0.22f, 0.02f), Hex("#1d1a1f")); k.G.Box(V(-0.15f, 0.08f, -0.195f), V(0.15f, 0.1f, 0.02f), Hex("#ff8a2a"));
+                m.BoxB(V(-0.5f, 0, 0.35f), V(0.1f, 0.08f, 0.1f), Pal.DWood); m.BoxB(V(-0.5f, 0.08f, 0.35f), V(0.2f, 0.06f, 0.08f), Pal.DSteel, 1, 1, Pal.Steel);
+                m.BoxB(V(0.5f, 0, 0.35f), V(0.26f, 0.12f, 0.2f), Pal.Dark); m.Blob(V(0.5f, 0.12f, 0.35f), V(0.11f, 0.06f, 0.08f), Hex("#3a3a44"), 5, 2, 0.3f, 6, null, true);
+                Barrel(V(0.1f, 0, 0.6f));
+                break;
+            case "sanctum":
+                for (int q = 0; q < 6; q++)
+                {
+                    float a = Mathf.Tau * q / 6 + 0.26f; var b = V(Mathf.Cos(a) * 0.62f, 0, Mathf.Sin(a) * 0.58f);
+                    m.BoxB(b, V(0.13f, 0.34f + 0.08f * (q % 2), 0.1f), Hex("#9a96a8"), 0.8f, 0.8f);
+                }
+                m.Frustum(V(0, 0, -0.42f), 0.26f, 0.2f, 0.1f, 6, Pal.StoneD);
+                Crystal(V(0, 0.1f, -0.42f), 0.5f, 0.09f, Hex("#cfa8f3")); Crystal(V(0.12f, 0.1f, -0.4f), 0.26f, 0.05f, Hex("#9f7ae0"), 14); Crystal(V(-0.12f, 0.1f, -0.46f), 0.3f, 0.05f, Hex("#b68cf0"), -12, 30);
+                Banner(V(-0.55f, 0, 0.5f), team, 0.5f, 0.2f, 0.16f); Banner(V(0.55f, 0, 0.5f), team, 0.5f, 0.2f, 0.16f);
+                break;
+            case "plaza":
+                m.Disc(V(0, 0.016f, 0), 0.6f, 12, Hex("#e2d6b8"));
+                m.Frustum(V(0, 0, -0.4f), 0.16f, 0.13f, 0.16f, 6, Pal.Stone);
+                m.BoxB(V(0, 0.16f, -0.4f), V(0.09f, 0.26f, 0.07f), Pal.Gold, 0.8f, 0.8f); m.Blob(V(0, 0.47f, -0.4f), V(0.05f, 0.055f, 0.05f), Pal.Gold, 5, 3, 0, 1); m.Rod(V(0.05f, 0.36f, -0.4f), V(0.14f, 0.56f, -0.36f), 0.012f, Pal.Gold, 3);
+                for (int q = 0; q < 5; q++)
+                {
+                    float a = Mathf.Pi + Mathf.Pi * q / 4; var b = V(Mathf.Cos(a) * 0.66f, 0, Mathf.Sin(a) * 0.62f);
+                    m.Frustum(b, 0.045f, 0.04f, 0.4f, 6, Pal.Ivory, 0, null, 1, 0); m.BoxB(b + V(0, 0.4f, 0), V(0.12f, 0.04f, 0.12f), Pal.Stone);
+                }
+                m.Frustum(V(0.42f, 0, 0.42f), 0.13f, 0.13f, 0.06f, 8, Pal.StoneD); k.G.Disc(V(0.42f, 0.062f, 0.42f), 0.1f, 8, Hex("#7fd4ee"));
+                Banner(V(-0.5f, 0, 0.45f), team, 0.55f, 0.24f, 0.17f);
+                break;
+            case "garrison":
+            {
+                var cs = new[] { V(-0.6f, 0, -0.55f), V(0.6f, 0, -0.55f), V(0.6f, 0, 0.5f), V(-0.6f, 0, 0.5f) };
+                for (int q = 0; q < 4; q++)
+                {
+                    Vector3 a = cs[q], b = cs[(q + 1) % 4]; int n = 8;
+                    for (int z = 0; z <= n; z++) { if (q == 2 && (z == 4 || z == 3 || z == 5)) continue; var at = a.Lerp(b, z / (float)n); m.Frustum(at, 0.04f, 0.0f, 0.24f + 0.03f * (z % 2), 4, Pal.Wood, 0.7f); }
+                }
+                m.BoxB(V(-0.2f, 0, -0.32f), V(0.5f, 0.2f, 0.28f), Hex("#8d8780")); m.Gable(V(-0.2f, 0.2f, -0.32f), 0.58f, 0.34f, 0.16f, team, Hex("#8d8780"));
+                m.BoxB(V(0.42f, 0, -0.38f), V(0.2f, 0.5f, 0.2f), Pal.Stone); m.Frustum(V(0.42f, 0.5f, -0.38f), 0.2f, 0, 0.2f, 4, team, Mathf.Pi / 4);
+                Banner(V(0.42f, 0.68f, -0.38f), team, 0.3f, 0.22f, 0.14f);
+                m.Rod(V(-0.3f, 0, 0.25f), V(-0.3f, 0.26f, 0.25f), 0.014f, Pal.DWood); m.Rod(V(-0.4f, 0.18f, 0.25f), V(-0.2f, 0.18f, 0.25f), 0.012f, Pal.DWood); m.Blob(V(-0.3f, 0.3f, 0.25f), V(0.04f, 0.045f, 0.04f), Hex("#d8c9a0"), 5, 3, 0, 4);
+                m.Frustum(V(0.3f, 0, 0.25f), 0.09f, 0.09f, 0.02f, 8, Pal.Cream); m.Frustum(V(0.3f, 0.02f, 0.25f), 0.05f, 0.05f, 0.005f, 8, Hex("#d83a34"));
+                break;
+            }
+            case "harbour":
+            {
+                // on a coast tile: a pier and a warehouse on piles, turned to the nearest land
+                float yaw = 0; int i = c.s.tiles.IndexOf(t);
+                var near = neighbors(c.s, i);
+                for (int e = 0; e < 6; e++) if (!Hex3.Wet(c.s.tiles[near[e]])) { var d = Hex3.Mid[e]; yaw = Mathf.RadToDeg(Mathf.Atan2(d.X, d.Z)) + 180; break; }
+                using (k.At(V(0, 0.07f, 0), yaw))
+                {
+                    m.Box(V(0, 0, -0.5f), V(1.1f, 0.03f, 0.5f), Pal.LWood, 1, 1, null, true);
+                    m.Box(V(0, 0, 0.2f), V(0.24f, 0.03f, 1.0f), Pal.LWood, 1, 1, null, true);
+                    foreach (float x in new[] { -0.5f, 0, 0.5f }) foreach (float z in new[] { -0.72f, -0.28f }) m.Rod(V(x, -0.3f, z), V(x, 0.05f, z), 0.025f, Pal.DWood, 5);
+                    foreach (float z in new[] { 0.1f, 0.4f, 0.68f }) foreach (float x in new[] { -0.11f, 0.11f }) m.Rod(V(x, -0.3f, z), V(x, 0.07f, z), 0.02f, Pal.DWood, 5);
+                    House(V(-0.26f, 0.015f, -0.56f), 0, 0.42f, 0.26f, 0.2f, Pal.Wall, team, 1, false);
+                    Barrel(V(0.2f, 0.015f, -0.62f), 0.045f); Crate(V(0.36f, 0.015f, -0.5f), 0.1f); Crate(V(0.3f, 0.015f, -0.36f), 0.08f);
+                    m.Frustum(V(0.46f, 0.015f, -0.7f), 0.07f, 0.05f, 0.5f, 6, Pal.Ivory, 0, null, 1, 0); m.Frustum(V(0.46f, 0.515f, -0.7f), 0.075f, 0.075f, 0.02f, 6, Pal.StoneD); k.G.Frustum(V(0.46f, 0.535f, -0.7f), 0.045f, 0.045f, 0.06f, 5, Hex("#ffe08a")); m.Frustum(V(0.46f, 0.595f, -0.7f), 0.08f, 0, 0.08f, 6, team);
+                    using (k.At(V(0.32f, -0.07f, 0.45f), 10, 0.9f)) SmallBoat(Pal.Cream, team, false);
+                }
+                break;
+            }
+            default:
+                House(V(0, 0, -0.3f), 0, 0.5f, 0.34f, 0.26f, Pal.Wall, team);
+                break;
+        }
+        k.Burnt = false;
+        if (t.pillaged) { m.Rod(V(-0.3f, 0, 0.2f), V(-0.1f, 0.34f, 0.1f), 0.022f, Hex("#1c1917")); m.Rod(V(0.3f, 0, 0.3f), V(0.14f, 0.26f, 0.18f), 0.022f, Hex("#1c1917")); }
+    }
+
+    // ---------- ruins and lairs ----------
+    void Ruin()
+    {
+        using var _ = k.At(pt, 0); var m = k.S;
+        var st = Hex("#c2bdb0"); var moss = Hex("#8fa77a");
+        m.Disc(V(0, 0.012f, 0), 0.7f, 7, Hex("#b9b29f"), 0.4f, 0.85f);
+        float[] hs = { 0.52f, 0.3f, 0.44f, 0.16f, 0.36f };
+        for (int q = 0; q < 5; q++)
+        {
+            float a = Mathf.Pi * 0.9f + Mathf.Pi * 1.2f * q / 4; var b = V(Mathf.Cos(a) * 0.6f, 0, Mathf.Sin(a) * 0.56f);
+            m.BoxB(b, V(0.15f, 0.04f, 0.15f), Pal.StoneD);
+            m.Frustum(b + V(0, 0.04f, 0), 0.055f, 0.05f, hs[q], 6, q % 2 == 0 ? st : moss.Lerp(st, 0.6f), 0, null, 1, 1);
+        }
+        // a broken arch between the two tallest, and a fallen drum
+        { float a0 = Mathf.Pi * 0.9f, a2 = Mathf.Pi * 0.9f + Mathf.Pi * 1.2f * 0.5f; var p0 = V(Mathf.Cos(a0) * 0.6f, 0.56f, Mathf.Sin(a0) * 0.56f); var p2 = V(Mathf.Cos(a2) * 0.6f, 0.48f, Mathf.Sin(a2) * 0.56f); m.Rod(p0, p0.Lerp(p2, 0.62f) + V(0, 0.03f, 0), 0.05f, st); }
+        using (k.Rot(V(0.42f, 0.05f, 0.45f), 0, 40, 90)) m.Frustum(V(0, -0.1f, 0), 0.05f, 0.05f, 0.22f, 6, st, 0, null, 1, 2);
+        m.BoxB(V(-0.4f, 0, 0.5f), V(0.16f, 0.09f, 0.12f), moss.Lerp(st, 0.5f)); m.BoxB(V(0.1f, 0, 0.62f), V(0.12f, 0.07f, 0.1f), st);
+        k.G.Blob(V(0, 0.16f, -0.52f), V(0.035f, 0.05f, 0.035f), Hex("#ffe08a"), 4, 3, 0, 1);
+        m.Frustum(V(0, 0, -0.52f), 0.1f, 0.08f, 0.1f, 6, Pal.StoneD);
+    }
+    void Lair()
+    {
+        using var _ = k.At(pt, 0); var m = k.S;
+        var hide = Hex("#5a3a28"); var red = new Color(MapRender.RAIDER_COLOR).Lerp(Hex("#b8402a"), 0.6f);
+        m.Disc(V(0, 0.012f, 0), 0.72f, 7, Hex("#6f5a44"), 0.2f, 0.85f);
+        for (int q = 0; q < 14; q++)
+        {
+            if (q >= 3 && q <= 4) continue;
+            float a = Mathf.Tau * q / 14; var b = V(Mathf.Cos(a) * 0.8f, 0, Mathf.Sin(a) * 0.74f);
+            using (k.Rot(b, Mathf.Sin(a) * 18, 0, -Mathf.Cos(a) * 18)) m.Frustum(V(0, 0, 0), 0.045f, 0, 0.36f + 0.06f * (q % 3), 4, Pal.DWood, a);
+        }
+        m.Frustum(V(-0.1f, 0, -0.5f), 0.36f, 0.03f, 0.5f, 7, hide, 0.3f, null, 1, 0);
+        m.Tri(V(-0.2f, 0, -0.2f), V(0f, 0, -0.2f), V(-0.1f, 0.26f, -0.3f), Pal.Dark, V(-0.1f, 0.1f, -1));
+        foreach (float sx in new[] { -1f, 1f }) m.Rod(V(-0.1f + sx * 0.05f, 0.46f, -0.5f), V(-0.1f + sx * 0.16f, 0.66f, -0.5f), 0.012f, Pal.DWood, 3);
+        m.Rod(V(0.5f, 0, -0.42f), V(0.5f, 0.6f, -0.42f), 0.02f, Pal.DWood); m.Blob(V(0.5f, 0.64f, -0.42f), V(0.06f, 0.065f, 0.06f), Pal.Ivory, 5, 3, 0, 2); m.Rod(V(0.44f, 0.66f, -0.42f), V(0.36f, 0.74f, -0.42f), 0.014f, 0, Pal.Ivory, 3); m.Rod(V(0.56f, 0.66f, -0.42f), V(0.64f, 0.74f, -0.42f), 0.014f, 0, Pal.Ivory, 3);
+        m.Tri2(V(0.5f, 0.56f, -0.42f), V(0.5f, 0.36f, -0.42f), V(0.74f, 0.44f, -0.4f), red);
+        m.Disc(V(0.36f, 0.014f, 0.46f), 0.1f, 6, Pal.Dark); Flame(V(0.36f, 0.02f, 0.46f), 0.045f);
+        m.Rod(V(-0.55f, 0, 0.42f), V(-0.55f, 0.5f, 0.42f), 0.016f, Pal.DWood); m.Tri2(V(-0.55f, 0.5f, 0.42f), V(-0.55f, 0.3f, 0.42f), V(-0.32f, 0.38f, 0.44f), red);
+    }
+
+    // ---------- resources: a small sign of what the land holds ----------
+    void Resource(string kind, bool wet)
+    {
+        using var _ = k.At(pt + ResourceAt, 0); var m = k.S;
+        switch (kind)
+        {
+            case "grain":
+                foreach (var b in new[] { V(-0.12f, 0, 0.04f), V(0.1f, 0, -0.06f), V(0.02f, 0, 0.16f) })
+                { m.Frustum(b, 0.075f, 0.04f, 0.17f, 6, Hex("#e3c35c"), 0, null, 1, 0); m.Frustum(b + V(0, 0.17f, 0), 0.04f, 0.085f, 0.09f, 6, Hex("#f0d878")); m.Frustum(b + V(0, 0.15f, 0), 0.048f, 0.048f, 0.03f, 6, Hex("#a8744a"), 0, null, 1, 0); }
+                break;
+            case "game":
+                Quadruped(V(0, 0, 0), 215, 0.42f, Hex("#a8744a"), Hex("#f1e7cd"), true);
+                Quadruped(V(0.16f, 0, -0.14f), 250, 0.32f, Hex("#b98a55"), Hex("#f1e7cd"), false);
+                break;
+            case "fish":
+                for (int q = 0; q < 3; q++)
+                {
+                    float a = q * 2.2f + 0.4f; var b = V(Mathf.Cos(a) * 0.13f, 0.0f, Mathf.Sin(a) * 0.12f);
+                    using (k.Rot(b, -35, a * 57 + 40, 0)) { m.Blob(V(0, 0.07f, 0), V(0.035f, 0.045f, 0.1f), Hex("#c7d4de"), 5, 3, 0, 1, Hex("#7fa0b8")); m.Tri2(V(0, 0.07f, -0.09f), V(0, 0.13f, -0.16f), V(0, 0.02f, -0.16f), Hex("#7fa0b8")); }
+                    k.W.Disc(b + V(0, 0.008f, 0), 0.1f, 7, new Color(1, 1, 1, 0.4f));
+                }
+                break;
+            case "stone":
+                m.BoxB(V(-0.08f, 0, 0), V(0.2f, 0.11f, 0.14f), Hex("#dedbd2")); m.BoxB(V(0.12f, 0, 0.03f), V(0.15f, 0.1f, 0.13f), Hex("#c9c6bd")); m.BoxB(V(0, 0.11f, 0.01f), V(0.17f, 0.1f, 0.12f), Hex("#e8e5dc"));
+                break;
+            case "gems":
+                m.Blob(V(0, 0.03f, 0), V(0.16f, 0.07f, 0.13f), Pal.RockD, 5, 2, 0.25f, 3, null, true);
+                Crystal(V(-0.06f, 0.04f, 0), 0.2f, 0.04f, Hex("#ff5a7a"), -12); Crystal(V(0.06f, 0.04f, 0.03f), 0.16f, 0.035f, Hex("#4ade80"), 14, 30); Crystal(V(0, 0.05f, -0.05f), 0.24f, 0.04f, Hex("#5ab4ff"), 3, 60);
+                break;
+            case "silk":
+                m.Rod(V(-0.13f, 0, 0), V(-0.13f, 0.26f, 0), 0.012f, Pal.DWood, 4); m.Rod(V(0.13f, 0, 0), V(0.13f, 0.26f, 0), 0.012f, Pal.DWood, 4); m.Rod(V(-0.15f, 0.25f, 0), V(0.15f, 0.25f, 0), 0.01f, Pal.Wood, 4);
+                m.Quad2(V(-0.11f, 0.25f, 0), V(-0.01f, 0.25f, 0), V(-0.01f, 0.05f, 0.05f), V(-0.11f, 0.07f, 0.05f), Hex("#e87ab0")); m.Quad2(V(0.01f, 0.25f, 0), V(0.11f, 0.25f, 0), V(0.11f, 0.09f, 0.05f), V(0.01f, 0.04f, 0.05f), Hex("#b68cf0"));
+                m.Blob(V(0, 0.03f, 0.16f), V(0.04f, 0.03f, 0.05f), Pal.Ivory, 5, 3, 0, 1); m.Blob(V(0.1f, 0.03f, 0.15f), V(0.035f, 0.03f, 0.045f), Pal.Ivory, 5, 3, 0, 2);
+                break;
+            case "wine":
+                for (int r = 0; r < 2; r++)
+                {
+                    float z = -0.08f + r * 0.17f;
+                    m.Rod(V(-0.17f, 0, z), V(-0.17f, 0.17f, z), 0.01f, Pal.DWood, 3); m.Rod(V(0.17f, 0, z), V(0.17f, 0.17f, z), 0.01f, Pal.DWood, 3); m.Rod(V(-0.17f, 0.16f, z), V(0.17f, 0.16f, z), 0.007f, Pal.Wood, 3);
+                    for (int q = 0; q < 3; q++) { m.Blob(V(-0.11f + q * 0.11f, 0.13f, z), V(0.05f, 0.04f, 0.035f), Hex("#4f9443"), 4, 2, 0.2f, q); m.Blob(V(-0.11f + q * 0.11f, 0.08f, z + 0.02f), V(0.025f, 0.035f, 0.025f), Hex("#7b3fa0"), 4, 3, 0, 5); }
+                }
+                break;
+            case "spice":
+                foreach (var (b, col) in new[] { (V(-0.11f, 0, 0.02f), Hex("#d9482b")), (V(0.09f, 0, -0.05f), Hex("#e8a020")), (V(0.02f, 0, 0.14f), Hex("#8a5a2a")) })
+                { m.Frustum(b, 0.06f, 0.075f, 0.09f, 6, Hex("#c9b48a"), 0, null, 1, 0); m.Blob(b + V(0, 0.09f, 0), V(0.065f, 0.045f, 0.065f), col, 5, 2, 0.1f, 2, null, true); }
+                break;
+            case "pearls":
+                using (k.At(V(0, 0.0f, 0), 0))
+                {
+                    m.Blob(V(0, 0.01f, 0), V(0.14f, 0.045f, 0.12f), Hex("#d8cfc0"), 6, 2, 0.1f, 1, Hex("#f0e6d8"), true);
+                    using (k.Rot(V(0, 0.03f, -0.1f), -50, 0, 0)) m.Blob(V(0, 0, 0.1f), V(0.14f, 0.04f, 0.12f), Hex("#e8a8b8"), 6, 2, 0.1f, 2, Hex("#f0e6d8"), true);
+                    k.G.Blob(V(0, 0.075f, 0.01f), V(0.04f, 0.04f, 0.04f), Hex("#fffaf0"), 5, 3, 0, 3);
+                }
+                break;
+            case "incense":
+                m.Frustum(V(0, 0, 0), 0.05f, 0.09f, 0.1f, 6, Hex("#b8862e"), 0, null, 1, 0); m.Frustum(V(0, 0.1f, 0), 0.09f, 0.05f, 0.04f, 6, Hex("#d9a53c"));
+                foreach (float a in new[] { 0.5f, 2.6f, 4.7f }) m.Rod(V(Mathf.Cos(a) * 0.06f, 0, Mathf.Sin(a) * 0.06f), V(Mathf.Cos(a) * 0.09f, -0.0f, Mathf.Sin(a) * 0.09f) + V(0, 0.0f, 0), 0.012f, Hex("#b8862e"), 3);
+                k.G.Blob(V(0, 0.15f, 0), V(0.025f, 0.02f, 0.025f), Hex("#ff9a2e"), 4, 2, 0, 1);
+                m.Blob(V(0.02f, 0.24f, 0), V(0.04f, 0.04f, 0.04f), Hex("#e0dce8"), 5, 3, 0.2f, 2); m.Blob(V(-0.02f, 0.34f, 0.02f), V(0.055f, 0.05f, 0.055f), Hex("#eeeaf4"), 5, 3, 0.2f, 3); m.Blob(V(0.04f, 0.46f, 0), V(0.07f, 0.055f, 0.07f), Hex("#f6f3fa"), 5, 3, 0.2f, 4);
+                break;
+            case "horses":
+                Quadruped(V(-0.02f, 0, 0), 205, 0.5f, Hex("#7a4e2c"), Hex("#2a2b33"), false);
+                Fence(V(-0.24f, 0, 0.2f), V(0.24f, 0, 0.24f), 3);
+                break;
+            case "iron":
+                m.Blob(V(0, 0.02f, 0), V(0.18f, 0.13f, 0.15f), Hex("#5a5560"), 6, 3, 0.25f, 7, Hex("#6e6874"), true);
+                m.Blob(V(0.07f, 0.1f, 0.06f), V(0.06f, 0.05f, 0.05f), Hex("#b5552f"), 4, 2, 0.3f, 8); m.Blob(V(-0.08f, 0.08f, 0.02f), V(0.05f, 0.045f, 0.05f), Hex("#c8643c"), 4, 2, 0.3f, 9);
+                m.BoxB(V(0.2f, 0, 0.14f), V(0.12f, 0.04f, 0.06f), Pal.DSteel, 0.8f, 0.7f, Pal.Steel); m.BoxB(V(0.16f, 0, 0.22f), V(0.12f, 0.04f, 0.06f), Pal.DSteel, 0.8f, 0.7f, Pal.Steel);
+                break;
+            case "starmetal":
+                m.Disc(V(0, 0.012f, 0), 0.24f, 7, Hex("#3a3340"), 0.3f);
+                m.Blob(V(0, 0.07f, 0), V(0.13f, 0.11f, 0.12f), Hex("#2b3350"), 6, 3, 0.3f, 12, Hex("#3d4a78"));
+                k.G.Blob(V(0.04f, 0.15f, 0.04f), V(0.035f, 0.03f, 0.035f), Hex("#7fe8ff"), 4, 2, 0.3f, 13); k.G.Blob(V(-0.07f, 0.1f, 0.07f), V(0.03f, 0.025f, 0.03f), Hex("#7fe8ff"), 4, 2, 0.3f, 14);
+                k.G.Frustum(V(0.02f, 0.2f, 0), 0.012f, 0, 0.14f, 4, Hex("#bff6ff"));
+                break;
+            case "crystal":
+                Crystal(V(0, 0, 0), 0.4f, 0.06f, Hex("#c7a8ff")); Crystal(V(0.1f, 0, 0.05f), 0.24f, 0.045f, Hex("#e0c8ff"), 16); Crystal(V(-0.1f, 0, 0.03f), 0.28f, 0.045f, Hex("#b68cf0"), -14, 40); Crystal(V(0.02f, 0, 0.12f), 0.16f, 0.04f, Hex("#e0c8ff"), 20, 90);
+                break;
+        }
+    }
+}

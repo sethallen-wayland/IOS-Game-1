@@ -22,11 +22,14 @@ namespace Meridian.Game;
 ///   --autoplay       the person's seat is played by the computer through the screen's act(), until the match is over
 ///   --fast           the computer players get more time per frame and do not pause (for unattended runs)
 ///   --shot=/abs/path.png [--frames=N]   save a picture and quit: N frames after the start, or after --do / --autoplay have finished
+///   --map=2d|3d      which map to show (3d unless told)
 ///   --dump=/abs/state.json   --maponly [--demo]   the bare map as before (with every highlight lit, for --demo)
 public partial class Main : Node, IMatchHost
 {
     MatchScreen? screen;
-    MapView map = null!;
+    IMapView map = null!;
+    MapView? bare;
+    bool map3d = true;
     State state = null!;
     Control? resultOverlay;
     readonly Dictionary<string, string> args = new();
@@ -46,6 +49,8 @@ public partial class Main : Node, IMatchHost
     public void SaveProfile() { }
     public void SaveMatch(State s) => Saves++;
     public void SetSound(bool on) => Sound = on;
+    public bool Map3D => map3d;
+    public void SetMap3D(bool on) => map3d = on;
     public void Exit(bool abandon)
     {
         GD.Print($"exit (abandon {abandon})");
@@ -71,6 +76,7 @@ public partial class Main : Node, IMatchHost
         int turns = args.TryGetValue("turns", out var tv) && int.TryParse(tv, out int tn) ? tn : 0;
         player = args.TryGetValue("player", out var pv) && int.TryParse(pv, out int pn) ? pn : 0;
         shot = args.GetValueOrDefault("shot");
+        map3d = args.GetValueOrDefault("map", "3d") != "2d";
         demo = args.ContainsKey("demo"); mapOnly = demo || args.ContainsKey("maponly");
         autoplay = args.ContainsKey("autoplay"); fast = args.ContainsKey("fast");
         testInput = args.GetValueOrDefault("input");
@@ -131,11 +137,13 @@ public partial class Main : Node, IMatchHost
         GD.Print($"Meridian: seed {seed}, {size}, turn {state.turn}, viewer {player} ({state.players[player].race})");
         if (mapOnly)
         {
-            map = new MapView { Name = "Map" };
-            AddChild(map);
+            map = map3d ? new Map3D.Map3DView() : new MapView();
+            map.Node.Name = "Map"; map.Fast = fast;
+            AddChild(map.Node);
             map.Reveal = args.ContainsKey("reveal");
             map.SetState(state, player);
-            map.TileClicked += (x, y) => { GD.Print($"clicked {x},{y}"); map.View.selected = Engine.idx(state, x, y); map.Repaint(); };
+            var m0 = map;
+            map.TileClicked += (x, y) => { GD.Print($"clicked {x},{y}"); m0.View.selected = Engine.idx(state, x, y); map.Repaint(); };
             return;
         }
         state.players[player].ai = false;
@@ -248,7 +256,7 @@ public partial class Main : Node, IMatchHost
     {
         var img = GetViewport().GetTexture()?.GetImage();
         var err = img != null && !img.IsEmpty() ? img.SavePng(path) : Error.Unavailable;
-        GD.Print($"shot {path}: {img?.GetWidth()}x{img?.GetHeight()} {err}; map drawn in {map.LastDrawMs:F1} ms; faults {screen?.Faults ?? 0}");
+        GD.Print($"shot {path}: {img?.GetWidth()}x{img?.GetHeight()} {err}; {map.Stats}; faults {screen?.Faults ?? 0}");
         return err;
     }
 
@@ -256,6 +264,7 @@ public partial class Main : Node, IMatchHost
     public override void _Process(double delta)
     {
         frames++;
+        if (screen != null) map = screen.Map;
         if (autoplay && !finished && state.turn >= lastTurnShown + 25) { lastTurnShown = state.turn; GD.Print($"  turn {state.turn}: fame {string.Join(", ", state.players.Select((p) => $"{p.race} {Js.Str(Engine.fame(state, p.id))}{(p.alive ? "" : "x")}"))}; {Time.GetTicksMsec() / 1000.0:F0}s"); }
         if (demo && shot != null && frames == shotAt - 6)
         {

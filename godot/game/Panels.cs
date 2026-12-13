@@ -246,6 +246,9 @@ public partial class MatchScreen
         Button soundBtn = null!;
         soundBtn = Wide($"{T.match.menu.sound}: {(host.Sound ? T.settings.on : T.settings.off)}", "wide", () => { bool on = !host.Sound; host.SetSound(on); soundBtn.Text = $"{T.match.menu.sound}: {(on ? T.settings.on : T.settings.off)}"; }, "sound");
         sh.Body.AddChild(Ui.Margin(soundBtn, 0, 4));
+        Button mapBtn = null!;
+        mapBtn = Wide($"{T.match.menu.map3d}: {(host.Map3D ? T.settings.on : T.settings.off)}", "wide", () => { bool on = !host.Map3D; host.SetMap3D(on); UseMap3D(on); mapBtn.Text = $"{T.match.menu.map3d}: {(on ? T.settings.on : T.settings.off)}"; }, "map3d");
+        sh.Body.AddChild(Ui.Margin(mapBtn, 0, 4));
         sh.Body.AddChild(Ui.Margin(Wide(T.match.key.title, "wide", openKey, "map-key"), 0, 4));
         sh.Body.AddChild(Ui.Margin(Wide(T.match.menu.exit, "wide", () => { save(true); destroy(); host.Exit(false); }, "save-exit"), 0, 4));
         var abandon = Ui.Confirm("wide", T.match.menu.abandon, T.match.menu.abandonConfirm, () => { destroy(); host.Exit(true); }, "abandon");

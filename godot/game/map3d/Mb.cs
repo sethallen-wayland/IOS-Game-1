@@ -1,0 +1,210 @@
+// The mesh builder of the 3D map: every model in the game is made of flat-shaded triangles added through this.
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Meridian.Game.Map3D;
+
+/// Gathers flat-shaded, vertex-coloured triangles. `X` places what is added next; `Fog` dims and greys it (land out of sight);
+/// `Glow` makes it shine by itself (stored as alpha 0: the map's shader reads that).
+public class MB
+{
+    public readonly List<Vector3> V, N;
+    public readonly List<Color> C;
+    public Transform3D X = Transform3D.Identity;
+    public float Jit = 0.035f;
+    public bool Fog, Glow, Burnt;
+    uint rs = 12345;
+    float Rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65535f; }
+
+    public MB() { V = new(); N = new(); C = new(); }
+    /// A second pen on the same mesh (used for the glowing parts).
+    public MB(MB shared, bool glow) { V = shared.V; N = shared.N; C = shared.C; Glow = glow; Jit = 0.02f; }
+
+    public static Color Hex(string h) => new Color(h);
+    public static float Hash(int a, int b, int c)
+    {
+        unchecked { uint h = (uint)(a * 374761393 + b * 668265263 + c * 2147483647); h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return (h & 0xffffff) / (float)0xffffff; }
+    }
+    /// Land that is known but not in sight: greyer, darker, a little blue.
+    public static Color FogTint(Color c)
+    {
+        float g = c.R * 0.3f + c.G * 0.59f + c.B * 0.11f;
+        return new Color((c.R * 0.4f + g * 0.6f) * 0.56f + 0.035f, (c.G * 0.4f + g * 0.6f) * 0.58f + 0.05f, (c.B * 0.4f + g * 0.6f) * 0.62f + 0.07f, c.A);
+    }
+    /// Something pillaged: charred.
+    public static Color BurntTint(Color c)
+    {
+        float g = c.R * 0.3f + c.G * 0.59f + c.B * 0.11f;
+        return new Color((c.R * 0.3f + g * 0.7f) * 0.6f + 0.06f, (c.G * 0.3f + g * 0.7f) * 0.54f + 0.05f, (c.B * 0.3f + g * 0.7f) * 0.5f + 0.05f, c.A);
+    }
+    /// The stored form of a colour (part of the way from display to linear values: the look the samples were approved with).
+    public static Color Store(Color c) { var l = c.Lerp(c.SrgbToLinear(), 0.6f); l.A = c.A; return l; }
+
+    public void Tri(Vector3 a, Vector3 b, Vector3 c, Color col, Vector3? outRef = null)
+    {
+        a = X * a; b = X * b; c = X * c;
+        var n = (c - a).Cross(b - a);
+        if (n.LengthSquared() < 1e-12f) return;
+        n = n.Normalized();
+        if (outRef.HasValue)
+        {
+            var o = X * outRef.Value;
+            if (n.Dot((a + b + c) / 3f - o) < 0) { (b, c) = (c, b); n = -n; }
+        }
+        if (Burnt) col = BurntTint(col);
+        if (Fog) col = FogTint(col);
+        float j = 1f + Jit * (Rnd() * 2 - 1);
+        var cc = Store(new Color(Mathf.Clamp(col.R * j, 0, 1), Mathf.Clamp(col.G * j, 0, 1), Mathf.Clamp(col.B * j, 0, 1), col.A));
+        if (Glow) cc.A = 0;
+        V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(cc); C.Add(cc); C.Add(cc);
+    }
+    public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col, Vector3? o = null) { Tri(a, b, c, col, o); Tri(a, c, d, col, o); }
+    public void Tri2(Vector3 a, Vector3 b, Vector3 c, Color col) { Tri(a, b, c, col); Tri(a, c, b, col); }
+    public void Quad2(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col) { Tri2(a, b, c, col); Tri2(a, c, d, col); }
+
+    public void Box(Vector3 ctr, Vector3 size, Color col, float topX = 1, float topZ = 1, Color? topCol = null, bool bottom = false)
+    {
+        var h = size / 2;
+        Vector3 P(int sx, int sy, int sz) => ctr + new Vector3(sx * h.X * (sy > 0 ? topX : 1), sy * h.Y, sz * h.Z * (sy > 0 ? topZ : 1));
+        Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), topCol ?? col, ctr);
+        if (bottom) Quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), col, ctr);
+        Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), col, ctr);
+        Quad(P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), col, ctr);
+        Quad(P(1, -1, -1), P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), col, ctr);
+        Quad(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), col, ctr);
+    }
+    /// A box standing on a point.
+    public void BoxB(Vector3 b, Vector3 size, Color col, float topX = 1, float topZ = 1, Color? topCol = null) => Box(b + new Vector3(0, size.Y / 2, 0), size, col, topX, topZ, topCol);
+
+    /// A cone, cylinder or anything between, standing on `b`. `caps`: 0 none, 1 top only, 2 both (things seen only from above need no underside).
+    public void Frustum(Vector3 b, float r0, float r1, float h, int n, Color col, float rot = 0, Color? topCol = null, float sz = 1f, int caps = 1)
+    {
+        var o = b + new Vector3(0, h / 2, 0);
+        for (int k = 0; k < n; k++)
+        {
+            float a0 = rot + Mathf.Tau * k / n, a1 = rot + Mathf.Tau * (k + 1) / n;
+            var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0) * sz); var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1) * sz);
+            var up = new Vector3(0, h, 0);
+            if (r1 <= 0.0001f) Tri(b + d0 * r0, b + d1 * r0, b + up, col, o);
+            else if (r0 <= 0.0001f) Tri(b + up + d0 * r1, b + up + d1 * r1, b, col, o);
+            else Quad(b + d0 * r0, b + d1 * r0, b + up + d1 * r1, b + up + d0 * r1, col, o);
+            if (r1 > 0.0001f && caps >= 1) Tri(b + up, b + up + d0 * r1, b + up + d1 * r1, topCol ?? col, o);
+            if (r0 > 0.0001f && caps >= 2) Tri(b, b + d0 * r0, b + d1 * r0, col, o);
+        }
+    }
+
+    public void Blob(Vector3 c, Vector3 rad, Color col, int seg = 7, int rings = 4, float jit = 0.1f, int seed = 1, Color? topCol = null, bool half = false)
+    {
+        var pts = new Vector3[rings + 1, seg];
+        for (int i = 0; i <= rings; i++)
+            for (int j = 0; j < seg; j++)
+            {
+                float lat = half ? Mathf.Pi / 2 * i / rings : -Mathf.Pi / 2 + Mathf.Pi * i / rings, lon = Mathf.Tau * (j + (i % 2) * 0.5f) / seg;
+                var d = new Vector3(Mathf.Cos(lat) * Mathf.Cos(lon), Mathf.Sin(lat), Mathf.Cos(lat) * Mathf.Sin(lon));
+                float r = (i == 0 || i == rings) ? 1f : 1f + jit * (Hash(seed, i, j) * 2 - 1);
+                if (half && i == 0) r = 1f + jit * (Hash(seed, i, j) * 2 - 1);
+                pts[i, j] = c + new Vector3(d.X * rad.X, d.Y * rad.Y, d.Z * rad.Z) * r;
+            }
+        for (int i = 0; i < rings; i++)
+            for (int j = 0; j < seg; j++)
+            {
+                int j2 = (j + 1) % seg;
+                var cc = (topCol.HasValue && i >= rings / 2) ? topCol.Value : col;
+                if (i == 0 && !half) Tri(pts[0, 0], pts[1, j], pts[1, j2], cc, c);
+                else if (i == rings - 1) Tri(pts[i, j], pts[i, j2], pts[rings, 0], cc, c);
+                else { Tri(pts[i, j], pts[i, j2], pts[i + 1, j], cc, c); Tri(pts[i, j2], pts[i + 1, j2], pts[i + 1, j], cc, c); }
+            }
+    }
+
+    public void Rod(Vector3 a, Vector3 b, float r0, float r1, Color col, int n = 4)
+    {
+        var dir = (b - a).Normalized();
+        var u = dir.Cross(Mathf.Abs(dir.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var v = dir.Cross(u);
+        var o = (a + b) / 2;
+        for (int k = 0; k < n; k++)
+        {
+            float a0 = Mathf.Tau * (k + 0.5f) / n, a1 = Mathf.Tau * (k + 1.5f) / n;
+            var d0 = u * Mathf.Cos(a0) + v * Mathf.Sin(a0); var d1 = u * Mathf.Cos(a1) + v * Mathf.Sin(a1);
+            if (r1 <= 0.0001f) Tri(a + d0 * r0, a + d1 * r0, b, col, o); else Quad(a + d0 * r0, a + d1 * r0, b + d1 * r1, b + d0 * r1, col, o);
+            Tri(a, a + d0 * r0, a + d1 * r0, col, o);
+            if (r1 > 0.0001f) Tri(b, b + d0 * r1, b + d1 * r1, col, o);
+        }
+    }
+    public void Rod(Vector3 a, Vector3 b, float r, Color col, int n = 4) => Rod(a, b, r, r, col, n);
+
+    /// A gable roof, ridge along X.
+    public void Gable(Vector3 b, float w, float d, float h, Color col, Color endCol)
+    {
+        var o = b + new Vector3(0, h * 0.3f, 0);
+        Vector3 A = b + new Vector3(-w / 2, 0, -d / 2), B = b + new Vector3(w / 2, 0, -d / 2), Cc = b + new Vector3(w / 2, 0, d / 2), D = b + new Vector3(-w / 2, 0, d / 2);
+        Vector3 R0 = b + new Vector3(-w / 2, h, 0), R1 = b + new Vector3(w / 2, h, 0);
+        Quad(A, B, R1, R0, col, o); Quad(D, Cc, R1, R0, col, o);
+        Tri(A, D, R0, endCol, o); Tri(B, Cc, R1, endCol, o);
+    }
+    /// A flat disc lying on the ground.
+    public void Disc(Vector3 c, float r, int n, Color col, float rot = 0, float sz = 1)
+    {
+        for (int k = 0; k < n; k++)
+        {
+            float a0 = rot + Mathf.Tau * k / n, a1 = rot + Mathf.Tau * (k + 1) / n;
+            Tri(c, c + new Vector3(Mathf.Cos(a0) * r, 0, Mathf.Sin(a0) * r * sz), c + new Vector3(Mathf.Cos(a1) * r, 0, Mathf.Sin(a1) * r * sz), col, c - Vector3.Up);
+        }
+    }
+
+    public int Triangles => V.Count / 3;
+    public ArrayMesh Build()
+    {
+        var m = new ArrayMesh();
+        AddSurface(m);
+        return m;
+    }
+    public bool AddSurface(ArrayMesh m)
+    {
+        if (V.Count == 0) return false;
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
+        arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray();
+        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        return true;
+    }
+}
+
+/// Three pens: solid, glowing (the same mesh as solid) and water (a mesh of its own, see-through).
+public class Kit
+{
+    public readonly MB S, G, W = new();
+    public Kit() { S = new MB(); G = new MB(S, true); W.Jit = 0.02f; }
+    public struct Scope : IDisposable { public Kit K; public Transform3D Old; public void Dispose() { K.S.X = Old; K.G.X = Old; K.W.X = Old; } }
+    public Scope Push(Transform3D t) { var s = new Scope { K = this, Old = S.X }; S.X = S.X * t; G.X = S.X; W.X = S.X; return s; }
+    public Scope At(Vector3 p, float yawDeg = 0, float scale = 1) => Push(new Transform3D(Basis.FromEuler(new Vector3(0, Mathf.DegToRad(yawDeg), 0)).Scaled(Vector3.One * scale), p));
+    public Scope Rot(Vector3 p, float xd, float yd, float zd) => Push(new Transform3D(Basis.FromEuler(new Vector3(Mathf.DegToRad(xd), Mathf.DegToRad(yd), Mathf.DegToRad(zd))), p));
+    public Scope Stretch(Vector3 p, Vector3 scale) => Push(new Transform3D(Basis.Identity.Scaled(scale), p));
+    public bool Fog { set { S.Fog = G.Fog = W.Fog = value; } get => S.Fog; }
+    public bool Burnt { set { S.Burnt = G.Burnt = value; } get => S.Burnt; }
+}
+
+/// The one palette everything is painted from.
+public static class Pal
+{
+    static Color H(string h) => new Color(h);
+    public static readonly Color Steel = H("#b4bcc8"), DSteel = H("#737b88"), Wood = H("#8a5a34"), DWood = H("#5a3a22"), LWood = H("#b98a55");
+    public static readonly Color Skin = H("#e6b08c"), Fair = H("#f3d2b8"), Leather = H("#6e4527"), Gold = H("#e8b93a"), Ivory = H("#efe6cf"), Cream = H("#f1e7cd");
+    public static readonly Color Dark = H("#2a2b33");
+    public static readonly Color Grass = H("#8cc25a"), Plains = H("#b6c264"), Desert = H("#e6cb8c"), Tundra = H("#b9c8d0"), Forest = H("#6aa84a"), Hill = H("#9aba58"), Mtn = H("#8e9a80"),
+        Soil = H("#8a6744"), SoilD = H("#6b4d33"), Sand = H("#f0deaa"), Deep = H("#2c6f9c"), Rock = H("#8f9096"), RockD = H("#74727a"), Snow = H("#f6f9fc"),
+        Road = H("#d9b77e"), RoadD = H("#b9955f"), River = H("#4fb7ea"), Stone = H("#c9c6bd"), StoneD = H("#a19d94"), RoofT = H("#c8643c"), Wall = H("#efe2c4"), Marsh = H("#6f9a62");
+    public static Color Dk(Color c, float f = 0.75f) => new Color(c.R * f, c.G * f, c.B * f, c.A);
+    public static Color Lt(Color c, float f = 0.25f) => c.Lerp(Colors.White, f);
+    /// A race's colour as paint for a model: the flat interface colours are a little dull under the map's light.
+    public static Color Team(string hex) { var c = new Color(hex); float h, s, v; c.ToHsv(out h, out s, out v); return Color.FromHsv(h, Mathf.Min(1, s * 1.08f), Mathf.Min(1, v * 1.12f + 0.04f)); }
+}
+
+/// A small repeatable random source, seeded per tile or per thing.
+public class Rng
+{
+    uint s;
+    public Rng(int a, int b) { s = (uint)(a * 7919 + b * 104729 + 17); F(); F(); }
+    public float F() { s = s * 1664525u + 1013904223u; return ((s >> 8) & 0xffff) / 65535f; }
+    public float R(float a, float b) => a + (b - a) * F();
+    public int I(int n) => (int)(F() * n * 0.9999f);
+}

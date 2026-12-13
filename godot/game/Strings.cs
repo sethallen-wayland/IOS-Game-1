@@ -224,7 +224,7 @@ public static class T
 
         public static class menu
         {
-            public const string resume = "Resume", exit = "Save and exit", abandon = "Abandon match", abandonConfirm = "Tap again to abandon", sound = "Sound";
+            public const string resume = "Resume", exit = "Save and exit", abandon = "Abandon match", abandonConfirm = "Tap again to abandon", sound = "Sound", map3d = "3D map";
             public const string keys = "Keys: Enter end turn or next task · Shift+Enter end anyway · N next unit · F fortify or sleep · R research · Esc back";
         }
 

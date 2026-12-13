@@ -26,6 +26,9 @@ public interface IMatchHost
     /// Leave to the home screen; `abandon` discards the saved match.
     void Exit(bool abandon);
     void SetSound(bool on);
+    /// profile.settings.map3d: the map as a 3D scene (else the flat painted one).
+    bool Map3D { get; }
+    void SetMap3D(bool on);
 }
 
 /// What is selected: a unit or city (by id) or a tile (by index).
@@ -47,7 +50,9 @@ public partial class MatchScreen : Control
     readonly IMatchHost host;
     /// The seat the person plays.
     readonly int ME;
-    public MapView Map { get; private set; } = null!;
+    public IMapView Map { get; private set; } = null!;
+    /// What both kinds of map show: the camera, the selection and the lit tiles survive a change from one to the other.
+    readonly View mapView = new();
     public State State => s;
 
     // ---- what the web version keeps in closures ----
@@ -118,10 +123,7 @@ public partial class MatchScreen : Control
     // ---------- building the screen ----------
     public override void _Ready()
     {
-        Map = new MapView { Name = "Map" };
-        AddChild(Map);
-        Map.TileClicked += (x, y) => onTap(x, y, false);
-        Map.TileQuickClicked += (x, y) => onTap(x, y, true);
+        MakeMap(host.Map3D);
 
         // the top bar: age and turn, what the realm has, the bell and the menu
         topBar = new PanelContainer { Name = "topbar" };
@@ -286,18 +288,41 @@ public partial class MatchScreen : Control
         save();
         return true;
     }
-    sealed class Fx { public List<(Unit u, double hp, int i)> units = new(); public List<(City c, double hp)> cities = new(); }
+    /// Builds the map of the kind asked for (dropping the one shown), on the same view.
+    void MakeMap(bool threeD)
+    {
+        bool keys = Map?.KeyboardEnabled ?? true;
+        if (Map != null) { RemoveChild(Map.Node); Map.Node.QueueFree(); }
+        Map = threeD ? new Map3D.Map3DView(mapView) : new MapView(mapView);
+        Map.Node.Name = "Map";
+        Map.Fast = host.Fast || Autoplay;
+        Map.KeyboardEnabled = keys;
+        AddChild(Map.Node); MoveChild(Map.Node, 0);
+        Map.TileClicked += (x, y) => onTap(x, y, false);
+        Map.TileQuickClicked += (x, y) => onTap(x, y, true);
+    }
+    /// Changes between the 3D and the flat map in the middle of a match.
+    public void UseMap3D(bool on)
+    {
+        if (Map is Map3D.Map3DView == on) return;
+        MakeMap(on);
+        Map.Attach(s, ME);
+        Place();
+        refresh();
+    }
+    sealed class Fx { public List<(Unit u, double hp, int i)> units = new(); public List<(City c, double hp)> cities = new(); public int striker = -1, at = -1; }
     Fx damageBefore(Act a)
     {
         var fx = new Fx();
         void addU(int id) { var u = unitById(s, id); if (u != null) fx.units.Add((u, u.hp, idx(s, u.x, u.y))); }
-        if (a.type == "attack") { addU(a.unit); addU(a.target); }
-        if (a.type == "attackCity") { addU(a.unit); var c = cityById(s, a.city); if (c != null) fx.cities.Add((c, c.hp)); }
+        if (a.type == "attack") { addU(a.unit); addU(a.target); fx.striker = a.unit; if (fx.units.Count == 2) fx.at = fx.units[1].i; }
+        if (a.type == "attackCity") { addU(a.unit); var c = cityById(s, a.city); if (c != null) { fx.cities.Add((c, c.hp)); fx.striker = a.unit; fx.at = idx(s, c.x, c.y); } }
         if (a.type == "strike") addU(a.target);
         return fx;
     }
     void damageAfter(Fx fx)
     {
+        if (fx.striker >= 0 && fx.at >= 0) Map.Strike(fx.striker, fx.at);
         for (int k = 0; k < fx.units.Count; k++)
         {
             var e = fx.units[k];
