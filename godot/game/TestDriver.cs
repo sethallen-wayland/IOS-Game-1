@@ -21,7 +21,8 @@ namespace Meridian.Game;
 ///   clickspot (a real click on the last highlighted spot)   lay:x,y (rivers and roads around a tile, to look at)   dump:/abs/state.json
 /// Steps that also work on the menu pages (`--do` without the straight-to-a-match arguments starts at the menu):
 ///   press:<id> (new-game, continue, daily, civs, settings, quit, back, pick-<race>, opt-<size|difficulty>, start, buy-<race>, buy-bundle,
-///   purchase-confirm, purchase-cancel, play-<race>, set-sound|fast|map3d|fullscreen|window|vsync, restore, reset, again, home)
+///   purchase-confirm, purchase-cancel, play-<race>, set-sound|fast|map3d|fullscreen|window|vsync|fpscap|gfx|showfps, restore, reset, again, home)
+///   gfx:low|medium|high|auto   scale:F   f3   f4   perf   stepped   resting   bench:N   pan:N (frame times, still and while dragging)
 ///   key:Esc|Enter|F11   page (which page is up)   text:<id> (what a control says)   hash (the match on screen and the saved one)
 ///   profile   sfx (every sound once)   waitover (until the match has ended)   endnow (end the turn without waiting)
 ///   midquit (close the window in the middle of a computer player's turn)   focusout   wmclose   quit
@@ -32,7 +33,7 @@ public partial class TestDriver : Node
     MatchScreen screen => main.Match ?? throw new InvalidOperationException("no match on screen");
     Shell shell => main.Shell;
     int idle; bool waitTurn, waitOver;
-    public bool Done => steps.Count == 0 && idle <= 0 && !waitTurn && !waitOver;
+    public bool Done => steps.Count == 0 && idle <= 0 && !waitTurn && !waitOver && benchLeft <= 0;
     State s => screen.State;
 
     public TestDriver(Main main, string script)
@@ -48,6 +49,7 @@ public partial class TestDriver : Node
     public override void _Process(double delta)
     {
         if (seqLeft > 0) { main.Snap($"{seqPrefix}{seqAt++:00}.png"); seqLeft--; return; }
+        if (benchLeft > 0) { Bench(); return; }
         if (idle > 0) { idle--; return; }
         if (waitOver) { if (!main.MatchFinished) return; waitOver = false; idle = 3; return; }
         if (waitTurn) { if (main.Match is { Alive: true, MyTurn: false }) return; waitTurn = false; idle = 2; return; }
@@ -88,7 +90,7 @@ public partial class TestDriver : Node
                 case "profile":
                 {
                     var p = shell.profile;
-                    result = $"owned [{string.Join(",", p.owned)}], matches {p.matches}, tutorial {p.tutorial}, stars {Profiles.totalStars(p)}, sound {p.settings.sound}, fast {p.settings.fast}, map3d {p.settings.map3d}, fullscreen {p.settings.fullscreen}, vsync {p.settings.vsync}, window {p.settings.window}; saves {main.Saves}, slowest {main.SlowestSaveMs:F1} ms, mean {(main.TimedSaves > 0 ? main.TotalSaveMs / main.TimedSaves : 0):F1} ms; window mode {GetWindow().Mode}";
+                    result = $"owned [{string.Join(",", p.owned)}], matches {p.matches}, tutorial {p.tutorial}, stars {Profiles.totalStars(p)}, sound {p.settings.sound}, fast {p.settings.fast}, map3d {p.settings.map3d}, fullscreen {p.settings.fullscreen}, vsync {p.settings.vsync}, window {p.settings.window}, gfx {p.settings.gfx}/{p.settings.gfxAuto}, cap {p.settings.fpsCap}, showFps {p.settings.showFps}; saves {main.Saves}, slowest {main.SlowestSaveMs:F1} ms, mean {(main.TimedSaves > 0 ? main.TotalSaveMs / main.TimedSaves : 0):F1} ms; window mode {GetWindow().Mode}";
                     break;
                 }
                 case "sfx":
@@ -117,6 +119,17 @@ public partial class TestDriver : Node
                 case "wmclose": GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest); break;
                 case "quit": main.SaveAndQuit(); break;
                 case "frames": idle = int.Parse(arg); break;
+                // graphics: a level (or auto), a render scale (0: the level's own), the diagnostics overlay and its text, copying it
+                case "gfx": main.Perf.Forced = Gfx.Parse(arg); main.Perf.ApplyQuality(); result = $"{main.Perf.Describe()}, 3D at {GetViewport().Scaling3DScale:F2}, MSAA {GetViewport().Msaa3D}"; break;
+                case "scale": Gfx.ScaleOverride = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); main.Perf.ApplyQuality(); result = $"3D at {GetViewport().Scaling3DScale:F2}"; break;
+                case "f3": main.Perf.Toggle(); result = $"overlay {(main.Perf.OverlayShown ? "shown" : "hidden")}"; break;
+                case "f4": main.Perf.Copy(); result = $"clipboard holds {DisplayServer.ClipboardGet().Length} characters"; break;
+                case "perf": result = "\n" + main.Perf.Text(); break;
+                case "try": { var q = arg.Split('='); (screen.Map as Map3D.Map3DView)?.Try(q[0], float.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture)); break; }
+                case "stepped": result = $"quality {main.Perf.Describe()}, stepped down to {main.Perf.LastStep ?? "nothing"}, toast {main.Match?.LastToast ?? "none"}, profile gfx {shell.profile.settings.gfx}/{shell.profile.settings.gfxAuto}"; break;
+                case "resting": result = $"resting {main.Perf.Resting}, cap {Godot.Engine.MaxFps}, low processor mode {OS.LowProcessorUsageMode}"; break;
+                // frame times over N frames of a still view (bench:N) or while the map is dragged a little every frame (pan:N)
+                case "bench": case "pan": benchLeft = int.Parse(arg); benchPan = cmd == "pan"; benchTimes.Clear(); benchLast = 0; benchCalls = benchTris = 0; benchDrawn = Godot.Engine.GetFramesDrawn(); idle = 0; GD.Print($"do {step}"); return;
                 case "shot": main.Snap(arg); break;
                 // ---- steps for a match ----
                 case "select": screen.SelectFirst(arg); result = Sel(); break;
@@ -597,6 +610,35 @@ public partial class TestDriver : Node
         GD.Print($"do {step}{(result == "" ? "" : $" -> {result}")}");
         // a picture needs the frames after a change to be drawn first
         if (idle == 0) idle = steps.Count > 0 && steps.Peek().StartsWith("shot") ? 4 : 1;
+    }
+    int benchLeft; bool benchPan; ulong benchLast; readonly List<double> benchTimes = new(); long benchCalls, benchTris; int benchDrawn;
+    /// One frame of a measurement: the time since the frame before, and what the renderer drew.
+    void Bench()
+    {
+        ulong now = Time.GetTicksUsec();
+        var vp = GetViewport(); var at = new Vector2(GetWindow().Size.X * 0.45f, GetWindow().Size.Y * 0.55f);
+        if (benchLast == 0)
+        {
+            if (benchPan) { vp.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }); vp.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at, ButtonMask = MouseButtonMask.Left }); }
+        }
+        else
+        {
+            benchTimes.Add((now - benchLast) / 1000.0);
+            benchCalls += (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame); benchTris += (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
+            benchLeft--;
+        }
+        benchLast = now;
+        if (benchPan)
+        {
+            // back and forth, so that a long run stays over the same country
+            var rel = new Vector2((benchTimes.Count / 40) % 2 == 0 ? -6 : 6, (benchTimes.Count / 40) % 2 == 0 ? -2 : 2);
+            vp.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = rel, ButtonMask = MouseButtonMask.Left });
+        }
+        if (benchLeft > 0) return;
+        if (benchPan) vp.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at });
+        int n = benchTimes.Count; var sorted = benchTimes.OrderBy((x) => x).ToList();
+        GD.Print($"  {(benchPan ? "pan" : "bench")}: {n} frames, mean {benchTimes.Sum() / n:F1} ms, median {sorted[n / 2]:F1} ms, worst {sorted[^1]:F1} ms; {Godot.Engine.GetFramesDrawn() - benchDrawn} frames drawn; mean {benchCalls / n} draw calls, {benchTris / n} triangles; viewport {GetViewport().GetVisibleRect().Size}");
+        idle = 1;
     }
     /// Where on the map control a point of a tile is: its centre, or the fraction f of the way to corner c.
     Vector2 TilePoint(int tx, int ty, int c, double f)

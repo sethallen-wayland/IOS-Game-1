@@ -407,7 +407,7 @@ public partial class Shell : Control
         Tap toggle(string id, string label, Func<bool> get, Action<bool> put) => line(id, label, () => get() ? T.settings.on : T.settings.off, get, () => put(!get()));
         var reset = Ui.Confirm("wide", T.settings.reset, T.settings.resetConfirm, () =>
         {
-            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Sfx.SetSound(true); main.ApplyDisplay(); home();
+            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Sfx.SetSound(true); main.ApplyDisplay(); main.Perf.ApplyQuality(); main.Perf.ShowOverlay(false); home();
         }, "reset");
         page("settings", 520, false, home, null,
             header(T.settings.title, home),
@@ -422,6 +422,19 @@ public partial class Shell : Control
                     main.ApplyDisplay();
                 }),
                 toggle("set-vsync", T.settings.vsync, () => set.vsync, (v) => { set.vsync = v; main.ApplyDisplay(); }),
+                line("set-fpscap", T.settings.fpsCap, () => set.fpsCap is 60 or 120 ? set.fpsCap.ToString() : T.settings.off, () => false, () =>
+                {
+                    set.fpsCap = set.fpsCap == 60 ? 120 : set.fpsCap == 120 ? 0 : 60;
+                    main.Perf.ApplyCap();
+                }),
+                line("set-gfx", T.settings.gfx, () => main.Perf.IsAuto ? $"{T.settings.gfxAuto} ({Gfx.L.Name})" : Gfx.L.Name, () => false, () =>
+                {
+                    // Auto, Low, Medium, High; choosing Auto again guesses afresh
+                    set.gfx = set.gfx switch { "low" => "medium", "medium" => "high", "high" => "auto", _ => "low" };
+                    if (set.gfx == "auto") set.gfxAuto = "";
+                    main.Perf.ApplyQuality();
+                }),
+                toggle("set-showfps", T.settings.showFps, () => set.showFps, (v) => { set.showFps = v; main.Perf.ShowOverlay(v); }),
                 Ui.Btn(T.settings.restore, "wide", () => { Sfx.tap(); flash(T.settings.restored(store.Restore().Count)); }, "restore"),
                 reset),
             Ui.Margin(mid(T.settings.keys, 12, Ui.Ink2), 0, 22),

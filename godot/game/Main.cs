@@ -29,6 +29,8 @@ namespace Meridian.Game;
 ///   --fast           the computer players get more time per frame and do not pause (for unattended runs)
 ///   --shot=/abs/path.png [--frames=N]   save a picture and quit: N frames after the start, or after --do / --autoplay have finished
 ///   --map=2d|3d      which map to show (3d unless told)
+///   --gfx=low|medium|high|auto   graphics quality (straight-to-a-match runs use high unless told)   --scale=F   the 3D picture's share of the resolution
+///   --adapter=NAME   pretend the graphics adapter is called this (for Auto)   --f3   show the diagnostics overlay   --rest   let the game rest when idle, as outside tests
 ///   --dump=/abs/state.json   --maponly [--demo]   the bare map as before (with every highlight lit, for --demo)
 public partial class Main : Node, IMatchHost
 {
@@ -39,6 +41,7 @@ public partial class Main : Node, IMatchHost
     /// The match on screen, if one is.
     public MatchScreen? Match => screen;
     public Shell Shell { get; private set; } = null!;
+    public Perf Perf { get; private set; } = null!;
     IKeyValue kv = new MemoryStorage();
     public IKeyValue Storage => kv;
     Profile profile => Shell.profile;
@@ -148,6 +151,13 @@ public partial class Main : Node, IMatchHost
         Shell = new Shell(this, kv, loaded) { Visible = false };
         if (args.TryGetValue("newseed", out var ns) && long.TryParse(ns, out long nsv)) Shell.FixedSeed = nsv;
         AddChild(Shell);
+        // graphics: the level of the settings (test runs that go straight to a match keep the full picture unless told), the overlay, resting
+        Perf = new Perf(this) { RestAllowed = !testRun || args.ContainsKey("rest"), AdapterOverride = args.GetValueOrDefault("adapter") };
+        if (args.TryGetValue("gfx", out var gv)) { if (Gfx.Parse(gv) is Quality gq) Perf.Forced = gq; else loaded.settings.gfx = "auto"; }
+        else if (direct && !args.ContainsKey("adapter")) Perf.Forced = Quality.High;
+        if (args.TryGetValue("scale", out var sc) && float.TryParse(sc, NumberStyles.Float, CultureInfo.InvariantCulture, out float scf)) Gfx.ScaleOverride = scf;
+        if (args.ContainsKey("f3")) loaded.settings.showFps = true;
+        AddChild(Perf);
 
         if (args.TryGetValue("window", out var wv))
         {
@@ -222,6 +232,7 @@ public partial class Main : Node, IMatchHost
             }
             var vs = set.vsync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled;
             if (DisplayServer.WindowGetVsyncMode() != vs) DisplayServer.WindowSetVsyncMode(vs);
+            Perf?.ApplyCap();
         }
         catch (Exception e) { GD.Print($"Meridian: display settings not applied ({e.Message})"); }
     }

@@ -34,7 +34,7 @@ public partial class Map3DView : Control, IMapView
     Node3D world = null!, chunkRoot = null!, actorRoot = null!;
     Camera3D cam = null!;
     DirectionalLight3D sun = null!;
-    Godot.Environment env = null!;
+    Godot.Environment env = null!; ProceduralSkyMaterial sky = null!;
     Node2D overlay = null!;
     MapCtx? ctx;
     Chunk[] chunks = Array.Empty<Chunk>();
@@ -51,7 +51,8 @@ public partial class Map3DView : Control, IMapView
     double zoomMin = 0.3;
     bool camDirty = true;
     /// Set by tests: a fixed tilt in degrees instead of the one that follows the zoom.
-    public float? PitchOverride;
+    public float? PitchOverride { get => pitchOverride; set { pitchOverride = value; camDirty = true; camFresh = false; } }
+    float? pitchOverride;
 
     // pointer state, as in the 2D map
     readonly Dictionary<int, Vector2> touches = new();
@@ -59,6 +60,8 @@ public partial class Map3DView : Control, IMapView
     int hoverX = int.MinValue, hoverY = int.MinValue;
 
     public int LastBuilds; public double LastBuildMs;
+    /// For measuring: how often the flat labels were drawn and the chunks placed, and how long the last drawing of the labels took.
+    public int OverlayDraws, Placements; public double LastOverlayMs;
     /// For tests: above 0, the map's clock goes forward by this many milliseconds a frame instead of following real time
     /// (so that a move or a strike can be looked at picture by picture).
     public static double StepMs;
@@ -88,12 +91,45 @@ public partial class Map3DView : Control, IMapView
         AddChild(overlay);
         overlay.Draw += DrawOverlay;
         Resized += () => { Settle(); camDirty = true; };
+        ApplyGfx();
+        Gfx.Changed += OnGfx;
     }
+    public override void _ExitTree() => Gfx.Changed -= OnGfx;
+
+    /// What the level of graphics quality decides in the scene itself (the window's share is set in Gfx.cs).
+    void ApplyGfx()
+    {
+        var L = Gfx.L;
+        // without shadows this renderer lights the scene in one pass where it otherwise takes two, and the picture comes out
+        // darker and flatter: the sun, the exposure and the contrast are set to bring it back to the same look (fitted by eye and by numbers)
+        bool sh = L.Shadows > 0;
+        sun.ShadowEnabled = sh;
+        sun.LightEnergy = sh ? 1.05f : 1.7f; env.TonemapExposure = sh ? 0.92f : 1.1f;
+        env.AdjustmentBrightness = sh ? 1f : 1.05f; env.AdjustmentContrast = sh ? 1.05f : 1.125f;
+        env.GlowEnabled = L.Glow;
+        // the sky is only ever seen through the hair-wide gaps between tiles (the camera always looks down): pale, they are the fine
+        // lines round every tile. Without anti-aliasing those lines break into bright dashes on dark ground, so there the sky below is a mid grey
+        bool aa = L.Msaa != Viewport.Msaa.Disabled;
+        sky.GroundHorizonColor = aa ? new Color("#cfe0ee") : new Color("#4d5d64"); sky.GroundBottomColor = aa ? new Color("#9db4c8") : new Color("#4d5d64");
+        SetShaders(L);
+    }
+    /// For tests: one part of the picture on or off, whatever the level says ("glow", "shadows"), or the sun's strength.
+    public void Try(string what, float v) { if (what == "glow") env.GlowEnabled = v > 0; else if (what == "shadows") sun.ShadowEnabled = v > 0; else if (what == "sun") sun.LightEnergy = v; else if (what == "exposure") env.TonemapExposure = v; else if (what == "tonemap") env.TonemapMode = (Godot.Environment.ToneMapper)(int)v; else if (what == "white") env.TonemapWhite = v; else if (what == "ambient") env.AmbientLightEnergy = v; }
+    void OnGfx()
+    {
+        ApplyGfx();
+        // the ground is built again with the level's share of small props, a few chunks a frame, in place
+        if (Gfx.L.SmallProps != builtProps) foreach (var c in chunks) if (c.built) c.have = c.want ^ 0x5bd1e995;
+        foreach (var c in chunks) foreach (var cp in c.copies) for (int p = 0; p < cp.props.Length; p++) if (cp.props[p] != null) cp.props[p]!.CastShadow = Casts((Prop)p);
+        placeDirty = true; camDirty = true; camFresh = false; hlDirty = true; actorsMoved = true;
+    }
+    float builtProps = -1;
+    static GeometryInstance3D.ShadowCastingSetting Casts(Prop p) => PropMeshes.Small(p) || (p == Prop.Cloud && !Gfx.L.CloudShadows) ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
 
     void BuildEnvironment()
     {
         var horizon = new Color("#cfe0ee"); var top = new Color("#5d93cf");
-        var sky = new ProceduralSkyMaterial { SkyTopColor = top, SkyHorizonColor = horizon, GroundHorizonColor = horizon, GroundBottomColor = new Color("#9db4c8"), SunAngleMax = 0, SkyCurve = 0.2f };
+        sky = new ProceduralSkyMaterial { SkyTopColor = top, SkyHorizonColor = horizon, GroundHorizonColor = horizon, GroundBottomColor = new Color("#9db4c8"), SunAngleMax = 0, SkyCurve = 0.2f };
         env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky },
@@ -174,14 +210,30 @@ void fragment() {
     SPECULAR = 0.8;
 }";
     static ShaderMaterial? waterShaderMat;
-    public static ShaderMaterial WaterMat => waterShaderMat ??= new ShaderMaterial { Shader = new Shader { Code = WATER } };
+    public static ShaderMaterial WaterMat => waterShaderMat ??= new ShaderMaterial { Shader = WaterShader };
     static ShaderMaterial Solid(Vector3 tint, float grey)
     {
-        var m = new ShaderMaterial { Shader = solidShader ??= new Shader { Code = SOLID } };
+        var m = new ShaderMaterial { Shader = SolidShader };
         m.SetShaderParameter("tint", tint); m.SetShaderParameter("grey", grey);
         return m;
     }
-    static Shader? solidShader;
+    static Shader? solidShader, waterShader; static int shaderKind = -1;
+    static Shader SolidShader { get { if (solidShader == null) SetShaders(Gfx.L); return solidShader!; } }
+    static Shader WaterShader { get { if (waterShader == null) SetShaders(Gfx.L); return waterShader!; } }
+    /// The two shaders in the form a level of quality asks for. Still: nothing in them reads the clock, so a board on which nothing
+    /// happens need not be drawn again. Opaque water: one surface in the sea bed's blended colour, no blending pass (and no foam strips).
+    static void SetShaders(GfxLevel L)
+    {
+        int kind = (L.Animated ? 1 : 0) | (L.ClearWater ? 2 : 0);
+        solidShader ??= new Shader(); waterShader ??= new Shader();
+        if (kind == shaderKind) return;
+        shaderKind = kind;
+        string clock = L.Animated ? "TIME" : "0.0";
+        solidShader.Code = SOLID.Replace("TIME", clock);
+        string w = WATER.Replace("TIME", clock);
+        if (!L.ClearWater) w = w.Replace("ALBEDO = c;", "if (a < 0.6) discard; float dimk = clamp(max(COLOR.r, max(COLOR.g, COLOR.b)) / (a > 0.8 ? 0.8 : 0.86), 0.0, 1.0); ALBEDO = mix((a > 0.8 ? vec3(0.17, 0.44, 0.61) : vec3(0.85, 0.78, 0.6)) * dimk, c, a);").Replace("ALPHA = a;", "");
+        waterShader.Code = w;
+    }
     /// Everything solid on the map: vertex colours, flat shading, glow where the colour's alpha is 0.
     public static ShaderMaterial SolidMat => solidMat ??= Solid(Vector3.One, 0);
     /// The same, for things out of sight (cities under the haze).
@@ -219,8 +271,8 @@ void fragment() {
             chunks[cy * chunksW + cx] = new Chunk(cx * CHUNK, cy * CHUNK, Math.Min(s.w, cx * CHUNK + CHUNK), Math.Min(s.h, cy * CHUNK + CHUNK));
         sig = new int[s.w * s.h];
         ClearActors();
-        zoomMin = 0.3;
-        camDirty = true;
+        zoomMin = 0.3; zoomMinFor = default;
+        camDirty = true; placeDirty = true;
     }
     public void Refresh()
     {
@@ -250,7 +302,7 @@ void fragment() {
             for (int y = ch.y0 - 1; y <= ch.y1; y++) for (int x = ch.x0 - 1; x <= ch.x1; x++) h.Add(sig[idx(s, x, y)]);
             ch.want = h.ToHashCode();
         }
-        camDirty = true;
+        placeDirty = true;
     }
     public void CenterOn(int x, int y)
     {
@@ -260,7 +312,7 @@ void fragment() {
     public void SetZoom(double zoom) { View.cam.zoom = zoom; Settle(); }
     public void AddEffect(int tile, string text, string color, double delayMs = 0) => View.effects.Add(new Effect { i = tile, text = text, color = color, t0 = Clock + delayMs });
     /// Turns the view by steps of a sixth of a circle (0 is north up).
-    public void Rotate(int steps) { yawStep += steps; yawGoal = yawStep * Mathf.Pi / 3; if (Fast) yaw = yawGoal; camDirty = true; }
+    public void Rotate(int steps) { yawStep += steps; yawGoal = yawStep * Mathf.Pi / 3; if (Fast) yaw = yawGoal; camDirty = true; camFresh = false; }
     public string Stats
     {
         get
@@ -268,7 +320,18 @@ void fragment() {
             long tris = 0; int built = 0, shown = 0;
             foreach (var c in chunks) { if (c.built) { built++; tris += c.tris; } shown += c.copies.Count((q) => q.root.Visible); }
             return $"3D map: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} objects in the frame; "
-                + $"{shown} chunks shown of {built} built ({chunks.Length} in all, {tris} triangles of ground built), {actors.Count} units, {cityActors.Count} cities; zoom {View.cam.zoom:F2}, camera {dist:F1} away at {Mathf.RadToDeg(pitch):F0} degrees";
+                + $"{shown} chunks shown of {built} built ({chunks.Length} in all, {tris} triangles of ground built), {actors.Count} units, {cityActors.Count} cities; zoom {View.cam.zoom:F2}, camera {dist:F1} away at {Mathf.RadToDeg(pitch):F0} degrees; labels drawn {OverlayDraws} times, last in {LastOverlayMs:F2} ms; chunks placed {Placements} times";
+        }
+    }
+
+    /// A line for the diagnostics overlay.
+    public string Brief
+    {
+        get
+        {
+            int built = 0, shown = 0;
+            foreach (var c in chunks) { if (c.built) built++; foreach (var q in c.copies) if (q.root.Visible) shown++; }
+            return $"3D: {shown} chunks shown, {built} of {chunks.Length} built · {actors.Count} units, {cityActors.Count} cities in sight · camera {dist:F0} away at {Mathf.RadToDeg(pitch):F0}°";
         }
     }
 
@@ -295,7 +358,7 @@ void fragment() {
     {
         Pose(zoom, yawNow, out var off, out var b, out _, out _);
         float th = TanHalf, a = Aspect; float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
-        foreach (var (sx, sy) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) })
+        foreach (var (sx, sy) in CORNERS)
         {
             var dir = b * new Vector3(sx * a * th, sy * th, -1);
             float k = dir.Y < -1e-4f ? -off.Y / dir.Y : 1e6f;
@@ -304,44 +367,54 @@ void fragment() {
         }
         return new Vector2(maxX - minX, maxZ - minZ);
     }
+    static readonly (float, float)[] CORNERS = { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) };
+    (Vector2 size, float yaw, float w, float h, float pitch) zoomMinFor;
     /// Keeps the zoom within its limits (never so far out that the wrapping world would show twice) and the camera inside one lap of the world.
     void Settle()
     {
         var s = State; var c = View.cam;
         if (s == null) return;
         // the furthest zoom at which the view still fits in one lap of the world
-        double lo = 0.25, hi = ZOOM_MAX;
-        for (int k = 0; k < 18; k++)
+        // (it depends on the window, the turn of the view and the world only: worked out again when one of those changes, not at every move)
+        var key = (Size, yawGoal, worldW, worldH, PitchOverride ?? -1f);
+        if (key != zoomMinFor)
         {
-            double mid = (lo + hi) / 2; var e = Extent(mid, yawGoal);
-            if (e.X <= worldW * 0.92f && e.Y <= worldH * 0.92f) hi = mid; else lo = mid;
+            zoomMinFor = key;
+            double lo = 0.25, hi = ZOOM_MAX;
+            for (int k = 0; k < 18; k++)
+            {
+                double mid = (lo + hi) / 2; var e = Extent(mid, yawGoal);
+                if (e.X <= worldW * 0.92f && e.Y <= worldH * 0.92f) hi = mid; else lo = mid;
+            }
+            zoomMin = hi;
         }
-        zoomMin = hi;
         c.zoom = Math.Min(ZOOM_MAX, Math.Max(zoomMin, c.zoom));
         double W = s.w * MapRender.TILE, H = s.h * MapRender.ROW;
         c.x = ((c.x % W) + W) % W;
         c.y = ((c.y % H) + H) % H;
         camDirty = true;
         // at once, so that whoever asks where a tile is on screen straight after moving the view is told the truth
-        if (cam != null && IsInsideTree()) UpdateCamera();
+        if (cam != null && IsInsideTree()) { UpdateCamera(); camFresh = true; }
     }
+    /// The camera was put in place since the view last changed (by Settle): the frame need not do it again.
+    bool camFresh;
     /// Below this zoom the map is drawn in its far form. NoLod (for measuring) turns that off.
-    public static bool NoLod; float FarZoom => NoLod ? -1 : 0.52f;
+    public static bool NoLod; float FarZoom => NoLod ? -1 : Gfx.L.FarZoom;
     void UpdateCamera()
     {
         Pose(View.cam.zoom, yaw, out var off, out camBasis, out dist, out pitch);
         camPos = Target + off;
         cam.Transform = new Transform3D(camBasis, camPos);
-        sun.DirectionalShadowMaxDistance = Math.Max(40, dist * 2.1f);
+        sun.DirectionalShadowMaxDistance = Math.Max(Gfx.L.Shadows == 2 ? 40 : 30, dist * Gfx.L.ShadowReach);
         // shadows thin out as the camera climbs and are gone before the far models come in: nothing pops
         float sh = Mathf.Clamp(((float)View.cam.zoom - FarZoom) / 0.22f, 0, 1);
         sun.ShadowOpacity = NoLod ? 1 : sh; // (the light keeps its shadow pass: without one this renderer lights the scene differently; far things just stop casting)
         env.FogDepthBegin = dist * 1.15f; env.FogDepthEnd = dist * 4.5f;
         // the ground in view (and a margin for what stands tall or lies low)
         float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
-        foreach (var at in new[] { Vector2.Zero, new Vector2(Size.X, 0), Size, new Vector2(0, Size.Y) })
+        for (int q = 0; q < 4; q++)
         {
-            var g = Ground(at, 0);
+            var g = Ground(new Vector2(q == 1 || q == 2 ? Size.X : 0, q >= 2 ? Size.Y : 0), 0);
             minX = Math.Min(minX, g.X); maxX = Math.Max(maxX, g.X); minZ = Math.Min(minZ, g.Z); maxZ = Math.Max(maxZ, g.Z);
         }
         viewMin = new Vector3(minX - 2.5f, 0, minZ - 2.5f); viewMax = new Vector3(maxX + 2.5f, 0, maxZ + 3.5f);
@@ -549,7 +622,7 @@ void fragment() {
         var s = State;
         if (s == null || ctx == null || !IsVisibleInTree() || Size.Y < 2) return;
         if (StepMs > 0) testNow += StepMs;
-        if (KeysFree())
+        if (Input.IsAnythingPressed() && KeysFree())
         {
             float kx = (Held(Key.Right, Key.D) ? 1 : 0) - (Held(Key.Left, Key.A) ? 1 : 0), ky = (Held(Key.Down, Key.S) ? 1 : 0) - (Held(Key.Up, Key.W) ? 1 : 0);
             if (kx != 0 || ky != 0)
@@ -565,27 +638,27 @@ void fragment() {
         if (yaw != yawGoal)
         {
             yaw = Mathf.MoveToward(yaw, yawGoal, (float)delta * 5f);
-            camDirty = true;
+            camDirty = true; camFresh = false;
         }
         double now = Clock;
         var fx = View.effects;
         for (int i = fx.Count - 1; i >= 0; i--) if (now - fx[i].t0 > 900) { fx.RemoveAt(i); overlayDirty = true; }
 
         bool camMoved = camDirty;
-        if (camDirty) { camDirty = false; UpdateCamera(); overlayDirty = true; }
-        bool building = PlaceChunks(camMoved);
-        if (building) camDirty = true;
+        if (camDirty) { camDirty = false; if (!camFresh) UpdateCamera(); camFresh = false; overlayDirty = true; }
+        // (everything below does nothing on a frame in which neither the camera nor the state moved and nothing is in motion)
+        bool building = (camMoved || placeDirty) && PlaceChunks();
         bool moving = Animate(now, camMoved);
         if (camMoved || hlDirty) { if (hlDirty || viewMid.DistanceTo(hlBuiltAt) > 3) RebuildHighlights(); }
-        PulseHighlights(now);
         if (overlayDirty || moving || fx.Count > 0) { overlayDirty = false; overlay.QueueRedraw(); }
+        if (camMoved || building || moving || fx.Count > 0) Perf.Poke();
     }
 
     // ---------- the ground, in chunks ----------
 
     sealed class Copy
     {
-        public Node3D root = null!; public MeshInstance3D solid = null!, water = null!;
+        public Node3D root = null!; public MeshInstance3D solid = null!, water = null!; public Vector3 at; public bool farShadow;
         public MultiMeshInstance3D?[] props = new MultiMeshInstance3D?[(int)Prop.Count]; public MeshInstance3D? farProps;
     }
     sealed class Chunk
@@ -604,23 +677,34 @@ void fragment() {
     }
 
     readonly List<(float d, Chunk c)> todo = new();
+    static readonly Comparison<(float d, Chunk c)> NEAREST = (a, b) => a.d.CompareTo(b.d);
+    /// The camera may move this far (in world units) before the chunks are placed again: they are placed for a view that much larger.
+    const float SLACK = 1.5f;
+    bool placeDirty = true, placedFar, placedDetail; Vector3 placedMin, placedMax;
     /// Shows each chunk wherever the wrapping world puts it in view, and builds (a few per frame, nearest first) the ones that are new or changed.
-    bool PlaceChunks(bool camMoved)
+    /// Called only when the camera moved or the ground changed; and then does nothing while the view is still inside what was placed for.
+    bool PlaceChunks()
     {
-        todo.Clear();
-        bool detail = View.cam.zoom >= 0.8;
+        bool detail = View.cam.zoom >= Gfx.L.DetailZoom;
         // from high up: trees as a few triangles each, and no shadows (they have faded out by then; see UpdateCamera)
         bool far = View.cam.zoom < FarZoom;
+        if (!placeDirty && far == placedFar && detail == placedDetail
+            && viewMin.X >= placedMin.X && viewMin.Z >= placedMin.Z && viewMax.X <= placedMax.X && viewMax.Z <= placedMax.Z
+            && viewMin.X - placedMin.X < 4 * SLACK && viewMin.Z - placedMin.Z < 4 * SLACK && placedMax.X - viewMax.X < 4 * SLACK && placedMax.Z - viewMax.Z < 4 * SLACK) return false;
+        placeDirty = false; placedFar = far; placedDetail = detail; Placements++;
+        Vector3 vMin = placedMin = viewMin - new Vector3(SLACK, 0, SLACK), vMax = placedMax = viewMax + new Vector3(SLACK, 0, SLACK);
+        todo.Clear();
         foreach (var c in chunks)
         {
             int n = 0;
-            int kx0 = Mathf.CeilToInt((viewMin.X - c.maxX) / worldW), kx1 = Mathf.FloorToInt((viewMax.X - c.minX) / worldW);
-            int kz0 = Mathf.CeilToInt((viewMin.Z - c.maxZ) / worldH), kz1 = Mathf.FloorToInt((viewMax.Z - c.minZ) / worldH);
+            int kx0 = Mathf.CeilToInt((vMin.X - c.maxX) / worldW), kx1 = Mathf.FloorToInt((vMax.X - c.minX) / worldW);
+            int kz0 = Mathf.CeilToInt((vMin.Z - c.maxZ) / worldH), kz1 = Mathf.FloorToInt((vMax.Z - c.minZ) / worldH);
             for (int kz = kz0; kz <= kz1; kz++) for (int kx = kx0; kx <= kx1; kx++)
             {
                 if (n >= c.copies.Count) c.copies.Add(NewCopy(c));
                 var cp = c.copies[n++];
-                cp.root.Position = new Vector3(kx * worldW, 0, kz * worldH);
+                var at = new Vector3(kx * worldW, 0, kz * worldH);
+                if (cp.at != at) { cp.at = at; cp.root.Position = at; }
                 cp.root.Visible = c.built;
                 for (int p = 0; p < cp.props.Length; p++) if (cp.props[p] != null) cp.props[p]!.Visible = !far && (detail || !PropMeshes.Small((Prop)p));
                 if (far && c.built)
@@ -630,7 +714,7 @@ void fragment() {
                     if (cp.farProps.Mesh != c.farMesh) cp.farProps.Mesh = c.farMesh;
                 }
                 if (cp.farProps != null) cp.farProps.Visible = far;
-                cp.solid.CastShadow = far ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+                if (cp.farShadow != far) { cp.farShadow = far; cp.solid.CastShadow = far ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On; }
             }
             for (int q = n; q < c.copies.Count; q++) c.copies[q].root.Visible = false;
             if (n > 0 && (!c.built || c.have != c.want))
@@ -640,7 +724,7 @@ void fragment() {
             }
         }
         if (todo.Count == 0) return false;
-        todo.Sort((a, b) => a.d.CompareTo(b.d));
+        todo.Sort(NEAREST);
         ulong t0 = Time.GetTicksUsec(); int done = 0;
         foreach (var (_, c) in todo)
         {
@@ -648,6 +732,7 @@ void fragment() {
             if ((Time.GetTicksUsec() - t0) / 1000.0 > (Fast ? 40 : 14)) break;
         }
         LastBuilds = done; LastBuildMs = (Time.GetTicksUsec() - t0) / 1000.0;
+        placeDirty = true;
         return true; // placed again at the next frame: what was built now is shown then
     }
     Copy NewCopy(Chunk c)
@@ -663,12 +748,13 @@ void fragment() {
     void AddProps(Copy cp, Chunk c, int p)
     {
         var mi = new MultiMeshInstance3D { Multimesh = c.props[p], MaterialOverride = SolidMat };
-        if (PropMeshes.Small((Prop)p)) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        mi.CastShadow = Casts((Prop)p);
         cp.props[p] = mi; cp.root.AddChild(mi);
     }
     void Build(Chunk c)
     {
         var kit = new Kit(); var props = new PropList();
+        float keep = builtProps = Gfx.L.SmallProps;
         var tb = new TileBuilder(ctx!, kit, props);
         for (int y = c.y0; y < c.y1; y++) for (int x = c.x0; x < c.x1; x++) tb.Tile(x, y);
         c.solid = kit.S.Build(); c.water = kit.W.Build();
@@ -676,6 +762,8 @@ void fragment() {
         for (int p = 0; p < c.props.Length; p++)
         {
             var list = props.items[p];
+            // the level's share of the grass, pebbles and reeds (always the same ones of a tile)
+            if (keep < 1 && PropMeshes.Small((Prop)p)) { int at = 0; list.RemoveAll((_) => MB.Hash(c.x0 * 131 + at++, c.y0, 40 + p) >= keep); }
             if (list.Count == 0) { c.props[p] = null; continue; }
             var mesh = PropMeshes.Get((Prop)p);
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh, InstanceCount = list.Count };

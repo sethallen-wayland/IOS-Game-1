@@ -10,7 +10,20 @@ namespace Meridian.Game.Map3D;
 public partial class Map3DView
 {
     MeshInstance3D hlNode = null!, hotNode = null!;
-    StandardMaterial3D hlMat = null!, hotMat = null!;
+    StandardMaterial3D hlMat = null!; ShaderMaterial hotMat = null!;
+    /// What can be attacked beats: the beat is in the shader (from its clock), so nothing is sent from here frame after frame,
+    /// and the shader is only in use while something is lit red.
+    const string HOT = @"
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
+void fragment() {
+    float pulse = 0.5 + 0.5 * sin(TIME * 4.545);
+    vec3 c = COLOR.rgb;
+    c = mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
+    ALBEDO = c * vec3(1.0, 1.0 - 0.25 * pulse, 1.0 - 0.25 * pulse);
+    ALPHA = COLOR.a * (0.55 + 0.45 * pulse);
+}";
+    static Shader? hotShader;
     bool hlDirty = true; Vector3 hlBuiltAt;
 
     void BuildHighlightNodes()
@@ -20,7 +33,7 @@ public partial class Map3DView
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled, RenderPriority = prio, DisableFog = true,
         };
-        hlMat = mat(2); hotMat = mat(3);
+        hlMat = mat(2); hotMat = new ShaderMaterial { Shader = hotShader ??= new Shader { Code = HOT }, RenderPriority = 3 };
         hlNode = new MeshInstance3D { Name = "Lit", MaterialOverride = hlMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         hotNode = new MeshInstance3D { Name = "Targets", MaterialOverride = hotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         world.AddChild(hlNode); world.AddChild(hotNode);
@@ -101,12 +114,5 @@ public partial class Map3DView
         }
         hlNode.Mesh = m.V.Count > 0 ? m.Build() : null;
         hotNode.Mesh = hot.V.Count > 0 ? hot.Build() : null;
-    }
-    void PulseHighlights(double now)
-    {
-        if (hotNode.Mesh == null) return;
-        float pulse = 0.5f + 0.5f * Mathf.Sin((float)(now / 220));
-        hotMat.AlbedoColor = new Color(1, 1 - 0.25f * pulse, 1 - 0.25f * pulse, 0.55f + 0.45f * pulse);
-        hotNode.Scale = Vector3.One;
     }
 }

@@ -280,11 +280,12 @@ public partial class MapView : Control, IMapView
 
     // ---------- drawing ----------
 
+    double drawnAt;
     public override void _Process(double delta)
     {
         var s = State;
         if (s == null || !IsVisibleInTree()) return;
-        if (KeysFree())
+        if (Input.IsAnythingPressed() && KeysFree())
         {
             double kx = (Held(Key.Right, Key.D) ? 1 : 0) - (Held(Key.Left, Key.A) ? 1 : 0), ky = (Held(Key.Down, Key.S) ? 1 : 0) - (Held(Key.Up, Key.W) ? 1 : 0);
             if (kx != 0 || ky != 0) Pan(-kx * 900 * delta, -ky * 900 * delta);
@@ -301,10 +302,15 @@ public partial class MapView : Control, IMapView
             if (Math.Abs(dx) <= drawnPad - 1 && Math.Abs(dy) <= drawnPad - 1)
             {
                 var at = new Vector2(-(float)Math.Round(dx), -(float)Math.Round(dy));
-                if (layer.Position != at) layer.Position = at;
+                if (layer.Position != at) { layer.Position = at; Perf.Poke(); }
                 return;
             }
         }
+        bool camSame = drawnZoom == cam.zoom && drawnX == cam.x && drawnY == cam.y;
+        // only the red rings of what can be attacked beat: thirty pictures a second is enough for that (each is the whole map drawn again)
+        if (!dirty && fx.Count == 0 && camSame && now - drawnAt < 33) return;
+        if (dirty || fx.Count > 0 || !camSame) Perf.Poke();
+        drawnAt = now;
         dirty = false;
         View.width = Size.X; View.height = Size.Y; View.now = now;
         View.pad = moving ? 0 : PAD;

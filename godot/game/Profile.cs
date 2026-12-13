@@ -135,6 +135,15 @@ public class ProfileSettings
     public bool vsync = true;
     /// Window size when not full screen: "1280x720" | "1600x900" | "1920x1080".
     public string window = "1600x900";
+    /// Graphics quality: "auto" | "low" | "medium" | "high".
+    public string gfx = "auto";
+    /// What "auto" came to on this machine: guessed from the graphics adapter at the first run, lowered a step if the frame rate
+    /// stayed poor (and never raised again by itself). Empty until guessed.
+    public string gfxAuto = "";
+    /// Frames a second at most: 0 (no cap), 60 or 120.
+    public int fpsCap;
+    /// The diagnostics overlay (F3).
+    public bool showFps;
 }
 public class Profile
 {
@@ -175,6 +184,7 @@ public static class Profiles
             p.daily ??= new();
             p.settings ??= new();
             p.settings.window ??= "1600x900";
+            p.settings.gfx ??= "auto"; p.settings.gfxAuto ??= "";
             if (p.trial != null && !Engine.RACES.ContainsKey(p.trial)) p.trial = null;
             return p;
         }

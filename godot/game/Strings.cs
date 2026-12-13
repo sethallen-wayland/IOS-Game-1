@@ -64,7 +64,9 @@ public static class T
         public const string reset = "Reset all data", resetConfirm = "Tap again to erase everything";
         public const string about = "Private preview. Purchases are stand-ins.";
         // desktop only
-        public const string map3d = "3D map", fullscreen = "Full screen", vsync = "V-Sync", window = "Window size", keys = "F11 or Alt+Enter: full screen · Esc: back · Enter: confirm";
+        public const string map3d = "3D map", fullscreen = "Full screen", vsync = "V-Sync", window = "Window size", keys = "F11 or Alt+Enter: full screen · F3: frame rate · Esc: back · Enter: confirm";
+        public const string gfx = "Graphics quality", gfxAuto = "Auto", fpsCap = "Frame cap", showFps = "Show frame rate", copy = "Copy (F4)", copied = "Diagnostics copied: paste them into a message";
+        public static string gfxLowered(string level) => $"Graphics quality lowered to {level} to keep the game smooth. Settings can change it back.";
     }
 
     public static class match

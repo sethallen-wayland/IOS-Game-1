@@ -13,12 +13,18 @@ public partial class Map3DView
 {
     readonly Canvas2D canvas = new();
     bool overlayDirty = true;
+    // kept between drawings, so that a drawing (one a frame while the camera moves) makes no lists of its own
+    readonly List<(CityActor ca, Vector2 sp, Rect2 box, double rank)> plates = new();
+    readonly List<Rect2> kept = new(); readonly List<(CityActor ca, Vector2 sp, bool faint)> order = new();
+    static readonly Comparison<(CityActor ca, Vector2 sp, Rect2 box, double rank)> BY_RANK = (x, y) => y.rank.CompareTo(x.rank);
+    readonly (string kind, double n)[] yields4 = new (string, double)[4];
 
     void DrawOverlay()
     {
         var s = State; var c = ctx; var v = View;
         if (s == null || c == null || v.vis.Length != s.w * s.h) return;
         var ctx2 = canvas;
+        ulong t0 = Time.GetTicksUsec(); OverlayDraws++;
         ctx2.Begin(overlay, MapRender.PixelRatio(overlay));
         float zoom = (float)v.cam.zoom;
         // labels keep a readable size: they shrink and grow far less than the world does
@@ -63,7 +69,8 @@ public partial class Map3DView
                         if (veiled) shown = new Tile { terrain = t.terrain, hills = t.hills, feature = t.feature, river = t.river, resource = t.resource, road = t.road, pillaged = t.pillaged, city = t.city, ruin = t.ruin, lair = t.lair };
                         var y = tileYield(s, v.player, shown);
                         at(sp, k * 1.05);
-                        Icons.drawYields(ctx2, new[] { ("food", y.Get("food", 0)), ("production", y.Get("production", 0)), ("gold", y.Get("gold", 0)), ("mana", y.Get("mana", 0)) }, 0, 0);
+                        yields4[0] = ("food", y.Get("food", 0)); yields4[1] = ("production", y.Get("production", 0)); yields4[2] = ("gold", y.Get("gold", 0)); yields4[3] = ("mana", y.Get("mana", 0));
+                        Icons.drawYields(ctx2, yields4, 0, 0);
                     }
                 }
             }
@@ -75,7 +82,8 @@ public partial class Map3DView
             at(sp, k);
             ctx2.font = "700 20px Georgia, serif"; ctx2.textAlign = "center"; ctx2.textBaseline = "middle";
             ctx2.lineWidth = 4; ctx2.strokeStyle = "rgba(255,246,214,0.9)"; ctx2.fillStyle = MapRender.INK;
-            ctx2.strokeText($"+{Js.Str(n)}", 0, 0); ctx2.fillText($"+{Js.Str(n)}", 0, 0);
+            string bonus = "+" + Js.Str(n);
+            ctx2.strokeText(bonus, 0, 0); ctx2.fillText(bonus, 0, 0);
         }
 
         // units: health, a promotion waiting, sleep
@@ -93,7 +101,7 @@ public partial class Map3DView
                 ctx2.fillRect(-16, 4, (32 * Math.Max(0, u.hp)) / 100, 5);
             }
             bool mine = u.owner == v.player;
-            if (mine && (u.asleep || u.promos.Count < new[] { 15, 45, 90 }.Count((x) => u.xp >= x)))
+            if (mine && (u.asleep || u.promos.Count < (u.xp >= 15 ? 1 : 0) + (u.xp >= 45 ? 1 : 0) + (u.xp >= 90 ? 1 : 0)))
             {
                 var head = Project(a.pos + new Vector3(0, a.mesh.height * a.scale + 0.12f, 0));
                 at(head, us);
@@ -114,7 +122,7 @@ public partial class Map3DView
         // cities: the name plate with size, health and what is being made
         // (where plates would lie over one another the more important stays whole: the viewer's own before others', capitals first,
         // then whatever is nearer the middle of the screen; the rest fade back to a faint plate without its second line)
-        var plates = new List<(CityActor ca, Vector2 sp, Rect2 box, double rank)>();
+        plates.Clear(); kept.Clear(); order.Clear();
         ctx2.font = "600 11px Georgia, \"Times New Roman\", serif";
         foreach (var ca in cityActors.Values)
         {
@@ -125,8 +133,7 @@ public partial class Map3DView
             double rank = (ca.c.owner == v.player ? 1e6 : 0) + (ca.c.capital ? 5e5 : 0) - sp.DistanceTo(screen.GetCenter());
             plates.Add((ca, sp, new Rect2(sp.X - w / 2, sp.Y - h * 0.3f, w, h), rank));
         }
-        plates.Sort((x, y) => y.rank.CompareTo(x.rank));
-        var kept = new List<Rect2>(); var order = new List<(CityActor ca, Vector2 sp, bool faint)>();
+        plates.Sort(BY_RANK);
         foreach (var pl in plates)
         {
             bool hit = false;
@@ -134,9 +141,11 @@ public partial class Map3DView
             if (!hit) kept.Add(pl.box);
             order.Add((pl.ca, pl.sp, hit));
         }
-        order.Reverse();
-        foreach (var (ca, sp, faint) in order.OrderByDescending((o) => o.faint))
+        // the faint ones first (under the whole ones), each lot from the least important up
+        for (int pass = 0; pass < 2; pass++) for (int oi = order.Count - 1; oi >= 0; oi--)
         {
+            var (ca, sp, faint) = order[oi];
+            if (faint != (pass == 0)) continue;
             at(sp, k * (faint ? 0.9 : 1.12));
             ctx2.globalAlpha = faint ? 0.3 : ca.dim ? 0.78 : 1;
             Making? mk = !faint && v.building != null && v.building.TryGetValue(ca.c.id, out var q) ? q : null;
@@ -171,5 +180,6 @@ public partial class Map3DView
         ctx2.globalAlpha = 1;
         ctx2.setTransform(1, 0, 0, 1, 0, 0);
         canvas.End();
+        LastOverlayMs = (Time.GetTicksUsec() - t0) / 1000.0;
     }
 }

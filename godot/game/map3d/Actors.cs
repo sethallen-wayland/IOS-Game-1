@@ -66,7 +66,7 @@ public partial class Map3DView
             bool dim = !c.Seen(i);
             if (ca.dim != dim || ca.node.MaterialOverride == null) { ca.dim = dim; ca.node.MaterialOverride = dim ? DimMat : SolidMat; }
         }
-        foreach (int id in cityActors.Keys.Where((id) => !liveCities.Contains(id)).ToList()) { cityActors[id].node.QueueFree(); cityActors.Remove(id); }
+        if (cityActors.Count > liveCities.Count) foreach (int id in cityActors.Keys.Where((id) => !liveCities.Contains(id)).ToList()) { cityActors[id].node.QueueFree(); cityActors.Remove(id); }
 
         // units: who is in sight
         var shown = new List<Unit>(); var milAt = new HashSet<int>();
@@ -142,7 +142,7 @@ public partial class Map3DView
             if (fort && a.fort == null) { a.fort = NewChild(a.node); a.fort.Mesh = fortMesh ??= FortMesh(); a.fort.MaterialOverride = SolidMat; }
             if (a.fort != null) a.fort.Visible = fort;
         }
-        foreach (int id in actors.Keys.Where((id) => !live.Contains(id)).ToList())
+        if (actors.Count > live.Count) foreach (int id in actors.Keys.Where((id) => !live.Contains(id)).ToList())
         {
             var a = actors[id];
             // gone: if it died where the viewer can see, it leaves a puff (a settler that became a city does not)
@@ -203,10 +203,12 @@ public partial class Map3DView
 
     // From high up every unit is a playing piece in its owner's colour, all of them drawn as one thing.
     MultiMeshInstance3D? farUnits; bool farOn;
-    void FarUnits()
+    void FarUnits(bool moved)
     {
         bool far = View.cam.zoom < FarZoom;
         if (!far && !farOn) return;
+        // while far and nothing moved, the pieces are where they were put
+        if (far == farOn && !moved) return;
         if (farUnits == null)
         {
             var m = new MB(); var grey = new Color(0.5f, 0.5f, 0.52f);
@@ -235,8 +237,10 @@ public partial class Map3DView
     /// Puts every node where it belongs this frame. Returns whether anything is still in motion.
     bool Animate(double now, bool camMoved)
     {
-        bool busy = false;
+        bool busy = false, moved = camMoved || actorsMoved;
         float t = (float)(now / 1000.0);
+        // ships rock and flying things hover, when the level of quality has things move and they are near enough to be seen as themselves
+        bool bobbing = Gfx.L.Animated && !farOn;
         foreach (var ca in cityActors.Values)
         {
             if (!camMoved && !actorsMoved) break;
@@ -273,18 +277,18 @@ public partial class Map3DView
                 float k = (float)((now - a.bornT0) / 180);
                 if (k >= 1) a.bornT0 = -1; else { active = true; sc *= 0.6f + 0.4f * k; }
             }
-            bool bob = a.mesh.ship || a.floaty != null;
+            bool bob = bobbing && (a.mesh.ship || a.floaty != null);
             if (!active && !camMoved && !actorsMoved && !bob) continue;
             p = Near(p);
             a.pos = p;
             float roll = 0;
-            if (a.mesh.ship) { roll = Mathf.Sin(t * 1.3f + a.id) * 0.035f; hop += Mathf.Sin(t * 1.7f + a.id * 2) * 0.012f; }
+            if (a.mesh.ship && bobbing) { roll = Mathf.Sin(t * 1.3f + a.id) * 0.035f; hop += Mathf.Sin(t * 1.7f + a.id * 2) * 0.012f; }
             a.node.Transform = new Transform3D(Basis.FromEuler(new Vector3(roll * 0.6f, face + yaw, roll)).Scaled(Vector3.One * sc), p + new Vector3(0, hop, 0));
-            if (a.floaty != null) a.floaty.Position = new Vector3(0, 0.1f + Mathf.Sin(t * 2.1f + a.id) * 0.06f, 0);
+            if (a.floaty != null && bobbing) a.floaty.Position = new Vector3(0, 0.1f + Mathf.Sin(t * 2.1f + a.id) * 0.06f, 0);
             busy |= active;
         }
         actorsMoved = false;
-        FarUnits();
+        FarUnits(moved || busy);
         for (int q = puffs.Count - 1; q >= 0; q--)
         {
             var pf = puffs[q]; float k = (float)((now - pf.t0) / 520);
