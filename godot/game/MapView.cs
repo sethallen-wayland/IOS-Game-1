@@ -93,7 +93,7 @@ public partial class MapView : Control
     public void Repaint() => dirty = true;
     public void CenterOn(int x, int y)
     {
-        View.cam.x = x * MapRender.TILE + MapRender.TILE / 2.0; View.cam.y = y * MapRender.TILE + MapRender.TILE / 2.0;
+        var c = MapRender.tileCentre(x, y); View.cam.x = c.x; View.cam.y = c.y;
         Settle();
     }
     /// Sets the zoom (kept within the limits of the web version: never more than one copy of the world on screen).
@@ -113,15 +113,16 @@ public partial class MapView : Control
     public (int x, int y) TileAt(Vector2 at)
     {
         var w = ToWorld(at);
-        int tx = Js.FloorI(w.X / MapRender.TILE), ty = Js.FloorI(w.Y / MapRender.TILE);
+        var (tx, ty) = MapRender.tileAtPixel(w.X, w.Y);
         return State == null ? (tx, ty) : (wrapX(State, tx), wrapY(State, ty));
     }
     /// Where the middle of a tile is in this control (the copy of it nearest the middle of the view).
     public Vector2 TileToScreen(int x, int y)
     {
         var cam = View.cam;
-        double wx = x * MapRender.TILE + MapRender.TILE / 2.0 - cam.x, wy = y * MapRender.TILE + MapRender.TILE / 2.0 - cam.y;
-        if (State != null) { wx = Nearest(wx, State.w * MapRender.TILE); wy = Nearest(wy, State.h * MapRender.TILE); }
+        var c = MapRender.tileCentre(x, y);
+        double wx = c.x - cam.x, wy = c.y - cam.y;
+        if (State != null) { wx = Nearest(wx, State.w * MapRender.TILE); wy = Nearest(wy, State.h * MapRender.ROW); }
         return new Vector2((float)(Size.X / 2 + wx * cam.zoom), (float)(Size.Y / 2 + wy * cam.zoom * MapRender.TILT));
     }
 
@@ -130,7 +131,7 @@ public partial class MapView : Control
     /// Keeps the zoom close enough that the screen never shows more than one copy of the wrapping world.
     public static void fitZoom(Camera cam, double vw, double vh, int w, int h)
     {
-        double least = Math.Max(0.3, Math.Max(vw / (w * MapRender.TILE), vh / (h * MapRender.TILE * MapRender.TILT)));
+        double least = Math.Max(0.3, Math.Max(vw / (w * MapRender.TILE), vh / (h * MapRender.ROW * MapRender.TILT)));
         cam.zoom = Math.Min(Math.Max(1.8, least), Math.Max(least, cam.zoom));
     }
     void Settle()
@@ -138,7 +139,7 @@ public partial class MapView : Control
         var s = State; var cam = View.cam;
         if (s == null) return;
         fitZoom(cam, Size.X, Size.Y, s.w, s.h);
-        double W = s.w * MapRender.TILE, H = s.h * MapRender.TILE;
+        double W = s.w * MapRender.TILE, H = s.h * MapRender.ROW;
         cam.x = ((cam.x % W) + W) % W;
         cam.y = ((cam.y % H) + H) % H;
     }
@@ -278,7 +279,7 @@ public partial class MapView : Control
         if (!dirty && !moving && drawnZoom == cam.zoom)
         {
             // only the camera moved: slide the picture while it still covers the view
-            double dx = Nearest(cam.x - drawnX, s.w * MapRender.TILE) * cam.zoom, dy = Nearest(cam.y - drawnY, s.h * MapRender.TILE) * cam.zoom * MapRender.TILT;
+            double dx = Nearest(cam.x - drawnX, s.w * MapRender.TILE) * cam.zoom, dy = Nearest(cam.y - drawnY, s.h * MapRender.ROW) * cam.zoom * MapRender.TILT;
             if (Math.Abs(dx) <= drawnPad - 1 && Math.Abs(dy) <= drawnPad - 1)
             {
                 var at = new Vector2(-(float)Math.Round(dx), -(float)Math.Round(dy));

@@ -130,3 +130,13 @@ A rules change, made in the TypeScript first and mirrored in C#, so the two stay
   flanking tops out at +10 (was +14); quarter adjacency runs lower; no free diagonal, so journeys
   and ranges cover less ground.
 - Still to do: the web game's 2D and 3D maps and tap picking; the Godot map.
+
+### Web maps on hexes: result (13 December 2026)
+
+Layout: `TILE = 64` (hex width), `HEX_H = TILE*2/sqrt(3)`, row pitch `ROW = HEX_H*0.75`, tile centre
+`x*TILE + (y odd ? TILE : TILE/2)`, `y*ROW + HEX_H/2`; picking takes the nearest centre. The 2D and 3D
+maps, camera wrap and taps all use it. Two additions by the translator, kept: where three river or
+road tiles form a triangle one link is dropped (six-way links otherwise drew a lattice), and a river
+draws one mouth to the sea. Checked: 84 of 84 real taps per mode landed on the intended neighbour;
+`npm test` 140 passed; browser smoke test 16 steps. Rows sit closer together on screen than before,
+so trees and mountains overlap the row behind more.

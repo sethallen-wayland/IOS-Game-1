@@ -47,8 +47,55 @@ public static class MapRender
     public const int TILE = 64;
     /// The map is seen from above and a little to the south: the ground is foreshortened, things on it stand upright.
     public const double TILT = 0.72;
-    /// How much of each corner an octagon gives up; the gaps form small squares between four tiles.
-    public static readonly double CUT = TILE / (2 + Math.Sqrt(2));
+    /// Tiles are pointy-top hexes, TILE wide (flat side to flat side) and HEX_H tall (point to point).
+    /// Rows are ROW apart and odd rows sit half a tile to the right, as in the engine's grid.
+    public static readonly double HEX_H = (TILE * 2) / Math.Sqrt(3);
+    public static readonly double ROW = HEX_H * 0.75;
+    /// Corner offsets from a tile's centre, clockwise from the top: N, NE, SE, S, SW, NW.
+    public static readonly double[][] HEX = { new[] { 0, -HEX_H / 2 }, new[] { TILE / 2.0, -HEX_H / 4 }, new[] { TILE / 2.0, HEX_H / 4 }, new[] { 0, HEX_H / 2 }, new[] { -TILE / 2.0, HEX_H / 4 }, new[] { -TILE / 2.0, -HEX_H / 4 } };
+    /// The two corners of the edge facing each neighbour, in the engine's neighbour order NW, NE, W, E, SW, SE.
+    public static readonly int[][] EDGE = { new[] { 5, 0 }, new[] { 0, 1 }, new[] { 4, 5 }, new[] { 1, 2 }, new[] { 3, 4 }, new[] { 2, 3 } };
+    /// Centre of tile (x, y) in world pixels. Coordinates need not be wrapped: a lap of the world adds exactly one world size.
+    public static (double x, double y) tileCentre(int x, int y) => (x * TILE + ((y & 1) != 0 ? TILE : TILE / 2.0), y * ROW + HEX_H / 2);
+    /// The k-th neighbour of (x, y), unwrapped, in the engine's order NW, NE, W, E, SW, SE.
+    public static (int x, int y) hexNeighbor(int x, int y, int k)
+    {
+        int p = y & 1;
+        return k == 0 ? (x + p - 1, y - 1) : k == 1 ? (x + p, y - 1) : k == 2 ? (x - 1, y) : k == 3 ? (x + 1, y) : k == 4 ? (x + p - 1, y + 1) : (x + p, y + 1);
+    }
+    /// The neighbour directions in order around a tile, clockwise from NW.
+    static readonly int[] RING = { 0, 1, 3, 5, 4, 2 };
+    /// Rivers and roads are drawn as lines between neighbouring tiles that carry them. Where three such tiles touch each
+    /// other the lines would close a triangle; this says which one to leave out (the one opposite the tile with the lowest
+    /// index), so a cluster is drawn as a branching line that still joins every tile.
+    public static bool spareLink(State s, int tx, int ty, int e, Func<Tile, bool> flag)
+    {
+        int i = idx(s, tx, ty); var (nx, ny) = hexNeighbor(tx, ty, e); int n = idx(s, nx, ny), r = Array.IndexOf(RING, e);
+        foreach (int d in new[] { 1, 5 })
+        {
+            var (cx, cy) = hexNeighbor(tx, ty, RING[(r + d) % 6]);
+            int c = idx(s, cx, cy);
+            if (c < i && c < n && flag(s.tiles[c])) return true;
+        }
+        return false;
+    }
+    /// The tile under a world pixel (unwrapped): the hex whose centre is nearest.
+    public static (int x, int y) tileAtPixel(double wx, double wy)
+    {
+        int r = Js.RoundI((wy - HEX_H / 2) / ROW);
+        int bx = 0, by = 0; double best = double.PositiveInfinity;
+        for (int ty = r - 1; ty <= r + 1; ty++)
+        {
+            double off = (ty & 1) != 0 ? TILE : TILE / 2.0;
+            int tx = Js.RoundI((wx - off) / TILE);
+            double dx = wx - (tx * TILE + off), dy = wy - (ty * ROW + HEX_H / 2);
+            double d = dx * dx + dy * dy;
+            if (d < best) { best = d; bx = tx; by = ty; }
+        }
+        return (bx, by);
+    }
+    /// Size of one lap of the world in world pixels.
+    public static (double w, double h) worldSize(State s) => (s.w * TILE, s.h * ROW);
 
     public const string INK = "#18211c";
     const string PAPER = "#10191b";
@@ -67,12 +114,22 @@ public static class MapRender
         return v - Math.Floor(v);
     }
 
-    static void octagon(Canvas2D ctx, double px, double py, double inset = 0)
+    /// Path of a tile's hex. (px, py) is the top-left of the TILE-sized box around the tile's centre; `inset` pulls every side in.
+    static void hexagon(Canvas2D ctx, double px, double py, double inset = 0)
     {
-        double a = inset, b = TILE - inset, c = CUT + inset * 0.4;
+        double cx = px + TILE / 2, cy = py + TILE / 2, k = 1 - inset / (TILE / 2);
         ctx.beginPath();
-        ctx.moveTo(px + c, py + a); ctx.lineTo(px + TILE - c, py + a); ctx.lineTo(px + b, py + c); ctx.lineTo(px + b, py + TILE - c);
-        ctx.lineTo(px + TILE - c, py + b); ctx.lineTo(px + c, py + b); ctx.lineTo(px + a, py + TILE - c); ctx.lineTo(px + a, py + c);
+        ctx.moveTo(cx + HEX[0][0] * k, cy + HEX[0][1] * k);
+        for (int n = 1; n < 6; n++) ctx.lineTo(cx + HEX[n][0] * k, cy + HEX[n][1] * k);
+        ctx.closePath();
+    }
+    /// Path of a strip just inside the edge facing neighbour `e`, between the fractions f0 and f1 of the way to the centre.
+    static void edgeBand(Canvas2D ctx, double px, double py, int e, double f0, double f1)
+    {
+        double cx = px + TILE / 2, cy = py + TILE / 2, k0 = 1 - f0, k1 = 1 - f1; var a = HEX[EDGE[e][0]]; var b = HEX[EDGE[e][1]];
+        ctx.beginPath();
+        ctx.moveTo(cx + a[0] * k0, cy + a[1] * k0); ctx.lineTo(cx + b[0] * k0, cy + b[1] * k0);
+        ctx.lineTo(cx + b[0] * k1, cy + b[1] * k1); ctx.lineTo(cx + a[0] * k1, cy + a[1] * k1);
         ctx.closePath();
     }
 
@@ -81,7 +138,7 @@ public static class MapRender
     static CanvasGradient shade(Canvas2D ctx)
     {
         if (SHADE != null) return SHADE;
-        var g = ctx.createLinearGradient(0, 0, TILE, TILE);
+        var g = ctx.createLinearGradient(0, -5, TILE, TILE + 5);
         g.addColorStop(0, "rgba(255,255,235,0.22)"); g.addColorStop(0.45, "rgba(255,255,235,0)"); g.addColorStop(1, "rgba(10,25,30,0.24)");
         return SHADE = g;
     }
@@ -115,7 +172,7 @@ public static class MapRender
         if (!tall)
         {
             ctx.fillStyle = TERRAIN[t.terrain];
-            octagon(ctx, px, py); ctx.fill();
+            hexagon(ctx, px, py, -0.4); ctx.fill();
             ctx.fillGradient = shade(ctx); ctx.fill();
         }
         ctx.strokeStyle = INK;
@@ -190,12 +247,12 @@ public static class MapRender
         }
         if (t.feature == "forest")
         {
-            ctx.fillStyle = "rgba(20,60,30,0.28)"; octagon(ctx, px, py, 5); ctx.fill();
+            ctx.fillStyle = "rgba(20,60,30,0.28)"; hexagon(ctx, px, py, 5); ctx.fill();
         }
         else if (t.feature == "marsh")
         {
             ctx.fillStyle = "rgba(40,110,120,0.4)";
-            octagon(ctx, px, py, 6); ctx.fill();
+            hexagon(ctx, px, py, 6); ctx.fill();
             ctx.strokeStyle = "#1f4a3a"; ctx.globalAlpha = 0.8;
             for (int k = 0; k < 4; k++)
             {
@@ -444,10 +501,6 @@ public static class MapRender
         if (t.pillaged) slash(ctx, x, y);
     }
 
-    static readonly int[][] SQUARE = { new[] { -1, -1 }, new[] { 0, -1 }, new[] { -1, 0 }, new[] { 0, 0 } };
-    static readonly int[][] DIRS8 = { new[] { 1, 0 }, new[] { 0, 1 }, new[] { 1, 1 }, new[] { -1, 1 }, new[] { -1, 0 }, new[] { 0, -1 }, new[] { -1, -1 }, new[] { 1, -1 } };
-    static readonly int[][] DIRS4 = { new[] { 1, 0 }, new[] { 0, 1 }, new[] { -1, 0 }, new[] { 0, -1 } };
-
     delegate void EachTile(int tx, int ty, int i, double px, double py);
 
     /// Draws the map. The canvas must already be begun on the item that shows it; `v.width` and `v.height` are that item's size.
@@ -467,8 +520,9 @@ public static class MapRender
         }
 
         double hw = v.width / 2 + v.pad, hh = v.height / 2 + v.pad;
-        int x0 = Js.FloorI((v.cam.x - hw / v.cam.zoom) / TILE), x1 = Js.FloorI((v.cam.x + hw / v.cam.zoom) / TILE);
-        int y0 = Js.FloorI((v.cam.y - hh / v.cam.zoom / TILT) / TILE), y1 = Js.FloorI((v.cam.y + hh / v.cam.zoom / TILT) / TILE) + 1;
+        // one column to the left for the shifted odd rows; rows above for banners hanging down, a row below for things standing tall
+        int x0 = Js.FloorI((v.cam.x - hw / v.cam.zoom) / TILE) - 1, x1 = Js.FloorI((v.cam.x + hw / v.cam.zoom) / TILE);
+        int y0 = Js.FloorI((v.cam.y - hh / v.cam.zoom / TILT) / ROW) - 2, y1 = Js.FloorI((v.cam.y + hh / v.cam.zoom / TILT) / ROW) + 1;
         var owners = new Dictionary<int, int>();
         foreach (var c in s.cities) owners[c.id] = c.owner;
         bool known(int i) => v.reveal || p.explored[i] == 1;
@@ -484,89 +538,94 @@ public static class MapRender
         string colorOf(int o) => o == NEUTRAL ? NEUTRAL_COLOR : RACES[s.players[o].race].color;
         void each(EachTile f)
         {
-            for (int ty = y0; ty <= y1; ty++) for (int tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty), tx * TILE, ty * TILE);
+            for (int ty = y0; ty <= y1; ty++) for (int tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty), tx * TILE + ((ty & 1) != 0 ? TILE / 2.0 : 0), ty * ROW + (HEX_H - TILE) / 2);
         }
         bool detail = v.cam.zoom >= 0.45;
 
-        // the small squares between four octagons take a blend of their neighbours
-        for (int ty = y0; ty <= y1 + 1; ty++) for (int tx = x0; tx <= x1 + 1; tx++)
-        {
-            double r = 0, g = 0, b = 0; int n = 0;
-            foreach (var d in SQUARE)
-            {
-                int i = idx(s, tx + d[0], ty + d[1]);
-                if (!known(i)) continue;
-                var c = RGB[s.tiles[i].terrain]; r += c[0]; g += c[1]; b += c[2]; n++;
-            }
-            if (n == 0) continue;
-            double px = tx * TILE, py = ty * TILE;
-            ctx.fillColor = new Color((float)(Math.Max(0, Js.Round(r / n) - 8) / 255), (float)(Math.Max(0, Js.Round(g / n) - 8) / 255), (float)(Math.Max(0, Js.Round(b / n) - 8) / 255));
-            ctx.beginPath(); ctx.moveTo(px, py - CUT); ctx.lineTo(px + CUT, py); ctx.lineTo(px, py + CUT); ctx.lineTo(px - CUT, py); ctx.closePath(); ctx.fill();
-        }
+        bool isWet(Tile t) => t.terrain == "coast" || t.terrain == "ocean";
         each((tx, ty, i, px, py) =>
         {
             if (!known(i))
             {
                 if (!detail) return;
-                ctx.fillStyle = (tx + ty) % 2 != 0 ? "#131f22" : "#152327";
-                octagon(ctx, px, py, 1); ctx.fill();
+                ctx.fillStyle = (ty & 1) != 0 ? "#131f22" : "#152327";
+                hexagon(ctx, px, py, 1); ctx.fill();
                 return;
             }
             var t = s.tiles[i];
             if (detail) drawTerrain(ctx, t, i, px, py);
-            else
+            else { ctx.fillStyle = t.feature == "forest" ? "#4a8a45" : TERRAIN[t.terrain]; hexagon(ctx, px, py, -0.4); ctx.fill(); }
+            bool wet = isWet(t);
+            // each side takes a little of the ground beyond it, so terrains meet softly (land with land, water with water)
+            if (detail) for (int e = 0; e < 6; e++)
             {
-                // seen from far off the tiles are plain and sit edge to edge: no soft edge needed (the grid line covers the joins)
-                ctx.antialias = false;
-                ctx.fillStyle = t.feature == "forest" ? "#4a8a45" : TERRAIN[t.terrain]; octagon(ctx, px, py); ctx.fill();
-                ctx.antialias = true;
+                var (nx, ny) = hexNeighbor(tx, ty, e);
+                int ni = idx(s, nx, ny); var nt = s.tiles[ni];
+                if (!known(ni) || nt.terrain == t.terrain || isWet(nt) != wet) continue;
+                ctx.fillStyle = TERRAIN[nt.terrain];
+                ctx.globalAlpha = 0.26; edgeBand(ctx, px, py, e, 0, 0.2); ctx.fill();
+                edgeBand(ctx, px, py, e, 0, 0.1); ctx.fill();
+                ctx.globalAlpha = 1;
             }
             int? o = ownerAt(tx, ty);
             if (o != null && v.lens.borders)
             {
                 ctx.fillStyle = colorOf(o.Value);
-                ctx.globalAlpha = t.terrain == "coast" || t.terrain == "ocean" ? 0.08 : 0.16; octagon(ctx, px, py); ctx.fill(); ctx.globalAlpha = 1;
+                ctx.globalAlpha = wet ? 0.08 : 0.16; hexagon(ctx, px, py); ctx.fill(); ctx.globalAlpha = 1;
             }
             ctx.strokeStyle = "rgba(8,20,22,0.22)"; ctx.lineWidth = 1;
-            octagon(ctx, px, py, 0.5); ctx.stroke();
-            if (detail && (t.terrain == "coast" || t.terrain == "ocean"))
+            hexagon(ctx, px, py, 0.5); ctx.stroke();
+            if (detail && wet) for (int e = 0; e < 6; e++)
             {
-                int ni = idx(s, tx, ty - 1); var nt = s.tiles[ni];
-                if (known(ni) && nt.terrain != "coast" && nt.terrain != "ocean")
+                var (nx, ny) = hexNeighbor(tx, ty, e);
+                int ni = idx(s, nx, ny);
+                if (!known(ni) || isWet(s.tiles[ni])) continue;
+                if (e < 2)
                 {
-                    // the land behind stands above the water: a bank and a line of surf
-                    ctx.fillStyle = "#5b4a33"; ctx.fillRect(px + CUT, py, TILE - 2 * CUT, 7);
-                    ctx.fillStyle = "rgba(10,30,40,0.3)"; ctx.fillRect(px + CUT, py + 7, TILE - 2 * CUT, 5);
-                    ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.fillRect(px + CUT + 2, py + 7, TILE - 2 * CUT - 4, 1.6);
+                    // the land behind (NW, NE) stands above the water: a bank and a line of surf
+                    ctx.fillStyle = "#5b4a33"; edgeBand(ctx, px, py, e, 0, 0.2); ctx.fill();
+                    ctx.fillStyle = "rgba(10,30,40,0.3)"; edgeBand(ctx, px, py, e, 0.2, 0.34); ctx.fill();
+                    ctx.fillStyle = "rgba(255,255,255,0.55)"; edgeBand(ctx, px, py, e, 0.2, 0.25); ctx.fill();
+                }
+                else
+                {
+                    // beside and in front of the water only the surf shows
+                    ctx.fillStyle = "rgba(255,255,255,0.4)"; edgeBand(ctx, px, py, e, 0.03, 0.09); ctx.fill();
                 }
             }
         });
         var cityAtI = new Dictionary<int, City>();
         foreach (var c in s.cities) cityAtI[idx(s, c.x, c.y)] = c;
         // rivers and roads
-        void link(bool river, Action style, bool diag)
+        void link(bool river, Action style)
         {
             style();
-            bool flag(Tile t) => river ? t.river : t.road;
+            Func<Tile, bool> flag = river ? (t) => t.river : (t) => t.road;
             each((tx, ty, i, px, py) =>
             {
                 if (!known(i) || !flag(s.tiles[i])) return;
                 double cx = px + TILE / 2, cy = py + TILE / 2;
-                bool linked = false;
-                foreach (var d in diag ? DIRS8 : DIRS4)
+                bool linked = false, mouth = false; int ends = 0;
+                for (int e = 0; e < 6; e++) { var (nx, ny) = hexNeighbor(tx, ty, e); if (flag(s.tiles[idx(s, nx, ny)])) ends++; }
+                // each tile lays the half that lies on it: from its centre to the middle of the side facing the neighbour
+                for (int e = 0; e < 6; e++)
                 {
-                    int dx = d[0], dy = d[1];
-                    int n = idx(s, tx + dx, ty + dy);
+                    var (nx, ny) = hexNeighbor(tx, ty, e);
+                    int n = idx(s, nx, ny);
                     var nt = s.tiles[n];
-                    if (!flag(nt) && !(river && (nt.terrain == "coast" || nt.terrain == "ocean")) && !(!river && cityAtI.ContainsKey(n))) continue;
+                    if (flag(nt)) { linked = true; if (spareLink(s, tx, ty, e, flag)) continue; }
+                    // a river reaches the sea once, where it ends; a road runs into any city beside it
+                    else if (river ? !isWet(nt) || mouth || ends > 1 : !cityAtI.ContainsKey(n)) continue;
+                    else if (river) mouth = true;
                     linked = true;
-                    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (dx * TILE) / 2.0, cy + (dy * TILE) / 2.0); ctx.stroke();
+                    var a = HEX[EDGE[e][0]]; var b = HEX[EDGE[e][1]];
+                    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (a[0] + b[0]) / 2, cy + (a[1] + b[1]) / 2); ctx.stroke();
                 }
                 if (!linked) { ctx.beginPath(); ctx.moveTo(cx - 12, cy + 4); ctx.lineTo(cx + 12, cy - 4); ctx.stroke(); }
             });
         }
-        link(true, () => { ctx.strokeStyle = "#3f9fc0"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.setLineDash(); }, false);
-        link(false, () => { ctx.strokeStyle = "#d9c08a"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.setLineDash(2, 7); }, true);
+        link(true, () => { ctx.strokeStyle = "#3f9fc0"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.setLineDash(); });
+        link(false, () => { ctx.strokeStyle = "#d9c08a"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.setLineDash(2, 7); });
         ctx.setLineDash();
 
         if (detail) each((tx, ty, i, px, py) => { if (known(i) && !cityAtI.ContainsKey(i) && string.IsNullOrEmpty(s.tiles[i].quarter)) up(py, () => drawTerrain(ctx, s.tiles[i], i, px, py, true)); });
@@ -600,17 +659,16 @@ public static class MapRender
             if (o == null || !v.lens.borders) return;
             ctx.strokeStyle = colorOf(o.Value);
             ctx.lineWidth = 3.5; ctx.lineCap = "round";
-            bool diff(int dx, int dy) => ownerAt(tx + dx, ty + dy) != o;
-            double a = 2, b = TILE - 2, c = CUT + 1;
+            // the sides that face a tile of another owner, or of none
+            double cx = px + TILE / 2, cy = py + TILE / 2, k = 1 - 2 / (TILE / 2.0);
             ctx.beginPath();
-            if (diff(0, -1)) { ctx.moveTo(px + c, py + a); ctx.lineTo(px + TILE - c, py + a); }
-            if (diff(0, 1)) { ctx.moveTo(px + c, py + b); ctx.lineTo(px + TILE - c, py + b); }
-            if (diff(-1, 0)) { ctx.moveTo(px + a, py + c); ctx.lineTo(px + a, py + TILE - c); }
-            if (diff(1, 0)) { ctx.moveTo(px + b, py + c); ctx.lineTo(px + b, py + TILE - c); }
-            if (diff(-1, -1) || diff(0, -1) || diff(-1, 0)) { ctx.moveTo(px + a, py + c); ctx.lineTo(px + c, py + a); }
-            if (diff(1, -1) || diff(0, -1) || diff(1, 0)) { ctx.moveTo(px + TILE - c, py + a); ctx.lineTo(px + b, py + c); }
-            if (diff(-1, 1) || diff(0, 1) || diff(-1, 0)) { ctx.moveTo(px + a, py + TILE - c); ctx.lineTo(px + c, py + b); }
-            if (diff(1, 1) || diff(0, 1) || diff(1, 0)) { ctx.moveTo(px + b, py + TILE - c); ctx.lineTo(px + TILE - c, py + b); }
+            for (int e = 0; e < 6; e++)
+            {
+                var (nx, ny) = hexNeighbor(tx, ty, e);
+                if (ownerAt(nx, ny) == o) continue;
+                var a = HEX[EDGE[e][0]]; var b = HEX[EDGE[e][1]];
+                ctx.moveTo(cx + a[0] * k, cy + a[1] * k); ctx.lineTo(cx + b[0] * k, cy + b[1] * k);
+            }
             ctx.stroke();
         });
         each((tx, ty, i, px, py) =>
@@ -620,7 +678,7 @@ public static class MapRender
         });
         // haze over land that is known but not in sight
         ctx.fillStyle = "rgba(8,16,20,0.38)";
-        each((tx, ty, i, px, py) => { if (known(i) && !seen(i)) { octagon(ctx, px, py); ctx.fill(); } });
+        each((tx, ty, i, px, py) => { if (known(i) && !seen(i)) { hexagon(ctx, px, py); ctx.fill(); } });
         // worked tiles, moves and placement spots
         if (v.worked != null) each((tx, ty, i, px, py) =>
         {
@@ -631,15 +689,15 @@ public static class MapRender
         if (v.moves != null) each((tx, ty, i, px, py) =>
         {
             if (!v.moves.ContainsKey(i)) return;
-            ctx.fillStyle = "rgba(255,255,255,0.24)"; octagon(ctx, px, py, 4); ctx.fill();
+            ctx.fillStyle = "rgba(255,255,255,0.24)"; hexagon(ctx, px, py, 4); ctx.fill();
             ctx.fillStyle = "rgba(255,255,255,0.92)";
             ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2, 4.5, 0, Math.PI * 2); ctx.fill();
         });
         if (v.spots != null) each((tx, ty, i, px, py) =>
         {
             if (!v.spots.TryGetValue(i, out double n)) return;
-            ctx.fillStyle = "rgba(240,199,94,0.55)"; octagon(ctx, px, py, 4); ctx.fill();
-            ctx.strokeStyle = INK; ctx.lineWidth = 2; octagon(ctx, px, py, 4); ctx.stroke();
+            ctx.fillStyle = "rgba(240,199,94,0.55)"; hexagon(ctx, px, py, 4); ctx.fill();
+            ctx.strokeStyle = INK; ctx.lineWidth = 2; hexagon(ctx, px, py, 4); ctx.stroke();
             ctx.fillStyle = INK; ctx.font = "700 20px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
             if (n >= 0) up(py, () => ctx.fillText($"+{Js.Str(n)}", px + TILE / 2, py + TILE / 2));
         });
@@ -668,14 +726,14 @@ public static class MapRender
             {
                 bool hot = v.pending?.city == city.id;
                 ctx.strokeStyle = hot ? "#8c1c1c" : "#c2452f"; ctx.lineWidth = hot ? 5 : 3 + pulse;
-                octagon(ctx, px, py, 3); ctx.stroke();
+                hexagon(ctx, px, py, 3); ctx.stroke();
             }
         });
         if (v.selected != null) each((tx, ty, i, px, py) =>
         {
             if (i != v.selected) return;
-            ctx.strokeStyle = INK; ctx.lineWidth = 6; octagon(ctx, px, py, 2.5); ctx.stroke();
-            ctx.strokeStyle = "#ffd866"; ctx.lineWidth = 3; octagon(ctx, px, py, 2.5); ctx.stroke();
+            ctx.strokeStyle = INK; ctx.lineWidth = 6; hexagon(ctx, px, py, 2.5); ctx.stroke();
+            ctx.strokeStyle = "#ffd866"; ctx.lineWidth = 3; hexagon(ctx, px, py, 2.5); ctx.stroke();
         });
         // floating numbers
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
