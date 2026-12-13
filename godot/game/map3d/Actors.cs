@@ -220,6 +220,7 @@ public partial class Map3DView
         }
         farOn = far; farUnits.Visible = far;
         foreach (var a in actors.Values) a.node.Visible = !far;
+        foreach (var ca in cityActors.Values) ca.node.CastShadow = far ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
         if (!far) return;
         var mm = farUnits.Multimesh;
         if (mm.InstanceCount != actors.Count) mm.InstanceCount = actors.Count;

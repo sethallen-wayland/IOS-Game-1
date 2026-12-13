@@ -335,8 +335,7 @@ void fragment() {
         sun.DirectionalShadowMaxDistance = Math.Max(40, dist * 2.1f);
         // shadows thin out as the camera climbs and are gone before the far models come in: nothing pops
         float sh = Mathf.Clamp(((float)View.cam.zoom - FarZoom) / 0.22f, 0, 1);
-        sun.ShadowOpacity = sh; sun.ShadowEnabled = sh > 0.01f || NoLod;
-        if (NoLod) sun.ShadowOpacity = 1;
+        sun.ShadowOpacity = NoLod ? 1 : sh; // (the light keeps its shadow pass: without one this renderer lights the scene differently; far things just stop casting)
         env.FogDepthBegin = dist * 1.15f; env.FogDepthEnd = dist * 4.5f;
         // the ground in view (and a margin for what stands tall or lies low)
         float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
@@ -631,6 +630,7 @@ void fragment() {
                     if (cp.farProps.Mesh != c.farMesh) cp.farProps.Mesh = c.farMesh;
                 }
                 if (cp.farProps != null) cp.farProps.Visible = far;
+                cp.solid.CastShadow = far ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
             }
             for (int q = n; q < c.copies.Count; q++) c.copies[q].root.Visible = false;
             if (n > 0 && (!c.built || c.have != c.want))

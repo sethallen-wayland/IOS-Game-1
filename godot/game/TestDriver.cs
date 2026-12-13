@@ -356,6 +356,7 @@ public partial class TestDriver : Node
                 case "reveal": screen.Map.Reveal = arg != "0"; break;
                 case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
                 case "seq": { var q = arg.Split(','); seqPrefix = q[0]; seqLeft = int.Parse(q[1]); seqAt = 0; break; }
+                case "weaken": { int n = 0; foreach (var u in s.units) if (u.owner != me) { u.hp = 4; n++; } screen.refresh(); result = $"{n} units of others at 4 health"; break; }
                 case "nolod": Map3D.Map3DView.NoLod = arg != "off"; result = $"far models off: {Map3D.Map3DView.NoLod}"; break;
                 case "show":
                 {
@@ -396,6 +397,7 @@ public partial class TestDriver : Node
                     {
                         c.wonders = Engine.WONDERS.Select((w) => w.id).Where((id) => id != "skyspire").ToList();
                         // wonders1 / wonders2: half of them each, so every landmark can be seen clear of the others
+                        Map3D.Cities.Gallery = arg.Contains("gallery");
                         if (arg.Contains("wonders1")) c.wonders = c.wonders.Take(5).ToList();
                         else if (arg.Contains("wonders2")) { c.wonders = c.wonders.Skip(5).ToList(); c.wonders.Add("skyspire"); c.wonders.Add("greatwork"); }
                         if (arg.Contains("great")) c.wonders.Add("greatwork"); else if (!arg.Contains("wonders2")) { c.queue.Add(new QueueItem { kind = "wonder", id = "skyspire" }); c.progress["wonder:skyspire"] = 100; }
@@ -431,6 +433,7 @@ public partial class TestDriver : Node
                         var u = Engine.makeUnit(s, side == 0 ? rival : me, ranks[r][q], ((tx % s.w) + s.w) % s.w, ((ty % s.h) + s.h) % s.h);
                         if (r == 0 && q % 2 == 0) u.hp = 55 + 10 * q;
                     }
+                    if (!Engine.atWar(s, me, rival)) Engine.declareWar(s, me, rival);
                     screen.Map.Reveal = true; screen.Map.CenterOn(x0, y0); screen.refresh();
                     result = $"{s.players[me].race} against {s.players[rival].race} at {x0},{y0}";
                     break;

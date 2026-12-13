@@ -31,6 +31,8 @@ public static partial class Cities
         foreach (var q in c.queue) if (q.kind == "wonder" && c.progress.Get(itemKey(q), 0) > 0) return q.id;
         return null;
     }
+    /// For pictures of the wonders only: stands them in two rows before the city instead of round its edge.
+    public static bool Gallery;
     public static string Key(State s, City c)
     {
         string race = c.dark ? "dark" : c.owner != NEUTRAL ? s.players[c.owner].race : "free";
@@ -40,6 +42,7 @@ public static partial class Cities
         foreach (string b in CORE) sb.Append(c.buildings.Contains(b) ? '1' : '0');
         if (c.wonders != null) foreach (string w in c.wonders) sb.Append('|').Append(w);
         if (WonderInHand(c) is string hand) sb.Append("|+").Append(hand);
+        if (Gallery) sb.Append("|G");
         return sb.ToString();
     }
     public static ArrayMesh Get(State s, City c)
@@ -58,8 +61,9 @@ public static partial class Cities
             string? hand = WonderInHand(c);
             for (int n = 0; n < all.Count + (hand != null ? 1 : 0) && n < Slots.Length; n++)
             {
-                float a = Mathf.DegToRad(Slots[n]); float r = 0.84f;
-                using (k.At(V(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r * 0.98f), 0, 1.1f))
+                float a = Mathf.DegToRad(Slots[n]); float r = 0.9f;
+                var at = Gallery ? V((n % 5 - 2) * 1.9f + (n >= 5 ? 0.95f : 0), 0, n >= 5 ? 3.0f : 1.6f) : V(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r * 0.98f);
+                using (k.At(at, 0, 1.3f))
                     if (n < all.Count) Wonders.Build(k, all[n], team); else Wonders.Scaffold(k, hand!, team);
             }
         }
@@ -68,7 +72,7 @@ public static partial class Cities
         return mesh;
     }
     /// Where a city's wonders stand, in the order they were raised: round the edge of its tile, the back first (degrees; 0 east, -90 north).
-    static readonly float[] Slots = { -150, -30, -90, 8, 172, 48, 132, -60, -120, 90 };
+    static readonly float[] Slots = { 178, 2, -142, -38, 138, 42, -90, 112, 68, 90 };
 
     // ---------- shared parts ----------
     static void House(Kit k, Vector3 p, float yaw, float w, float d, float h, Color wall, Color roof, bool chimney = true)
