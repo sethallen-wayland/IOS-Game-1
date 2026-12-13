@@ -18,9 +18,53 @@ public static class T
     public const string title = "Meridian";
     public const string tagline = "Eight peoples, one unbroken world";
 
+    public const string preview = "Preview build · working title";
+
+    public static class home
+    {
+        public const string @continue = "Continue", newGame = "New Game", daily = "Daily Challenge", races = "Races", settings = "Settings";
+        public static string stars(double n, double of) => $"{N(n)} of {N(of)} mastery stars";
+        public static string dailySub(string race, double streak, double? best) =>
+            $"Today: {race}{(streak != 0 ? $" · {N(streak)}-day streak" : "")}{(best != null ? $" · best {N(best.Value)}" : "")}";
+        public const string dailyReplace = "Tap again — this replaces your match in progress";
+        public static string continueSub(string race, double turn) => $"{race} · turn {N(turn)}";
+        // desktop only
+        public const string quit = "Quit";
+    }
+    public static class newGame
+    {
+        public const string title = "New Game", race = "Race", size = "World", difficulty = "Opponents", start = "Start";
+        public static readonly (string id, string label)[] sizes = { ("duel", "Duel"), ("small", "Small"), ("standard", "Standard"), ("large", "Large") };
+        public static string sizeNote(double w, double h, double rivals, bool big) => $"{N(w)} × {N(h)} tiles · {N(rivals)} rival{S(rivals)} · up to 1,000 turns{(big ? " · best on a large screen" : "")}";
+        public static readonly (string id, string label)[] diffs = { ("easy", "Easy"), ("normal", "Normal"), ("hard", "Hard") };
+        public const string locked = "Locked", trial = "Trial ready", replace = "This replaces your match in progress.";
+    }
+    public static class races
+    {
+        public const string title = "Races", free = "Included", owned = "Owned";
+        public static string buy(string price) => $"Buy {price}";
+        public const string trialReady = "Trial ready — start a new game", bundle = "All races";
+        // the web adds "Removes ads." and offers "Try one match · watch an ad": the desktop version has no ads
+        public const string bundleSub = "Every race, including future ones.";
+        public const string bundleOwned = "You own every race", rule = "Breaks the rule", units = "Unique units", building = "Unique building", play = "Play";
+    }
+    public static class shop
+    {
+        /// The label of the stand-in store's purchase button. This exact wording is required.
+        public const string testTitle = "Test purchase — no money is taken";
+        public const string testBody = "This preview build uses a stand-in for the store. Confirming simply unlocks the item on this device.";
+        public const string cancel = "Cancel";
+        public static string thanks(string name) => $"{name} unlocked";
+    }
     public static class settings
     {
         public const string title = "Settings", sound = "Sound", fast = "Fast computer turns", on = "On", off = "Off", back = "Back";
+        public const string restore = "Restore purchases";
+        public static string restored(double n) => $"{N(n)} purchase{S(n)} restored";
+        public const string reset = "Reset all data", resetConfirm = "Tap again to erase everything";
+        public const string about = "Private preview. Purchases are stand-ins.";
+        // desktop only
+        public const string map3d = "3D map", fullscreen = "Full screen", vsync = "V-Sync", window = "Window size", keys = "F11 or Alt+Enter: full screen · Esc: back · Enter: confirm";
     }
 
     public static class match
@@ -318,6 +362,7 @@ public static class T
         public const string population = "Population", techs = "Techs", quarters = "Quarters", buildings = "Buildings", conquest2 = "Captured cities", awards = "Awards and deeds",
             shadow = "The Citadel stands", wonders = "Wonders", allies = "Allied city-states", policies = "Policies", total = "Fame";
         public const string star = "New mastery star earned", again = "Play again", home = "Home";
+        public static string dailyBest(double n) => $"Today's best: {N(n)}";
         public const string you = " (you)", fallen = " — fallen";
     }
 }

@@ -14,6 +14,8 @@ public class MB
     public Transform3D X = Transform3D.Identity;
     public float Jit = 0.035f;
     public bool Fog, Glow, Burnt;
+    /// Above 0: what is added next moves in the wind by this much (stored in the colour's alpha, between the solid 1 and the glowing 0).
+    public float Sway;
     uint rs = 12345;
     float Rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65535f; }
 
@@ -56,9 +58,37 @@ public class MB
         if (Fog) col = FogTint(col);
         float j = 1f + Jit * (Rnd() * 2 - 1);
         var cc = Store(new Color(Mathf.Clamp(col.R * j, 0, 1), Mathf.Clamp(col.G * j, 0, 1), Mathf.Clamp(col.B * j, 0, 1), col.A));
-        if (Glow) cc.A = 0;
+        if (Glow) cc.A = 0; else if (Sway > 0) cc.A = 1 - Mathf.Clamp(Sway, 0.03f, 0.9f);
         V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(cc); C.Add(cc); C.Add(cc);
     }
+    /// A two-sided triangle of cloth: each corner moves in the wind by its own amount (0 where it is held).
+    public void Cloth(Vector3 a, Vector3 b, Vector3 c, Color col, float wa, float wb, float wc)
+    {
+        a = X * a; b = X * b; c = X * c;
+        var n = (c - a).Cross(b - a);
+        if (n.LengthSquared() < 1e-12f) return;
+        n = n.Normalized();
+        if (Burnt) col = BurntTint(col);
+        if (Fog) col = FogTint(col);
+        var cc = Store(col);
+        Color W(float w) => new Color(cc.R, cc.G, cc.B, w <= 0 ? 1 : 1 - Mathf.Clamp(w, 0.03f, 0.9f));
+        V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(W(wa)); C.Add(W(wb)); C.Add(W(wc));
+        V.Add(a); V.Add(c); V.Add(b); N.Add(-n); N.Add(-n); N.Add(-n); C.Add(W(wa)); C.Add(W(wc)); C.Add(W(wb));
+    }
+    /// A flag flying from `top` (the upper end of its hoist) along `fly`, `h` deep; swallow-tailed or square.
+    public void Flag(Vector3 top, Vector3 fly, float h, Color col, bool swallow)
+    {
+        int n = 3; var down = new Vector3(0, -h, 0);
+        for (int q = 0; q < n; q++)
+        {
+            float u0 = q / (float)n, u1 = (q + 1) / (float)n;
+            Vector3 a = top + fly * u0, b = top + fly * u1, c = b + down, d = a + down;
+            if (swallow && q == n - 1) { var m = top + fly * (u0 + (u1 - u0) * 0.4f) + down * 0.5f; Cloth(a, b, m, col, u0 * 0.8f, u1 * 0.8f, u1 * 0.7f); Cloth(a, m, d, Pal.Dk(col, 0.92f), u0 * 0.8f, u1 * 0.7f, u0 * 0.8f); Cloth(d, m, c, col, u0 * 0.8f, u1 * 0.7f, u1 * 0.8f); }
+            else { Cloth(a, b, c, q % 2 == 0 ? col : Pal.Dk(col, 0.93f), u0 * 0.8f, u1 * 0.8f, u1 * 0.8f); Cloth(a, c, d, q % 2 == 0 ? col : Pal.Dk(col, 0.93f), u0 * 0.8f, u1 * 0.8f, u0 * 0.8f); }
+        }
+    }
+    /// A pennant: held along a-b, its point free.
+    public void Pennant(Vector3 a, Vector3 b, Vector3 tip, Color col) => Cloth(a, b, tip, col, 0, 0, 0.7f);
     public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col, Vector3? o = null) { Tri(a, b, c, col, o); Tri(a, c, d, col, o); }
     public void Tri2(Vector3 a, Vector3 b, Vector3 c, Color col) { Tri(a, b, c, col); Tri(a, c, b, col); }
     public void Quad2(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col) { Tri2(a, b, c, col); Tri2(a, c, d, col); }
@@ -181,6 +211,7 @@ public class Kit
     public Scope Stretch(Vector3 p, Vector3 scale) => Push(new Transform3D(Basis.Identity.Scaled(scale), p));
     public bool Fog { set { S.Fog = G.Fog = W.Fog = value; } get => S.Fog; }
     public bool Burnt { set { S.Burnt = G.Burnt = value; } get => S.Burnt; }
+    public float Jit { set { S.Jit = value; } }
 }
 
 /// The one palette everything is painted from.

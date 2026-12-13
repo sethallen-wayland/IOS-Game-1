@@ -139,7 +139,7 @@ public partial class Map3DView
         foreach (var e in v.effects)
         {
             double f = (v.now - e.t0) / 900;
-            f = (MapView.Now - e.t0) / 900;
+            f = (Clock - e.t0) / 900;
             if (f < 0 || f > 1 || e.i < 0 || e.i >= s.tiles.Count) continue;
             var p = Near(Hex3.Centre(e.i % s.w, e.i / s.w)); p.Y = c.Top(e.i) + 1.5f + (float)f * 0.8f;
             at(Project(p), k * 1.15);

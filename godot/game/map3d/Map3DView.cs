@@ -59,6 +59,11 @@ public partial class Map3DView : Control, IMapView
     int hoverX = int.MinValue, hoverY = int.MinValue;
 
     public int LastBuilds; public double LastBuildMs;
+    /// For tests: above 0, the map's clock goes forward by this many milliseconds a frame instead of following real time
+    /// (so that a move or a strike can be looked at picture by picture).
+    public static double StepMs;
+    static double testNow = 1000;
+    public static double Clock => StepMs > 0 ? testNow : MapView.Now;
 
     public Map3DView() : this(null) { }
     public Map3DView(View? shared)
@@ -110,22 +115,66 @@ public partial class Map3DView : Control, IMapView
 
     // ---------- materials ----------
     static ShaderMaterial? solidMat, dimMat, spentMat;
-    static StandardMaterial3D? waterMat;
     const string SOLID = @"
 shader_type spatial;
 render_mode cull_back;
 uniform vec3 tint = vec3(1.0);
 uniform float grey = 0.0;
+uniform float clouds = 1.0;
+varying vec3 wp;
+void vertex() {
+    wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    // cloth and smoke: the colour's alpha between 0 and 1 says how much a corner moves in the wind
+    float a = COLOR.a;
+    float sw = (a > 0.02 && a < 0.98) ? (1.0 - a) : 0.0;
+    if (sw > 0.0) {
+        float ph = wp.x * 5.0 + wp.y * 4.0 + wp.z * 3.0;
+        VERTEX.z += sin(TIME * 4.2 + ph) * 0.07 * sw;
+        VERTEX.y += cos(TIME * 3.1 + ph * 0.7) * 0.03 * sw;
+        VERTEX.x += sin(TIME * 2.3 + ph * 1.3) * 0.02 * sw;
+    }
+}
 void fragment() {
     vec3 c = COLOR.rgb;
     float l = dot(c, vec3(0.3, 0.59, 0.11));
     c = mix(c, vec3(l), grey) * tint;
-    float glow = 1.0 - COLOR.a;
+    float glow = step(COLOR.a, 0.02);
+    // the shadows of slow clouds crossing the land
+    vec2 q = wp.xz * 0.055 + vec2(TIME * 0.012, TIME * 0.007);
+    float n = sin(q.x * 3.1 + sin(q.y * 2.3) * 1.6) * sin(q.y * 2.7 + sin(q.x * 1.9) * 1.4) + 0.45 * sin(q.x * 7.3 + q.y * 5.1);
+    c *= 1.0 - 0.13 * clouds * smoothstep(0.25, 0.85, n);
     ALBEDO = c * (1.0 - glow);
     EMISSION = c * glow * 1.25;
     ROUGHNESS = 0.85;
     SPECULAR = 0.3;
 }";
+    const string WATER = @"
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque, shadows_disabled;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float wave(vec2 p, float t) {
+    return sin(p.x * 1.7 + t * 0.9 + sin(p.y * 1.3 + t * 0.5) * 1.5) * sin(p.y * 2.1 - t * 0.7 + sin(p.x * 1.9 - t * 0.3) * 1.2);
+}
+void fragment() {
+    vec3 c = COLOR.rgb; float a = COLOR.a;
+    // white strips are foam and ripples: they come and go; the rest is water with slow bands of light
+    float white = smoothstep(0.8, 0.95, min(c.r, min(c.g, c.b)));
+    float w = wave(wp.xz, TIME);
+    float w2 = wave(wp.xz * 2.3 + 7.0, TIME * 1.3);
+    c = mix(c * (1.0 + 0.16 * w + 0.07 * w2) + vec3(0.03, 0.05, 0.06) * smoothstep(0.5, 1.0, w * w2 + 0.5 * w), c, white);
+    float foam = 0.55 + 0.45 * sin(TIME * 1.3 + wp.x * 2.6 + wp.z * 2.1 + w * 2.0);
+    a *= mix(1.0, foam, white);
+    vec3 nrm = normalize(vec3(0.07 * (w - w2), 1.0, 0.07 * (w + w2)));
+    NORMAL = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
+    ALBEDO = c;
+    ALPHA = a;
+    ROUGHNESS = 0.14;
+    METALLIC = 0.15;
+    SPECULAR = 0.8;
+}";
+    static ShaderMaterial? waterShaderMat;
+    public static ShaderMaterial WaterMat => waterShaderMat ??= new ShaderMaterial { Shader = new Shader { Code = WATER } };
     static ShaderMaterial Solid(Vector3 tint, float grey)
     {
         var m = new ShaderMaterial { Shader = solidShader ??= new Shader { Code = SOLID } };
@@ -139,7 +188,6 @@ void fragment() {
     public static ShaderMaterial DimMat => dimMat ??= Solid(new Vector3(0.6f, 0.64f, 0.7f), 0.6f);
     /// The same, for the player's units that have nothing left to do this turn.
     public static ShaderMaterial SpentMat => spentMat ??= Solid(new Vector3(0.72f, 0.72f, 0.74f), 0.5f);
-    public static StandardMaterial3D WaterMat => waterMat ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.12f, MetallicSpecular = 0.9f, Metallic = 0.15f };
 
     // ---------- public API ----------
 
@@ -210,7 +258,7 @@ void fragment() {
         Settle();
     }
     public void SetZoom(double zoom) { View.cam.zoom = zoom; Settle(); }
-    public void AddEffect(int tile, string text, string color, double delayMs = 0) => View.effects.Add(new Effect { i = tile, text = text, color = color, t0 = MapView.Now + delayMs });
+    public void AddEffect(int tile, string text, string color, double delayMs = 0) => View.effects.Add(new Effect { i = tile, text = text, color = color, t0 = Clock + delayMs });
     /// Turns the view by steps of a sixth of a circle (0 is north up).
     public void Rotate(int steps) { yawStep += steps; yawGoal = yawStep * Mathf.Pi / 3; if (Fast) yaw = yawGoal; camDirty = true; }
     public string Stats
@@ -495,6 +543,7 @@ void fragment() {
     {
         var s = State;
         if (s == null || ctx == null || !IsVisibleInTree() || Size.Y < 2) return;
+        if (StepMs > 0) testNow += StepMs;
         if (KeysFree())
         {
             float kx = (Held(Key.Right, Key.D) ? 1 : 0) - (Held(Key.Left, Key.A) ? 1 : 0), ky = (Held(Key.Down, Key.S) ? 1 : 0) - (Held(Key.Up, Key.W) ? 1 : 0);
@@ -513,7 +562,7 @@ void fragment() {
             yaw = Mathf.MoveToward(yaw, yawGoal, (float)delta * 5f);
             camDirty = true;
         }
-        double now = MapView.Now;
+        double now = Clock;
         var fx = View.effects;
         for (int i = fx.Count - 1; i >= 0; i--) if (now - fx[i].t0 > 900) { fx.RemoveAt(i); overlayDirty = true; }
 

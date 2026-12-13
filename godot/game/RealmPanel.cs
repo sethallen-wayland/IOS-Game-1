@@ -35,6 +35,7 @@ public partial class MatchScreen
     {
         if (busy) return;
         casting = null;
+        if (!keep) Sfx.tap();
         int scroll = keep && shell?.Kind == "realm" ? shell.Scroll.ScrollVertical : 0;
         var p = s.players[ME];
         bool mine = myTurn();

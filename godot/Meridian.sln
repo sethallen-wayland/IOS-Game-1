@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meridian", "game\Meridian.csproj", "{AA78B2F4-AB17-4A49-82BD-845B04A52747}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meridian.Core", "Meridian.Core\Meridian.Core.csproj", "{104AB2F9-A08F-424A-8F26-9511BAA70A8F}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AA78B2F4-AB17-4A49-82BD-845B04A52747}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AA78B2F4-AB17-4A49-82BD-845B04A52747}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AA78B2F4-AB17-4A49-82BD-845B04A52747}.Release|Any CPU.ActiveCfg = Debug|Any CPU
+		{AA78B2F4-AB17-4A49-82BD-845B04A52747}.Release|Any CPU.Build.0 = Debug|Any CPU
+		{104AB2F9-A08F-424A-8F26-9511BAA70A8F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{104AB2F9-A08F-424A-8F26-9511BAA70A8F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{104AB2F9-A08F-424A-8F26-9511BAA70A8F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{104AB2F9-A08F-424A-8F26-9511BAA70A8F}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

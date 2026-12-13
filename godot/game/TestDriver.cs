@@ -19,40 +19,109 @@ namespace Meridian.Game;
 ///   unitrow:0|1 (select a unit on an even or odd row)   nbr:k[,corner,fraction] (real click on the selected unit's k-th neighbour)
 ///   pick (every tile is picked at its centre and corners)   blob (the lit tiles are the rules' reach)   centre:x,y   zoom:F
 ///   clickspot (a real click on the last highlighted spot)   lay:x,y (rivers and roads around a tile, to look at)   dump:/abs/state.json
+/// Steps that also work on the menu pages (`--do` without the straight-to-a-match arguments starts at the menu):
+///   press:<id> (new-game, continue, daily, civs, settings, quit, back, pick-<race>, opt-<size|difficulty>, start, buy-<race>, buy-bundle,
+///   purchase-confirm, purchase-cancel, play-<race>, set-sound|fast|map3d|fullscreen|window|vsync, restore, reset, again, home)
+///   key:Esc|Enter|F11   page (which page is up)   text:<id> (what a control says)   hash (the match on screen and the saved one)
+///   profile   sfx (every sound once)   waitover (until the match has ended)   endnow (end the turn without waiting)
+///   midquit (close the window in the middle of a computer player's turn)   focusout   wmclose   quit
 public partial class TestDriver : Node
 {
-    readonly Main main; readonly MatchScreen screen; readonly Queue<string> steps;
-    int idle; bool waitTurn;
-    public bool Done => steps.Count == 0 && idle <= 0 && !waitTurn;
+    readonly Main main; readonly Queue<string> steps;
+    /// The match on screen. Steps that need one fail with a plain message while a menu page is up.
+    MatchScreen screen => main.Match ?? throw new InvalidOperationException("no match on screen");
+    Shell shell => main.Shell;
+    int idle; bool waitTurn, waitOver;
+    public bool Done => steps.Count == 0 && idle <= 0 && !waitTurn && !waitOver;
     State s => screen.State;
 
-    public TestDriver(Main main, MatchScreen screen, string script)
+    public TestDriver(Main main, string script)
     {
-        this.main = main; this.screen = screen;
+        this.main = main;
         steps = new Queue<string>(script.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 #pragma warning disable CS8618
     public TestDriver() { steps = new(); }
 #pragma warning restore CS8618
 
+    int seqLeft, seqAt; string seqPrefix = "";
     public override void _Process(double delta)
     {
+        if (seqLeft > 0) { main.Snap($"{seqPrefix}{seqAt++:00}.png"); seqLeft--; return; }
         if (idle > 0) { idle--; return; }
-        if (waitTurn) { if (screen.Alive && !screen.MyTurn) return; waitTurn = false; idle = 2; return; }
+        if (waitOver) { if (!main.MatchFinished) return; waitOver = false; idle = 3; return; }
+        if (waitTurn) { if (main.Match is { Alive: true, MyTurn: false }) return; waitTurn = false; idle = 2; return; }
         if (steps.Count == 0) return;
         string step = steps.Dequeue();
         int colon = step.IndexOf(':');
         string cmd = colon < 0 ? step : step[..colon], arg = colon < 0 ? "" : step[(colon + 1)..];
         string result = "";
-        int me = screen.Map.Player;
+        int me = main.Match?.Map.Player ?? 0;
         try
         {
             switch (cmd)
             {
+                // ---- steps that also work on the menu pages ----
+                case "press":
+                    result = (main.Match != null ? main.Match.PressId(arg) : Ui.Press(shell.FindChild(arg, true, false))) ? "pressed" : "NOT FOUND";
+                    break;
+                case "key" when main.Match == null:
+                    result = arg == "F11" ? Full() : shell.PressKey(arg switch { "Enter" => Key.Enter, "Esc" => Key.Escape, _ => Key.None }) ? "used" : "ignored";
+                    break;
+                case "key" when arg == "F11": result = Full(); break;
+                case "page": result = main.Match != null ? "match" : $"{shell.Screen}{(shell.FindChild("modal", false, false) != null ? " + purchase sheet" : "")}, flash {shell.LastFlash ?? "none"}"; break;
+                case "text":
+                {
+                    // what a control says (its own text and that of everything in it)
+                    var n = (main.Match != null ? main.Match.FindChild(arg, true, false) : null) ?? shell.FindChild(arg, true, false);
+                    result = n == null ? "NOT FOUND" : string.Join(" | ", new[] { n }.Concat(n.FindChildren("*", "", true, false)).Select((c) => c is Label l ? l.Text : c is Button b ? b.Text : "").Where((t) => t != ""));
+                    break;
+                }
+                case "hash":
+                {
+                    // the match on screen, and the one in the save file
+                    var saved = Profiles.loadMatch(main.Storage);
+                    string h(State st) => $"{Meridian.Core.Json.Hash(Meridian.Core.Json.Canon(st))} (turn {st.turn}, current {st.current})";
+                    result = $"live {(main.Match != null ? h(main.Match.State) : "none")}; saved {(saved != null ? h(saved) : "none")}";
+                    break;
+                }
+                case "profile":
+                {
+                    var p = shell.profile;
+                    result = $"owned [{string.Join(",", p.owned)}], matches {p.matches}, tutorial {p.tutorial}, stars {Profiles.totalStars(p)}, sound {p.settings.sound}, fast {p.settings.fast}, map3d {p.settings.map3d}, fullscreen {p.settings.fullscreen}, vsync {p.settings.vsync}, window {p.settings.window}; saves {main.Saves}, slowest {main.SlowestSaveMs:F1} ms, mean {(main.TimedSaves > 0 ? main.TotalSaveMs / main.TimedSaves : 0):F1} ms; window mode {GetWindow().Mode}";
+                    break;
+                }
+                case "sfx":
+                    Sfx.tap(); Sfx.move(); Sfx.attack(); Sfx.build(); Sfx.turn(); Sfx.learn(); Sfx.win(); Sfx.lose();
+                    result = Sfx.Describe;
+                    break;
+                case "waitover": waitOver = true; break;
+                case "endnow": screen.endTurn(true); result = $"my turn {screen.MyTurn}, current {s.current}"; break;
+                case "midquit":
+                {
+                    // ends the turn, lets the first computer player make a few moves, and closes the window in the middle of its turn
+                    screen.endTurn(true);
+                    int moved = 0;
+                    for (; moved < 3 && s.current != me && !s.over; moved++)
+                    {
+                        var a = Ai.aiNextAction(s);
+                        if (a.type == "endTurn") break;
+                        Engine.applyAction(s, a);
+                    }
+                    GD.Print($"do midquit -> {moved} moves into seat {s.current}'s turn");
+                    main.SaveAndQuit();
+                    break;
+                }
+                // the window's own notices, as the desktop sends them
+                case "focusout": { int before = main.Saves; GetTree().Root.PropagateNotification((int)NotificationApplicationFocusOut); main.Storage.Flush(); result = $"saves {before} -> {main.Saves}"; break; }
+                case "wmclose": GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest); break;
+                case "quit": main.SaveAndQuit(); break;
+                case "frames": idle = int.Parse(arg); break;
+                case "shot": main.Snap(arg); break;
+                // ---- steps for a match ----
                 case "select": screen.SelectFirst(arg); result = Sel(); break;
                 case "open": screen.Open(arg); result = $"panel {screen.OpenPanel ?? "none"}"; break;
                 case "close": screen.Open("none"); break;
-                case "press": result = screen.PressId(arg) ? "pressed" : "NOT FOUND"; break;
                 case "tap": case "quick": { var q = arg.Split(','); screen.onTap(int.Parse(q[0]), int.Parse(q[1]), cmd == "quick"); result = Sel(); break; }
                 case "key":
                     result = screen.PressKey(arg switch { "Enter" or "ShiftEnter" => Key.Enter, "Esc" => Key.Escape, "N" => Key.N, "R" => Key.R, "F" => Key.F, _ => Key.None }, arg == "ShiftEnter") ? "used" : "ignored";
@@ -284,6 +353,92 @@ public partial class TestDriver : Node
                 case "pitch": if (screen.Map is Map3D.Map3DView m3) { m3.PitchOverride = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); m3.Repaint(); } break;
                 case "dark": s.dark.arrives = s.turn; result = "the Citadel rises at the next turn"; break;
                 case "stats": result = screen.Map.Stats; break;
+                case "reveal": screen.Map.Reveal = arg != "0"; break;
+                case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
+                case "seq": { var q = arg.Split(','); seqPrefix = q[0]; seqLeft = int.Parse(q[1]); seqAt = 0; break; }
+                case "show":
+                {
+                    // for looking at a race: the capital grown to a size-8 city with buildings and two quarters on a cleared plain, and
+                    // one of every land unit in rows before it. show:full adds every building and quarter; show:wonders every wonder
+                    // (one still being built); show:bare leaves the units out (changes the match)
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.First((e) => e.owner == me);
+                    bool full = arg.Contains("full"), wonders = arg.Contains("wonders"), bare = arg.Contains("bare");
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, c.x, c.y) <= 6);
+                    foreach (var o in s.cities.Where((e) => e != c && Engine.dist(s, e.x, e.y, c.x, c.y) <= 5).ToList()) { s.tiles[Engine.idx(s, o.x, o.y)].city = null; s.cities.Remove(o); }
+                    for (int i = 0; i < s.tiles.Count; i++)
+                    {
+                        int d = Engine.dist(s, i % s.w, i / s.w, c.x, c.y); if (d > 5 || d == 0) continue;
+                        var t = s.tiles[i];
+                        bool back = (i / s.w) < c.y - 1 || d == 5;
+                        if (!back || t.terrain == "ocean" || t.terrain == "coast") { t.terrain = "grassland"; t.hills = false; t.feature = back && (i % 3 == 0) ? "forest" : null; }
+                        t.river = false; t.road = false; t.improvement = null; t.resource = null; t.quarter = null; t.pillaged = false; t.ruin = false; t.lair = false; t.city = d <= 2 ? c.id : t.city;
+                    }
+                    c.quarters.Clear(); c.size = full ? 14 : 8; c.queue.Clear(); c.progress.Clear();
+                    c.buildings = new List<string> { "walls", "granary", "monument", "tavern" };
+                    if (full || wonders) c.buildings.AddRange(new[] { "watermill", "deepmine", "aqueduct" });
+                    var near = Engine.neighbors(s, Engine.idx(s, c.x, c.y));   // NW, NE, W, E, SW, SE
+                    void quarter(int i, string type, params string[] b)
+                    {
+                        var t = s.tiles[i]; t.quarter = type; t.city = c.id; t.feature = null; if (type == "harbour") t.terrain = "coast";
+                        c.quarters.Add(new CityQuarter { type = type, x = i % s.w, y = i / s.w }); c.buildings.AddRange(b);
+                    }
+                    if (full)
+                    {
+                        quarter(near[0], "academy", "library", "college"); quarter(near[1], "forge", "workshop", "foundry"); quarter(near[2], "market", "bazaar", "countinghouse");
+                        quarter(near[3], "sanctum", "shrine", "spire"); quarter(near[4], "plaza", "theatre", "greathall"); quarter(near[5], "garrison", "barracks", "armoury");
+                        int h = Engine.neighbors(s, near[1])[1]; quarter(h, "harbour", "lighthouse", "shipyard");
+                        foreach (int n2 in Engine.neighbors(s, h)) if (s.tiles[n2].quarter == null && s.tiles[n2].city != null && Engine.cityById(s, s.tiles[n2].city!.Value) == null) { }
+                        foreach (int n2 in Engine.neighbors(s, h).Skip(0).Take(2)) if (s.tiles[n2].quarter == null && n2 != Engine.idx(s, c.x, c.y)) s.tiles[n2].terrain = "coast";
+                    }
+                    else { quarter(near[0], "academy", "library"); quarter(near[1], "forge", "workshop"); }
+                    if (wonders)
+                    {
+                        c.wonders = Engine.WONDERS.Select((w) => w.id).Where((id) => id != "skyspire").ToList();
+                        if (arg.Contains("great")) c.wonders.Add("greatwork"); else { c.queue.Add(new QueueItem { kind = "wonder", id = "skyspire" }); c.progress["wonder:skyspire"] = 100; }
+                        int qi = near[3]; c.queue.Add(new QueueItem { kind = "quarter", id = "market", x = qi % s.w, y = qi / s.w }); c.progress["quarter:market"] = 20;
+                    }
+                    int placed = 0;
+                    if (!bare && !wonders)
+                    {
+                        var types = new Queue<string>(Engine.UNITS.Keys.Where((k) => Engine.UNITS[k].cls != "naval"));
+                        foreach (int row in new[] { 1, 2, 3 }) for (int dx = -4; dx <= 4 && types.Count > 0; dx++)
+                        {
+                            int i = Engine.idx(s, c.x + dx, c.y + row), tx = i % s.w, ty = i / s.w;
+                            if (s.tiles[i].quarter != null || s.tiles[i].city == null && false || Engine.dist(s, tx, ty, c.x, c.y) > 4 || s.units.Any((e) => e.x == tx && e.y == ty)) continue;
+                            Engine.makeUnit(s, me, types.Dequeue(), tx, ty); placed++;
+                        }
+                    }
+                    screen.Map.Reveal = true; screen.Map.CenterOn(c.x, c.y + (bare || wonders ? 0 : 1)); screen.refresh();
+                    result = $"{s.players[me].race}: {c.name} size {c.size}, {c.buildings.Count} buildings, {c.quarters.Count} quarters, {c.wonders?.Count ?? 0} wonders, {placed} units";
+                    break;
+                }
+                case "clash":
+                {
+                    // for looking at a fight between two races: three ranks of the viewer's soldiers facing three of a rival's (changes the match)
+                    int rival = arg == "" ? (me + 1) % s.players.Count : int.Parse(arg);
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.First((e) => e.owner == me);
+                    int x0 = c.x, y0 = c.y + 4;
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, x0, y0) <= 5);
+                    for (int i = 0; i < s.tiles.Count; i++) { if (Engine.dist(s, i % s.w, i / s.w, x0, y0) > 4) continue; var t = s.tiles[i]; if (t.city != null && s.cities.Any((e) => e.x == i % s.w && e.y == i / s.w)) continue; t.terrain = (i % 5 == 0) ? "plains" : "grassland"; t.hills = false; t.feature = null; t.river = false; t.improvement = null; t.quarter = null; t.resource = null; t.lair = false; t.ruin = false; }
+                    string[][] ranks = { new[] { "warrior", "swordsman", "champion", "spearman", "pikeman" }, new[] { "archer", "horseman", "warlord", "knight", "crossbowman" }, new[] { "mage", "catapult", "scout" } };
+                    for (int side = 0; side < 2; side++) for (int r = 0; r < ranks.Length; r++) for (int q = 0; q < ranks[r].Length; q++)
+                    {
+                        int tx = x0 - 2 + q + (r == 2 ? 1 : 0), ty = y0 + (side == 0 ? -r : 1 + r);
+                        var u = Engine.makeUnit(s, side == 0 ? rival : me, ranks[r][q], ((tx % s.w) + s.w) % s.w, ((ty % s.h) + s.h) % s.h);
+                        if (r == 0 && q % 2 == 0) u.hp = 55 + 10 * q;
+                    }
+                    screen.Map.Reveal = true; screen.Map.CenterOn(x0, y0); screen.refresh();
+                    result = $"{s.players[me].race} against {s.players[rival].race} at {x0},{y0}";
+                    break;
+                }
+                case "pillage":
+                {
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.First((e) => e.owner == me);
+                    int n = 0;
+                    foreach (var q in c.quarters.Take(arg == "" ? 1 : int.Parse(arg))) { q.pillaged = true; s.tiles[Engine.idx(s, q.x, q.y)].pillaged = true; n++; }
+                    screen.refresh(); result = $"{n} quarters of {c.name} pillaged";
+                    break;
+                }
                 case "parade":
                 {
                     // for looking at the figures: one unit of every kind round a tile, the viewer's and a rival's by turns; ships and two
@@ -423,8 +578,6 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "wait": waitTurn = true; break;
-                case "frames": idle = int.Parse(arg); break;
-                case "shot": main.Snap(arg); break;
                 case "say":
                     result = $"turn {s.turn}, current {s.current}, my turn {screen.MyTurn}, cities {s.cities.Count((c) => c.owner == me)}, units {s.units.Count((u) => u.owner == me)}, research {s.players[me].research ?? "none"}, "
                         + $"queue [{string.Join(" | ", s.cities.Where((c) => c.owner == me).Select((c) => $"{c.name}: {string.Join(",", c.queue.Select((q) => q.id))}"))}], {Sel()}, panel {screen.OpenPanel ?? "none"}, toast {screen.LastToast ?? "none"}, faults {screen.Faults}";
@@ -432,6 +585,7 @@ public partial class TestDriver : Node
                 default: result = "UNKNOWN STEP"; break;
             }
         }
+        catch (InvalidOperationException e) when (main.Match == null) { result = e.Message; }
         catch (Exception e) { result = $"EXCEPTION {e}"; }
         GD.Print($"do {step}{(result == "" ? "" : $" -> {result}")}");
         // a picture needs the frames after a change to be drawn first
@@ -449,6 +603,7 @@ public partial class TestDriver : Node
         vp.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at, ButtonMask = MouseButtonMask.Left });
         vp.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at });
     }
+    string Full() { main.ToggleFullscreen(); return $"fullscreen {shell.profile.settings.fullscreen}, window mode {GetWindow().Mode}"; }
     static int q0(string arg, out string what) { var p = arg.Split(','); what = p[0]; return p.Length > 1 ? int.Parse(p[1]) : 0; }
     string Sel() => screen.Selected == null ? "nothing selected" : $"selected {screen.Selected.kind} {screen.Selected.id}";
 }

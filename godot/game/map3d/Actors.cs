@@ -45,7 +45,7 @@ public partial class Map3DView
     void SyncActors(bool changed)
     {
         var s = State!; var c = ctx!; int me = View.player;
-        double now = MapView.Now;
+        double now = Clock;
         bool snap = Fast || !changed;
 
         // cities
@@ -197,7 +197,7 @@ public partial class Map3DView
         var to = Hex3.Centre(toTile % s.w, toTile / s.w);
         var d = to - a.home; d.X = Wrap(d.X, worldW); d.Z = Wrap(d.Z, worldH); d.Y = 0;
         if (d.LengthSquared() < 0.01f) return;
-        a.lungeDir = d.Normalized(); a.lungeT0 = MapView.Now;
+        a.lungeDir = d.Normalized(); a.lungeT0 = Clock;
         a.facing = Face(Mathf.Atan2(d.X, d.Z), a.mesh.ship);
     }
 

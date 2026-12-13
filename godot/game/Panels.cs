@@ -116,6 +116,7 @@ public partial class MatchScreen
     void openSpells()
     {
         if (!myTurn()) return;
+        Sfx.tap();
         var p = s.players[ME];
         double left = Math.Max(0, castsAllowed(s, ME) - p.casts);
         var sh = MakeShell("spells", T.match.spellTitle, Ui.Btn(T.match.close, "act", closeOverlay, "close-spells"), 500);
@@ -140,6 +141,7 @@ public partial class MatchScreen
     {
         if (busy) return;
         casting = null;
+        Sfx.tap();
         var list = notes();
         var mine = s.log.Where((l) => l.player == ME).ToList();
         var past = mine.Skip(Math.Max(0, mine.Count - 120)).Reverse().ToList();
@@ -185,6 +187,7 @@ public partial class MatchScreen
     /// News the player has to see: it stays up until dismissed.
     void openNews(List<LogEntry> list)
     {
+        Sfx.tap();
         var sh = MakeShell("news", T.match.news, Ui.Btn(T.match.dismissNews, "primary", () => { closeOverlay(); refresh(); }, "news-ok"), 520);
         foreach (var l in list)
         {
@@ -231,6 +234,7 @@ public partial class MatchScreen
     // ---------- the menu ----------
     void openMenu()
     {
+        Sfx.tap();
         var sh = MakeShell("menu", T.match.turn(AGES[age(s)], s.turn), null, 460);
         var scores = Ui.Col(0); scores.Name = "scores";
         for (int k = 0; k < s.players.Count; k++)

@@ -35,6 +35,7 @@ public partial class MatchScreen
     {
         if (busy) return;
         casting = null;
+        Sfx.tap();
         var p = s.players[ME];
         var avail = new HashSet<string>(availableTechs(s, ME));
         double per = Math.Max(1, income(s, ME).lore);

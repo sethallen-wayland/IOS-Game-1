@@ -6,3 +6,4 @@ godot/traces
 godot/**/bin
 godot/**/obj
 godot/game/.godot
+godot/build

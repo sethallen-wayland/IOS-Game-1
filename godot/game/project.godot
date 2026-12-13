@@ -4,25 +4,41 @@ config_version=5
 [application]
 
 config/name="Meridian"
+config/description="Eight peoples, one unbroken world"
+config/version="0.1.0"
 run/main_scene="res://main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Meridian"
 config/features=PackedStringArray("4.5", "C#", "GL Compatibility")
+boot_splash/bg_color=Color(0.078, 0.114, 0.118, 1)
+boot_splash/show_image=false
+config/icon="res://icon.svg"
 
 [display]
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+window/size/min_width=960
+window/size/min_height=540
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
 [dotnet]
 
 project/assembly_name="Meridian"
+project/solution_directory=".."
+
+[meridian]
+
+; true: every race is open and the store has nothing left to sell (the web build's VITE_UNLOCK_ALL=1). Also: `-- --unlocked` on the command line.
+unlock_all=false
 
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.07, 0.09, 0.13, 1)
+textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3

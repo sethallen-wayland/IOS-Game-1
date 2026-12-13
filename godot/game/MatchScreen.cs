@@ -83,6 +83,8 @@ public partial class MatchScreen : Control
     public bool Busy => busy;
     public bool Alive => alive;
     public bool MyTurn => myTurn();
+    /// Saves the match through the host at once (the window is closing or has lost focus), if there is a match to save.
+    public void SaveNow() { if (alive && !s.over) save(true); }
     public string? OpenPanel => overlay.Visible ? shell?.Kind : null;
     /// Things that went wrong while running (exceptions caught so the window keeps going): tests check it is zero.
     public int Faults { get; private set; }
@@ -275,15 +277,20 @@ public partial class MatchScreen : Control
         string? why = canDo(s, a);
         if (Y(why)) { toast(why!); return false; }
         var fx = damageBefore(a);
+        int techs = s.players[ME].techs.Count;
         try { applyAction(s, a); } catch (GameError e) { toast(e.Message); return false; }
         damageAfter(fx);
         switch (a.type)
         {
-            case "move": tutorial(3); break;
-            case "research": tutorial(1); break;
-            case "queue": tutorial(2); break;
-            case "found": tutorial(0); break;
+            case "move": Sfx.move(); tutorial(3); break;
+            case "attack": case "attackCity": case "strike": case "pillage": Sfx.attack(); break;
+            case "research": Sfx.tap(); tutorial(1); break;
+            case "queue": Sfx.tap(); tutorial(2); break;
+            case "found": Sfx.build(); tutorial(0); break;
+            case "work": case "rush": case "upgrade": case "buyTile": Sfx.build(); break;
+            case "promote": case "cast": Sfx.learn(); break;
         }
+        if (s.players[ME].techs.Count > techs) Sfx.learn();
         if (s.over || !s.players[ME].alive) { refresh(); finish(); return true; }
         save();
         return true;
@@ -338,7 +345,7 @@ public partial class MatchScreen : Control
     /// Skip a unit for this turn only.
     void hold(Unit u) => skipped.Add(u.id);
     /// Put a unit to sleep until it is woken, moved, or an enemy comes near.
-    void sleepUnit(Unit u, bool guard = false) { if (myTurn() && act(new Act { type = "sleep", unit = u.id, guard = guard })) selectNext(true); }
+    void sleepUnit(Unit u, bool guard = false) { if (myTurn() && act(new Act { type = "sleep", unit = u.id, guard = guard })) { Sfx.tap(); selectNext(true); } }
     /// The player's units and city on one tile, in the order Swap steps through them.
     List<Sel> stack(int i)
     {
@@ -355,7 +362,7 @@ public partial class MatchScreen : Control
         var all = stack(i.Value);
         int at = all.FindIndex((o) => o.Same(sel));
         if (at < 0 || all.Count < 2) return null;
-        return Ui.Btn(T.match.swap(all.Count - 1), "act", () => select(all[(at + 1) % all.Count]), "swap", T.match.tip.swap);
+        return Ui.Btn(T.match.swap(all.Count - 1), "act", () => { Sfx.tap(); select(all[(at + 1) % all.Count]); }, "swap", T.match.tip.swap);
     }
     /// What a city is producing and how long it will take.
     (bool idle, string? name, int? turns) making(City c)
@@ -478,12 +485,12 @@ public partial class MatchScreen : Control
                 if (cityHere != null && cityTargets.Contains(cityHere.id))
                 {
                     if (pendingCity == cityHere.id || quick) { doAttack(new Act { type = "attackCity", unit = u.id, city = cityHere.id }); return; }
-                    clearPending(); pendingCity = cityHere.id; refresh(); return;
+                    clearPending(); pendingCity = cityHere.id; Sfx.tap(); refresh(); return;
                 }
                 if (foe != null)
                 {
                     if (pendingUnit == foe.id || quick) { doAttack(new Act { type = "attack", unit = u.id, target = foe.id }); return; }
-                    clearPending(); pendingUnit = foe.id; refresh(); return;
+                    clearPending(); pendingUnit = foe.id; Sfx.tap(); refresh(); return;
                 }
                 if (moves != null && moves.ContainsKey(i))
                 {
@@ -499,10 +506,11 @@ public partial class MatchScreen : Control
             if (c != null && foe != null)
             {
                 if (pendingUnit == foe.id || quick) { doAttack(new Act { type = "strike", city = c.id, target = foe.id }); return; }
-                clearPending(); pendingUnit = foe.id; pendingStrike = true; refresh(); return;
+                clearPending(); pendingUnit = foe.id; pendingStrike = true; Sfx.tap(); refresh(); return;
             }
         }
         if (quick) return;
+        Sfx.tap();
         if (cityHere != null && cityHere.owner == ME && sel?.kind == "city" && sel.id == cityHere.id) { openCity(cityHere.id); return; }
         var opts = new List<Sel>();
         foreach (var u in here.Where((x) => !isCivilian(x))) opts.Add(Sel.Unit(u.id));
@@ -527,11 +535,12 @@ public partial class MatchScreen : Control
     {
         if (!myTurn()) return;
         var need = anyway ? null : nextNeed();
-        if (need != null) { need.Value.go(); return; }
+        if (need != null) { Sfx.tap(); need.Value.go(); return; }
         tutorial(4);
         sel = null; clearPending(); placing = null; casting = null;
         closeOverlay();
         try { applyAction(s, new Act { type = "endTurn" }); } catch (GameError e) { toast(e.Message); return; }
+        Sfx.turn();
         startComputers();
     }
 
@@ -572,7 +581,7 @@ public partial class MatchScreen : Control
                 if (e is not GameError) Fault($"computer player's {a.type}", e);
                 applyAction(s, new Act { type = "endTurn" });
             }
-            if (watch || fx.cities.Any((e) => vis[idx(s, e.c.x, e.c.y)] != 0)) { damageAfter(fx); shown = true; break; }
+            if (watch || fx.cities.Any((e) => vis[idx(s, e.c.x, e.c.y)] != 0)) { damageAfter(fx); Sfx.attack(); shown = true; break; }
         }
         Map.Refresh();
         aiResume = shown && !skipAI ? Now + (host.Fast ? 80 : 300) : 0;
