@@ -106,20 +106,23 @@ try {
   // move the warrior by tapping a highlighted tile on the canvas itself
   await page.keyboard.press('Escape');
   const move = await game(() => {
-    const { state: s, cam, tap } = window.__meridian;
+    const { state: s, tap, centre, screen } = window.__meridian;
     const u = s.units.find((x) => x.owner === 0 && x.type === 'warrior');
-    cam.x = u.x * 64 + 32; cam.y = u.y * 64 + 32;
+    centre(u.x, u.y);
     // some maps leave the warrior hemmed in: make sure the tile to the east is open ground
     { const e = s.tiles[u.y * s.w + (u.x + 1) % s.w]; if (!s.cities.some((c) => c.x === (u.x + 1) % s.w && c.y === u.y)) { e.terrain = 'plains'; delete e.feature; delete e.hills; s.units = s.units.filter((o) => o === u || o.x !== (u.x + 1) % s.w || o.y !== u.y); } }
     window.__meridian.refresh();
     tap(u.x, u.y);
     if (!document.querySelector('#skip-unit')) tap(u.x, u.y);
     const r = document.querySelector('canvas.map').getBoundingClientRect();
-    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+    // the six hex neighbours, east first: odd rows sit half a tile to the right, so their upper and lower neighbours are x and x + 1
+    const p = u.y & 1;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [p - 1, -1], [p, -1], [p - 1, 1], [p, 1]]) {
       const x = (u.x + dx + s.w) % s.w, y = (u.y + dy + s.h) % s.h, t = s.tiles[y * s.w + x];
       if (!['plains', 'grassland', 'desert', 'tundra'].includes(t.terrain) || t.feature || t.hills || s.cities.some((c) => c.x === x && c.y === y) || s.units.some((o) => o.x === x && o.y === y)) continue;
-      const px = r.left + r.width / 2 + dx * 64 * cam.zoom, py = r.top + r.height / 2 + dy * 64 * cam.zoom;
-      return { id: u.id, x, y, px, py };
+      // where the game itself draws that tile's centre (unwrapped, so it is the copy next to the warrior)
+      const at = screen(u.x + dx, u.y + dy);
+      return { id: u.id, x, y, px: r.left + at.x, py: r.top + at.y };
     }
   });
   assert.ok(move, 'a free tile next to the warrior');

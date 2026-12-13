@@ -1,9 +1,9 @@
-import { TILE, TILT, type Camera } from './render';
+import { ROW, TILE, TILT, tileAtPixel, type Camera } from './render';
 import { ground, leastZoom } from './view3d';
 
 /** Keeps the zoom close enough that the screen never shows more than one copy of the wrapping world. */
 export function fitZoom(cam: Camera, vw: number, vh: number, w: number, h: number, three = false): void {
-  const least = Math.max(0.3, three ? leastZoom(vw, vh, w, h) : Math.max(vw / (w * TILE), vh / (h * TILE * TILT)));
+  const least = Math.max(0.3, three ? leastZoom(vw, vh, w, h) : Math.max(vw / (w * TILE), vh / (h * ROW * TILT)));
   cam.zoom = Math.min(Math.max(1.8, least), Math.max(least, cam.zoom));
 }
 
@@ -21,7 +21,7 @@ export function attachCamera(
   const settle = () => {
     const b = world();
     fitZoom(cam, el.clientWidth, el.clientHeight, b.w, b.h, three());
-    const W = b.w * TILE, H = b.h * TILE;
+    const W = b.w * TILE, H = b.h * ROW;
     cam.x = ((cam.x % W) + W) % W;
     cam.y = ((cam.y % H) + H) % H;
   };
@@ -60,8 +60,8 @@ export function attachCamera(
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
     if (tapOk && moved <= 10 && pts.size === 0 && e.type === 'pointerup') {
-      const w = toWorld(e.clientX, e.clientY);
-      onTap(Math.floor(w.x / TILE), Math.floor(w.y / TILE), false);
+      const w = toWorld(e.clientX, e.clientY), t = tileAtPixel(w.x, w.y);
+      onTap(t.x, t.y, false);
     }
     if (pts.size < 2) pinch = 0;
   };
@@ -72,8 +72,8 @@ export function attachCamera(
   };
   const menu = (e: MouseEvent) => {
     e.preventDefault();
-    const w = toWorld(e.clientX, e.clientY);
-    onTap(Math.floor(w.x / TILE), Math.floor(w.y / TILE), true);
+    const w = toWorld(e.clientX, e.clientY), t = tileAtPixel(w.x, w.y);
+    onTap(t.x, t.y, true);
   };
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);

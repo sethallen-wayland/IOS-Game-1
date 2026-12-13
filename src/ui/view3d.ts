@@ -1,12 +1,11 @@
-import type { Camera } from './render';
+import { ROW, TILE, type Camera } from './render';
 
-const TILE = 64;
 /** How steeply the camera looks down, and how wide it sees. */
 export const PITCH = (52 * Math.PI) / 180, FOV = (35 * Math.PI) / 180;
 const TH = Math.tan(FOV / 2), SP = Math.sin(PITCH), CP = Math.cos(PITCH);
 
 export interface Rig { cx: number; cy: number; cz: number; tx: number; tz: number; dist: number; aspect: number; vw: number; vh: number }
-/** Where the camera stands for a view, in tile units: x east, y up, z south. */
+/** Where the camera stands for a view, in tile widths (map pixels / TILE): x east, y up, z south. */
 export function rig(cam: Camera, vw: number, vh: number): Rig {
   const dist = vh / (2 * TH * cam.zoom) / TILE;
   const tx = cam.x / TILE, tz = cam.y / TILE;
@@ -31,5 +30,5 @@ export function project(r: Rig, X: number, Y: number, Z: number): { x: number; y
 export function leastZoom(vw: number, vh: number, w: number, h: number): number {
   const one: Camera = { x: 0, y: 0, zoom: 1 };
   const a = ground(one, vw, vh, 0, 0), b = ground(one, vw, vh, vw, 0), c = ground(one, vw, vh, 0, vh);
-  return Math.max((b.x - a.x) / (w * TILE), (c.y - a.y) / (h * TILE)) * 1.03;
+  return Math.max((b.x - a.x) / (w * TILE), (c.y - a.y) / (h * ROW)) * 1.03;
 }

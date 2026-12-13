@@ -1,7 +1,7 @@
 # Meridian (working title)
 
 A turn-based fantasy strategy game played solo against computer opponents: eight races, cities with quarters and buildings,
-a forty-tech research tree, and octagon-tiled worlds that wrap in both directions.
+a forty-tech research tree, and hex-tiled worlds that wrap in both directions.
 Built as a web app so it can be wrapped for the App Store and Google Play later.
 
 This is a **private preview build**: purchases and ads are clearly labelled stand-ins and no money is taken.

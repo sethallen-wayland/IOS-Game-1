@@ -14,9 +14,10 @@ import {
 import { TUTORIAL_DONE, type Profile } from '../profile';
 import { attachCamera, fitZoom } from './camera';
 import { createStage } from './render3d';
+import { project, rig } from './view3d';
 import { icon, ICONS, type IconKind } from './icons';
 import { confirmButton, h, sleep } from './dom';
-import { badge, draw, RES_COLOR, TILE, type Camera, type Effect, type Lens, type View } from './render';
+import { badge, draw, RES_COLOR, TILE, TILT, tileCentre, type Camera, type Effect, type Lens, type View } from './render';
 import { sfx } from './sound';
 import { signed, T } from './strings';
 
@@ -126,7 +127,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       if (effects.length || unitTargets.size || cityTargets.size) paint();
     });
   }
-  function centre(x: number, y: number) { cam.x = x * TILE + TILE / 2; cam.y = y * TILE + TILE / 2; }
+  function centre(x: number, y: number) { const c = tileCentre(x, y); cam.x = c.x; cam.y = c.y; }
   function toast(text: string) {
     elToast.textContent = text; elToast.classList.add('show');
     clearTimeout(toastTimer);
@@ -1056,7 +1057,16 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   const first = s.cities.find((c) => c.owner === ME && c.capital) ?? s.cities.find((c) => c.owner === ME) ?? s.units.find((u) => u.owner === ME);
   if (first) centre(first.x, first.y);
   resize();
-  (window as any).__meridian = { state: s, tap: (x: number, y: number) => onTap(x, y, false), cam, spots: () => (spots ? [...spots.keys()] : []), refresh };
+  /** For tests: where the centre of tile (x, y), moved by (ox, oy) world pixels, is on the map canvas, in CSS pixels from its top-left. */
+  const screen = (x: number, y: number, ox = 0, oy = 0) => {
+    const c = tileCentre(x, y), wx = c.x + ox, wy = c.y + oy, vw = canvas.clientWidth, vh = canvas.clientHeight;
+    if (stage) { const q = project(rig(cam, vw, vh), wx / TILE, 0, wy / TILE); return { x: q.x, y: q.y }; }
+    return { x: vw / 2 + (wx - cam.x) * cam.zoom, y: vh / 2 + (wy - cam.y) * cam.zoom * TILT };
+  };
+  (window as any).__meridian = {
+    state: s, tap: (x: number, y: number) => onTap(x, y, false), cam, spots: () => (spots ? [...spots.keys()] : []), refresh,
+    centre: (x: number, y: number) => { centre(x, y); paint(); }, screen, moves: () => (moves ? [...moves.keys()] : []), three: !!stage,
+  };
   if (s.players[s.current].ai) void runComputers(); else beginTurn();
   return destroy;
 }

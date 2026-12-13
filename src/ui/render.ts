@@ -7,8 +7,55 @@ import { drawGlyph, drawIcon, drawYields, QUARTER_ICON } from './icons';
 export const TILE = 64;
 /** The map is seen from above and a little to the south: the ground is foreshortened, things on it stand upright. */
 export const TILT = 0.72;
-/** How much of each corner an octagon gives up; the gaps form small squares between four tiles. */
-export const CUT = TILE / (2 + Math.SQRT2);
+/**
+ * Tiles are pointy-top hexes, TILE wide (flat side to flat side) and HEX_H tall (point to point).
+ * Rows are ROW apart and odd rows sit half a tile to the right, as in the engine's grid.
+ */
+export const HEX_H = (TILE * 2) / Math.sqrt(3);
+export const ROW = HEX_H * 0.75;
+/** Corner offsets from a tile's centre, clockwise from the top: N, NE, SE, S, SW, NW. */
+export const HEX: [number, number][] = [[0, -HEX_H / 2], [TILE / 2, -HEX_H / 4], [TILE / 2, HEX_H / 4], [0, HEX_H / 2], [-TILE / 2, HEX_H / 4], [-TILE / 2, -HEX_H / 4]];
+/** The two corners of the edge facing each neighbour, in the engine's neighbour order NW, NE, W, E, SW, SE. */
+export const EDGE: [number, number][] = [[5, 0], [0, 1], [4, 5], [1, 2], [3, 4], [2, 3]];
+/** Centre of tile (x, y) in world pixels. Coordinates need not be wrapped: a lap of the world adds exactly one world size. */
+export function tileCentre(x: number, y: number): { x: number; y: number } {
+  return { x: x * TILE + (y & 1 ? TILE : TILE / 2), y: y * ROW + HEX_H / 2 };
+}
+/** The k-th neighbour of (x, y), unwrapped, in the engine's order NW, NE, W, E, SW, SE. */
+export function hexNeighbor(x: number, y: number, k: number): [number, number] {
+  const p = y & 1;
+  return k === 0 ? [x + p - 1, y - 1] : k === 1 ? [x + p, y - 1] : k === 2 ? [x - 1, y] : k === 3 ? [x + 1, y] : k === 4 ? [x + p - 1, y + 1] : [x + p, y + 1];
+}
+/** The neighbour directions in order around a tile, clockwise from NW. */
+const RING = [0, 1, 3, 5, 4, 2];
+/**
+ * Rivers and roads are drawn as lines between neighbouring tiles that carry them. Where three such tiles touch each
+ * other the lines would close a triangle; this says which one to leave out (the one opposite the tile with the lowest
+ * index), so a cluster is drawn as a branching line that still joins every tile.
+ */
+export function spareLink(s: State, tx: number, ty: number, e: number, flag: (t: Tile) => boolean | undefined): boolean {
+  const i = idx(s, tx, ty), [nx, ny] = hexNeighbor(tx, ty, e), n = idx(s, nx, ny), r = RING.indexOf(e);
+  for (const d of [1, 5]) {
+    const [cx, cy] = hexNeighbor(tx, ty, RING[(r + d) % 6]);
+    const c = idx(s, cx, cy);
+    if (c < i && c < n && flag(s.tiles[c])) return true;
+  }
+  return false;
+}
+/** The tile under a world pixel (unwrapped): the hex whose centre is nearest. */
+export function tileAtPixel(wx: number, wy: number): { x: number; y: number } {
+  const r = Math.round((wy - HEX_H / 2) / ROW);
+  let bx = 0, by = 0, best = Infinity;
+  for (let ty = r - 1; ty <= r + 1; ty++) {
+    const tx = Math.round((wx - (ty & 1 ? TILE : TILE / 2)) / TILE);
+    const dx = wx - (tx * TILE + (ty & 1 ? TILE : TILE / 2)), dy = wy - (ty * ROW + HEX_H / 2);
+    const d = dx * dx + dy * dy;
+    if (d < best) { best = d; bx = tx; by = ty; }
+  }
+  return { x: bx, y: by };
+}
+/** Size of one lap of the world in world pixels. */
+export const worldSize = (s: { w: number; h: number }) => ({ w: s.w * TILE, h: s.h * ROW });
 export interface Camera { x: number; y: number; zoom: number }
 export interface Effect { i: number; text: string; color: string; t0: number }
 export interface Lens { yields: boolean; borders: boolean; resources: boolean }
@@ -51,11 +98,20 @@ export const jit = (i: number, k: number) => {
   return v - Math.floor(v);
 };
 
-function octagon(ctx: CanvasRenderingContext2D, px: number, py: number, inset = 0) {
-  const a = inset, b = TILE - inset, c = CUT + inset * 0.4;
+/** Path of a tile's hex. (px, py) is the top-left of the TILE-sized box around the tile's centre; `inset` pulls every side in. */
+function hexagon(ctx: CanvasRenderingContext2D, px: number, py: number, inset = 0) {
+  const cx = px + TILE / 2, cy = py + TILE / 2, k = 1 - inset / (TILE / 2);
   ctx.beginPath();
-  ctx.moveTo(px + c, py + a); ctx.lineTo(px + TILE - c, py + a); ctx.lineTo(px + b, py + c); ctx.lineTo(px + b, py + TILE - c);
-  ctx.lineTo(px + TILE - c, py + b); ctx.lineTo(px + c, py + b); ctx.lineTo(px + a, py + TILE - c); ctx.lineTo(px + a, py + c);
+  ctx.moveTo(cx + HEX[0][0] * k, cy + HEX[0][1] * k);
+  for (let n = 1; n < 6; n++) ctx.lineTo(cx + HEX[n][0] * k, cy + HEX[n][1] * k);
+  ctx.closePath();
+}
+/** Path of a strip just inside the edge facing neighbour `e`, between the fractions f0 and f1 of the way to the centre. */
+function edgeBand(ctx: CanvasRenderingContext2D, px: number, py: number, e: number, f0: number, f1: number) {
+  const cx = px + TILE / 2, cy = py + TILE / 2, a = HEX[EDGE[e][0]], b = HEX[EDGE[e][1]], k0 = 1 - f0, k1 = 1 - f1;
+  ctx.beginPath();
+  ctx.moveTo(cx + a[0] * k0, cy + a[1] * k0); ctx.lineTo(cx + b[0] * k0, cy + b[1] * k0);
+  ctx.lineTo(cx + b[0] * k1, cy + b[1] * k1); ctx.lineTo(cx + a[0] * k1, cy + a[1] * k1);
   ctx.closePath();
 }
 
@@ -63,7 +119,7 @@ let SHADE: CanvasGradient | null = null;
 /** Light from the upper left: every tile gets the same soft bevel. */
 function shade(ctx: CanvasRenderingContext2D): CanvasGradient {
   if (SHADE) return SHADE;
-  const g = ctx.createLinearGradient(0, 0, TILE, TILE);
+  const g = ctx.createLinearGradient(0, -5, TILE, TILE + 5);
   g.addColorStop(0, 'rgba(255,255,235,0.22)'); g.addColorStop(0.45, 'rgba(255,255,235,0)'); g.addColorStop(1, 'rgba(10,25,30,0.24)');
   return (SHADE = g);
 }
@@ -92,7 +148,7 @@ function drawTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, ox: numb
 function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: number, py: number, tall: boolean) {
   if (!tall) {
     ctx.fillStyle = TERRAIN[t.terrain];
-    octagon(ctx, px, py); ctx.fill();
+    hexagon(ctx, px, py, -0.4); ctx.fill();
     ctx.fillStyle = shade(ctx); ctx.fill();
   }
   ctx.strokeStyle = INK;
@@ -156,10 +212,10 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
     }
   }
   if (t.feature === 'forest') {
-    ctx.fillStyle = 'rgba(20,60,30,0.28)'; octagon(ctx, px, py, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(20,60,30,0.28)'; hexagon(ctx, px, py, 5); ctx.fill();
   } else if (t.feature === 'marsh') {
     ctx.fillStyle = 'rgba(40,110,120,0.4)';
-    octagon(ctx, px, py, 6); ctx.fill();
+    hexagon(ctx, px, py, 6); ctx.fill();
     ctx.strokeStyle = '#1f4a3a'; ctx.globalAlpha = 0.8;
     for (let k = 0; k < 4; k++) {
       const x = px + 15 + jit(i, k) * 34, y = py + 24 + jit(i, k + 9) * 26;
@@ -402,8 +458,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     f(); ctx.restore();
   };
 
-  const x0 = Math.floor((v.cam.x - v.width / 2 / v.cam.zoom) / TILE), x1 = Math.floor((v.cam.x + v.width / 2 / v.cam.zoom) / TILE);
-  const y0 = Math.floor((v.cam.y - v.height / 2 / v.cam.zoom / TILT) / TILE), y1 = Math.floor((v.cam.y + v.height / 2 / v.cam.zoom / TILT) / TILE) + 1;
+  // one column to the left for the shifted odd rows; rows above for banners hanging down, a row below for things standing tall
+  const x0 = Math.floor((v.cam.x - v.width / 2 / v.cam.zoom) / TILE) - 1, x1 = Math.floor((v.cam.x + v.width / 2 / v.cam.zoom) / TILE);
+  const y0 = Math.floor((v.cam.y - v.height / 2 / v.cam.zoom / TILT) / ROW) - 2, y1 = Math.floor((v.cam.y + v.height / 2 / v.cam.zoom / TILT) / ROW) + 1;
   const owners = new Map<number, number>();
   for (const c of s.cities) owners.set(c.id, c.owner);
   const known = (i: number) => p.explored[i] === 1;
@@ -415,71 +472,81 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   };
   const colorOf = (o: number) => (o === NEUTRAL ? NEUTRAL_COLOR : RACES[s.players[o].race].color);
   const each = (f: (tx: number, ty: number, i: number, px: number, py: number) => void) => {
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty), tx * TILE, ty * TILE);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty), tx * TILE + (ty & 1 ? TILE / 2 : 0), ty * ROW + (HEX_H - TILE) / 2);
   };
+  const isWet = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean';
   const detail = v.cam.zoom >= 0.45;
 
-  // the small squares between four octagons take a blend of their neighbours
-  for (let ty = y0; ty <= y1 + 1; ty++) for (let tx = x0; tx <= x1 + 1; tx++) {
-    let r = 0, g = 0, b = 0, n = 0;
-    for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
-      const i = idx(s, tx + dx, ty + dy);
-      if (!known(i)) continue;
-      const c = RGB[s.tiles[i].terrain]; r += c[0]; g += c[1]; b += c[2]; n++;
-    }
-    if (!n) continue;
-    const px = tx * TILE, py = ty * TILE;
-    ctx.fillStyle = `rgb(${Math.round(r / n) - 8},${Math.round(g / n) - 8},${Math.round(b / n) - 8})`;
-    ctx.beginPath(); ctx.moveTo(px, py - CUT); ctx.lineTo(px + CUT, py); ctx.lineTo(px, py + CUT); ctx.lineTo(px - CUT, py); ctx.closePath(); ctx.fill();
-  }
   each((tx, ty, i, px, py) => {
     if (!known(i)) {
       if (!detail) return;
-      ctx.fillStyle = (tx + ty) % 2 ? '#131f22' : '#152327';
-      octagon(ctx, px, py, 1); ctx.fill();
+      ctx.fillStyle = ty & 1 ? '#131f22' : '#152327';
+      hexagon(ctx, px, py, 1); ctx.fill();
       return;
     }
     const t = s.tiles[i];
     if (detail) drawTerrain(ctx, t, i, px, py);
-    else { ctx.fillStyle = t.feature === 'forest' ? '#4a8a45' : TERRAIN[t.terrain]; octagon(ctx, px, py); ctx.fill(); }
+    else { ctx.fillStyle = t.feature === 'forest' ? '#4a8a45' : TERRAIN[t.terrain]; hexagon(ctx, px, py, -0.4); ctx.fill(); }
+    const wet = isWet(t);
+    // each side takes a little of the ground beyond it, so terrains meet softly (land with land, water with water)
+    if (detail) for (let e = 0; e < 6; e++) {
+      const [nx, ny] = hexNeighbor(tx, ty, e);
+      const ni = idx(s, nx, ny), nt = s.tiles[ni];
+      if (!known(ni) || nt.terrain === t.terrain || isWet(nt) !== wet) continue;
+      ctx.fillStyle = TERRAIN[nt.terrain];
+      ctx.globalAlpha = 0.26; edgeBand(ctx, px, py, e, 0, 0.2); ctx.fill();
+      edgeBand(ctx, px, py, e, 0, 0.1); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     const o = ownerAt(tx, ty);
     if (o !== undefined && v.lens.borders) {
       ctx.fillStyle = colorOf(o);
-      ctx.globalAlpha = t.terrain === 'coast' || t.terrain === 'ocean' ? 0.08 : 0.16; octagon(ctx, px, py); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.globalAlpha = wet ? 0.08 : 0.16; hexagon(ctx, px, py); ctx.fill(); ctx.globalAlpha = 1;
     }
     ctx.strokeStyle = 'rgba(8,20,22,0.22)'; ctx.lineWidth = 1;
-    octagon(ctx, px, py, 0.5); ctx.stroke();
-    if (detail && (t.terrain === 'coast' || t.terrain === 'ocean')) {
-      const ni = idx(s, tx, ty - 1), nt = s.tiles[ni];
-      if (known(ni) && nt.terrain !== 'coast' && nt.terrain !== 'ocean') {
-        // the land behind stands above the water: a bank and a line of surf
-        ctx.fillStyle = '#5b4a33'; ctx.fillRect(px + CUT, py, TILE - 2 * CUT, 7);
-        ctx.fillStyle = 'rgba(10,30,40,0.3)'; ctx.fillRect(px + CUT, py + 7, TILE - 2 * CUT, 5);
-        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(px + CUT + 2, py + 7, TILE - 2 * CUT - 4, 1.6);
+    hexagon(ctx, px, py, 0.5); ctx.stroke();
+    if (detail && wet) for (let e = 0; e < 6; e++) {
+      const [nx, ny] = hexNeighbor(tx, ty, e);
+      const ni = idx(s, nx, ny);
+      if (!known(ni) || isWet(s.tiles[ni])) continue;
+      if (e < 2) {
+        // the land behind (NW, NE) stands above the water: a bank and a line of surf
+        ctx.fillStyle = '#5b4a33'; edgeBand(ctx, px, py, e, 0, 0.2); ctx.fill();
+        ctx.fillStyle = 'rgba(10,30,40,0.3)'; edgeBand(ctx, px, py, e, 0.2, 0.34); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; edgeBand(ctx, px, py, e, 0.2, 0.25); ctx.fill();
+      } else {
+        // beside and in front of the water only the surf shows
+        ctx.fillStyle = 'rgba(255,255,255,0.4)'; edgeBand(ctx, px, py, e, 0.03, 0.09); ctx.fill();
       }
     }
   });
   // rivers and roads
-  const link = (flag: (t: Tile) => boolean | undefined, style: () => void, diag: boolean) => {
+  const link = (flag: (t: Tile) => boolean | undefined, style: () => void) => {
     style();
     each((tx, ty, i, px, py) => {
       if (!known(i) || !flag(s.tiles[i])) return;
       const cx = px + TILE / 2, cy = py + TILE / 2;
-      let linked = false;
-      const dirs = diag ? [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 0], [0, -1]];
-      for (const [dx, dy] of dirs) {
-        const n = idx(s, tx + dx, ty + dy);
+      let linked = false, ends = 0, mouth = false;
+      for (let e = 0; e < 6; e++) { const [nx, ny] = hexNeighbor(tx, ty, e); if (flag(s.tiles[idx(s, nx, ny)])) ends++; }
+      // each tile lays the half that lies on it: from its centre to the middle of the side facing the neighbour
+      for (let e = 0; e < 6; e++) {
+        const [nx, ny] = hexNeighbor(tx, ty, e);
+        const n = idx(s, nx, ny);
         const nt = s.tiles[n];
-        if (!flag(nt) && !(flag === isRiver && (nt.terrain === 'coast' || nt.terrain === 'ocean')) && !(flag !== isRiver && s.cities.some((c) => idx(s, c.x, c.y) === n))) continue;
+        if (flag(nt)) { linked = true; if (spareLink(s, tx, ty, e, flag)) continue; }
+        // a river reaches the sea once, where it ends; a road runs into any city beside it
+        else if (flag === isRiver ? !isWet(nt) || mouth || ends > 1 : !s.cities.some((c) => idx(s, c.x, c.y) === n)) continue;
+        else if (flag === isRiver) mouth = true;
         linked = true;
-        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (dx * TILE) / 2, cy + (dy * TILE) / 2); ctx.stroke();
+        const a = HEX[EDGE[e][0]], b = HEX[EDGE[e][1]];
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (a[0] + b[0]) / 2, cy + (a[1] + b[1]) / 2); ctx.stroke();
       }
       if (!linked) { ctx.beginPath(); ctx.moveTo(cx - 12, cy + 4); ctx.lineTo(cx + 12, cy - 4); ctx.stroke(); }
     });
   };
   const isRiver = (t: Tile) => t.river;
-  link(isRiver, () => { ctx.strokeStyle = '#3f9fc0'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.setLineDash([]); }, false);
-  link((t) => t.road, () => { ctx.strokeStyle = '#d9c08a'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.setLineDash([2, 7]); }, true);
+  link(isRiver, () => { ctx.strokeStyle = '#3f9fc0'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.setLineDash([]); });
+  link((t) => t.road, () => { ctx.strokeStyle = '#d9c08a'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.setLineDash([2, 7]); });
   ctx.setLineDash([]);
 
   const cityAtI = new Map<number, City>();
@@ -509,17 +576,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     if (o === undefined || !v.lens.borders) return;
     ctx.strokeStyle = colorOf(o);
     ctx.lineWidth = 3.5; ctx.lineCap = 'round';
-    const diff = (dx: number, dy: number) => ownerAt(tx + dx, ty + dy) !== o;
-    const a = 2, b = TILE - 2, c = CUT + 1;
+    // the sides that face a tile of another owner, or of none
+    const cx = px + TILE / 2, cy = py + TILE / 2, k = 1 - 2 / (TILE / 2);
     ctx.beginPath();
-    if (diff(0, -1)) { ctx.moveTo(px + c, py + a); ctx.lineTo(px + TILE - c, py + a); }
-    if (diff(0, 1)) { ctx.moveTo(px + c, py + b); ctx.lineTo(px + TILE - c, py + b); }
-    if (diff(-1, 0)) { ctx.moveTo(px + a, py + c); ctx.lineTo(px + a, py + TILE - c); }
-    if (diff(1, 0)) { ctx.moveTo(px + b, py + c); ctx.lineTo(px + b, py + TILE - c); }
-    if (diff(-1, -1) || diff(0, -1) || diff(-1, 0)) { ctx.moveTo(px + a, py + c); ctx.lineTo(px + c, py + a); }
-    if (diff(1, -1) || diff(0, -1) || diff(1, 0)) { ctx.moveTo(px + TILE - c, py + a); ctx.lineTo(px + b, py + c); }
-    if (diff(-1, 1) || diff(0, 1) || diff(-1, 0)) { ctx.moveTo(px + a, py + TILE - c); ctx.lineTo(px + c, py + b); }
-    if (diff(1, 1) || diff(0, 1) || diff(1, 0)) { ctx.moveTo(px + b, py + TILE - c); ctx.lineTo(px + TILE - c, py + b); }
+    for (let e = 0; e < 6; e++) {
+      const [nx, ny] = hexNeighbor(tx, ty, e);
+      if (ownerAt(nx, ny) === o) continue;
+      const a = HEX[EDGE[e][0]], b = HEX[EDGE[e][1]];
+      ctx.moveTo(cx + a[0] * k, cy + a[1] * k); ctx.lineTo(cx + b[0] * k, cy + b[1] * k);
+    }
     ctx.stroke();
   });
   each((tx, ty, i, px, py) => {
@@ -528,7 +593,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   });
   // haze over land that is known but not in sight
   ctx.fillStyle = 'rgba(8,16,20,0.38)';
-  each((tx, ty, i, px, py) => { if (known(i) && !v.vis[i]) { octagon(ctx, px, py); ctx.fill(); } });
+  each((tx, ty, i, px, py) => { if (known(i) && !v.vis[i]) { hexagon(ctx, px, py); ctx.fill(); } });
   // worked tiles, moves and placement spots
   if (v.worked) each((tx, ty, i, px, py) => {
     if (!v.worked!.has(i)) return;
@@ -537,15 +602,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   });
   if (v.moves) each((tx, ty, i, px, py) => {
     if (!v.moves!.has(i)) return;
-    ctx.fillStyle = 'rgba(255,255,255,0.24)'; octagon(ctx, px, py, 4); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.24)'; hexagon(ctx, px, py, 4); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2, 4.5, 0, Math.PI * 2); ctx.fill();
   });
   if (v.spots) each((tx, ty, i, px, py) => {
     const n = v.spots!.get(i);
     if (n === undefined) return;
-    ctx.fillStyle = 'rgba(240,199,94,0.55)'; octagon(ctx, px, py, 4); ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 2; octagon(ctx, px, py, 4); ctx.stroke();
+    ctx.fillStyle = 'rgba(240,199,94,0.55)'; hexagon(ctx, px, py, 4); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; hexagon(ctx, px, py, 4); ctx.stroke();
     ctx.fillStyle = INK; ctx.font = '700 20px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if (n >= 0) up(py, () => ctx.fillText(`+${n}`, px + TILE / 2, py + TILE / 2));
   });
@@ -571,13 +636,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     if (city && v.cityTargets.has(city.id)) {
       const hot = v.pending?.city === city.id;
       ctx.strokeStyle = hot ? '#8c1c1c' : '#c2452f'; ctx.lineWidth = hot ? 5 : 3 + pulse;
-      octagon(ctx, px, py, 3); ctx.stroke();
+      hexagon(ctx, px, py, 3); ctx.stroke();
     }
   });
   if (v.selected !== null) each((tx, ty, i, px, py) => {
     if (i !== v.selected) return;
-    ctx.strokeStyle = INK; ctx.lineWidth = 6; octagon(ctx, px, py, 2.5); ctx.stroke();
-    ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 3; octagon(ctx, px, py, 2.5); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 6; hexagon(ctx, px, py, 2.5); ctx.stroke();
+    ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 3; hexagon(ctx, px, py, 2.5); ctx.stroke();
   });
   // floating numbers
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
