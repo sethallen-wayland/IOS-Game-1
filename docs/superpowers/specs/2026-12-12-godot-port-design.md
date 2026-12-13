@@ -140,3 +140,22 @@ road tiles form a triangle one link is dropped (six-way links otherwise drew a l
 draws one mouth to the sea. Checked: 84 of 84 real taps per mode landed on the intended neighbour;
 `npm test` 140 passed; browser smoke test 16 steps. Rows sit closer together on screen than before,
 so trees and mountains overlap the row behind more.
+
+## 3D map with models for everything (Seth, 13 December 2026: chose "A")
+
+Seth asked for "way better graphics, with full 3D models for everything" and, shown two samples of the
+same scene, chose A: every model built in code (no bought or downloaded art). Godot only; the web game
+keeps its look.
+
+My calls:
+- The 3D map is a second map view beside the 2D one, behind one interface, so the match screen does not
+  care which is showing. 3D is the default; the 2D map stays as an option in the menu and for testing.
+- Flat-shaded low-poly in one palette; team colour on bases, banners, roofs and trim; races told apart
+  by silhouette kits (build, headgear, weapons, mounts, city roofs), not only colour.
+- City names, health bars, production labels and damage numbers stay 2D, drawn over the 3D view.
+- Unit movement is a slide with a hop, attacks a lunge; no skeletal animation.
+- Order: (1) terrain, features, rivers, roads, borders, fog, resources, improvements, cities that grow,
+  all unit types in a shared kit, highlights, picking, camera and wrap; (2) race kits for all eight
+  races, quarters, buildings shown in cities, wonders; (3) water, lighting and animation polish, speed.
+- Nothing can be judged for frame rate here (software rendering only); draw calls and triangle counts
+  are the measure until it runs on a real machine.
