@@ -78,7 +78,8 @@ try {
     const { state: s, refresh } = window.__meridian; const p = s.players[0]; const c = s.cities.find((x) => x.owner === 0);
     p.culture = 100; p.gold = 500; p.techs.push('trade', 'irrigation');
     const st = s.cities.filter((x) => x.state).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
-    st.x = c.x + 5; st.y = c.y; st.state.met.push(0); p.explored[st.y * s.w + st.x] = 1;
+    // five tiles east, across the seam if need be; remember which city-state it is, others may be known already
+    st.x = (c.x + 5) % s.w; st.y = c.y; st.state.met.push(0); p.explored[st.y * s.w + st.x] = 1; window.__courted = st.id;
     const r = s.players[1]; s.cities.push({ ...JSON.parse(JSON.stringify(st)), id: 99999, owner: 1, founder: 1, name: 'Rivalton', x: c.x, y: (c.y + 9) % s.h, state: undefined, capital: true });
     p.explored[((c.y + 9) % s.h) * s.w + c.x] = 1;
     refresh();
@@ -87,9 +88,9 @@ try {
   assert.equal(await page.locator('#victories p').count(), 4);
   await page.click('#policy-tradition');
   assert.deepEqual(await game(() => window.__meridian.state.players[0].policies), ['tradition']);
-  const giftId = await game(() => window.__meridian.state.cities.find((x) => x.state && x.state.met.includes(0)).id);
+  const giftId = await game(() => window.__courted);
   await page.click(`#gift-${giftId}`);
-  assert.ok(await game(() => window.__meridian.state.cities.find((x) => x.state && x.state.met.includes(0)).state.influence[0]) >= 15);
+  assert.ok(await game(() => window.__meridian.state.cities.find((x) => x.id === window.__courted).state.influence[0]) >= 15);
   await page.click('#war-1'); await page.click('#war-1');
   assert.equal(await game(() => window.__meridian.state.wars.length), 1);
   await page.click('#close-realm');
@@ -143,7 +144,8 @@ try {
 
   // fortify is part of the saved match
   await page.keyboard.press('Escape');
-  await page.evaluate((id) => { const { state: s, tap } = window.__meridian; const u = s.units.find((x) => x.id === id); tap(u.x, u.y); }, move.id);
+  // the new turn may already have the warrior selected, and a second tap moves on to whatever shares its tile
+  await page.evaluate((id) => { const { state: s, tap } = window.__meridian; const u = s.units.find((x) => x.id === id); for (let k = 0; k < 3 && !document.querySelector('#skip-unit'); k++) tap(u.x, u.y); }, move.id);
   await page.waitForSelector('#skip-unit');
   await page.keyboard.press('f');
   assert.equal(await page.evaluate((id) => window.__meridian.state.units.find((x) => x.id === id).asleep, move.id), true);
