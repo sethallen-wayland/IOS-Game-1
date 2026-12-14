@@ -211,7 +211,7 @@ public partial class Map3DView
         if (far == farOn && !moved) return;
         if (farUnits == null)
         {
-            var m = new MB(); var grey = new Color(0.5f, 0.5f, 0.52f);
+            var m = new MB { NoGrade = true }; var grey = new Color(0.5f, 0.5f, 0.52f);
             m.Frustum(new Vector3(0, 0, 0), 0.5f, 0.46f, 0.1f, 8, Colors.White, 0, grey);
             m.Frustum(new Vector3(0, 0.1f, 0), 0.26f, 0.1f, 0.62f, 6, new Color(0.93f, 0.93f, 0.93f), 0, null, 1, 0);
             m.Blob(new Vector3(0, 0.84f, 0), new Vector3(0.19f, 0.19f, 0.19f), Colors.White, 5, 3, 0, 1);
@@ -230,7 +230,7 @@ public partial class Map3DView
         foreach (var a in actors.Values)
         {
             mm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(Vector3.One * 1.25f), a.pos));
-            mm.SetInstanceColor(n, MB.Store(Pal.Team(ctx!.ColorOf(a.u.owner)))); n++;
+            mm.SetInstanceColor(n, MB.Store(Mood.Cur.TeamShown(ctx!.ColorOf(a.u.owner)))); n++;
         }
     }
 

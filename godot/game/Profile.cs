@@ -144,6 +144,8 @@ public class ProfileSettings
     public int fpsCap;
     /// The diagnostics overlay (F3).
     public bool showFps;
+    /// The look of the 3D world: "bright" | "grim" | "dusk" | "blighted" (Mood.cs).
+    public string mood = Mood.Default;
 }
 public class Profile
 {
@@ -185,6 +187,7 @@ public static class Profiles
             p.settings ??= new();
             p.settings.window ??= "1600x900";
             p.settings.gfx ??= "auto"; p.settings.gfxAuto ??= "";
+            if (Mood.Find(p.settings.mood) == null) p.settings.mood = Mood.Default;
             if (p.trial != null && !Engine.RACES.ContainsKey(p.trial)) p.trial = null;
             return p;
         }

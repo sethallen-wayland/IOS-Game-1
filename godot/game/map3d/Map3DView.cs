@@ -34,7 +34,9 @@ public partial class Map3DView : Control, IMapView
     Node3D world = null!, chunkRoot = null!, actorRoot = null!;
     Camera3D cam = null!;
     DirectionalLight3D sun = null!;
+    DirectionalLight3D fill = null!;
     Godot.Environment env = null!; ProceduralSkyMaterial sky = null!;
+    ColorRect vignette = null!; ShaderMaterial vignetteMat = null!;
     Node2D overlay = null!;
     MapCtx? ctx;
     Chunk[] chunks = Array.Empty<Chunk>();
@@ -87,32 +89,107 @@ public partial class Map3DView : Control, IMapView
         world.AddChild(cam);
         BuildEnvironment();
         BuildHighlightNodes();
+        // the mood's darkened corners: over the 3D picture, under the labels
+        vignetteMat = new ShaderMaterial { Shader = new Shader { Code = VIGNETTE } };
+        vignette = new ColorRect { Name = "Vignette", Material = vignetteMat, MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+        vignette.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(vignette);
+        ApplyMood();
         overlay = new Node2D { Name = "Labels" };
         AddChild(overlay);
         overlay.Draw += DrawOverlay;
         Resized += () => { Settle(); camDirty = true; };
         ApplyGfx();
         Gfx.Changed += OnGfx;
+        Mood.Changed += OnMood;
     }
-    public override void _ExitTree() => Gfx.Changed -= OnGfx;
+    public override void _ExitTree() { Gfx.Changed -= OnGfx; Mood.Changed -= OnMood; }
 
     /// What the level of graphics quality decides in the scene itself (the window's share is set in Gfx.cs).
     void ApplyGfx()
     {
-        var L = Gfx.L;
+        var L = Gfx.L; var md = Mood.Cur;
         // without shadows this renderer lights the scene in one pass where it otherwise takes two, and the picture comes out
         // darker and flatter: the sun, the exposure and the contrast are set to bring it back to the same look (fitted by eye and by numbers)
         bool sh = L.Shadows > 0;
         sun.ShadowEnabled = sh;
-        sun.LightEnergy = sh ? 1.05f : 1.7f; env.TonemapExposure = sh ? 0.92f : 1.1f;
-        env.AdjustmentBrightness = sh ? 1f : 1.05f; env.AdjustmentContrast = sh ? 1.05f : 1.125f;
+        sun.LightEnergy = sh ? md.SunEnergy : md.SunEnergyFlat ?? md.SunEnergy * (1.7f / 1.05f); env.TonemapExposure = sh ? md.Exposure : md.ExposureFlat ?? md.Exposure * (1.1f / 0.92f);
+        env.AdjustmentBrightness = sh ? md.Brightness : md.BrightnessFlat ?? md.Brightness * 1.05f; env.AdjustmentContrast = sh ? md.Contrast : md.ContrastFlat ?? md.Contrast * (1.125f / 1.05f);
         env.GlowEnabled = L.Glow;
         // the sky is only ever seen through the hair-wide gaps between tiles (the camera always looks down): pale, they are the fine
         // lines round every tile. Without anti-aliasing those lines break into bright dashes on dark ground, so there the sky below is a mid grey
         bool aa = L.Msaa != Viewport.Msaa.Disabled;
-        sky.GroundHorizonColor = aa ? new Color("#cfe0ee") : new Color("#4d5d64"); sky.GroundBottomColor = aa ? new Color("#9db4c8") : new Color("#4d5d64");
+        sky.GroundHorizonColor = aa ? md.Gap : md.GapFlat; sky.GroundBottomColor = aa ? md.GapBelow : md.GapFlat;
         SetShaders(L);
     }
+    /// What the mood decides in the scene itself: sky, sun and second light, haze, glow, the finished picture's curves, the darkened corners.
+    /// (What it decides in the models is read while they are built.)
+    void ApplyMood()
+    {
+        var md = Mood.Cur;
+        sky.SkyTopColor = md.SkyTop; sky.SkyHorizonColor = md.SkyHorizon;
+        env.AmbientLightColor = md.Ambient; env.AmbientLightEnergy = md.AmbientEnergy;
+        env.TonemapWhite = md.White;
+        env.FogLightColor = md.Haze; env.FogDensity = md.HazeDensity;
+        env.GlowIntensity = md.GlowIntensity; env.GlowBloom = md.GlowBloom; env.GlowHdrThreshold = md.GlowThreshold;
+        env.AdjustmentSaturation = md.PictureSaturation;
+        env.AdjustmentColorCorrection = md.GradeAmount > 0 ? GradeCurves(md) : null;
+        sun.RotationDegrees = new Vector3(md.SunPitch, md.SunYaw, 0); sun.LightColor = md.Sun;
+        fill.RotationDegrees = new Vector3(md.FillPitch, md.FillYaw, 0); fill.LightColor = md.Fill; fill.LightEnergy = md.FillEnergy;
+        vignette.Visible = md.Vignette > 0;
+        vignetteMat.SetShaderParameter("tint", md.VignetteColor); vignetteMat.SetShaderParameter("strength", md.Vignette); vignetteMat.SetShaderParameter("reach", md.VignetteReach);
+    }
+    const string VIGNETTE = @"
+shader_type canvas_item;
+uniform vec4 tint : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float strength = 0.0;
+uniform float reach = 0.55;
+void fragment() {
+    vec2 d = (UV - 0.5) * vec2(1.0, 0.9);
+    float r = length(d) / 0.672;
+    COLOR = vec4(tint.rgb, strength * smoothstep(1.0 - reach, 1.08, r));
+}";
+    /// The curves of a mood that tones its shadows and its highlights: one curve per colour channel, as a strip of texture.
+    static Texture GradeCurves(Mood md)
+    {
+        var g = new Gradient(); int n = 17;
+        var offsets = new float[n]; var colors = new Color[n];
+        float ls = md.GradeShadows.R * 0.3f + md.GradeShadows.G * 0.59f + md.GradeShadows.B * 0.11f, ll = md.GradeLights.R * 0.3f + md.GradeLights.G * 0.59f + md.GradeLights.B * 0.11f;
+        for (int q = 0; q < n; q++)
+        {
+            float t = q / (float)(n - 1), ws = (1 - t) * (1 - t) * 4 * t, wl = t * t * 4 * (1 - t), a = md.GradeAmount;
+            offsets[q] = t;
+            colors[q] = new Color(Mathf.Clamp(t + a * (ws * (md.GradeShadows.R - ls) + wl * (md.GradeLights.R - ll)), 0, 1), Mathf.Clamp(t + a * (ws * (md.GradeShadows.G - ls) + wl * (md.GradeLights.G - ll)), 0, 1), Mathf.Clamp(t + a * (ws * (md.GradeShadows.B - ls) + wl * (md.GradeLights.B - ll)), 0, 1));
+        }
+        g.Offsets = offsets; g.Colors = colors;
+        return new GradientTexture1D { Gradient = g, Width = 256 };
+    }
+    /// The mood changed (Mood.Use has already thrown the shared meshes and materials away): the scene takes the new light, and the
+    /// ground, the cities and the units are built again in the new colours and shapes, the ground a few chunks a frame, in place.
+    void OnMood()
+    {
+        ApplyMood(); ApplyGfx();
+        if (farUnits != null) { farUnits.QueueFree(); farUnits = null; farOn = false; }
+        ClearActors();
+        foreach (var c in chunks)
+        {
+            if (c.built) c.have = c.want ^ 0x5bd1e995;
+            foreach (var cp in c.copies) { cp.solid.MaterialOverride = SolidMat; cp.water.MaterialOverride = WaterMat; }
+        }
+        placeDirty = true; camDirty = true; camFresh = false; hlDirty = true;
+        if (State != null) Refresh();
+    }
+    /// Everything built once and shared between maps that depends on the mood: thrown away, to be built again when next asked for.
+    public static void ForgetBuilt()
+    {
+        PropMeshes.Forget(); Cities.Forget(); Figures.Forget();
+        puffMesh = null; fortMesh = null;
+        if (dimMat != null) { dimMat.SetShaderParameter("tint", V3(Mood.Cur.DimTint)); dimMat.SetShaderParameter("grey", Mood.Cur.DimGrey); }
+        if (spentMat != null) { spentMat.SetShaderParameter("tint", V3(Mood.Cur.SpentTint)); spentMat.SetShaderParameter("grey", Mood.Cur.SpentGrey); }
+        shaderKind = -1;
+        if (solidShader != null) SetShaders(Gfx.L);
+    }
+    static Vector3 V3(Color c) => new Vector3(c.R, c.G, c.B);
     /// For tests: one part of the picture on or off, whatever the level says ("glow", "shadows"), or the sun's strength.
     public void Try(string what, float v) { if (what == "glow") env.GlowEnabled = v > 0; else if (what == "shadows") sun.ShadowEnabled = v > 0; else if (what == "sun") sun.LightEnergy = v; else if (what == "exposure") env.TonemapExposure = v; else if (what == "tonemap") env.TonemapMode = (Godot.Environment.ToneMapper)(int)v; else if (what == "white") env.TonemapWhite = v; else if (what == "ambient") env.AmbientLightEnergy = v; }
     void OnGfx()
@@ -128,25 +205,26 @@ public partial class Map3DView : Control, IMapView
 
     void BuildEnvironment()
     {
-        var horizon = new Color("#cfe0ee"); var top = new Color("#5d93cf");
-        sky = new ProceduralSkyMaterial { SkyTopColor = top, SkyHorizonColor = horizon, GroundHorizonColor = horizon, GroundBottomColor = new Color("#9db4c8"), SunAngleMax = 0, SkyCurve = 0.2f };
+        var md = Mood.Cur;
+        sky = new ProceduralSkyMaterial { SkyTopColor = md.SkyTop, SkyHorizonColor = md.SkyHorizon, GroundHorizonColor = md.Gap, GroundBottomColor = md.GapBelow, SunAngleMax = 0, SkyCurve = 0.2f };
         env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky },
-            AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color("#b9cdea"), AmbientLightEnergy = 0.5f,
-            TonemapMode = Godot.Environment.ToneMapper.Filmic, TonemapExposure = 0.92f, TonemapWhite = 1.6f,
-            FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogLightColor = new Color("#b9cfe0"), FogDepthBegin = 32, FogDepthEnd = 160, FogDensity = 0.35f, FogSkyAffect = 0f,
-            GlowEnabled = true, GlowIntensity = 0.5f, GlowBloom = 0.02f, GlowHdrThreshold = 1.0f,
-            AdjustmentEnabled = true, AdjustmentSaturation = 1.0f, AdjustmentContrast = 1.05f,
+            AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = md.Ambient, AmbientLightEnergy = md.AmbientEnergy,
+            TonemapMode = Godot.Environment.ToneMapper.Filmic, TonemapExposure = md.Exposure, TonemapWhite = md.White,
+            FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogLightColor = md.Haze, FogDepthBegin = 32, FogDepthEnd = 160, FogDensity = md.HazeDensity, FogSkyAffect = 0f,
+            GlowEnabled = true, GlowIntensity = md.GlowIntensity, GlowBloom = md.GlowBloom, GlowHdrThreshold = md.GlowThreshold,
+            AdjustmentEnabled = true, AdjustmentSaturation = md.PictureSaturation, AdjustmentContrast = md.Contrast,
         };
         world.AddChild(new WorldEnvironment { Name = "Sky", Environment = env });
         sun = new DirectionalLight3D
         {
-            Name = "Sun", RotationDegrees = new Vector3(-46, -38, 0), LightColor = new Color("#fff1d6"), LightEnergy = 1.05f, ShadowEnabled = true,
+            Name = "Sun", RotationDegrees = new Vector3(md.SunPitch, md.SunYaw, 0), LightColor = md.Sun, LightEnergy = md.SunEnergy, ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, DirectionalShadowMaxDistance = 70,
         };
         world.AddChild(sun);
-        world.AddChild(new DirectionalLight3D { Name = "Fill", RotationDegrees = new Vector3(-30, 140, 0), LightColor = new Color("#a9c4ff"), LightEnergy = 0.22f, ShadowEnabled = false });
+        fill = new DirectionalLight3D { Name = "Fill", RotationDegrees = new Vector3(md.FillPitch, md.FillYaw, 0), LightColor = md.Fill, LightEnergy = md.FillEnergy, ShadowEnabled = false };
+        world.AddChild(fill);
     }
 
     // ---------- materials ----------
@@ -224,22 +302,35 @@ void fragment() {
     /// happens need not be drawn again. Opaque water: one surface in the sea bed's blended colour, no blending pass (and no foam strips).
     static void SetShaders(GfxLevel L)
     {
+        var md = Mood.Cur;
         int kind = (L.Animated ? 1 : 0) | (L.ClearWater ? 2 : 0);
         solidShader ??= new Shader(); waterShader ??= new Shader();
         if (kind == shaderKind) return;
         shaderKind = kind;
         string clock = L.Animated ? "TIME" : "0.0";
-        solidShader.Code = SOLID.Replace("TIME", clock);
-        string w = WATER.Replace("TIME", clock);
-        if (!L.ClearWater) w = w.Replace("ALBEDO = c;", "if (a < 0.6) discard; float dimk = clamp(max(COLOR.r, max(COLOR.g, COLOR.b)) / (a > 0.8 ? 0.8 : 0.86), 0.0, 1.0); ALBEDO = mix((a > 0.8 ? vec3(0.17, 0.44, 0.61) : vec3(0.85, 0.78, 0.6)) * dimk, c, a);").Replace("ALPHA = a;", "");
+        // the mood's numbers are written into the shaders (the bright look's are the ones in the text above, left as they are)
+        static string F(float v) => v.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture);
+        static string Vec(Color c) => $"vec3({F(c.R)}, {F(c.G)}, {F(c.B)})";
+        string solid = SOLID, water = WATER, flat = "ALBEDO = mix((a > 0.8 ? vec3(0.17, 0.44, 0.61) : vec3(0.85, 0.78, 0.6)) * dimk, c, a);", dim = "(a > 0.8 ? 0.8 : 0.86)";
+        if (md != Mood.Bright)
+        {
+            solid = solid.Replace("0.13 * clouds", F(md.CloudShadow) + " * clouds").Replace("glow * 1.25", "glow * " + F(md.Emission));
+            water = water.Replace("vec3(0.03, 0.05, 0.06)", Vec(md.WaterGlint));
+            flat = flat.Replace("vec3(0.17, 0.44, 0.61)", Vec(md.FlatDeep)).Replace("vec3(0.85, 0.78, 0.6)", Vec(md.FlatShallow));
+            static float Top(Color c) => Math.Max(c.R, Math.Max(c.G, c.B));
+            dim = $"(a > 0.8 ? {F(Top(MB.Store(md.WaterDeep)) / 0.85f)} : {F(Top(MB.Store(md.WaterShallow)) / 0.85f)})";
+        }
+        solidShader.Code = solid.Replace("TIME", clock);
+        string w = water.Replace("TIME", clock);
+        if (!L.ClearWater) w = w.Replace("ALBEDO = c;", "if (a < 0.6) discard; float dimk = clamp(max(COLOR.r, max(COLOR.g, COLOR.b)) / " + dim + ", 0.0, 1.0); " + flat).Replace("ALPHA = a;", "");
         waterShader.Code = w;
     }
     /// Everything solid on the map: vertex colours, flat shading, glow where the colour's alpha is 0.
     public static ShaderMaterial SolidMat => solidMat ??= Solid(Vector3.One, 0);
     /// The same, for things out of sight (cities under the haze).
-    public static ShaderMaterial DimMat => dimMat ??= Solid(new Vector3(0.6f, 0.64f, 0.7f), 0.6f);
+    public static ShaderMaterial DimMat => dimMat ??= Solid(V3(Mood.Cur.DimTint), Mood.Cur.DimGrey);
     /// The same, for the player's units that have nothing left to do this turn.
-    public static ShaderMaterial SpentMat => spentMat ??= Solid(new Vector3(0.72f, 0.72f, 0.74f), 0.5f);
+    public static ShaderMaterial SpentMat => spentMat ??= Solid(V3(Mood.Cur.SpentTint), Mood.Cur.SpentGrey);
 
     // ---------- public API ----------
 
@@ -408,8 +499,8 @@ void fragment() {
         sun.DirectionalShadowMaxDistance = Math.Max(Gfx.L.Shadows == 2 ? 40 : 30, dist * Gfx.L.ShadowReach);
         // shadows thin out as the camera climbs and are gone before the far models come in: nothing pops
         float sh = Mathf.Clamp(((float)View.cam.zoom - FarZoom) / 0.22f, 0, 1);
-        sun.ShadowOpacity = NoLod ? 1 : sh; // (the light keeps its shadow pass: without one this renderer lights the scene differently; far things just stop casting)
-        env.FogDepthBegin = dist * 1.15f; env.FogDepthEnd = dist * 4.5f;
+        sun.ShadowOpacity = (NoLod ? 1 : sh) * Mood.Cur.ShadowOpacity; // (the light keeps its shadow pass: without one this renderer lights the scene differently; far things just stop casting)
+        env.FogDepthBegin = dist * Mood.Cur.HazeBegin; env.FogDepthEnd = dist * Mood.Cur.HazeEnd;
         // the ground in view (and a margin for what stands tall or lies low)
         float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
         for (int q = 0; q < 4; q++)

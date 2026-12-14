@@ -14,6 +14,8 @@ public class MB
     public Transform3D X = Transform3D.Identity;
     public float Jit = 0.035f;
     public bool Fog, Glow, Burnt;
+    /// What is added is in its final colours already: the mood's general treatment is left off (highlights, plain white models that are tinted later).
+    public bool NoGrade;
     /// Above 0: what is added next moves in the wind by this much (stored in the colour's alpha, between the solid 1 and the glowing 0).
     public float Sway;
     uint rs = 12345;
@@ -28,11 +30,12 @@ public class MB
     {
         unchecked { uint h = (uint)(a * 374761393 + b * 668265263 + c * 2147483647); h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return (h & 0xffffff) / (float)0xffffff; }
     }
-    /// Land that is known but not in sight: greyer, darker, a little blue.
+    /// Land that is known but not in sight: greyer, darker, a little blue (how much of each is the mood's).
     public static Color FogTint(Color c)
     {
+        var md = Mood.Cur; float keep = md.VeilKeep, rest = 1 - keep;
         float g = c.R * 0.3f + c.G * 0.59f + c.B * 0.11f;
-        return new Color((c.R * 0.4f + g * 0.6f) * 0.56f + 0.035f, (c.G * 0.4f + g * 0.6f) * 0.58f + 0.05f, (c.B * 0.4f + g * 0.6f) * 0.62f + 0.07f, c.A);
+        return new Color((c.R * keep + g * rest) * md.VeilMul.R + md.VeilAdd.R, (c.G * keep + g * rest) * md.VeilMul.G + md.VeilAdd.G, (c.B * keep + g * rest) * md.VeilMul.B + md.VeilAdd.B, c.A);
     }
     /// Something pillaged: charred.
     public static Color BurntTint(Color c)
@@ -54,6 +57,7 @@ public class MB
             var o = X * outRef.Value;
             if (n.Dot((a + b + c) / 3f - o) < 0) { (b, c) = (c, b); n = -n; }
         }
+        if (!NoGrade && Mood.Cur.Grades) col = Mood.Cur.Grade(col);
         if (Burnt) col = BurntTint(col);
         if (Fog) col = FogTint(col);
         float j = 1f + Jit * (Rnd() * 2 - 1);
@@ -68,9 +72,10 @@ public class MB
         var n = (c - a).Cross(b - a);
         if (n.LengthSquared() < 1e-12f) return;
         n = n.Normalized();
+        if (!NoGrade && Mood.Cur.Grades) col = Mood.Cur.Grade(col);
         if (Burnt) col = BurntTint(col);
         if (Fog) col = FogTint(col);
-        var cc = Store(col);
+        var cc = Store(new Color(Mathf.Clamp(col.R, 0, 1), Mathf.Clamp(col.G, 0, 1), Mathf.Clamp(col.B, 0, 1), col.A));
         Color W(float w) => new Color(cc.R, cc.G, cc.B, w <= 0 ? 1 : 1 - Mathf.Clamp(w, 0.03f, 0.9f));
         V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(W(wa)); C.Add(W(wb)); C.Add(W(wc));
         V.Add(a); V.Add(c); V.Add(b); N.Add(-n); N.Add(-n); N.Add(-n); C.Add(W(wa)); C.Add(W(wc)); C.Add(W(wb));
@@ -214,20 +219,41 @@ public class Kit
     public float Jit { set { S.Jit = value; } }
 }
 
-/// The one palette everything is painted from.
+/// The one palette everything is painted from. The first lines are the same in every mood (and take the mood's general treatment
+/// when they are used); the rest are the mood's named colours, set whenever the mood changes (in the form the mesh builder wants: `Mood.Raw`).
 public static class Pal
 {
     static Color H(string h) => new Color(h);
-    public static readonly Color Steel = H("#b4bcc8"), DSteel = H("#737b88"), Wood = H("#8a5a34"), DWood = H("#5a3a22"), LWood = H("#b98a55");
+    public static readonly Color Steel = H("#b4bcc8"), DSteel = H("#737b88");
     public static readonly Color Skin = H("#e6b08c"), Fair = H("#f3d2b8"), Leather = H("#6e4527"), Gold = H("#e8b93a"), Ivory = H("#efe6cf"), Cream = H("#f1e7cd");
     public static readonly Color Dark = H("#2a2b33");
-    public static readonly Color Grass = H("#8cc25a"), Plains = H("#a9b55b"), Desert = H("#dcc084"), Tundra = H("#a6b7c1"), Forest = H("#6aa84a"), Hill = H("#9aba58"), Mtn = H("#8e9a80"),
-        Soil = H("#8a6744"), SoilD = H("#6b4d33"), Sand = H("#e8d6a2"), Deep = H("#2c6f9c"), Rock = H("#8f9096"), RockD = H("#74727a"), Snow = H("#f6f9fc"),
-        Road = H("#d9b77e"), RoadD = H("#b9955f"), River = H("#4fb7ea"), Stone = H("#c9c6bd"), StoneD = H("#a19d94"), RoofT = H("#c8643c"), Wall = H("#efe2c4"), Marsh = H("#6f9a62");
+    public static Color Wood, DWood, LWood;
+    public static Color Grass, Plains, Desert, Tundra, Forest, Hill, HillPlains, HillDesert, HillTundra, Mtn, Marsh,
+        Soil, SoilD, SoilDesert, SoilTundra, Sand, Deep, Rock, RockD, Snow, PeakFoot, PeakFootCold, SnowDrift, DeadGrass,
+        Road, RoadD, River, RiverBank, Stone, StoneD, RoofT, Wall, Window, WindowLight, TorchFlame, TorchPool,
+        Conifer, ConiferSnowy, Broadleaf, Trunk, DeadWood, Cactus, Reed, ReedHead, Bush, MarshRim, MarshPool, MarshGlint,
+        Surf, UnknownA, UnknownB, UnknownSide, UnknownSoil, Cloud, CloudTop, CloudTop2, Crow;
+    static Pal() => Apply(Mood.Cur);
+    public static void Apply(Mood m)
+    {
+        Color R(Color c) => m.Raw(c);
+        Wood = R(m.Wood); DWood = R(m.WoodDark); LWood = R(m.WoodLight);
+        Grass = R(m.Grass); Plains = R(m.Plains); Desert = R(m.Desert); Tundra = R(m.Tundra); Forest = R(m.Forest); Hill = R(m.Hill);
+        HillPlains = R(m.HillPlains); HillDesert = R(m.HillDesert); HillTundra = R(m.HillTundra); Mtn = R(m.Mountain); Marsh = R(m.Marsh);
+        Soil = R(m.Soil); SoilD = R(m.SoilDeep); SoilDesert = R(m.SoilDesert); SoilTundra = R(m.SoilTundra); Sand = R(m.Sand); Deep = R(m.SeaBed);
+        Rock = R(m.Rock); RockD = R(m.RockDark); Snow = R(m.Snow); PeakFoot = R(m.PeakFoot); PeakFootCold = R(m.PeakFootCold); SnowDrift = R(m.SnowDrift); DeadGrass = R(m.DeadGrass);
+        Road = R(m.Road); RoadD = R(m.RoadDark); River = R(m.River); RiverBank = R(m.RiverBank);
+        Stone = R(m.Stone); StoneD = R(m.StoneDark); RoofT = R(m.RoofTile); Wall = R(m.Wall); Window = R(m.Window); WindowLight = R(m.WindowLight);
+        TorchFlame = R(m.TorchFlame); TorchPool = R(m.TorchPool);
+        Conifer = R(m.Conifer); ConiferSnowy = R(m.ConiferSnowy); Broadleaf = R(m.Broadleaf); Trunk = R(m.Trunk); DeadWood = R(m.DeadWood);
+        Cactus = R(m.Cactus); Reed = R(m.Reed); ReedHead = R(m.ReedHead); Bush = R(m.Bush); MarshRim = R(m.MarshRim); MarshPool = R(m.MarshPool); MarshGlint = R(m.MarshGlint);
+        Surf = R(m.Surf); UnknownA = R(m.UnknownA); UnknownB = R(m.UnknownB); UnknownSide = R(m.UnknownSide); UnknownSoil = R(m.UnknownSoil);
+        Cloud = R(m.Cloud); CloudTop = R(m.CloudTop); CloudTop2 = R(m.CloudTop2); Crow = R(m.Crow);
+    }
     public static Color Dk(Color c, float f = 0.75f) => new Color(c.R * f, c.G * f, c.B * f, c.A);
     public static Color Lt(Color c, float f = 0.25f) => c.Lerp(Colors.White, f);
-    /// A race's colour as paint for a model: the flat interface colours are a little dull under the map's light.
-    public static Color Team(string hex) { var c = new Color(hex); float h, s, v; c.ToHsv(out h, out s, out v); return Color.FromHsv(h, Mathf.Min(1, s * 1.08f), Mathf.Min(1, v * 1.12f + 0.04f)); }
+    /// A race's colour as paint for a model (the flat interface colours are a little dull under the map's light; each mood has its own way with them).
+    public static Color Team(string hex) => Mood.Cur.Raw(Mood.Cur.TeamShown(hex));
 }
 
 /// A small repeatable random source, seeded per tile or per thing.

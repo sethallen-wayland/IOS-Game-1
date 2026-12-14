@@ -21,7 +21,10 @@ public sealed class RaceLook
     public bool beard, ears, tusks, snout, horns, eyes, barefoot, tail, wings, hunch;
     public Color? cloth;
     /// Bright and dark armour, straps and boots, an archer's tunic, the wood of machines.
-    public Color metal = Pal.Steel, metalD = Pal.DSteel, leather = Pal.Leather, tunic = new Color("#4f8f4a"), wood = Pal.Wood;
+    public Color metal = Pal.Steel, metalD = Pal.DSteel, leather = Pal.Leather, tunic = new Color("#4f8f4a");
+    /// (a race without a wood of its own builds in the mood's timber)
+    public Color wood { get => ownWood ?? Pal.Wood; set => ownWood = value; }
+    Color? ownWood;
     /// What its riders sit on (light, heavy) and what pulls its wagons.
     public string mount = "horse", warMount = "horse", draught = "ox";
 }
@@ -45,6 +48,7 @@ public static partial class Figures
         ["thrall"] = new() { id = "thrall", skin = new Color("#6a6078"), hair = new Color("#1c1826"), wide = 1.05f, eyes = true, cloth = new Color("#2a2433") },
     };
     static readonly Dictionary<string, UnitMesh> cache = new();
+    public static void Forget() => cache.Clear();
     static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
     static Color Hex(string h) => new Color(h);
     /// The size figurines are built at (a tile is 2 across; a base is a little over 1).

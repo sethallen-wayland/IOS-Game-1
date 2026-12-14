@@ -22,6 +22,7 @@ namespace Meridian.Game;
 /// Steps that also work on the menu pages (`--do` without the straight-to-a-match arguments starts at the menu):
 ///   press:<id> (new-game, continue, daily, civs, settings, quit, back, pick-<race>, opt-<size|difficulty>, start, buy-<race>, buy-bundle,
 ///   purchase-confirm, purchase-cancel, play-<race>, set-sound|fast|map3d|fullscreen|window|vsync|fpscap|gfx|showfps, restore, reset, again, home)
+///   mood:bright|grim|dusk|blighted (as the setting; a match's screen is built again)   moodonly:<mood> (the 3D map alone, in place)
 ///   gfx:low|medium|high|auto   scale:F   f3   f4   perf   stepped   resting   bench:N   pan:N (frame times, still and while dragging)
 ///   key:Esc|Enter|F11   page (which page is up)   text:<id> (what a control says)   hash (the match on screen and the saved one)
 ///   profile   sfx (every sound once)   waitover (until the match has ended)   endnow (end the turn without waiting)
@@ -362,6 +363,8 @@ public partial class TestDriver : Node
                 }
                 case "dump": System.IO.File.WriteAllText(arg, Meridian.Core.Json.Text(s)); break;
                 case "map": screen.UseMap3D(arg != "2d"); main.SetMap3D(arg != "2d"); result = $"{screen.Map.GetType().Name}, camera {screen.Map.View.cam.x:F0},{screen.Map.View.cam.y:F0} zoom {screen.Map.View.cam.zoom:F2}, {Sel()}"; break;
+                case "mood": main.SetMood(arg); idle = 3; result = $"mood {Mood.Cur.Id} ({main.Shell.profile.settings.mood} in the profile)"; break;
+                case "moodonly": Mood.Use(arg); result = $"mood {Mood.Cur.Id}, the map rebuilt in place"; break;
                 case "rot": (screen.Map as Map3D.Map3DView)?.Rotate(int.Parse(arg)); break;
                 case "pitch": if (screen.Map is Map3D.Map3DView m3) { m3.PitchOverride = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); m3.Repaint(); } break;
                 case "dark": s.dark.arrives = s.turn; result = "the Citadel rises at the next turn"; break;
@@ -577,6 +580,71 @@ public partial class TestDriver : Node
                     var list = all.ToList();
                     if (list.Count > 0) at = list[Math.Min(skip, list.Count - 1)];
                     if (at is (int fx, int fy)) { screen.Map.CenterOn(fx, fy); result = $"{what} at {fx},{fy} ({list.Count} found)"; } else result = $"no {what}";
+                    break;
+                }
+                case "edge":
+                {
+                    // for looking at the edge of what is known: a soldier of the viewer's put where land in sight, land seen before and the
+                    // unknown all meet, with two raiders beside it, selected (changes the match)
+                    var pl = s.players[me]; int best = -1, bestScore = -1;
+                    for (int i = 0; i < s.tiles.Count; i++)
+                    {
+                        var t = s.tiles[i]; int x = i % s.w, y = i / s.w;
+                        if (pl.explored[i] != 1 || t.terrain == "ocean" || t.terrain == "coast" || t.terrain == "mountain" || t.city != null || s.units.Any((e) => e.x == x && e.y == y)) continue;
+                        int unk = 0, kn = 0, land = 0;
+                        for (int dy = -4; dy <= 4; dy++) for (int dx = -4; dx <= 4; dx++)
+                        {
+                            int j = Engine.idx(s, x + dx, y + dy); if (Engine.dist(s, x, y, j % s.w, j / s.w) > 4) continue;
+                            if (pl.explored[j] == 1) { kn++; if (s.tiles[j].terrain != "ocean" && s.tiles[j].terrain != "coast") land++; } else unk++;
+                        }
+                        int score = Math.Min(unk * 2, kn) + land;
+                        if (unk >= 8 && score > bestScore) { bestScore = score; best = i; }
+                    }
+                    if (best < 0) { result = "no edge"; break; }
+                    var mine = Engine.makeUnit(s, me, "swordsman", best % s.w, best / s.w);
+                    int made = 0;
+                    foreach (int nb in Engine.neighbors(s, best))
+                    {
+                        var t = s.tiles[nb]; int tx = nb % s.w, ty = nb / s.w;
+                        if (made >= 2 || t.city != null || t.terrain == "mountain" || t.terrain == "ocean" || t.terrain == "coast" || s.units.Any((e) => e.x == tx && e.y == ty)) continue;
+                        var f = Engine.makeUnit(s, Engine.NEUTRAL, made == 0 ? "warrior" : "archer", tx, ty); f.roams = "raider"; f.hp = 70; made++;
+                    }
+                    screen.Map.Reveal = false; screen.refresh(); screen.SelectUnit(mine.id); screen.Map.CenterOn(mine.x, mine.y); screen.refresh();
+                    result = $"edge at {mine.x},{mine.y}: {made} raiders; {screen.UnitTargets.Count} targets";
+                    break;
+                }
+                case "sampler":
+                {
+                    // for looking at the ground: a patch with every kind of terrain side by side, far from any city (changes the match)
+                    int best = 0, bestD = -1;
+                    for (int i = 0; i < s.tiles.Count; i++) { int d = s.cities.Count == 0 ? 0 : s.cities.Min((c) => Engine.dist(s, i % s.w, i / s.w, c.x, c.y)); int row = i / s.w; if (row < 5 || row > s.h - 6) continue; if (d > bestD) { bestD = d; best = i; } }
+                    int x0 = best % s.w, y0 = best / s.w;
+                    // rows from the north: tundra and peaks, peaks and woods, woods and hills, open land, marsh and desert, shore, sea
+                    string[] rows = {
+                        "T Tf Th M  M  Tf T  Th T ",
+                        "M  M  Tf Gf M  M  Ph Dh M ",
+                        "Gf Gf Gh Gf Pf P  Ph D  Dh",
+                        "G  G  Gr Gr P  Pr P  D  D ",
+                        "Gm Gm G  Gr Pm P  D  D  Dh",
+                        "C  Gm C  Gr G  C  D  C  C ",
+                        "O  C  C  C  C  C  C  O  O ",
+                    };
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, x0, y0) <= 6);
+                    for (int r = 0; r < rows.Length; r++)
+                    {
+                        var cells = rows[r].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        for (int q = 0; q < cells.Length; q++)
+                        {
+                            int i = Engine.idx(s, x0 - 4 + q, y0 - 3 + r); var t = s.tiles[i]; string cell = cells[q];
+                            if (t.city != null && s.cities.Any((e) => e.x == i % s.w && e.y == i / s.w)) continue;
+                            t.terrain = cell[0] switch { 'T' => "tundra", 'M' => "mountain", 'P' => "plains", 'D' => "desert", 'C' => "coast", 'O' => "ocean", _ => "grassland" };
+                            t.hills = cell.Contains('h'); t.feature = cell.Contains('f') ? "forest" : cell.Contains('m') ? "marsh" : null; t.river = cell.Contains('r');
+                            t.road = r == 3 && q >= 4 && q <= 7; t.improvement = null; t.quarter = null; t.resource = null; t.lair = false; t.ruin = r == 2 && q == 5; t.pillaged = false;
+                        }
+                    }
+                    Engine.makeUnit(s, me, "swordsman", x0 - 2, y0); Engine.makeUnit(s, me, "archer", x0 + 3, y0 - 1); Engine.makeUnit(s, (me + 1) % s.players.Count, "horseman", x0 + 1, y0 + 1);
+                    screen.Map.Reveal = true; screen.Map.CenterOn(x0, y0); screen.refresh();
+                    result = $"terrain sampler at {x0},{y0}";
                     break;
                 }
                 case "centre": { var q = arg.Split(','); screen.Map.CenterOn(int.Parse(q[0]), int.Parse(q[1])); break; }

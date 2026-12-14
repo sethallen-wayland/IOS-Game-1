@@ -15,6 +15,8 @@ public static class PropMeshes
     /// Props too small to matter from far away: hidden when the camera is high, and they cast no shadow.
     public static bool Small(Prop p) => p == Prop.Tuft || p == Prop.Reed || p == Prop.Rock;
     static readonly ArrayMesh?[] farCache = new ArrayMesh?[(int)Prop.Count];
+    /// Throws the meshes away (the mood changed: they are built again in its colours and shapes when next asked for).
+    public static void Forget() { Array.Clear(cache); Array.Clear(farCache); }
     /// The same prop for a camera high above the map: a handful of triangles with the same outline and colours.
     public static ArrayMesh GetFar(Prop kind)
     {
@@ -25,19 +27,24 @@ public static class PropMeshes
             case Prop.Conifer:
             case Prop.ConiferSnow:
             {
-                var c1 = MB.Hex("#37824e"); bool snow = kind == Prop.ConiferSnow;
-                m.Frustum(V(0, 0.1f, 0), 0.29f, 0.1f, 0.5f, 4, snow ? MB.Hex("#3f7a5a") : Pal.Lt(c1, 0.04f), 0, null, 1, 0);
+                var c1 = Pal.Conifer; bool snow = kind == Prop.ConiferSnow;
+                m.Frustum(V(0, 0.1f, 0), 0.29f, 0.1f, 0.5f, 4, snow ? Pal.ConiferSnowy : Pal.Lt(c1, 0.04f), 0, null, 1, 0);
                 m.Frustum(V(0, 0.6f, 0), 0.17f, 0, 0.41f, 4, snow ? Pal.Snow : Pal.Lt(c1, 0.14f), 0.6f, null, 1, 0);
                 break;
             }
             case Prop.Broadleaf:
             {
-                var c1 = MB.Hex("#6cb54c");
-                m.Blob(V(0, 0.56f, 0), V(0.31f, 0.4f, 0.31f), Pal.Lt(c1, 0.05f), 5, 2, 0.12f, 5, Pal.Lt(c1, 0.14f));
+                var c1 = Pal.Broadleaf;
+                if (Mood.Cur.Gnarled) m.Blob(V(0.08f, 0.52f, 0.02f), V(0.33f, 0.3f, 0.29f), Pal.Lt(c1, 0.05f), 5, 2, 0.2f, 5, Pal.Lt(c1, 0.14f));
+                else m.Blob(V(0, 0.56f, 0), V(0.31f, 0.4f, 0.31f), Pal.Lt(c1, 0.05f), 5, 2, 0.12f, 5, Pal.Lt(c1, 0.14f));
                 break;
             }
             case Prop.Cactus:
-                m.Frustum(V(0, 0, 0), 0.06f, 0.04f, 0.38f, 4, MB.Hex("#5e9b56")); m.Box(V(0.02f, 0.2f, 0), V(0.24f, 0.05f, 0.05f), MB.Hex("#5e9b56"));
+                m.Frustum(V(0, 0, 0), 0.06f, 0.04f, 0.38f, 4, Pal.Cactus); m.Box(V(0.02f, 0.2f, 0), V(0.24f, 0.05f, 0.05f), Pal.Cactus);
+                break;
+            case Prop.DeadTree:
+                m.Rod(V(0, 0, 0), V(0.03f, 0.74f, 0), 0.05f, 0.012f, Pal.DeadWood, 3);
+                m.Rod(V(0.01f, 0.36f, 0), V(0.22f, 0.6f, 0.04f), 0.022f, 0, Pal.DeadWood, 3); m.Rod(V(0.02f, 0.46f, 0), V(-0.18f, 0.7f, -0.05f), 0.02f, 0, Pal.DeadWood, 3);
                 break;
             default: return farCache[(int)kind] = Get(kind);
         }
@@ -52,28 +59,48 @@ public static class PropMeshes
             case Prop.Conifer:
             case Prop.ConiferSnow:
             {
-                var c1 = MB.Hex("#37824e"); bool snow = kind == Prop.ConiferSnow;
+                var c1 = Pal.Conifer; bool snow = kind == Prop.ConiferSnow;
                 m.Frustum(V(0, 0, 0), 0.05f, 0.04f, 0.2f, 5, Pal.DWood, 0, null, 1, 0);
-                m.Frustum(V(0, 0.14f, 0), 0.3f, 0.13f, 0.32f, 6, snow ? MB.Hex("#3f7a5a") : c1, 0, null, 1, 0);
+                m.Frustum(V(0, 0.14f, 0), 0.3f, 0.13f, 0.32f, 6, snow ? Pal.ConiferSnowy : c1, 0, null, 1, 0);
                 m.Frustum(V(0, 0.4f, 0), 0.23f, 0.09f, 0.3f, 6, snow ? Pal.Lt(c1, 0.5f) : Pal.Lt(c1, 0.08f), 0.5f, null, 1, 0);
                 m.Frustum(V(0, 0.65f, 0), 0.15f, 0, 0.36f, 6, snow ? Pal.Snow : Pal.Lt(c1, 0.16f), 1f, null, 1, 0);
                 break;
             }
             case Prop.Broadleaf:
             {
-                var c1 = MB.Hex("#6cb54c");
-                m.Rod(V(0, 0, 0), V(0, 0.45f, 0), 0.045f, 0.035f, MB.Hex("#7a5236"), 5);
+                var c1 = Pal.Broadleaf;
+                if (Mood.Cur.Gnarled)
+                {
+                    // crooked: a trunk that bends twice, a bare limb, the crown low and off to one side
+                    m.Rod(V(0, 0, 0), V(-0.07f, 0.2f, 0.02f), 0.055f, 0.045f, Pal.Trunk, 5); m.Rod(V(-0.07f, 0.2f, 0.02f), V(0.06f, 0.42f, -0.02f), 0.045f, 0.035f, Pal.Trunk, 5);
+                    m.Rod(V(-0.03f, 0.27f, 0.01f), V(-0.27f, 0.5f, 0.06f), 0.024f, 0, Pal.Trunk, 3); m.Rod(V(0.06f, 0.42f, -0.02f), V(0.02f, 0.8f, -0.1f), 0.022f, 0, Pal.Trunk, 3);
+                    m.Blob(V(0.15f, 0.56f, 0), V(0.27f, 0.19f, 0.25f), c1, 6, 4, 0.24f, 5, Pal.Lt(c1, 0.12f));
+                    m.Blob(V(-0.07f, 0.52f, 0.1f), V(0.17f, 0.12f, 0.16f), Pal.Dk(c1, 0.86f), 5, 3, 0.24f, 9);
+                    break;
+                }
+                m.Rod(V(0, 0, 0), V(0, 0.45f, 0), 0.045f, 0.035f, Pal.Trunk, 5);
                 m.Blob(V(0, 0.66f, 0), V(0.3f, 0.3f, 0.3f), c1, 6, 4, 0.16f, 5, Pal.Lt(c1, 0.14f));
                 m.Blob(V(0.1f, 0.48f, 0.06f), V(0.2f, 0.17f, 0.2f), Pal.Dk(c1, 0.9f), 5, 3, 0.16f, 9);
                 break;
             }
+            case Prop.DeadTree:
+            {
+                // bare: a leaning trunk and a few forked limbs
+                var w = Pal.DeadWood; var top = V(0.04f, 0.5f, -0.01f);
+                m.Rod(V(0, 0, 0), V(-0.02f, 0.26f, 0.01f), 0.05f, 0.04f, w, 5); m.Rod(V(-0.02f, 0.26f, 0.01f), top, 0.04f, 0.028f, w, 5);
+                m.Rod(top, V(0.2f, 0.78f, 0.05f), 0.026f, 0, w, 4); m.Rod(top, V(-0.14f, 0.86f, -0.06f), 0.026f, 0, w, 4);
+                m.Rod(V(-0.01f, 0.3f, 0.01f), V(-0.26f, 0.52f, 0.08f), 0.022f, 0, w, 3); m.Rod(V(0.01f, 0.38f, 0), V(0.24f, 0.5f, -0.1f), 0.02f, 0, w, 3);
+                m.Rod(V(0.12f, 0.64f, 0.03f), V(0.3f, 0.66f, 0.12f), 0.012f, 0, Pal.Lt(w, 0.1f), 3); m.Rod(V(-0.06f, 0.7f, -0.03f), V(-0.22f, 0.74f, 0.04f), 0.012f, 0, Pal.Lt(w, 0.1f), 3);
+                break;
+            }
             case Prop.Rock: m.Blob(V(0, 0.3f, 0), V(1, 0.65f, 0.8f), Pal.Rock.Lerp(Pal.RockD, 0.4f), 5, 3, 0.28f, 77); break;
             case Prop.Tuft:
+                m.NoGrade = true; // white: the colour is each tuft's own
                 for (int i = 0; i < 3; i++) { float a = i * 2.1f; m.Frustum(V(Mathf.Cos(a) * 0.03f, 0, Mathf.Sin(a) * 0.03f), 0.022f, 0, 0.07f + 0.02f * i, 3, Colors.White, a); }
                 break;
             case Prop.Cactus:
             {
-                float h = 0.36f; var cc = MB.Hex("#5e9b56");
+                float h = 0.36f; var cc = Pal.Cactus;
                 m.Frustum(V(0, 0, 0), 0.05f, 0.045f, h, 6, cc, 0, null, 1, 0); m.Frustum(V(0, h, 0), 0.045f, 0, 0.04f, 6, cc);
                 m.Rod(V(0, h * 0.45f, 0), V(0.1f, h * 0.5f, 0), 0.03f, cc, 5); m.Rod(V(0.1f, h * 0.5f, 0), V(0.1f, h * 0.8f, 0), 0.03f, 0.02f, cc, 5);
                 m.Rod(V(0, h * 0.3f, 0), V(-0.09f, h * 0.35f, 0), 0.03f, cc, 5); m.Rod(V(-0.09f, h * 0.35f, 0), V(-0.09f, h * 0.62f, 0), 0.03f, 0.02f, cc, 5);
@@ -83,16 +110,16 @@ public static class PropMeshes
                 for (int i = 0; i < 4; i++)
                 {
                     float a = i * 1.7f; var b = V(Mathf.Cos(a) * 0.04f, 0, Mathf.Sin(a) * 0.04f); var tip = b + V(Mathf.Cos(a) * 0.03f, 0.2f + 0.04f * i, Mathf.Sin(a) * 0.03f);
-                    m.Rod(b, tip, 0.008f, MB.Hex("#5d8a3e"), 3);
-                    if (i % 2 == 0) m.Rod(tip, tip + V(0, 0.06f, 0), 0.016f, MB.Hex("#6b4a2c"), 4);
+                    m.Rod(b, tip, 0.008f, Pal.Reed, 3);
+                    if (i % 2 == 0) m.Rod(tip, tip + V(0, 0.06f, 0), 0.016f, Pal.ReedHead, 4);
                 }
                 break;
             case Prop.Cloud:
             {
-                var c0 = MB.Hex("#22323a");
-                m.Blob(V(0, 0.2f, 0), V(1, 0.5f, 0.9f), c0, 7, 4, 0.14f, 21, MB.Hex("#2f434d"));
-                m.Blob(V(0.6f, 0.1f, 0.3f), V(0.6f, 0.34f, 0.55f), c0, 6, 3, 0.14f, 22, MB.Hex("#2b3e47"));
-                m.Blob(V(-0.55f, 0.1f, -0.2f), V(0.55f, 0.3f, 0.5f), c0, 6, 3, 0.14f, 23, MB.Hex("#2b3e47"));
+                var c0 = Pal.Cloud;
+                m.Blob(V(0, 0.2f, 0), V(1, 0.5f, 0.9f), c0, 7, 4, 0.14f, 21, Pal.CloudTop);
+                m.Blob(V(0.6f, 0.1f, 0.3f), V(0.6f, 0.34f, 0.55f), c0, 6, 3, 0.14f, 22, Pal.CloudTop2);
+                m.Blob(V(-0.55f, 0.1f, -0.2f), V(0.55f, 0.3f, 0.5f), c0, 6, 3, 0.14f, 23, Pal.CloudTop2);
                 break;
             }
         }
@@ -111,7 +138,7 @@ public sealed partial class TileBuilder
         m.BoxB(V(0, 0, 0), V(w, h, d), wall);
         m.Gable(V(0, h, 0), w * 1.16f, d * 1.25f, h * 0.85f, roof, wall);
         m.Box(V(0, h * 0.4f, d / 2), V(w * 0.2f, h * 0.8f, 0.012f), Pal.DWood);
-        m.Box(V(w * 0.3f, h * 0.6f, d / 2), V(w * 0.14f, h * 0.3f, 0.012f), Hex("#5b7fa8"));
+        Cities.Pane(k, V(w * 0.3f, h * 0.6f, d / 2), V(w * 0.14f, h * 0.3f, 0.012f));
         if (chimney) m.BoxB(V(w * 0.28f, h, -d * 0.2f), V(w * 0.14f, h * 0.95f, w * 0.14f), Pal.StoneD);
     }
     void Banner(Vector3 b, Color team, float poleH, float len, float hh)
@@ -158,6 +185,75 @@ public sealed partial class TileBuilder
         k.G.Frustum(V(0, 0, 0), r, r * 0.8f, h * 0.7f, 5, col, 0, null, 1, 0);
         k.G.Frustum(V(0, h * 0.7f, 0), r * 0.8f, 0, h * 0.3f, 5, Pal.Lt(col, 0.35f));
     }
+    // ---------- omens: the rare small things a dark mood scatters over open land ----------
+    /// Standing stones, a gibbet, crows on the wing, wisps of mist. Which tile has what is drawn from the tile's place alone (never
+    /// from its own run of numbers), so everything else on the tile is the same with and without them.
+    void Omens(Tile t, int i, bool forest, bool marsh, bool coastal)
+    {
+        var md = Mood.Cur;
+        if (md.StandingStones <= 0 && md.Gibbets <= 0 && md.Crows <= 0 && md.Wisps <= 0) return;
+        if (t.river || t.road || t.ruin || t.lair || t.resource != null) { if (!marsh) return; }
+        var m = k.S; var x = new Rng(i * 3 + 1, 97);
+        bool open = !forest && !marsh && !t.hills && t.terrain != "desert";
+        bool gibbet = false;
+        if (open && MB.Hash(i, 5, 83) < md.StandingStones)
+        {
+            // a broken ring round the back of the tile; two of the stones carry a lintel
+            int n = 7; float r0 = 0.66f; Vector3? last = null; float lastH = 0;
+            for (int q = 0; q < n; q++)
+            {
+                float a = Mathf.Pi * (1.08f + 0.84f * q / (n - 1)) + x.R(-0.05f, 0.05f);
+                if (q == 4 && x.F() < 0.7f) { last = null; continue; }
+                var at = pt + V(Mathf.Cos(a) * r0, 0, Mathf.Sin(a) * r0 * 0.9f); float hh = x.R(0.26f, 0.4f);
+                using (k.Rot(at, x.R(-7, 7), Mathf.RadToDeg(-a) + 90, x.R(-7, 7))) m.BoxB(V(0, -0.02f, 0), V(0.13f, hh, 0.075f), x.F() < 0.5f ? Pal.Rock : Pal.RockD, 0.7f, 0.8f, Pal.Lt(Pal.Rock, 0.12f));
+                if (last.HasValue && q == 2) { float top = Math.Min(hh, lastH) - 0.02f; m.Box((at + last.Value) / 2 + V(0, top + 0.03f, 0), V(at.DistanceTo(last.Value) + 0.12f, 0.055f, 0.09f), Pal.RockD); }
+                last = at; lastH = hh; keep.Add((at, 0.1f));
+            }
+        }
+        else if (!forest && !marsh && MB.Hash(i, 6, 84) < md.Gibbets)
+        {
+            // a post, an arm, and an iron cage that swings
+            gibbet = true;
+            var at = pt + V(-0.6f, 0, -0.42f);
+            using (k.At(at, x.R(-25, 25)))
+            {
+                m.Rod(V(0, -0.03f, 0), V(0, 0.72f, 0), 0.026f, 0.02f, Pal.DWood, 4); m.Rod(V(0, 0.68f, 0), V(0.3f, 0.68f, 0), 0.018f, Pal.DWood, 4); m.Rod(V(0, 0.5f, 0), V(0.16f, 0.68f, 0), 0.013f, Pal.DWood, 3);
+                m.Disc(V(0, 0.008f, 0), 0.12f, 6, Pal.SoilD);
+                m.Sway = 0.12f;
+                m.Rod(V(0.27f, 0.68f, 0), V(0.27f, 0.56f, 0), 0.005f, Pal.Dark, 3);
+                foreach (float sx in new[] { -1f, 1f }) foreach (float sz in new[] { -1f, 1f }) m.Rod(V(0.27f + sx * 0.04f, 0.56f, sz * 0.04f), V(0.27f + sx * 0.035f, 0.34f, sz * 0.035f), 0.006f, Pal.Dark, 3);
+                m.Frustum(V(0.27f, 0.545f, 0), 0.01f, 0.062f, 0.02f, 4, Pal.Dark, Mathf.Pi / 4); m.Frustum(V(0.27f, 0.33f, 0), 0.056f, 0.056f, 0.014f, 4, Pal.Dark, Mathf.Pi / 4);
+                m.Blob(V(0.27f, 0.42f, 0), V(0.022f, 0.05f, 0.022f), Pal.Ivory, 4, 3, 0.2f, 3);
+                m.Sway = 0;
+            }
+            keep.Add((at, 0.2f));
+        }
+        if (MB.Hash(i, 7, 85) < md.Crows * (gibbet ? 12 : forest ? 1.6f : 1))
+        {
+            // two or three, wheeling: a body and two wings that beat
+            int n = 2 + x.I(2);
+            for (int q = 0; q < n; q++)
+            {
+                var at = pt + V(x.R(-0.6f, 0.6f), x.R(0.95f, 1.35f), x.R(-0.7f, 0.1f));
+                using (k.Rot(at, 0, x.R(0, 360), x.R(-18, 18)))
+                {
+                    m.Blob(V(0, 0, 0), V(0.016f, 0.014f, 0.045f), Pal.Crow, 4, 2, 0, 1); m.Tri2(V(0, 0, 0.045f), V(0.012f, 0.004f, 0.085f), V(-0.012f, 0.004f, 0.085f), Pal.Crow);
+                    foreach (float sx in new[] { -1f, 1f }) { m.Cloth(V(0, 0.004f, -0.03f), V(0, 0.004f, 0.03f), V(sx * 0.07f, 0.03f, 0.012f), Pal.Crow, 0, 0, 0.5f); m.Cloth(V(sx * 0.07f, 0.03f, 0.012f), V(0, 0.004f, 0.03f), V(sx * 0.14f, 0.012f, 0.03f), Pal.Crow, 0.5f, 0, 0.85f); }
+                }
+            }
+        }
+        if ((marsh || coastal) && MB.Hash(i, 8, 86) < md.Wisps * (marsh ? 1 : 0.3f))
+        {
+            // low mist lying over wet ground: thin sheets in the water's see-through mesh (so the plain water of the Low level has none)
+            var wc = md.Raw(md.Wisp);
+            for (int q = 0; q < 3; q++)
+            {
+                var at = pt + V(x.R(-0.55f, 0.55f), 0.1f + 0.07f * q, x.R(-0.55f, 0.45f));
+                k.W.Disc(at, x.R(0.3f, 0.5f), 7, wc, x.R(0, 3), x.R(0.35f, 0.55f));
+            }
+        }
+    }
+
     void Flame(Vector3 p, float sz)
     {
         k.G.Frustum(p, sz, 0, sz * 2.6f, 5, Hex("#ff9a2e"));
@@ -312,7 +408,7 @@ public sealed partial class TileBuilder
                 m.Rod(V(-0.1f, 0.9f, -0.35f), V(-0.1f, 1.12f, -0.35f), 0.015f, Pal.Gold, 4); k.G.Blob(V(-0.1f, 1.14f, -0.35f), V(0.045f, 0.045f, 0.045f), Hex("#9ed4f5"), 5, 3, 0, 2);
                 House(V(0.45f, 0, -0.1f), -80, 0.4f, 0.26f, 0.22f, Pal.Wall, teamD, 1, false);
                 m.Box(V(-0.1f, 0.2f, -0.06f), V(0.12f, 0.3f, 0.02f), Pal.DWood);
-                for (int q = 0; q < 3; q++) m.Box(V(-0.1f + Mathf.Cos(q * 2.1f + 1.57f) * 0.29f, 0.42f, -0.35f + Mathf.Sin(q * 2.1f + 1.57f) * 0.29f), V(0.07f, 0.12f, 0.07f), Hex("#5b7fa8"));
+                for (int q = 0; q < 3; q++) m.Box(V(-0.1f + Mathf.Cos(q * 2.1f + 1.57f) * 0.29f, 0.42f, -0.35f + Mathf.Sin(q * 2.1f + 1.57f) * 0.29f), V(0.07f, 0.12f, 0.07f), Pal.Window);
                 m.BoxB(V(-0.5f, 0, 0.45f), V(0.2f, 0.08f, 0.14f), Pal.StoneD); k.G.Blob(V(-0.5f, 0.14f, 0.45f), V(0.06f, 0.06f, 0.06f), Hex("#9ed4f5"), 5, 3, 0, 3);
                 if (b1)
                 {   // library: a long hall, tall blue windows, a scroll-rack by the door
@@ -324,7 +420,7 @@ public sealed partial class TileBuilder
                 {   // college: a second, taller tower with a gold cap and an orrery ring
                     m.Frustum(V(0.42f, 0, 0.42f), 0.16f, 0.13f, 0.86f, 6, Pal.Ivory, 0, null, 1, 0); m.Frustum(V(0.42f, 0.86f, 0.42f), 0.18f, 0.18f, 0.04f, 6, Pal.StoneD); m.Frustum(V(0.42f, 0.9f, 0.42f), 0.16f, 0, 0.3f, 6, Pal.Gold);
                     for (int q = 0; q < 8; q++) { float a0 = q * Mathf.Tau / 8, a1 = (q + 1) * Mathf.Tau / 8; k.G.Rod(V(0.42f + Mathf.Cos(a0) * 0.24f, 1.0f + Mathf.Sin(a0) * 0.06f, 0.42f + Mathf.Sin(a0) * 0.24f), V(0.42f + Mathf.Cos(a1) * 0.24f, 1.0f + Mathf.Sin(a1) * 0.06f, 0.42f + Mathf.Sin(a1) * 0.24f), 0.01f, Hex("#9ed4f5"), 3); }
-                    m.Box(V(0.42f, 0.5f, 0.56f), V(0.06f, 0.14f, 0.02f), Hex("#5b7fa8"));
+                    Cities.Pane(k, V(0.42f, 0.5f, 0.56f), V(0.06f, 0.14f, 0.02f));
                 }
                 break;
             case "market":

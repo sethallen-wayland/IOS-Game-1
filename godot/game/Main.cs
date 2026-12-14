@@ -29,6 +29,7 @@ namespace Meridian.Game;
 ///   --fast           the computer players get more time per frame and do not pause (for unattended runs)
 ///   --shot=/abs/path.png [--frames=N]   save a picture and quit: N frames after the start, or after --do / --autoplay have finished
 ///   --map=2d|3d      which map to show (3d unless told)
+///   --mood=bright|grim|dusk|blighted   the look of the 3D world (as the setting "World mood")
 ///   --gfx=low|medium|high|auto   graphics quality (straight-to-a-match runs use high unless told)   --scale=F   the 3D picture's share of the resolution
 ///   --adapter=NAME   pretend the graphics adapter is called this (for Auto)   --f3   show the diagnostics overlay   --rest   let the game rest when idle, as outside tests
 ///   --dump=/abs/state.json   --maponly [--demo]   the bare map as before (with every highlight lit, for --demo)
@@ -80,6 +81,32 @@ public partial class Main : Node, IMatchHost
     public void SetSound(bool on) { profile.settings.sound = on; Sfx.SetSound(on); SaveProfile(); }
     public bool Map3D => profile.settings.map3d;
     public void SetMap3D(bool on) { profile.settings.map3d = on; SaveProfile(); }
+    public string MoodId => Mood.Cur.Id;
+    /// Chooses the look of the world. The 3D map builds itself again in place (Mood.Changed); the menus take the mood's tint at once,
+    /// and a match on screen gets a new screen on the same match, where the camera was, since its bars and panels were built in the old tint.
+    public void SetMood(string id)
+    {
+        id = (Mood.Find(id) ?? Mood.Bright).Id;
+        profile.settings.mood = id; SaveProfile();
+        if (Mood.Cur.Id == id) return;
+        Mood.Use(id);
+        Shell.Restyle();
+        if (screen != null && screen.Alive && !quitting) CallDeferred(nameof(Remount));
+    }
+    void Remount()
+    {
+        var old = screen;
+        if (old == null || !old.Alive || state == null) return;
+        var cam = old.Map.View.cam; double cx = cam.x, cy = cam.y, cz = cam.zoom; bool reveal = old.Map.Reveal, auto = old.Autoplay;
+        old.SaveNow(); old.Retire();
+        RemoveMatch();
+        screen = new MatchScreen(state, this, player) { Name = "Match", Autoplay = auto };
+        if (fast) screen.AiBudgetMs = 60;
+        AddChild(screen); MoveChild(screen, 0);
+        map = screen.Map; map.Reveal = reveal;
+        map.View.cam.x = cx; map.View.cam.y = cy; map.SetZoom(cz);
+        GD.Print($"Meridian: world mood {Mood.Cur.Id}; the match screen was built again");
+    }
     public void Exit(bool abandon)
     {
         GD.Print($"exit (abandon {abandon})");
@@ -130,6 +157,8 @@ public partial class Main : Node, IMatchHost
         else if (!testRun || args.ContainsKey("fresh")) kv = new FileStorage(ProjectSettings.GlobalizePath("user://"));
         if (args.ContainsKey("fresh")) { kv.Remove(Profiles.PROFILE_KEY); kv.Remove(Profiles.MATCH_KEY); }
         var loaded = Profiles.loadProfile(kv);
+        if (args.TryGetValue("mood", out var moodArg) && Mood.Find(moodArg) != null) loaded.settings.mood = moodArg;
+        Mood.Use(loaded.settings.mood);
         if (args.TryGetValue("map", out var mv)) loaded.settings.map3d = mv != "2d";
         else if (direct) loaded.settings.map3d = true;
         if (direct) loaded.tutorial = args.ContainsKey("tutorial") ? 0 : turns > 0 || autoplay || args.ContainsKey("do") ? MatchScreen.TUTORIAL_DONE : 0;

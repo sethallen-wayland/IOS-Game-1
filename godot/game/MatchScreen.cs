@@ -29,6 +29,9 @@ public interface IMatchHost
     /// profile.settings.map3d: the map as a 3D scene (else the flat painted one).
     bool Map3D { get; }
     void SetMap3D(bool on);
+    /// profile.settings.mood: the look of the world (Mood.cs). Setting it rebuilds the map, and the screen in the mood's tint.
+    string MoodId { get; }
+    void SetMood(string id);
 }
 
 /// What is selected: a unit or city (by id) or a tile (by index).
@@ -82,6 +85,8 @@ public partial class MatchScreen : Control
     public double AiBudgetMs = 14;
     public bool Busy => busy;
     public bool Alive => alive;
+    /// Stops the screen for good without leaving the match (the host is about to put a new screen on the same match).
+    public void Retire() => destroy();
     public bool MyTurn => myTurn();
     /// Saves the match through the host at once (the window is closing or has lost focus), if there is a match to save.
     public void SaveNow() { if (alive && !s.over) save(true); }

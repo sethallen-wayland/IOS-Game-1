@@ -67,8 +67,8 @@ void fragment() {
         hlDirty = false; hlBuiltAt = viewMid;
         var s = State; var v = View;
         if (s == null || ctx == null) return;
-        var m = new MB { Jit = 0 }; var hot = new MB { Jit = 0 };
-        Color ink = new Color(0.07f, 0.1f, 0.09f, 0.85f);
+        var m = new MB { Jit = 0, NoGrade = true }; var hot = new MB { Jit = 0, NoGrade = true }; var md = Mood.Cur;
+        Color ink = md.LitInk;
         if (v.worked != null) foreach (int i in v.worked)
         {
             var p = LitAt(i);
@@ -78,14 +78,14 @@ void fragment() {
         if (v.moves != null) foreach (int i in v.moves.Keys)
         {
             var p = LitAt(i);
-            HexFill(m, p, 0.88f, new Color(1, 1, 1, 0.18f));
-            HexRing(m, p + new Vector3(0, 0.002f, 0), 0.88f, 0.8f, new Color(1, 1, 1, 0.5f));
-            m.Disc(p + new Vector3(0, 0.004f, 0), 0.13f, 10, new Color(1, 1, 1, 0.95f));
+            HexFill(m, p, 0.88f, md.LitMove);
+            HexRing(m, p + new Vector3(0, 0.002f, 0), 0.88f, 0.8f, md.LitMoveRing);
+            m.Disc(p + new Vector3(0, 0.004f, 0), 0.13f, 10, md.LitMoveDot);
         }
         if (v.spots != null) foreach (int i in v.spots.Keys)
         {
             var p = LitAt(i);
-            HexFill(m, p, 0.88f, new Color(0.94f, 0.78f, 0.37f, 0.6f));
+            HexFill(m, p, 0.88f, md.LitSpot);
             HexRing(m, p + new Vector3(0, 0.002f, 0), 0.9f, 0.82f, ink);
         }
         // what can be attacked: a red ring that beats; the one chosen (tap again to strike) is darker and steady
@@ -95,22 +95,22 @@ void fragment() {
             bool chosen = v.pending?.unit == a.u.id;
             var p = Near(a.home); p.Y = LitY(a.tile) + 0.01f;
             float r = 0.72f * a.scale;
-            if (chosen) { Ring(m, p, r + 0.14f, r - 0.06f, new Color(0.55f, 0.11f, 0.11f, 0.98f)); Ring(m, p + new Vector3(0, 0.003f, 0), r + 0.2f, r + 0.14f, new Color(1, 0.85f, 0.8f, 0.9f)); }
-            else Ring(hot, p, r + 0.1f, r - 0.02f, new Color(0.86f, 0.2f, 0.14f, 1));
+            if (chosen) { Ring(m, p, r + 0.14f, r - 0.06f, md.LitChosen); Ring(m, p + new Vector3(0, 0.003f, 0), r + 0.2f, r + 0.14f, md.LitChosenRim); }
+            else Ring(hot, p, r + 0.1f, r - 0.02f, md.LitTarget);
         }
         foreach (var ca in cityActors.Values)
         {
             if (!v.cityTargets.Contains(ca.c.id)) continue;
             bool chosen = v.pending?.city == ca.c.id;
             var p = LitAt(ca.tile) + new Vector3(0, 0.02f, 0);
-            if (chosen) { HexRing(m, p, 0.99f, 0.8f, new Color(0.55f, 0.11f, 0.11f, 0.98f)); HexRing(m, p + new Vector3(0, 0.003f, 0), 1.04f, 0.99f, new Color(1, 0.85f, 0.8f, 0.9f)); }
-            else HexRing(hot, p, 0.98f, 0.84f, new Color(0.86f, 0.2f, 0.14f, 1));
+            if (chosen) { HexRing(m, p, 0.99f, 0.8f, md.LitChosen); HexRing(m, p + new Vector3(0, 0.003f, 0), 1.04f, 0.99f, md.LitChosenRim); }
+            else HexRing(hot, p, 0.98f, 0.84f, md.LitTarget);
         }
         if (v.selected is int sel && sel >= 0 && sel < s.tiles.Count)
         {
             var p = LitAt(sel) + new Vector3(0, 0.012f, 0);
             HexRing(m, p, 0.97f, 0.8f, ink);
-            HexRing(m, p + new Vector3(0, 0.004f, 0), 0.94f, 0.84f, new Color(1, 0.85f, 0.4f, 1));
+            HexRing(m, p + new Vector3(0, 0.004f, 0), 0.94f, 0.84f, md.LitSelect);
         }
         hlNode.Mesh = m.V.Count > 0 ? m.Build() : null;
         hotNode.Mesh = hot.V.Count > 0 ? hot.Build() : null;

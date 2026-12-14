@@ -66,6 +66,8 @@ public static class T
         // desktop only
         public const string map3d = "3D map", fullscreen = "Full screen", vsync = "V-Sync", window = "Window size", keys = "F11 or Alt+Enter: full screen · F3: frame rate · Esc: back · Enter: confirm";
         public const string gfx = "Graphics quality", gfxAuto = "Auto", fpsCap = "Frame cap", showFps = "Show frame rate", copy = "Copy (F4)", copied = "Diagnostics copied: paste them into a message";
+        public const string mood = "World mood";
+        public static string moodName(string id) => id switch { "grim" => "Grim", "dusk" => "Dusk", "blighted" => "Blighted", _ => "Bright" };
         public static string gfxLowered(string level) => $"Graphics quality lowered to {level} to keep the game smooth. Settings can change it back.";
     }
 
@@ -270,7 +272,7 @@ public static class T
 
         public static class menu
         {
-            public const string resume = "Resume", exit = "Save and exit", abandon = "Abandon match", abandonConfirm = "Tap again to abandon", sound = "Sound", map3d = "3D map";
+            public const string resume = "Resume", exit = "Save and exit", abandon = "Abandon match", abandonConfirm = "Tap again to abandon", sound = "Sound", map3d = "3D map", mood = "World mood";
             public const string keys = "Keys: Enter end turn or next task · Shift+Enter end anyway · N next unit · F fortify or sleep · R research · Esc back";
         }
 

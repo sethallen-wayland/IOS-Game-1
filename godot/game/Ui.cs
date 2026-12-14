@@ -9,11 +9,22 @@ namespace Meridian.Game;
 public static class Ui
 {
     // ---- the palette (style.css :root) ----
-    public static readonly Color Paper = C("#1b2627"), Paper2 = C("#141d1e"), Card = C("#26363a"), Card2 = C("#31464a"), Ink = C("#f2ead6"), Ink2 = C("#a3ada2"),
-        Line = C("#3a4d50"), Edge = C("#0b1213"), Trim = C("#8f7a4c"), Lit = C("#e8bd58"), LitInk = C("#2a1f08"), Accent = C("#c2452f"), AccentInk = C("#fff3e0"),
-        Gold = C("#e2b24c"), Good = C("#8cc46a"), Warn = C("#f08a6e"), Todo = C("#e2b64a"), Light = C("#e9e0c8"), LightInk = C("#1b2627");
+    // (the first two lines take a tint from the world's mood, see ApplyMood; controls read them when they are built)
+    public static Color Paper = C("#1b2627"), Paper2 = C("#141d1e"), Card = C("#26363a"), Card2 = C("#31464a"), Ink = C("#f2ead6"), Ink2 = C("#a3ada2"),
+        Line = C("#3a4d50"), Edge = C("#0b1213"), Trim = C("#8f7a4c"), Lit = C("#e8bd58"), Accent = C("#c2452f"), Gold = C("#e2b24c");
+    public static readonly Color LitInk = C("#2a1f08"), AccentInk = C("#fff3e0"), Good = C("#8cc46a"), Warn = C("#f08a6e"), Todo = C("#e2b64a"), Light = C("#e9e0c8"), LightInk = C("#1b2627");
     /// The face of an ordinary button: the middle of the page's gradient.
-    public static readonly Color Face = C("#2c3d40"), FaceHover = C("#35494c"), FaceDown = C("#223033"), PanelBg = C("#1d2a2b"), BarBg = C("#1c2827");
+    public static Color Face = C("#2c3d40"), FaceHover = C("#35494c"), FaceDown = C("#223033"), PanelBg = C("#1d2a2b"), BarBg = C("#1c2827");
+    /// The glow at the top of the menu pages, and the primary (red) button.
+    public static Color Glow = C("#24393b"), Primary = C("#b9442d"), PrimaryHover = C("#cf5239"), PrimaryDown = C("#9a3220"), PrimaryEdge = C("#6b1f12");
+    /// The interface's share of the world's mood: a slight tint of its dark grounds, its brass and its red. Text colours keep their contrast.
+    public static void ApplyMood(Mood m)
+    {
+        Paper = m.UiPaper; Paper2 = m.UiPaper2; Card = m.UiCard; Card2 = m.UiCard2; Ink = m.UiInk; Ink2 = m.UiInk2; Line = m.UiLine; Edge = m.UiEdge;
+        Trim = m.UiTrim; Lit = m.UiLit; Accent = m.UiAccent; Gold = m.UiGold;
+        Face = m.UiFace; FaceHover = m.UiFaceHover; FaceDown = m.UiFaceDown; PanelBg = m.UiPanelBg; BarBg = m.UiBarBg;
+        Glow = m.UiGlow; Primary = m.UiPrimary; PrimaryHover = m.UiPrimaryHover; PrimaryDown = m.UiPrimaryDown; PrimaryEdge = m.UiPrimaryEdge;
+    }
 
     public static Color C(string css) => Canvas2D.ParseColor(css);
 
@@ -138,13 +149,13 @@ public static class Ui
         int radius = 10, padX = 14, padY = 6; double size = 14; int weight = 600; float minH = 40, minW = 0;
         switch (kind)
         {
-            case "primary": case "danger": case "wide-primary": case "bar-primary": bg = C("#b9442d"); hover = C("#cf5239"); down = C("#9a3220"); ink = AccentInk; border = C("#6b1f12"); break;
+            case "primary": case "danger": case "wide-primary": case "bar-primary": bg = Primary; hover = PrimaryHover; down = PrimaryDown; ink = AccentInk; border = PrimaryEdge; break;
             case "armed": bg = C("#e4b854"); hover = C("#efc866"); down = C("#d2a440"); ink = LitInk; break;
             case "light": case "lens-on": bg = Light; hover = C("#f5eedb"); down = C("#d6cbae"); ink = LightInk; break;
             case "realm": bg = C("#916220"); hover = C("#a8752c"); down = C("#7a4f16"); ink = C("#fff6e4"); break;
             case "spell": bg = C("#6b40a2"); hover = C("#7d4fb5"); down = C("#5a3190"); ink = C("#f6effb"); break;
-            case "dark": bg = Paper; hover = C("#26363a"); down = Paper2; break;
-            case "lens": bg = new Color(Paper, 0.9f); hover = C("#2c3d40"); down = Paper2; break;
+            case "dark": bg = Paper; hover = Card; down = Paper2; break;
+            case "lens": bg = new Color(Paper, 0.9f); hover = Face; down = Paper2; break;
             case "bare": bg = new Color(0, 0, 0, 0); hover = new Color(1, 1, 1, 0.08f); down = new Color(0, 0, 0, 0.2f); border = new Color(0, 0, 0, 0); break;
         }
         switch (kind)

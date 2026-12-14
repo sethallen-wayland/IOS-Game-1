@@ -23,7 +23,7 @@ public partial class Shell : Control
     /// New matches use this seed instead of the clock (`--newseed=N`), so scripted runs can be repeated.
     public long? FixedSeed;
 
-    Control pageHost = null!;
+    Control pageHost = null!; TextureRect bg = null!;
     Control? modal; Action? modalYes, modalNo;
     PanelContainer toast = null!; Label toastLabel = null!; ulong toastToken;
     Action? onBack, onEnter;
@@ -46,8 +46,8 @@ public partial class Shell : Control
     public override void _Ready()
     {
         // the page's background: radial-gradient(120% 80% at 50% 0%, #24393b 0%, #141d1e 70%)
-        var grad = new Gradient { Offsets = new[] { 0f, 0.72f }, Colors = new[] { Ui.C("#24393b"), Ui.Paper2 } };
-        var bg = new TextureRect
+        var grad = new Gradient { Offsets = new[] { 0f, 0.72f }, Colors = new[] { Ui.Glow, Ui.Paper2 } };
+        bg = new TextureRect
         {
             Name = "background", StretchMode = TextureRect.StretchModeEnum.Scale, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore,
             Texture = new GradientTexture2D { Gradient = grad, Width = 128, Height = 128, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0), FillTo = new Vector2(0.5f, 1.1f) },
@@ -72,6 +72,16 @@ public partial class Shell : Control
         toast.Size = ts; toast.Position = new Vector2((float)Math.Round((Size.X - ts.X) / 2), Size.Y - ts.Y - Ui.Px(60));
     }
 
+    /// The world's mood changed: the background, the theme and the page on screen are made again in its tint.
+    public void Restyle()
+    {
+        if (bg?.Texture is GradientTexture2D g) g.Gradient = new Gradient { Offsets = new[] { 0f, 0.72f }, Colors = new[] { Ui.Glow, Ui.Paper2 } };
+        Theme = Ui.MakeTheme();
+        toast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(10 / 255f, 16 / 255f, 17 / 255f, 0.94f), Ui.Trim, 18, 1, 16, 8));
+        toastLabel.AddThemeColorOverride("font_color", Ui.Ink);
+        if (!Visible) return;
+        switch (Screen) { case "settings": settings(); break; case "title": home(); break; }
+    }
     /// Drops the page on screen (a match is about to cover it).
     public void Clear() { closeModal(false); Ui.Clear(pageHost); Screen = ""; onBack = null; onEnter = null; }
 
@@ -407,7 +417,7 @@ public partial class Shell : Control
         Tap toggle(string id, string label, Func<bool> get, Action<bool> put) => line(id, label, () => get() ? T.settings.on : T.settings.off, get, () => put(!get()));
         var reset = Ui.Confirm("wide", T.settings.reset, T.settings.resetConfirm, () =>
         {
-            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Sfx.SetSound(true); main.ApplyDisplay(); main.Perf.ApplyQuality(); main.Perf.ShowOverlay(false); home();
+            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Sfx.SetSound(true); Mood.Use(profile.settings.mood); Restyle(); main.ApplyDisplay(); main.Perf.ApplyQuality(); main.Perf.ShowOverlay(false); home();
         }, "reset");
         page("settings", 520, false, home, null,
             header(T.settings.title, home),
@@ -434,6 +444,7 @@ public partial class Shell : Control
                     if (set.gfx == "auto") set.gfxAuto = "";
                     main.Perf.ApplyQuality();
                 }),
+                line("set-mood", T.settings.mood, () => T.settings.moodName(set.mood), () => false, () => main.SetMood(Mood.Next(set.mood))),
                 toggle("set-showfps", T.settings.showFps, () => set.showFps, (v) => { set.showFps = v; main.Perf.ShowOverlay(v); }),
                 Ui.Btn(T.settings.restore, "wide", () => { Sfx.tap(); flash(T.settings.restored(store.Restore().Count)); }, "restore"),
                 reset),

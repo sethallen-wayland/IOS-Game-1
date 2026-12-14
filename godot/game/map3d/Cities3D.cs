@@ -57,6 +57,7 @@ public static partial class Cities
             bool free = c.owner == NEUTRAL;
             var team = free ? Hex("#a89c84") : Pal.Team(RACES[s.players[c.owner].race].color);
             Town(k, free ? "free" : s.players[c.owner].race, team, Tier(c.size), new HashSet<string>(c.buildings), c.capital, c.id % 3);
+            if (Mood.Cur.Torches) { Torch(k, V(-0.5f, 0, 0.8f), 1.15f); Torch(k, V(0.5f, 0, 0.8f), 1.15f); if (Tier(c.size) >= 2) { Torch(k, V(-0.88f, 0, 0.1f)); Torch(k, V(0.88f, 0, 0.1f)); } }
             var all = new List<string>(c.wonders ?? new List<string>());
             string? hand = WonderInHand(c);
             for (int n = 0; n < all.Count + (hand != null ? 1 : 0) && n < Slots.Length; n++)
@@ -81,9 +82,24 @@ public static partial class Cities
         m.BoxB(V(0, 0, 0), V(w, h, d), wall);
         m.Gable(V(0, h, 0), w * 1.16f, d * 1.25f, h * 0.85f, roof, wall);
         m.Box(V(0, h * 0.4f, d / 2), V(w * 0.2f, h * 0.8f, 0.012f), Pal.DWood);
-        m.Box(V(w * 0.3f, h * 0.6f, d / 2), V(w * 0.14f, h * 0.3f, 0.012f), Hex("#5b7fa8"));
+        Pane(k, V(w * 0.3f, h * 0.6f, d / 2), V(w * 0.14f, h * 0.3f, 0.012f));
         if (chimney) m.BoxB(V(w * 0.28f, h, -d * 0.2f), V(w * 0.14f, h * 0.95f, w * 0.14f), Pal.StoneD);
     }
+    /// A window: glass by day, lit from inside in a mood that has the lamps on.
+    public static void Pane(Kit k, Vector3 ctr, Vector3 size)
+    {
+        if (Mood.Cur.LitWindows) k.G.Box(ctr, size, Pal.WindowLight); else k.S.Box(ctr, size, Pal.Window);
+    }
+    /// A torch on a post, and the pool of its light on the ground.
+    public static void Torch(Kit k, Vector3 p, float sz = 1)
+    {
+        k.S.Rod(p, p + V(0, 0.3f * sz, 0), 0.016f * sz, Pal.DWood, 4);
+        k.S.Frustum(p + V(0, 0.3f * sz, 0), 0.016f * sz, 0.034f * sz, 0.05f * sz, 5, Pal.Dark, 0, null, 1, 0);
+        k.G.Frustum(p + V(0, 0.35f * sz, 0), 0.036f * sz, 0, 0.13f * sz, 5, Pal.TorchFlame);
+        k.G.Frustum(p + V(0.008f, 0.35f * sz, 0.004f), 0.02f * sz, 0, 0.08f * sz, 4, Pal.Lt(Pal.TorchFlame, 0.45f));
+        k.G.Disc(p + V(0, 0.016f, 0), 0.2f * sz, 8, Pal.TorchPool); k.G.Disc(p + V(0, 0.02f, 0), 0.1f * sz, 8, Pal.Lt(Pal.TorchPool, 0.18f));
+    }
+    public static void Forget() => cache.Clear();
     public static void Banner(Kit k, Vector3 b, Color team, float poleH, float len, float hh, Color? pole = null)
     {
         var m = k.S; m.Rod(b - V(0, 0.1f, 0), b + V(0, poleH, 0), 0.012f, pole ?? Pal.DWood, 4);
@@ -110,7 +126,7 @@ public static partial class Cities
     static void Tree(Kit k, Vector3 p, float sc, Color leaf, int seed)
     {
         var m = k.S;
-        m.Rod(p, p + V(0, 0.3f * sc, 0), 0.035f * sc, 0.025f * sc, Hex("#7a5236"), 5);
+        m.Rod(p, p + V(0, 0.3f * sc, 0), 0.035f * sc, 0.025f * sc, Pal.Trunk, 5);
         m.Blob(p + V(0, 0.46f * sc, 0), V(0.2f, 0.2f, 0.2f) * sc, leaf, 6, 3, 0.16f, seed, Pal.Lt(leaf, 0.14f));
     }
     static void Brazier(Kit k, Vector3 p, float sz, Color? flame = null)
@@ -130,7 +146,7 @@ public static partial class Cities
         "lizardfolk" => new Look { stone = Hex("#d9c08a"), wall = Hex("#cfb47c"), roof2 = Hex("#c9a35a"), ground = Hex("#8fae7a"), yard = Hex("#b9a878") },
         "halflings" => new Look { stone = Hex("#c9b48a"), wall = Hex("#e9dcb8"), roof2 = Hex("#7ab04e"), ground = Hex("#8fc862"), yard = Hex("#a3d06e") },
         "drakkull" => new Look { stone = Hex("#5c545c"), wall = Hex("#6a6068"), roof2 = Hex("#b8402a"), ground = Hex("#8d8790"), yard = Hex("#9a949c") },
-        _ => new Look { stone = Pal.Stone, wall = Pal.Wall, roof2 = Hex("#c8643c"), ground = tier == 0 ? Hex("#b9a276") : Hex("#cdbb94"), yard = Hex("#cdbb94") },
+        _ => new Look { stone = Pal.Stone, wall = Pal.Wall, roof2 = Pal.RoofT, ground = tier == 0 ? Hex("#b9a276") : Hex("#cdbb94"), yard = Hex("#cdbb94") },
     };
 
     static void Town(Kit k, string race, Color team, int tier, HashSet<string> has, bool capital, int variant)

@@ -11,7 +11,7 @@ using static Meridian.Game.Map3D.Hex3;
 namespace Meridian.Game.Map3D;
 
 /// The small things scattered by the hundred, drawn as instances of one mesh each.
-public enum Prop { Conifer, ConiferSnow, Broadleaf, Rock, Tuft, Cactus, Reed, Cloud, Count }
+public enum Prop { Conifer, ConiferSnow, Broadleaf, Rock, Tuft, Cactus, Reed, Cloud, DeadTree, Count }
 public sealed class PropList
 {
     public readonly List<(Transform3D at, Color tint)>[] items = new List<(Transform3D, Color)>[(int)Prop.Count];
@@ -77,13 +77,12 @@ public sealed partial class TileBuilder
         }
     }
 
-    static readonly Color cloudA = Hex("#18262c"), cloudB = Hex("#1c2c33");
     static Color TopColor(Tile t) => t.terrain switch
     {
         "plains" => Pal.Plains, "desert" => Pal.Desert, "tundra" => Pal.Tundra, "mountain" => Pal.Mtn,
         _ => Pal.Grass,
     };
-    static Color HillColor(Tile t) => t.terrain switch { "plains" => Hex("#a8b355"), "desert" => Hex("#d6b874"), "tundra" => Hex("#b9c6cc"), _ => Pal.Hill };
+    static Color HillColor(Tile t) => t.terrain switch { "plains" => Pal.HillPlains, "desert" => Pal.HillDesert, "tundra" => Pal.HillTundra, _ => Pal.Hill };
 
     /// Everything on one tile. (tx, ty) need not be wrapped: the tile is built where those coordinates put it.
     public void Tile(int tx, int ty)
@@ -101,7 +100,7 @@ public sealed partial class TileBuilder
         {
             // the unknown: a dark slab, and cloud banked up where it meets known land
             bool edge = false; foreach (int n in nb) if (c.Known(n)) edge = true;
-            Body(p, CloudY, ((tx + ty) & 1) != 0 ? cloudA : cloudB, Hex("#141f24"), Hex("#10191d"), nbTop, 0.06f);
+            Body(p, CloudY, ((tx + ty) & 1) != 0 ? Pal.UnknownA : Pal.UnknownB, Pal.UnknownSide, Pal.UnknownSoil, nbTop, 0.06f);
             if (edge)
             {
                 pt = p + V(0, CloudY, 0);
@@ -119,9 +118,9 @@ public sealed partial class TileBuilder
             return;
         }
 
-        var t = s.tiles[i];
+        var t = s.tiles[i]; var md = Mood.Cur;
         fog = !c.Seen(i);
-        k.Fog = fog; fogMul = fog ? new Color(0.5f, 0.54f, 0.6f) : Colors.White;
+        k.Fog = fog; fogMul = fog ? md.VeilProps : Colors.White;
         bool veiled = c.Veiled(i);
         float y = TopY(t);
         pt = p + V(0, y, 0);
@@ -137,7 +136,7 @@ public sealed partial class TileBuilder
         if (t.hills && !mountain) top = HillColor(t);
         if (marsh) top = Pal.Marsh;
         Color side = coastal ? Pal.Dk(Pal.Sand, 0.92f) : Pal.Dk(top, 0.8f);
-        Color soil = t.terrain == "desert" ? Hex("#c9a56a") : t.terrain == "tundra" ? Hex("#8d8f96") : mountain ? Pal.RockD : Pal.Soil;
+        Color soil = t.terrain == "desert" ? Pal.SoilDesert : t.terrain == "tundra" ? Pal.SoilTundra : mountain ? Pal.RockD : Pal.Soil;
         Body(p, y, top, side, soil, nbTop);
 
         // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here
@@ -149,6 +148,7 @@ public sealed partial class TileBuilder
         if (t.road) Links(tx, ty, i, false, y, nb, nbTop);
         if (t.river && t.road && city == null) Bridge(tx, ty, i, nb);
 
+        if (city == null && !built && !mountain) Omens(t, i, forest, marsh, coastal);
         if (city == null) Scatter(t, i, built, forest, marsh, mountain);
         if (owner != null && c.v.lens.borders) Border(i, p, y, nb, owner.Value, false);
 
@@ -172,7 +172,7 @@ public sealed partial class TileBuilder
         bool deep = t.terrain == "ocean"; float bed = deep ? -0.62f : -0.36f;
         var bedTop = new float[6]; for (int e = 0; e < 6; e++) bedTop[e] = c.Known(nb[e]) && Wet(s.tiles[nb[e]]) ? (s.tiles[nb[e]].terrain == "ocean" ? -0.62f : -0.36f) : 0;
         Body(p, bed, deep ? Pal.Deep : Pal.Sand, deep ? Pal.Dk(Pal.Deep, 0.85f) : Pal.Dk(Pal.Sand, 0.85f), Pal.SoilD, bedTop);
-        var wc = deep ? new Color(0.16f, 0.5f, 0.8f, 0.84f) : new Color(0.22f, 0.74f, 0.86f, 0.74f);
+        var md = Mood.Cur; var wc = md.Raw(deep ? md.WaterDeep : md.WaterShallow);
         var wp = p + V(0, WaterY, 0); var below = wp - V(0, 1, 0);
         for (int n = 0; n < 6; n++)
         {
@@ -183,8 +183,8 @@ public sealed partial class TileBuilder
             if (!Wet(s.tiles[nb[e]]))
             {
                 // surf along the shore
-                m.Quad(wp + e0 * 0.99f + V(0, 0.008f, 0), wp + e1 * 0.99f + V(0, 0.008f, 0), wp + e1 * 0.9f + V(0, 0.008f, 0), wp + e0 * 0.9f + V(0, 0.008f, 0), Hex("#f2fbff"), below);
-                k.W.Quad(wp + e0 * 0.9f + V(0, 0.006f, 0), wp + e1 * 0.9f + V(0, 0.006f, 0), wp + e1 * 0.78f + V(0, 0.006f, 0), wp + e0 * 0.78f + V(0, 0.006f, 0), new Color(1, 1, 1, 0.35f), below);
+                m.Quad(wp + e0 * 0.99f + V(0, 0.008f, 0), wp + e1 * 0.99f + V(0, 0.008f, 0), wp + e1 * 0.9f + V(0, 0.008f, 0), wp + e0 * 0.9f + V(0, 0.008f, 0), Pal.Surf, below);
+                k.W.Quad(wp + e0 * 0.9f + V(0, 0.006f, 0), wp + e1 * 0.9f + V(0, 0.006f, 0), wp + e1 * 0.78f + V(0, 0.006f, 0), wp + e0 * 0.78f + V(0, 0.006f, 0), md.Raw(md.SurfWash), below);
             }
         }
         // a few ripples, clear of the middle
@@ -192,7 +192,7 @@ public sealed partial class TileBuilder
         {
             var at = wp + V(g.R(-0.7f, 0.7f), 0.006f, g.R(-0.7f, 0.7f)); float l = g.R(0.15f, 0.3f);
             if (at.DistanceTo(wp) < 0.5f) continue;
-            k.W.Quad(at + V(-l, 0, -0.012f), at + V(l, 0, -0.012f), at + V(l, 0, 0.012f), at + V(-l, 0, 0.012f), new Color(1, 1, 1, deep ? 0.3f : 0.45f), below);
+            k.W.Quad(at + V(-l, 0, -0.012f), at + V(l, 0, -0.012f), at + V(l, 0, 0.012f), at + V(-l, 0, 0.012f), md.Raw(new Color(md.Ripple.R, md.Ripple.G, md.Ripple.B, md.Ripple.A * (deep ? 0.3f : 0.45f))), below);
         }
         pt = wp;
         bool built = !veiled && (t.improvement != null || t.quarter != null);
@@ -211,11 +211,11 @@ public sealed partial class TileBuilder
 
     void Scatter(Tile t, int i, bool built, bool forest, bool marsh, bool mountain)
     {
-        var m = k.S;
+        var m = k.S; var md = Mood.Cur;
         if (mountain)
         {
             bool cold = false; foreach (int n in neighbors(s, i)) if (s.tiles[n].terrain == "tundra") cold = true;
-            var bc = cold ? Hex("#8a8f98") : Hex("#8a8272");
+            var bc = cold ? Pal.PeakFootCold : Pal.PeakFoot;
             Peak(pt + V(g.R(-0.1f, 0.1f), -0.02f, -0.12f), 0.72f, g.R(1.35f, 1.8f), true, bc);
             Peak(pt + V(-0.48f, -0.02f, 0.36f), 0.42f, g.R(0.7f, 1.0f), cold || g.F() < 0.4f, bc);
             Peak(pt + V(0.5f, -0.02f, 0.3f), 0.4f, g.R(0.6f, 0.9f), cold, bc);
@@ -248,9 +248,12 @@ public sealed partial class TileBuilder
                 if (near) continue;
                 placed.Add(sp.Value);
                 float f = g.F();
-                if (t.terrain == "tundra") AddProp(Prop.ConiferSnow, sp.Value, g.R(0.6f, 0.9f) * low);
+                // (which trees are dead is drawn from the place, not from the tile's own run of numbers: the wood stands the same in every mood)
+                bool dead = md.DeadTrees > 0 && MB.Hash(i, placed.Count, 61) < md.DeadTrees * (t.terrain == "tundra" ? 0.6f : 1);
+                if (dead) { float sc = t.terrain == "tundra" ? g.R(0.6f, 0.9f) : f < 0.55f ? g.R(0.62f, 0.95f) : g.R(0.55f, 0.75f); g.F(); AddProp(Prop.DeadTree, sp.Value, sc * low * 1.05f); }
+                else if (t.terrain == "tundra") AddProp(Prop.ConiferSnow, sp.Value, g.R(0.6f, 0.9f) * low);
                 else if (f < 0.55f) AddProp(Prop.Conifer, sp.Value, g.R(0.62f, 0.95f) * low, Leaf(0.1f));
-                else AddProp(Prop.Broadleaf, sp.Value, g.R(0.55f, 0.75f) * low, f > 0.93f ? new Color(1.5f, 0.95f, 0.5f) : Leaf(0.14f));
+                else AddProp(Prop.Broadleaf, sp.Value, g.R(0.55f, 0.75f) * low, f > 0.93f ? md.AutumnTint : Leaf(0.14f));
             }
             trees = placed.Count;
         }
@@ -259,12 +262,19 @@ public sealed partial class TileBuilder
             case "grassland":
             case "plains":
             {
-                var tc = marsh ? Hex("#5f8f4a") : t.terrain == "grassland" ? Hex("#6fae45") : Hex("#d9c856");
+                var tc = marsh ? md.TuftMarsh : t.terrain == "grassland" ? md.TuftGrass : md.TuftPlains;
+                // grass that has died, in pale patches
+                bool pale = md.DeadGrassShare > 0 && t.terrain == "grassland" && !marsh && !forest && MB.Hash(i, 3, 71) < md.DeadGrassShare;
+                if (pale)
+                {
+                    var x = new Rng(i, 71); tc = md.DeadGrass;
+                    for (int q = 0; q < 3; q++) { float a = x.R(0, Mathf.Tau), r = x.R(0.25f, 0.6f); m.Disc(pt + V(Mathf.Cos(a) * r, 0.006f + 0.002f * q, Mathf.Sin(a) * r * 0.9f), x.R(0.26f, 0.42f), 7, Pal.DeadGrass.Lerp(Pal.Grass, x.R(0.1f, 0.4f)), x.R(0, 3), x.R(0.6f, 0.9f)); }
+                }
                 for (int q = 0; q < (forest ? 3 : 7); q++) { var sp = Spot(0, 0.86f, 0.03f); if (sp.HasValue) AddProp(Prop.Tuft, sp.Value, g.R(1f, 1.6f), tc); }
                 if (!forest && !marsh && !built && g.F() < 0.42f)
                 {
                     var sp = Spot(0.5f, 0.82f, 0.14f);
-                    if (sp.HasValue) { if (t.terrain == "grassland") AddProp(Prop.Broadleaf, sp.Value, g.R(0.45f, 0.6f), g.F() < 0.2f ? new Color(1.5f, 0.95f, 0.5f) : Leaf(0.14f)); else m.Blob(sp.Value + V(0, 0.05f, 0), V(0.12f, 0.09f, 0.11f), Hex("#a9b84e"), 5, 3, 0.2f, g.I(99)); }
+                    if (sp.HasValue) { if (t.terrain == "grassland") AddProp(pale ? Prop.DeadTree : Prop.Broadleaf, sp.Value, g.R(0.45f, 0.6f), g.F() < 0.2f ? (pale ? Colors.White : md.AutumnTint) : pale ? LeafNone() : Leaf(0.14f)); else m.Blob(sp.Value + V(0, 0.05f, 0), V(0.12f, 0.09f, 0.11f), Pal.Bush, 5, 3, 0.2f, g.I(99)); }
                 }
                 if (g.F() < 0.4f) { var sp = Spot(0.45f, 0.82f, 0.08f); if (sp.HasValue) AddProp(Prop.Rock, sp.Value, g.R(0.06f, 0.11f)); }
                 if (t.terrain == "plains" && !forest && !marsh && !t.hills) for (int q = 0; q < 2; q++) { var sp = Spot(0.3f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(0.3f, 0.03f, 0.2f), Pal.Lt(Pal.Plains, 0.06f), 6, 2, 0.2f, g.I(99), null, true); }
@@ -276,15 +286,15 @@ public sealed partial class TileBuilder
                 for (int q = 0; q < 2; q++)
                 {
                     var sp = Spot(0.45f, 0.82f, 0.1f); if (!sp.HasValue) continue;
-                    if (g.F() < 0.55f) AddProp(Prop.Cactus, sp.Value, g.R(0.8f, 1.2f)); else AddProp(Prop.Rock, sp.Value, g.R(0.1f, 0.17f), new Color(1.35f, 1.05f, 0.75f));
+                    if (g.F() < 0.55f) AddProp(Prop.Cactus, sp.Value, g.R(0.8f, 1.2f)); else AddProp(Prop.Rock, sp.Value, g.R(0.1f, 0.17f), md.DesertRockTint);
                 }
                 break;
             }
             case "tundra":
             {
-                for (int q = 0; q < 3; q++) { var sp = Spot(0.2f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.2f, 0.4f), 0.05f, g.R(0.15f, 0.3f)), Hex("#dde6ec"), 6, 2, 0.2f, g.I(99), null, true); }
-                if (!forest && !built) for (int q = 0; q < 2; q++) { var sp = Spot(0.5f, 0.82f, 0.12f); if (sp.HasValue) { if (g.F() < 0.35f) AddProp(Prop.ConiferSnow, sp.Value, g.R(0.45f, 0.7f)); else AddProp(Prop.Rock, sp.Value, g.R(0.1f, 0.16f), new Color(1.05f, 1.1f, 1.2f)); } }
-                for (int q = 0; q < 4; q++) { var sp = Spot(0, 0.85f, 0.03f); if (sp.HasValue) AddProp(Prop.Tuft, sp.Value, 1.2f, Hex("#a8b08a")); }
+                for (int q = 0; q < 3; q++) { var sp = Spot(0.2f, 0.75f, 0.2f); if (sp.HasValue) m.Blob(sp.Value, V(g.R(0.2f, 0.4f), 0.05f, g.R(0.15f, 0.3f)), Pal.SnowDrift, 6, 2, 0.2f, g.I(99), null, true); }
+                if (!forest && !built) for (int q = 0; q < 2; q++) { var sp = Spot(0.5f, 0.82f, 0.12f); if (sp.HasValue) { if (g.F() < 0.35f) AddProp(Prop.ConiferSnow, sp.Value, g.R(0.45f, 0.7f)); else AddProp(Prop.Rock, sp.Value, g.R(0.1f, 0.16f), md.TundraRockTint); } }
+                for (int q = 0; q < 4; q++) { var sp = Spot(0, 0.85f, 0.03f); if (sp.HasValue) AddProp(Prop.Tuft, sp.Value, 1.2f, md.TuftTundra); }
                 break;
             }
         }
@@ -295,20 +305,24 @@ public sealed partial class TileBuilder
             {
                 var sp = Spot(0.3f, 0.75f, 0.2f); if (!sp.HasValue) continue;
                 float r = g.R(0.2f, 0.34f);
-                m.Disc(sp.Value + V(0, 0.008f, 0), r * 1.2f, 7, Hex("#4f7a4e"), g.R(0, 3), 0.75f);
-                m.Disc(sp.Value + V(0, 0.014f, 0), r, 7, Hex("#3f8fa0"), g.R(0, 3), 0.72f);
-                k.G.Disc(sp.Value + V(r * 0.2f, 0.018f, -r * 0.1f), r * 0.3f, 5, Hex("#6fb4c4"), 0, 0.5f);
+                m.Disc(sp.Value + V(0, 0.008f, 0), r * 1.2f, 7, Pal.MarshRim, g.R(0, 3), 0.75f);
+                m.Disc(sp.Value + V(0, 0.014f, 0), r, 7, Pal.MarshPool, g.R(0, 3), 0.72f);
+                k.G.Disc(sp.Value + V(r * 0.2f, 0.018f, -r * 0.1f), r * 0.3f, 5, Pal.MarshGlint, 0, 0.5f);
                 for (int z = 0; z < 3; z++) AddProp(Prop.Reed, sp.Value + V(g.R(-1, 1) * r, 0, g.R(-1, 1) * r * 0.7f), g.R(0.8f, 1.3f));
             }
         }
     }
-    Color Leaf(float spread) { float f = g.R(-spread, spread); return new Color(1 + f, 1 + f * 0.5f, 1 - f); }
+    Color Leaf(float spread) { float f = g.R(-spread, spread) * Mood.Cur.LeafSpread; return new Color(1 + f, 1 + f * 0.5f, 1 - f); }
+    Color LeafNone() { g.F(); return Colors.White; }
 
     void Peak(Vector3 b, float r, float h, bool snowCap, Color baseCol)
     {
-        var m = k.S;
-        int n = 7; float[] fy = { 0, 0.36f, 0.68f }; float[] fr = { 1, 0.66f, 0.34f };
-        var apexOff = V(g.R(-0.12f, 0.12f) * r, 0, g.R(-0.12f, 0.12f) * r);
+        var m = k.S; var md = Mood.Cur; float jag = md.Jagged;
+        // jagged: taller and narrower toward the top, the summit pushed off to one side
+        h *= 1 + 0.32f * jag;
+        if (snowCap && md.SnowCaps < 1) snowCap = MB.Hash((int)(b.X * 31), (int)(b.Z * 37), 5) < md.SnowCaps;
+        int n = 7; float[] fy = { 0, 0.36f, 0.68f }; float[] fr = { 1, 0.66f - 0.14f * jag, 0.34f - 0.15f * jag };
+        var apexOff = V(g.R(-0.12f, 0.12f) * r, 0, g.R(-0.12f, 0.12f) * r) * (1 + 2.2f * jag);
         var rings = new Vector3[3, n];
         for (int a = 0; a < 3; a++) for (int j = 0; j < n; j++)
         {
@@ -323,6 +337,19 @@ public sealed partial class TileBuilder
             m.Tri(rings[0, j], rings[0, j2], rings[1, j], c0, o); m.Tri(rings[0, j2], rings[1, j2], rings[1, j], c0.Lerp(c1, 0.5f), o);
             m.Tri(rings[1, j], rings[1, j2], rings[2, j], c1, o); m.Tri(rings[1, j2], rings[2, j2], rings[2, j], snowCap && g.F() < 0.45f ? c2 : c1, o);
             m.Tri(rings[2, j], rings[2, j2], apex, c2, o);
+        }
+        if (jag > 0.5f)
+        {
+            // splinters of rock leaning out from the foot
+            var x = new Rng((int)(b.X * 53) + 7, (int)(b.Z * 59));
+            int count = r > 0.6f ? 3 : 1;
+            for (int q = 0; q < count; q++)
+            {
+                float a = x.R(0, Mathf.Tau), d = r * x.R(0.55f, 0.85f), sh = h * x.R(0.35f, 0.6f);
+                var foot = b + V(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+                var tip = foot + V(Mathf.Cos(a) * sh * 0.3f, sh, Mathf.Sin(a) * sh * 0.3f);
+                m.Rod(foot, tip, r * x.R(0.16f, 0.24f), 0, q % 2 == 0 ? c1 : c0.Lerp(c1, 0.5f), 4);
+            }
         }
     }
 
@@ -355,7 +382,7 @@ public sealed partial class TileBuilder
         var m = k.S;
         var sides = LinkSides(tx, ty, nb, river, out bool lone);
         var hub = pt + Hub(i, river);
-        Color bank = Hex("#cfc07a"), water = Pal.River, core = Pal.Lt(Pal.River, 0.25f);
+        Color bank = Pal.RiverBank, water = Pal.River, core = Pal.Lt(Pal.River, 0.25f);
         if (sides.Count == 0)
         {
             if (!lone) return;
@@ -421,7 +448,7 @@ public sealed partial class TileBuilder
         var m = k.S;
         if (river)
         {
-            Ribbon(m, path, t0, t1, 0.52f, 0.008f, Hex("#cfc07a"), tileY);
+            Ribbon(m, path, t0, t1, 0.52f, 0.008f, Pal.RiverBank, tileY);
             Ribbon(m, path, t0, t1, 0.36f, 0.016f, Pal.River, float.NaN);
             Ribbon(m, path, t0, t1, 0.14f, 0.022f, Pal.Lt(Pal.River, 0.25f), float.NaN);
         }
