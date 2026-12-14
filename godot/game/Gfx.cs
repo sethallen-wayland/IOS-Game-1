@@ -85,7 +85,8 @@ public partial class Perf : Node
     readonly Main main;
     public static Perf? I { get; private set; }
 
-    // frame times of the last few seconds, in milliseconds (a ring)
+    // frame times of the last few seconds at full rate, in milliseconds (a ring). Frames drawn while resting are left out: they
+    // are held to the resting rate, and a readout made of them says what the cap is, not what the machine can do
     const int RING = 720;
     readonly float[] ring = new float[RING]; int ringAt, ringN;
     readonly float[] sorted = new float[RING];
@@ -203,7 +204,8 @@ public partial class Perf : Node
         ulong now = Time.GetTicksUsec();
         float ms = lastUsec == 0 ? 0 : (now - lastUsec) / 1000f;
         lastUsec = now;
-        if (ms > 0) { ring[ringAt] = ms; ringAt = (ringAt + 1) % RING; if (ringN < RING) ringN++; }
+        // (the frame that ends a rest is left out too: most of it was spent waiting under the resting cap)
+        if (ms > 0 && !Resting) { ring[ringAt] = ms; ringAt = (ringAt + 1) % RING; if (ringN < RING) ringN++; }
         ApplyViewport();
 
         var match = main.Match;
@@ -297,7 +299,8 @@ public partial class Perf : Node
         if (main.Match is { Alive: true } m) m.toast(T.settings.copied); else if (main.Shell.Visible) main.Shell.flash(T.settings.copied);
     }
 
-    /// Frames a second now (over the last half second), on average, and in the slowest hundredth of the last few seconds.
+    /// Frames a second over the last half second at full rate, on average, and in the slowest hundredth of the last few seconds
+    /// at full rate (time spent resting is not counted).
     public (double now, double mean, double low, double ms) Rates()
     {
         if (ringN == 0) return (0, 0, 0, 0);
@@ -309,6 +312,12 @@ public partial class Perf : Node
         for (int k = 0; k < worst; k++) lowSum += sorted[ringN - 1 - k];
         return (recentN * 1000.0 / Math.Max(0.001, recent), ringN * 1000.0 / Math.Max(0.001, sum), worst * 1000.0 / Math.Max(0.001, lowSum), recent / Math.Max(1, recentN));
     }
+    /// What the program holds of the machine's memory. (The engine's own count is only kept in debug builds: an exported game said 0.)
+    static long ProgramMemory()
+    {
+        try { using var p = System.Diagnostics.Process.GetCurrentProcess(); return p.WorkingSet64; }
+        catch { return (long)OS.GetStaticMemoryUsage(); }
+    }
     readonly StringBuilder sb = new();
     public string Text()
     {
@@ -317,10 +326,10 @@ public partial class Perf : Node
         var L = Gfx.L;
         sb.Clear();
         sb.Append("Meridian ").Append(ProjectSettings.GetSetting("application/config/version").AsString()).Append(" · Godot ").Append(Godot.Engine.GetVersionInfo()["string"].AsString()).Append('\n');
-        sb.Append($"{fps:F0} fps ({ms:F1} ms) · average {mean:F0} · 1% low {low:F0}{(Resting ? " · resting" : "")}\n");
+        sb.Append($"{fps:F0} fps ({ms:F1} ms) · average {mean:F0} · 1% low {low:F0}{(Resting ? $" · resting now at {Godot.Engine.MaxFps} (the rates are from before the rest)" : "")}\n");
         sb.Append($"{RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} objects\n");
         ulong vram = RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed);
-        sb.Append($"Video memory {(vram > 0 ? $"{vram / 1048576.0:F0} MB" : "not reported")} · program memory {OS.GetStaticMemoryUsage() / 1048576.0:F0} MB\n");
+        sb.Append($"Video memory {(vram > 0 ? $"{vram / 1048576.0:F0} MB" : "not reported")} · program memory {ProgramMemory() / 1048576.0:F0} MB · game code {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:F1} ms a frame\n");
         sb.Append($"Window {size.X}×{size.Y}{(win.Mode is Window.ModeEnum.Fullscreen or Window.ModeEnum.ExclusiveFullscreen ? " full screen" : "")} · 3D at {scale * 100:F0}% ({Mathf.RoundToInt(size.X * scale)}×{Mathf.RoundToInt(size.Y * scale)}) · screen {DisplayServer.ScreenGetSize(win.CurrentScreen).X}×{DisplayServer.ScreenGetSize(win.CurrentScreen).Y} at {(DisplayServer.ScreenGetRefreshRate(win.CurrentScreen) is float hz && hz > 0 ? hz.ToString("F0") : "?")} Hz, scale {DisplayServer.ScreenGetScale(win.CurrentScreen):F2}\n");
         sb.Append($"Quality {Describe()} · shadows {(L.Shadows == 0 ? "off" : L.ShadowSize.ToString())} · MSAA {(L.Msaa == Viewport.Msaa.Disabled ? "off" : L.Msaa == Viewport.Msaa.Msaa2X ? "2×" : "4×")} · {(L.Animated ? "moving" : "still")} water · V-Sync {(DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Disabled ? "off" : "on")} · cap {(set.fpsCap is 60 or 120 ? set.fpsCap.ToString() : "off")}\n");
         sb.Append($"{RenderingServer.GetCurrentRenderingMethod()} / {RenderingServer.GetCurrentRenderingDriverName()} · {Api}\n");
