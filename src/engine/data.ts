@@ -1,4 +1,4 @@
-import type { StateKind,
+import type { StateKind, School,
   SpellId,
   BuildingId, Improvement, MapSize, QuarterType, RaceId, Resource, Strategic, TechId, UnitClass, UnitType, YieldKey,
 } from './types';
@@ -14,7 +14,7 @@ export const TECH_LIST: TechDef[] = [
   t('sailing', 'Sailing', 1, [], 'Fishing boats; units may embark'),
   t('runes', 'Runes', 1, [], 'Academy quarter'),
   t('woodcraft', 'Woodcraft', 1, [], 'Lumber camps; clearing forest and marsh'),
-  t('rites', 'Rites', 1, [], 'Sanctum quarter; reveals crystal; crystal wells'),
+  t('rites', 'Rites', 1, [], 'Sanctum quarter; reveals crystal; crystal wells; spell study, tiers 1 and 2'),
   t('bronze', 'Bronze', 2, ['mining'], 'Spearman; Forge quarter; reveals iron'),
   t('archery', 'Archery', 2, ['foraging'], 'Archer'),
   t('masonry', 'Masonry', 2, ['mining'], 'Walls'),
@@ -27,7 +27,7 @@ export const TECH_LIST: TechDef[] = [
   t('engineering', 'Engineering', 3, ['masonry'], 'Catapult; Aqueduct; roads'),
   t('guilds', 'Guilds', 3, ['trade'], 'Bazaar; Workshop'),
   t('scholarship', 'Scholarship', 3, ['runes'], 'Library'),
-  t('enchanting', 'Enchanting', 3, ['rites'], 'Mage; Shrine'),
+  t('enchanting', 'Enchanting', 3, ['rites'], 'Mage; Shrine; tier 3 spells'),
   t('drill', 'Drill', 3, ['bronze'], 'Garrison quarter; Barracks'),
   t('cartography', 'Cartography', 3, ['shipbuilding'], 'Ocean travel; Lighthouse'),
   t('brewing', 'Brewing', 3, ['irrigation'], 'Tavern'),
@@ -40,7 +40,7 @@ export const TECH_LIST: TechDef[] = [
   t('navigation', 'Navigation', 4, ['cartography'], 'Warship'),
   t('theatre', 'Theatre', 4, ['storytelling', 'brewing'], 'Theatre'),
   t('plate', 'Plate', 5, ['steel', 'starmetal'], 'Champion'),
-  t('arcana', 'Arcana', 5, ['academies', 'enchanting'], 'Archmage; Spire'),
+  t('arcana', 'Arcana', 5, ['academies', 'enchanting'], 'Archmage; Spire; tier 4 spells and masteries'),
   t('foundries', 'Foundries', 5, ['steel', 'banking'], 'Foundry'),
   t('greathalls', 'Great Halls', 5, ['theatre'], 'Great hall'),
   t('ballistics', 'Ballistics', 5, ['siegecraft'], 'Stronger city strikes'),
@@ -179,16 +179,109 @@ export const ARTIFACTS: PromoDef[] = [
 ];
 export const ARTIFACT_BY_ID: Record<string, PromoDef> = Object.fromEntries(ARTIFACTS.map((a) => [a.id, a]));
 
-export interface SpellDef { id: SpellId; name: string; tech: TechId; cost: number; target: 'ownUnit' | 'enemyUnit' | 'roamer' | 'ownCity' | 'tile'; desc: string }
+export type SpellTarget = 'ownUnit' | 'enemyUnit' | 'roamer' | 'ownCity' | 'rivalCity' | 'rivalSeen' | 'tile' | 'ownTile' | 'enemyTile' | 'realm';
+export interface SpellDef {
+  id: SpellId; name: string; school: School;
+  /** 1 to 4. The fifth spell of a school is its mastery, studied and cast as tier 4. */
+  tier: number; mastery?: boolean;
+  /** Mana to cast. */
+  cost: number;
+  /** Crystal to cast: 1 at tier 3, 2 at tier 4 and for a mastery. */
+  crystal: number;
+  target: SpellTarget; desc: string;
+  /** Dread added to the world, and taint to the caster, by each cast. */
+  dread?: number;
+  /** Turns before it may be cast again. */
+  cooldown?: number;
+}
+const sp = (id: SpellId, name: string, school: School, tier: number, cost: number, target: SpellTarget, desc: string, extra: Partial<SpellDef> = {}): SpellDef =>
+  ({ id, name, school, tier, cost, crystal: tier === 3 ? 1 : tier === 4 ? 2 : 0, target, desc, ...extra });
+/** Each school's spells in the order they are studied: every spell needs the one before it. */
 export const SPELLS: SpellDef[] = [
-  { id: 'mend', name: 'Mend', tech: 'rites', cost: 15, target: 'ownUnit', desc: 'Heal one of your units by 40' },
-  { id: 'farsight', name: 'Farsight', tech: 'rites', cost: 10, target: 'tile', desc: 'Map everything within 4 tiles of a spot' },
-  { id: 'firebolt', name: 'Firebolt', tech: 'enchanting', cost: 25, target: 'enemyUnit', desc: '30 damage to an enemy unit outside a city' },
-  { id: 'harvest', name: 'Harvest blessing', tech: 'enchanting', cost: 30, target: 'ownCity', desc: '+50% food in a city for 8 turns' },
-  { id: 'haste', name: 'Haste', tech: 'arcana', cost: 20, target: 'ownUnit', desc: '+2 moves for one of your units this turn' },
-  { id: 'banish', name: 'Banish', tech: 'arcana', cost: 35, target: 'roamer', desc: 'Destroy a raider or thrall outright' },
+  sp('mend', 'Mend', 'life', 1, 15, 'ownUnit', 'Heal one of your units by 40'),
+  sp('harvest', 'Harvest blessing', 'life', 2, 30, 'ownCity', '+50% food in a city for 8 turns'),
+  sp('regrowth', 'Regrowth', 'life', 3, 35, 'ownTile', 'Mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns'),
+  sp('sanctuary', 'Sanctuary', 'life', 4, 50, 'ownCity', 'For 8 turns a city cannot lose loyalty and heals your units in and beside it by 20 a turn'),
+  sp('hallow', 'Hallow', 'life', 4, 60, 'realm', 'Dread falls by 10 and your taint by 15', { mastery: true, cooldown: 20 }),
+  sp('firebolt', 'Firebolt', 'flame', 1, 25, 'enemyUnit', '30 damage to an enemy unit outside a city'),
+  sp('haste', 'Haste', 'flame', 2, 20, 'ownUnit', '+2 moves for one of your units this turn'),
+  sp('flamewall', 'Flame wall', 'flame', 3, 35, 'tile', 'A line of 3 tiles burns for 5 turns: enemy soldiers who step onto it take 20'),
+  sp('meteor', 'Meteor', 'flame', 4, 60, 'tile', '40 damage to enemy units on a tile and 15 to those beside it; an enemy city there loses as much from its defences'),
+  sp('warcall', 'Warcall', 'flame', 4, 70, 'realm', 'All your units fight at +5 strength for 3 turns', { mastery: true, cooldown: 10 }),
+  sp('farsight', 'Farsight', 'sight', 1, 10, 'tile', 'Map everything within 4 tiles of a spot'),
+  sp('veil', 'Veil', 'sight', 2, 20, 'tile', 'Your units within 2 tiles of a spot go unseen for 3 turns, except from the next tile'),
+  sp('scry', 'Scry', 'sight', 3, 30, 'rivalSeen', 'Choose a rival city you have found: for 10 turns you see that realm’s stocks, study and opinions'),
+  sp('sway', 'Sway', 'sight', 4, 50, 'rivalCity', 'A rival city in reach loses 15 loyalty', { cooldown: 5 }),
+  sp('foresight', 'Foresight', 'sight', 4, 60, 'realm', 'For 10 turns you see what every rival is building and studying and every hidden unit, and your units defend at +3', { mastery: true, cooldown: 10 }),
+  sp('wither', 'Wither', 'shadow', 1, 15, 'enemyTile', 'Ruin an improvement on an enemy’s land', { dread: 1 }),
+  sp('banish', 'Banish', 'shadow', 2, 35, 'roamer', 'Destroy a raider or thrall outright'),
+  sp('raisethrall', 'Raise thrall', 'shadow', 3, 40, 'tile', 'A thrall rises on open ground and fights for you for 10 turns', { dread: 3 }),
+  sp('blight', 'Blight', 'shadow', 4, 50, 'rivalCity', 'A rival city in reach loses half its food for 6 turns', { dread: 5 }),
+  sp('dominion', 'Dominion', 'shadow', 4, 80, 'tile', 'Up to 3 thralls within 3 tiles of a spot fight for you for 5 turns, then crumble', { mastery: true, dread: 8, cooldown: 15 }),
 ];
 export const SPELL_BY_ID = Object.fromEntries(SPELLS.map((x) => [x.id, x])) as Record<SpellId, SpellDef>;
+export const SCHOOLS: { id: School; name: string; desc: string }[] = [
+  { id: 'life', name: 'Life', desc: 'Healing, harvest and the keeping of what is yours' },
+  { id: 'flame', name: 'Flame', desc: 'Fire and speed for the field of battle' },
+  { id: 'sight', name: 'Sight', desc: 'Seeing far, going unseen, and turning minds' },
+  { id: 'shadow', name: 'Shadow', desc: 'Ruin and thralls, paid for in dread' },
+];
+export const SCHOOL_BY_ID = Object.fromEntries(SCHOOLS.map((x) => [x.id, x])) as Record<School, { id: School; name: string; desc: string }>;
+/** Study needed for a spell, by tier. */
+export const STUDY_COST: Record<number, number> = { 1: 20, 2: 50, 3: 110, 4: 200 };
+/** The technology that opens each tier to study. */
+export const TIER_TECH: Record<number, TechId> = { 1: 'rites', 2: 'rites', 3: 'enchanting', 4: 'arcana' };
+/** The school each race studies at a quarter less. */
+export const AFFINITY: Record<RaceId, School> = {
+  elves: 'life', lizardfolk: 'life', drakkull: 'flame', dwarves: 'flame', orcs: 'flame', humans: 'sight', halflings: 'sight', darkelves: 'shadow',
+};
+export const AFFINITY_CUT = 25;
+/** Magocracy: its spells add half again as much dread. */
+export const MAGOCRACY_DREAD = 1.5;
+
+// ---------- dread ----------
+export const DREAD_MAX = 100;
+/** Dread rises by 1 every this many turns. */
+export const DREAD_EVERY = 4;
+export const DREAD_CAPTURE = 3;
+export const DREAD_RUIN = 2;
+/** Soldiers lost in wars between players for each point of dread. */
+export const DREAD_LOSSES = 3;
+export const DREAD_THRALL = 1;
+export const DREAD_LAIR = 4;
+/** Omens, the Citadel, thralls twice as often, thralls in fury. */
+export const DREAD_AT = [25, 50, 75, 100];
+/** The fury of the thralls lasts until dread falls below this. */
+export const DREAD_FURY_ENDS = 90;
+export const OMEN_STRENGTH = 5;
+export const FURY_STRENGTH = 10;
+/** Thralls count the cities of the most tainted player as this many tiles nearer. */
+export const TAINT_PULL = 6;
+
+// ---------- opinion ----------
+export const OPINION_WAR = -40;
+export const OPINION_BROKE = -60;
+export const OPINION_FAITH = -20;
+export const OPINION_TOOK = -30;
+export const OPINION_SETTLED = -10;
+export const SETTLE_RANGE = 4;
+export const OPINION_TRADE = 5;
+export const OPINION_TRADE_CAP = 20;
+/** Gold for each point of opinion a gift buys. */
+export const GIFT_GOLD_PER = 10;
+export const OPINION_GIFT_CAP = 25;
+export const OPINION_ENEMY = 15;
+export const OPINION_ALLY = -10;
+export const OPINION_SWAY = -10;
+export const OPINION_BLIGHT = -15;
+export const OPINION_FEAR = -25;
+/** A realm is feared when its Fame is this many times the next highest (and at least FEAR_FAME). */
+export const FEAR_LEAD = 1.5;
+export const FEAR_FAME = 80;
+export const PACT_AT = 30;
+export const PACT_TURNS = 30;
+/** Opinion at or above this is friendly; at or below the negative of it, hostile. */
+export const MOOD_AT = 30;
 export const SPELL_RANGE = 4;
 export const CITADEL_FAME = 60;
 export const CITADEL_TAX = 0.1;
@@ -199,7 +292,7 @@ export const GOVERNMENTS: GovernmentDef[] = [
   { id: 'monarchy', name: 'Monarchy', desc: '+3 food, production, gold and culture in the capital', cost: '−1 loyalty a turn in every city more than 8 tiles from the capital' },
   { id: 'republic', name: 'Republic', desc: '+1 gold and +1 lore in every city', cost: 'Soldiers cost 10% more to train; −1 contentment in every city while in a war you declared' },
   { id: 'warhost', name: 'Warhost', desc: 'Soldiers cost 15% less to train; +1 food and +1 production in every city', cost: '−1 lore in every city' },
-  { id: 'magocracy', name: 'Magocracy', desc: '+1 mana and +1 lore in every city, +1 spell cast a turn', cost: '−1 production in every city' },
+  { id: 'magocracy', name: 'Magocracy', desc: '+1 mana and +1 lore in every city, +1 spell cast a turn', cost: '−1 production in every city; your spells add half again as much dread' },
 ];
 /** A changed government brings this many turns of turmoil: no culture or lore, less contentment and loyalty. */
 export const TURMOIL_TURNS = 3;

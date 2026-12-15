@@ -5,6 +5,7 @@ import {
   type Yields,
 } from './data';
 import { cityById, hasGov, hasPolicy, hostile, hasTech, isMilitary, isWater, pushGroup, pushLog, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
+import { leastTainted } from './dread';
 import { dist, idx, neighbors, within } from './grid';
 import { NEUTRAL, type Route, type City, type CityQuarter, type Resource, type State, type Strategic, type Tile, type Unit, type YieldKey } from './types';
 
@@ -25,6 +26,7 @@ export function tileYield(s: State, owner: number, t: Tile): Yields {
   if (t.feature === 'marsh') { y.food = 1; y.production = 0; if (rule === 'amphibious') { y.food += 1; y.production += 1; } }
   if (t.hills) y.production += 1;
   if (t.river) y.gold += 1;
+  if ((t.regrown ?? 0) >= s.turn) y.food += 1;
   if (t.improvement && !t.pillaged) {
     const imp = IMPROVEMENTS[t.improvement].yields;
     for (const k in imp) y[k as YieldKey] += imp[k as YieldKey]!;
@@ -193,6 +195,8 @@ export function contentment(s: State, pid: number): Map<number, Content> {
   const out = new Map<number, Content>();
   const cities = s.cities.filter((c) => c.owner === pid);
   const race = raceOf(s, pid);
+  // once the Citadel stands, the least tainted realm is the calmer for it
+  const untainted = s.dark.city !== undefined && leastTainted(s, pid);
   for (const c of cities) {
     const need = Math.floor(Math.max(0, c.size - 2) / 2);
     const lines: [string, number][] = [];
@@ -202,6 +206,7 @@ export function contentment(s: State, pid: number): Map<number, Content> {
     }
     if (hasGov(s, pid, 'republic') && s.wars.some((w) => w.a === pid)) lines.push(['Republic: a war you declared', -1]);
     if (inTurmoil(s, pid)) lines.push(['Turmoil', -TURMOIL_CONTENT]);
+    if (untainted) lines.push(['Untainted by dread', 1]);
     const supply = lines.reduce((n, l) => n + l[1], 0);
     out.set(c.id, { need, supply, balance: supply - need, lines });
   }
@@ -355,6 +360,7 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
   for (const k of Object.keys(total) as YieldKey[]) {
     let v = lines[k].reduce((n, l) => n + l[1], 0);
     if (k === 'food' && (c.blessedUntil ?? 0) >= s.turn) { const extra = Math.floor(v * 0.5); add('food', 'Harvest blessing', extra); v += extra; }
+    if (k === 'food' && (c.blightedUntil ?? 0) >= s.turn) { const lost = Math.floor(v * 0.5); add('food', 'Blight', -lost); v -= lost; }
     if (k === 'lore' && hasTech(s, c.owner, 'loreofages')) { const extra = Math.floor(v * 0.1); add('lore', 'Lore of Ages', extra); v += extra; }
     if (turmoil && (k === 'lore' || k === 'culture')) { add(k, 'Turmoil', -v); v = 0; }
     total[k] = Math.max(0, Math.floor((v * (100 + percent)) / 100));
@@ -384,7 +390,7 @@ export function nextClaim(s: State, c: City): number {
 export interface Upkeep { gold: number; mana: number }
 export function upkeep(s: State, pid: number): Upkeep {
   let gold = 0, mana = 0;
-  for (const u of s.units) if (u.owner === pid) { const d = unitDef(s, u); gold += d.upkeep; mana += d.manaUpkeep ?? 0; }
+  for (const u of s.units) if (u.owner === pid && u.bound === undefined) { const d = unitDef(s, u); gold += d.upkeep; mana += d.manaUpkeep ?? 0; }
   const race = raceOf(s, pid);
   for (const c of s.cities) if (c.owner === pid) for (const id of c.buildings) gold += buildingDefFor(race, id).upkeep;
   if (ruleOf(s, pid) === 'manaUpkeep') { mana += Math.ceil(gold / 2); gold = 0; }
@@ -426,7 +432,7 @@ export function stockDraw(s: State, pid: number): Record<Strategic, number> {
   const out: Record<Strategic, number> = { horses: 0, iron: 0, starmetal: 0, crystal: 0 };
   if (pid === NEUTRAL) return out;
   for (const u of s.units) {
-    if (u.owner !== pid) continue;
+    if (u.owner !== pid || u.bound !== undefined) continue;
     const needs = unitDef(s, u).needs;
     if (needs) for (const k in needs) if (needs[k as Strategic]! > 0) out[k as Strategic]++;
   }
@@ -444,7 +450,7 @@ export function refreshSupply(s: State, pid: number): void {
     const now = p.short.includes(k);
     if (now === was.includes(k)) continue;
     const name = RESOURCE_NAME[k];
-    const units = s.units.filter((u) => u.owner === pid && (unitDef(s, u).needs?.[k] ?? 0) > 0);
+    const units = s.units.filter((u) => u.owner === pid && u.bound === undefined && (unitDef(s, u).needs?.[k] ?? 0) > 0);
     const works = k === 'iron' ? s.cities.filter((c) => c.owner === pid && c.buildings.includes('foundry') && activeQuarter(c, 'forge')) : [];
     const fname = buildingDefFor(p.race, 'foundry').name;
     if (now) {
@@ -462,8 +468,8 @@ export function stockTurnsLeft(stock: number, inc: number, draw: number): number
   return loss > 0 ? (stock * SUPPLY_EVERY) / loss : Infinity;
 }
 /** The resources a unit needs that its realm has run out of. Such a unit fights at three quarters strength and does not heal. */
-export function unitShort(s: State, u: { owner: number; type: Unit['type'] }): Strategic[] {
-  if (u.owner === NEUTRAL) return [];
+export function unitShort(s: State, u: { owner: number; type: Unit['type']; bound?: number }): Strategic[] {
+  if (u.owner === NEUTRAL || u.bound !== undefined) return [];
   const short = s.players[u.owner].short;
   if (!short.length) return [];
   const needs = unitDefFor(s.players[u.owner].race, u.type).needs;

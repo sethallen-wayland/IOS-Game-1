@@ -1,6 +1,8 @@
 import { captureCity, checkEliminated, removeUnit } from './city';
 import { hostile, isCivilian, levelEarned, pushCounted, pushLog, unitDef } from './core';
-import { cityAttacked, roamerSlain } from './realm';
+import { cityAttacked } from './realm';
+import { unitSlain } from './dread';
+import { FLAMEWALL_DAMAGE } from './magic';
 import { PROMOS, type UnitDef } from './data';
 import { idx } from './grid';
 import { embarksOn, markExplored, previewAttack, previewCityAttack, unitSight } from './rules';
@@ -27,6 +29,21 @@ export function enter(s: State, u: Unit, i: number): void {
   u.x = i % s.w; u.y = Math.floor(i / s.w);
   u.embarked = embarksOn(s, u, unitDef(s, u), s.tiles[i]);
   if (u.owner !== NEUTRAL) markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
+  // a Flame wall burns enemy soldiers who step onto it
+  if (!isCivilian(u)) {
+    const f = s.fires.find((k) => k.until >= s.turn && k.tiles.includes(i) && hostile(s, k.owner, u.owner));
+    if (f) {
+      u.hp -= FLAMEWALL_DAMAGE;
+      fought(s, f.owner, u.owner);
+      if (u.hp <= 0) {
+        removeUnit(s, u); unitSlain(s, u, f.owner);
+        if (u.owner !== NEUTRAL) pushLog(s, `${unitDef(s, u).name} was lost to a wall of flame`, u.x, u.y, u.owner);
+        checkEliminated(s, u.owner);
+        return;
+      }
+      if (u.owner !== NEUTRAL) pushLog(s, `${unitDef(s, u).name} was burned by a wall of flame`, u.x, u.y, u.owner);
+    }
+  }
   for (const o of s.units.slice()) {
     if (o !== u && o.x === u.x && o.y === u.y && hostile(s, o.owner, u.owner) && isCivilian(o) && !isCivilian(u)) {
       const old = o.owner;
@@ -47,14 +64,14 @@ export function fightUnit(s: State, u: Unit, t: Unit): void {
   if (t.hp <= 0) {
     removeUnit(s, t);
     gainXp(s, u, 10);
-    if (t.roams) roamerSlain(s, u.owner, t.x, t.y);
+    unitSlain(s, t, u.owner);
     if (ud.killHeal) u.hp = Math.min(100, u.hp + ud.killHeal);
     if (!pv.ranged) { u.moved = true; enter(s, u, ti); }
     checkEliminated(s, t.owner);
   } else {
     gainXp(s, u, 5); gainXp(s, t, 3);
     u.hp -= pv.toAttacker;
-    if (u.hp <= 0) { removeUnit(s, u); gainXp(s, t, 5); }
+    if (u.hp <= 0) { removeUnit(s, u); unitSlain(s, u, t.owner); gainXp(s, t, 5); }
   }
 }
 /** A unit attacks a city. The caller has checked that the attack is legal. */
@@ -67,7 +84,7 @@ export function fightCity(s: State, u: Unit, c: City): void {
   c.hp = Math.max(0, c.hp - pv.toDefender);
   gainXp(s, u, 5);
   u.hp -= pv.toAttacker;
-  if (u.hp <= 0) { removeUnit(s, u); return; }
+  if (u.hp <= 0) { removeUnit(s, u); unitSlain(s, u, c.owner); return; }
   if (pv.ranged || c.hp > 0) return;
   u.moved = true;
   gainXp(s, u, 10);

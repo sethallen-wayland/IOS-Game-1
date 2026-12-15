@@ -8,12 +8,14 @@ import {
 } from './city';
 import { enter, fightCity, fightUnit, fought, gainXp } from './combat';
 import { tilePrice } from './economy';
-import { castBlock, castSpell } from './world';
+import { castBlock, castSpell, studyBlock } from './magic';
+import { unitSlain } from './dread';
+import { answerPact, giftGold, giftGoldBlock, offerPact, pactBlock, pactOfferFrom, remember } from './opinion';
 import {
-  roamerSlain, setGovernment, adoptBlock, answerDeal, dealBlock, proposeTrade, tradeBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
+  setGovernment, adoptBlock, answerDeal, dealBlock, proposeTrade, tradeBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
 } from './realm';
-import { POLICY_BY_ID, policyCost, policyOpposite } from './data';
-import { dist, idx, neighbors } from './grid';
+import { OPINION_SETTLED, POLICY_BY_ID, RACES, SETTLE_RANGE, policyCost, policyOpposite } from './data';
+import { dist, idx, neighbors, within } from './grid';
 import {
   attackBlock, cityAttackBlock, embarksOn, markExplored, previewAttack, previewCityAttack, previewStrike, reachable, strikeBlock, unitSight,
 } from './rules';
@@ -221,6 +223,13 @@ export function canDo(s: State, a: Action): string | null {
     case 'peace': return peaceBlock(s, s.current, a.player);
     case 'answer': return offerFrom(s, a.player, s.current) && s.players[a.player]?.alive && atWar(s, a.player, s.current) ? null : 'No offer from them';
     case 'gift': return giftBlock(s, s.current, cityById(s, a.city));
+    case 'study': {
+      const why = studyBlock(s, s.current, a.spell);
+      return why ?? (p.study === a.spell ? 'Already being studied' : null);
+    }
+    case 'giftGold': return giftGoldBlock(s, s.current, a.player, a.gold);
+    case 'pact': return pactBlock(s, s.current, a.player);
+    case 'pactAnswer': return Number.isInteger(a.player) && s.players[a.player]?.alive && pactOfferFrom(s, a.player, s.current) && !atWar(s, a.player, s.current) ? null : 'No offer from them';
     case 'adopt': return adoptBlock(s, s.current, a.policy);
     case 'govern': return governBlock(s, s.current, a.government);
     case 'route': return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
@@ -253,7 +262,7 @@ export function applyAction(s: State, a: Action): State {
       c.struck = true;
       fought(s, c.owner, t.owner);
       t.hp -= pv.toDefender;
-      if (t.hp <= 0) { removeUnit(s, t); if (t.roams) roamerSlain(s, c.owner, t.x, t.y); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
+      if (t.hp <= 0) { removeUnit(s, t); unitSlain(s, t, c.owner); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
       break;
     }
     case 'found': {
@@ -261,6 +270,13 @@ export function applyAction(s: State, a: Action): State {
       removeUnit(s, u);
       const c = foundCity(s, u.owner, u.x, u.y);
       pushLog(s, `${c.name} founded`, c.x, c.y, u.owner);
+      // a city raised within 4 tiles of another realm's land is not forgotten
+      const near = new Set<number>();
+      for (const i of within(s, c.x, c.y, SETTLE_RANGE)) { const o = tileOwner(s, s.tiles[i]); if (o !== undefined && o !== NEUTRAL && o !== u.owner) near.add(o); }
+      for (const o of [...near].sort((x, y) => x - y)) {
+        remember(s, o, u.owner, 'settled', OPINION_SETTLED);
+        pushLog(s, `The ${RACES[s.players[u.owner].race].name} have founded ${c.name} close to your border`, c.x, c.y, o);
+      }
       break;
     }
     case 'work': {
@@ -362,6 +378,10 @@ export function applyAction(s: State, a: Action): State {
       }
       break;
     case 'gift': gift(s, s.current, cityById(s, a.city)!); break;
+    case 'study': p.study = a.spell; break;
+    case 'giftGold': giftGold(s, s.current, a.player, a.gold); break;
+    case 'pact': offerPact(s, s.current, a.player); break;
+    case 'pactAnswer': answerPact(s, a.player, s.current, a.accept); break;
     case 'adopt':
       p.culture -= policyCost(p.policies.length);
       p.policies.push(a.policy);

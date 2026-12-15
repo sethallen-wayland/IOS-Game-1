@@ -1,4 +1,6 @@
-import { EMBARKED_STRENGTH, HERO_LEVEL_STRENGTH, ILL_SUPPLIED, type UnitDef } from './data';
+import { EMBARKED_STRENGTH, FURY_STRENGTH, HERO_LEVEL_STRENGTH, ILL_SUPPLIED, OMEN_STRENGTH, type UnitDef } from './data';
+import { omens, thrallFury } from './dread';
+import { FORESIGHT_DEFENCE, WARCALL_STRENGTH } from './magic';
 import { garrisonStrength, illSupplied } from './economy';
 import { levelEarned } from './core';
 import {
@@ -132,8 +134,10 @@ export function canSeeUnit(s: State, pid: number, u: Unit): boolean {
   if (u.owner === pid) return true;
   const i = idx(s, u.x, u.y);
   if (!tileVisibleTo(s, pid, i)) return false;
+  // Foresight sees through every veil and hiding place
+  if (pid !== NEUTRAL && (s.players[pid].foresightUntil ?? 0) >= s.turn) return true;
   const d = unitDef(s, u);
-  if (d.hidden === 'always' || (d.hidden === 'forest' && s.tiles[i].feature === 'forest')) return presenceNear(s, pid, i, 1);
+  if ((u.veiled ?? 0) >= s.turn || d.hidden === 'always' || (d.hidden === 'forest' && s.tiles[i].feature === 'forest')) return presenceNear(s, pid, i, 1);
   return true;
 }
 /** Halfling cities, quarters and improvements are seen only from within 2 tiles. */
@@ -162,6 +166,10 @@ export const isRangedAttacker = (d: UnitDef) => d.ranged > 0;
 
 /** A hero's own level, and a Warlord standing beside a soldier. */
 function heroLines(s: State, u: Unit, d: UnitDef, push: (label: string, n: number) => void): void {
+  // dread: raiders under dark omens, thralls in fury; and a realm's Warcall
+  if (u.roams === 'raider' && omens(s)) push('Dark omens', OMEN_STRENGTH);
+  if (u.roams === 'thrall' && thrallFury(s)) push('Fury of dread', FURY_STRENGTH);
+  if (u.owner !== NEUTRAL && (s.players[u.owner].warcallUntil ?? 0) >= s.turn) push('Warcall', WARCALL_STRENGTH);
   if (d.hero) push('Hero level', HERO_LEVEL_STRENGTH * levelEarned(u));
   let aura = 0;
   for (const o of s.units) if (o !== u && o.owner === u.owner && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.max(aura, unitDef(s, o).aura ?? 0);
@@ -201,6 +209,7 @@ function defenceLines(s: State, d: Unit, dd: UnitDef, a: { def?: UnitDef; fromI?
   if (a.def?.cls !== 'arcane' && (t.feature || t.hills)) push('Rough ground', 3);
   if (!a.ranged && a.fromI !== undefined && t.river && !s.tiles[a.fromI].river) push('Behind a river', 5);
   push('Fortified', d.fortified * 3);
+  if (d.owner !== NEUTRAL && (s.players[d.owner].foresightUntil ?? 0) >= s.turn) push('Foresight', FORESIGHT_DEFENCE);
   push('Promotions', promoSum(d, 'defend') + (a.ranged ? promoSum(d, 'vsRanged') : 0));
   if (dd.defendBonus) push(dd.name, dd.defendBonus);
   if (dd.forestBonus && t.feature === 'forest') push('In forest', dd.forestBonus);

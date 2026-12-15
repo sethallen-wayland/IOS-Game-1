@@ -2,7 +2,7 @@
 import { makeUnit } from './city';
 import { age, atWar, cityById, hasPolicy, hasTech, hasWonder, pushLog, tileOwner } from './core';
 import {
-  ALLY_AT, FRIEND_AT, GIFT_INFLUENCE, GOVERNMENT_AGE, GOVERNMENT_BY_ID, GOVERNMENT_COOLDOWN, PEACE_AFTER, POLICIES, POLICY_BY_ID, RACES,
+  ALLY_AT, FRIEND_AT, GIFT_INFLUENCE, OPINION_ALLY, OPINION_BROKE, OPINION_FAITH, OPINION_TRADE, OPINION_WAR, GOVERNMENT_AGE, GOVERNMENT_BY_ID, GOVERNMENT_COOLDOWN, PEACE_AFTER, POLICIES, POLICY_BY_ID, RACES,
   ROUTE_RANGE, ROUTE_TURNS, RESOURCE_NAME, STOCK_CAP, STRATEGICS, STATE_KINDS, TRUCE_TURNS, TURMOIL_TURNS, giftCost, policyCost, policyOpposite,
 } from './data';
 import { activeQuarter, armyStrength, refreshSupply, standing } from './economy';
@@ -10,6 +10,8 @@ import { dist, idx } from './grid';
 import { randInt } from './rng';
 import { NEUTRAL, type Bundle, type City, type Deal, type Good, type State, type StateKind, type Unit, type UnitType } from './types';
 import { freeTileNear } from './world';
+import { opinion, opinionRound, pactOf, remember } from './opinion';
+import { crystalNews } from './magic';
 
 const raceName = (s: State, pid: number) => RACES[s.players[pid].race].name;
 
@@ -35,12 +37,20 @@ export function declareBlock(s: State, a: number, b: number): string | null {
   return t ? `A truce holds until turn ${t}` : null;
 }
 export function declareWar(s: State, a: number, b: number): void {
+  // war on a realm you have a pact with breaks it: they will not forget, and everyone who knows you thinks less of you
+  const pact = pactOf(s, a, b);
+  const broke = !!pact && pact.until > s.turn;
+  if (pact) s.pacts = s.pacts.filter((x) => x !== pact);
+  s.pactOffers = s.pactOffers.filter((o) => !((o.from === a && o.to === b) || (o.from === b && o.to === a)));
+  if (broke) for (const o of s.players) if (o.id !== a && o.id !== b && hasMet(s, o.id, a)) remember(s, o.id, a, 'faith', OPINION_FAITH);
+  remember(s, b, a, 'war', OPINION_WAR);
+  if (broke) remember(s, b, a, 'broke', OPINION_BROKE);
   s.wars.push({ a, b, since: s.turn });
   s.offers = s.offers.filter((o) => !((o.from === a && o.to === b) || (o.from === b && o.to === a)));
   if (s.deals) s.deals = s.deals.filter((d) => !((d.from === a && d.to === b) || (d.from === b && d.to === a)));
   pruneRoutes(s);
-  pushLog(s, `You declared war on the ${raceName(s, b)}`, undefined, undefined, a);
-  pushLog(s, `The ${raceName(s, a)} have declared war on you`, undefined, undefined, b, true);
+  pushLog(s, broke ? `You broke your pact with the ${raceName(s, b)} and declared war: every realm that knows you thinks less of you` : `You declared war on the ${raceName(s, b)}`, undefined, undefined, a);
+  pushLog(s, broke ? `The ${raceName(s, a)} have broken their pact with you and declared war` : `The ${raceName(s, a)} have declared war on you`, undefined, undefined, b, true);
 }
 export function peaceBlock(s: State, a: number, b: number): string | null {
   const why = rival(s, a, b); if (why) return why;
@@ -57,6 +67,8 @@ export function wouldAccept(s: State, from: number, to: number): boolean {
   if (!w) return false;
   const len = s.turn - w.since;
   if (len >= 20) return true;
+  // a realm that thinks well of the one who asks comes to terms sooner
+  if (opinion(s, to, from) > 20) return len >= 12 || armyStrength(s, to) < 1.5 * armyStrength(s, from);
   return len >= 8 && armyStrength(s, to) < 1.25 * armyStrength(s, from);
 }
 export function makePeace(s: State, a: number, b: number): void {
@@ -104,7 +116,11 @@ export function addInfluence(s: State, c: City, pid: number, n: number): void {
   const was = c.state.ally;
   c.state.influence[pid] = Math.max(0, Math.min(120, (c.state.influence[pid] ?? 0) + n));
   settleAlly(c);
-  if (was !== undefined && was !== pid && c.state.ally !== was && s.players[was].alive) pushLog(s, `${c.name} no longer counts you as its ally`, c.x, c.y, was);
+  if (was !== undefined && was !== pid && c.state.ally !== was && s.players[was].alive) {
+    pushLog(s, `${c.name} no longer counts you as its ally`, c.x, c.y, was);
+    // the realm that was its ally resents whoever won it away
+    if (c.state.ally === pid) remember(s, was, pid, 'ally', OPINION_ALLY);
+  }
   const after = standing(s, c, pid);
   if (after !== before && after !== 'none') pushLog(s, `${c.name} now counts you as ${after === 'ally' ? 'its ally' : 'a friend'}: ${STATE_KINDS[c.state.kind][after]}`, c.x, c.y, pid);
 }
@@ -221,8 +237,10 @@ export function pruneRoutes(s: State, expire = false): void {
 export const TRADE_LOT = 5;
 /** What one of each good is worth in gold before need is weighed. */
 export const GOOD_VALUE: Record<Good, number> = { gold: 1, horses: 8, iron: 8, starmetal: 14, crystal: 10 };
-/** Crystal is stocked but nothing draws on it yet, so computer players neither buy nor sell it. */
-export const aiDealsIn = (k: Good) => k !== 'crystal';
+/** The goods computer players buy and sell: all of them, now that the higher spells draw on crystal. */
+export const aiDealsIn = (_k: Good) => true;
+/** Below this opinion a computer player will not trade. */
+export const TRADE_OPINION = -20;
 /** Without a trade route between two realms, a computer player wants this much more for the trouble. */
 export const NO_ROUTE_MARKUP = 1.25;
 const goodName = (b: Bundle) => (b.kind === 'gold' ? `${b.n} gold` : `${b.n} ${RESOURCE_NAME[b.kind].toLowerCase()}`);
@@ -256,12 +274,14 @@ export function goodsBlock(s: State, a: number, b: number, give: Bundle, get: Bu
 /** Whether computer player `b` would take what `a` proposes. */
 export function wouldTrade(s: State, a: number, b: number, give: Bundle, get: Bundle): boolean {
   if (!aiDealsIn(give.kind) || !aiDealsIn(get.kind)) return false;
+  if (opinion(s, b, a) < TRADE_OPINION) return false;
   return goodWorth(s, b, give, true) >= goodWorth(s, b, get, false) * (tradeLinked(s, a, b) ? 1 : NO_ROUTE_MARKUP);
 }
 export function tradeBlock(s: State, a: number, b: number, give: Bundle, get: Bundle): string | null {
   const why = goodsBlock(s, a, b, give, get);
   if (why) return why;
   if (!s.players[b].ai) return (s.deals ?? []).some((d) => d.from === a && d.to === b) ? 'They have your offer already' : null;
+  if (opinion(s, b, a) < TRADE_OPINION) return 'They will not trade: they think too little of you';
   return wouldTrade(s, a, b, give, get) ? null : 'They decline those terms';
 }
 function strike(s: State, a: number, b: number, give: Bundle, get: Bundle): void {
@@ -269,8 +289,11 @@ function strike(s: State, a: number, b: number, give: Bundle, get: Bundle): void
     if (x.kind === 'gold') { s.players[from].gold -= x.n; s.players[to].gold += x.n; }
     else { s.players[from].stock[x.kind] -= x.n; s.players[to].stock[x.kind] += x.n; }
   };
+  const ca = s.players[a].stock.crystal, cb = s.players[b].stock.crystal;
   move(a, b, give); move(b, a, get);
   refreshSupply(s, a); refreshSupply(s, b);
+  crystalNews(s, a, ca); crystalNews(s, b, cb);
+  remember(s, a, b, 'trade', OPINION_TRADE); remember(s, b, a, 'trade', OPINION_TRADE);
   pushLog(s, `Trade with the ${raceName(s, b)}: gave ${goodName(give)}, received ${goodName(get)}`, undefined, undefined, a);
   pushLog(s, `Trade with the ${raceName(s, a)}: gave ${goodName(get)}, received ${goodName(give)}`, undefined, undefined, b);
 }
@@ -313,6 +336,7 @@ export function realmRound(s: State): void {
   s.offers = s.offers.filter((o) => o.turn >= s.turn - 8 && s.players[o.from].alive && s.players[o.to].alive);
   if (s.deals) s.deals = s.deals.filter((d) => d.turn >= s.turn - 1 && s.players[d.from].alive && s.players[d.to].alive && !atWar(s, d.from, d.to));
   pruneRoutes(s, true);
+  opinionRound(s);
   for (const c of cityStates(s)) {
     const st = c.state!;
     for (const p of s.players) {

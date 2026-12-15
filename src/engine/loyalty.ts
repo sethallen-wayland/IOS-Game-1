@@ -69,11 +69,14 @@ export function loyaltyLines(s: State, c: City, cache: LoyaltyCache = loyaltyCac
     pressure[o.owner] = (pressure[o.owner] ?? 0) + n;
   }
   if (inTurmoil(s, pid)) add('Turmoil', -TURMOIL_LOYALTY);
+  // a Sanctuary lets nothing wear loyalty down
+  { const total = lines.reduce((n, l) => n + l[1], 0); if (total < 0 && (c.sanctuaryUntil ?? 0) >= s.turn) add('Sanctuary', -total); }
   return { total: lines.reduce((n, l) => n + l[1], 0), lines, pressure };
 }
 
 /** Changes a city's loyalty, keeping it between 0 and 100. Spells that sway a city call this. */
-export function addLoyalty(_s: State, c: City, n: number): void {
+export function addLoyalty(s: State, c: City, n: number): void {
+  if (n < 0 && (c.sanctuaryUntil ?? 0) >= s.turn) return;
   c.loyalty = Math.max(0, Math.min(LOYALTY_MAX, c.loyalty + n));
 }
 

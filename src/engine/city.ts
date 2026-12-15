@@ -1,5 +1,5 @@
 import {
-  BUILDER_CHARGES, BUILDINGS, GREAT_WORK, LOYALTY_CAPTURED, LOYALTY_MAX, REPUBLIC_SOLDIER_COST, TECH_LIST, RACES, WONDER_BY_ID, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
+  BUILDER_CHARGES, BUILDINGS, DREAD_CAPTURE, OPINION_TOOK, GREAT_WORK, LOYALTY_CAPTURED, LOYALTY_MAX, REPUBLIC_SOLDIER_COST, TECH_LIST, RACES, WONDER_BY_ID, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
 } from './data';
 import {
   cityById, cityMaxHp, cityName, hasGov, hasPolicy, hasTech, wonderCity, isCivilian, isOpenLand, isWater, pushLog, raceOf, resourceVisible, ruleOf,
@@ -10,6 +10,8 @@ import { rand } from './rng';
 import { embarksOn, markExplored } from './rules';
 import { pruneRoutes, settleAlly } from './realm';
 import { arrive, hasHero, heroCount, heroFalls, heroLimit } from './world';
+import { addDread, unitSlain } from './dread';
+import { remember } from './opinion';
 import { NEUTRAL, type City, type QuarterType, type QueueItem, type State, type Strategic, type Unit, type UnitType } from './types';
 
 export const itemKey = (item: QueueItem) => `${item.kind}:${item.id}`;
@@ -336,7 +338,7 @@ const raceLabel = (r: string) => ({ elves: 'Wood Elves', dwarves: 'Dwarves', orc
 
 export function captureCity(s: State, c: City, by: Unit): void {
   const old = c.owner;
-  for (const u of s.units.filter((x) => x.x === c.x && x.y === c.y)) removeUnit(s, u);
+  for (const u of s.units.filter((x) => x.x === c.x && x.y === c.y)) { removeUnit(s, u); unitSlain(s, u, by.owner); }
   if (c.state) { delete c.state; for (const o of s.cities) if (o.state) { o.state.influence[by.owner] = Math.max(0, o.state.influence[by.owner] - 15); settleAlly(o); } }
   c.owner = by.owner;
   c.capital = false;
@@ -356,5 +358,9 @@ export function captureCity(s: State, c: City, by: Unit): void {
   pushLog(s, `${c.name} was captured`, c.x, c.y, by.owner);
   if (old !== NEUTRAL && by.owner !== old) pushLog(s, `${c.name} has fallen to ${by.owner === NEUTRAL ? 'raiders' : `the ${RACES[s.players[by.owner].race].name}`}`, c.x, c.y, old, true);
   pruneRoutes(s);
+  // a city taken by force feeds the dread, and its old owner will not forget
+  addDread(s, DREAD_CAPTURE, by.owner);
+  if (old !== NEUTRAL && by.owner !== old) remember(s, old, by.owner, 'took', OPINION_TOOK);
+  delete c.sanctuaryUntil;
   if (old !== NEUTRAL) { ensureCapital(s, old); checkEliminated(s, old); }
 }

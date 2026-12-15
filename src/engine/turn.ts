@@ -1,9 +1,10 @@
 import { policyCost, EMBARKED_MOVE, RESOURCE_NAME, STOCK_CAP, STRATEGICS, SUPPLY_EVERY, TECH_COST, TECHS, TURN_CAP } from './data';
-import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushGroup, pushLog, tileOwner, unitDef } from './core';
+import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushCounted, pushGroup, pushLog, tileOwner, unitDef } from './core';
 import { checkEliminated, produce, removeUnit } from './city';
 import { neutralRound, returnHeroes } from './world';
 import { policiesLeft, realmRound } from './realm';
 import { loyaltyRound } from './loyalty';
+import { crystalNews, SANCTUARY_HEAL, studyRound } from './magic';
 import {
   armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, illSupplied, nextClaim, refreshSupply, stockDraw, stockIncome, stockTurnsLeft, upkeep,
 } from './economy';
@@ -78,9 +79,16 @@ export function landTaken(s: State, c: City, tiles: number[]): void {
 export function startTurn(s: State, pid: number): void {
   const p = s.players[pid];
   if (p.turmoilUntil !== undefined && s.turn > p.turmoilUntil) { delete p.turmoilUntil; pushLog(s, 'The turmoil has passed: your government stands', undefined, undefined, pid); }
+  // thralls bound by a spell crumble when their time is up
+  for (const u of s.units.filter((k) => k.owner === pid && k.bound !== undefined && s.turn > k.bound)) {
+    removeUnit(s, u, true);
+    pushCounted(s, pid, /^A thrall bound to you has crumbled$|thralls bound to you have crumbled$/, 'A thrall bound to you has crumbled', (k) => `${k} thralls bound to you have crumbled`, u.x, u.y);
+  }
+  const havens = s.cities.filter((c) => c.owner === pid && (c.sanctuaryUntil ?? 0) >= s.turn);
   // units rest, then get their moves back
   for (const u of s.units) {
     if (u.owner !== pid) continue;
+    if (u.veiled !== undefined && u.veiled < s.turn) delete u.veiled;
     const d = unitDef(s, u);
     const t = s.tiles[idx(s, u.x, u.y)];
     if (!u.moved && !u.attacked) {
@@ -89,6 +97,8 @@ export function startTurn(s: State, pid: number): void {
       if (u.hp > before) u.healed = u.hp - before; else delete u.healed;
       if (!isCivilian(u)) u.fortified = Math.min(2, u.fortified + 1);
     } else { u.fortified = 0; delete u.healed; }
+    // a Sanctuary heals the units in and beside it, whatever they did
+    if (u.hp < 100 && havens.some((c) => dist(s, c.x, c.y, u.x, u.y) <= 1)) { const before = u.hp; u.hp = Math.min(100, u.hp + SANCTUARY_HEAL); u.healed = (u.healed ?? 0) + u.hp - before; }
     if (u.resting && u.hp >= 100) { delete u.resting; delete u.asleep; delete u.guard; }
     u.moved = false; u.attacked = false;
     if (u.asleep && u.guard && s.units.some((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { delete u.asleep; delete u.guard; delete u.resting; }
@@ -144,6 +154,7 @@ export function startTurn(s: State, pid: number): void {
   returnHeroes(s, pid);
   // stocks: income comes in, and everything that needs a resource draws 1 of it every 5 turns
   const inc = stockIncome(s, pid), draw = stockDraw(s, pid);
+  const crystal = p.stock.crystal;
   for (const k of STRATEGICS) {
     const low = (n: number) => n > 0 && stockTurnsLeft(n, inc[k], draw[k]) < LOW_STOCK_TURNS;
     const before = p.stock[k];
@@ -154,6 +165,7 @@ export function startTurn(s: State, pid: number): void {
     if (low(p.stock[k]) && !low(before)) pushLog(s, `${RESOURCE_NAME[k]} is running out: ${p.stock[k]} left, and more is drawn than comes in`, undefined, undefined, pid);
   }
   refreshSupply(s, pid);
+  crystalNews(s, pid, crystal);
   // unpaid upkeep: units desert until the books balance
   for (const key of ['gold', 'mana'] as const) {
     if (p[key] >= 0) continue;
@@ -161,6 +173,7 @@ export function startTurn(s: State, pid: number): void {
     let net = (key === 'gold' ? gold : mana) - up[key];
     const share = (u: (typeof s.units)[number]) => {
       const d = unitDef(s, u);
+      if (u.bound !== undefined) return 0;
       if (key === 'gold') return p.race === 'darkelves' ? 0 : d.upkeep;
       return (d.manaUpkeep ?? 0) + (p.race === 'darkelves' ? d.upkeep / 2 : 0);
     };
@@ -176,6 +189,8 @@ export function startTurn(s: State, pid: number): void {
   }
   research(s, pid);
   if (!p.research && p.techs.length < Object.keys(TECHS).length) pushLog(s, 'Choose what to research', undefined, undefined, pid);
+  // study: the mana that came in this turn, before upkeep, also counts toward the spell being studied
+  studyRound(s, pid, mana);
 }
 
 function leader(s: State, score: (pid: number) => number): number | null {

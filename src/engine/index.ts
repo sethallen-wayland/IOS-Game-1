@@ -13,7 +13,7 @@ export function createGame(config: GameConfig): State {
   const s: State = {
     version: STATE_VERSION, seed: config.seed >>> 0, rng: config.seed >>> 0, size: config.size, w: cfg.w, h: cfg.h, maxTurns: cfg.turns,
     tiles: [], units: [], cities: [], players: [], current: 0, turn: 1, nextId: 1, over: false, winner: null, log: [],
-    dark: { arrives: Math.round(cfg.turns * 0.4) }, found: [], wars: [], truces: [], offers: [], routes: [], warned: [],
+    dark: { dread: 0, band: 0, losses: 0 }, found: [], wars: [], truces: [], offers: [], routes: [], memories: [], pacts: [], pactOffers: [], fires: [], feared: [], warned: [],
   };
   if (config.tag !== undefined) s.tag = config.tag;
   if (config.endless) s.endless = true;
@@ -23,6 +23,7 @@ export function createGame(config: GameConfig): State {
     s.players.push({
       id, race: p.race, ai: p.ai, difficulty: p.difficulty, gold: 50, lore: 0, mana: 0, research: null, path: [], techs: [],
       stock: { horses: 0, iron: 0, starmetal: 0, crystal: 0 }, owed: { horses: 0, iron: 0, starmetal: 0, crystal: 0 }, short: [], alive: true, bonusFame: 0, explored: blank(), citiesFounded: 0, foughtTurn: 0, fallen: [], casts: 0, culture: 0, policies: [], government: null, govTurn: 0,
+      spells: [], study: null, studyPts: 0, cooldown: {}, taint: 0, mood: config.players.map(() => 0),
     });
   });
   starts.forEach((i, id) => {
@@ -52,5 +53,8 @@ export * from './world';
 export * from './combat';
 export * from './realm';
 export * from './loyalty';
+export * from './opinion';
+export * from './dread';
+export * from './magic';
 export * from './victory';
 export { rand, randInt, hashSeed } from './rng';
