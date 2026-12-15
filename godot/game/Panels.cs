@@ -137,25 +137,37 @@ public partial class MatchScreen
     }
 
     // ---------- spells ----------
-    void openSpells()
+    void openSpells() => openSpells(false);
+    /// The spells that can be cast this turn, under the way into the spell tree. A spell on a tile is then aimed on the map;
+    /// a spell on the whole realm has no tile to choose, so its button is pressed twice and it is cast from here.
+    void openSpells(bool keep)
     {
         if (!myTurn()) return;
-        Sfx.tap();
-        var p = s.players[ME];
-        double left = Math.Max(0, castsAllowed(s, ME) - p.casts);
+        if (!keep) { Sfx.tap(); armedCast = null; }
+        var m = DeepModels.Casting(s, ME, order);
         var sh = MakeShell("spells", T.match.spellTitle, CloseBtn("close-spells", closeOverlay), 500);
-        sh.Top.AddChild(Ui.Muted(T.match.spellInfo(p.mana, left, castsAllowed(s, ME))));
-        foreach (var d in knownSpells(s, ME))
+        sh.Top.AddChild(Ui.Muted(T.deep.castInfo(m.Mana, m.Crystal, m.Left, m.Allowed)));
+        sh.Top.AddChild(StudyRow(DeepModels.Spells(s, ME, order)));
+        if (m.Spells.Count == 0) sh.Body.AddChild(Ui.Muted(T.deep.noSpells));
+        foreach (var d in m.Spells)
         {
-            double cost = spellCost(s, ME, d.id);
-            string? why = left <= 0 ? T.match.noCasts : p.mana < cost ? T.match.needMana(cost) : null;
-            sh.Body.AddChild(Option($"spell-{d.id}", d.name, why ?? T.match.manaCost(cost), d.desc, why != null, () =>
+            string? why = d.Why;
+            bool armed = d.Direct && armedCast == d.Id && why == null;
+            string price = T.deep.castPrice(d.Mana, d.Crystal, d.Dread);
+            sh.Body.AddChild(Option($"spell-{d.Id}", d.Name, why ?? (armed ? T.deep.castAgain : d.Direct ? $"{price} · {T.deep.castRealm}" : price), d.Desc, why != null, () =>
             {
                 if (why != null) { toast(why); return; }
-                closeOverlay(); sel = null; clearPending(); placing = null; casting = d.id;
+                if (d.Direct)
+                {
+                    if (!armed) { armedCast = d.Id; Sfx.tap(); openSpells(true); return; }
+                    armedCast = null;
+                    if (m.Cast(d.Id, 0, 0)) { closeOverlay(); toast(T.deep.castDone(d.Name)); refresh(); }
+                    return;
+                }
+                closeOverlay(); sel = null; clearPending(); placing = null; casting = d.Id;
                 refresh();
                 if (casting == null) toast(T.match.noTargets);
-            }, "spells"));
+            }, Icons.ForSpell(d.Id, d.School), null, null, armed));
         }
         ShowPanel(sh);
     }

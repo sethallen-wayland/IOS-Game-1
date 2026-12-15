@@ -1,10 +1,9 @@
 // The spell tree, opinion between realms and the dread meter, as the screens see them: plain records, and the ONE place that fills them.
 //
-// PROVISIONAL. The rules for these three systems are not in this tree's Meridian.Core yet. Until they are, this file hands the
-// screens made-up sample data (modelled on src/engine/magic.ts, opinion.ts, dread.ts and data.ts) when a sample stage is chosen,
-// and nothing at all otherwise, so a real match is unchanged. The screens (DeepPanels.cs, RealmPanel.cs, Panels.cs, MatchScreen.cs)
-// read only the records below and never the core's members for these systems: when the core arrives, only the bodies of the
-// members of DeepModels marked WIRE change. Each says which core call it expects to stand on.
+// The screens (DeepPanels.cs, RealmPanel.cs, Panels.cs, MatchScreen.cs) read only the records below and never the core's members
+// for these systems: the members of DeepModels are the whole of what they know. Each fills its record from the core's own view
+// (Engine.spellTree, opinionView / rivalView, dreadView) and sends orders through the screen's act().
+// For pictures and tests there are also made-up states (`Sample`, set by --deep= and the test step deep:); they never reach the match.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -56,11 +55,12 @@ public sealed record OpinionLine(string Label, double N, int? TurnsLeft = null);
 /// `Mood`: hostile | wary | neutral | warm | friendly, with `MoodText` to show. `Mine`/`MyLines`: the player's realm's opinion of them.
 /// `PactUntil`: the turn a pact holds until (0: none), `PactTurnsLeft` with it. `PactOffered`: they have offered one and wait for an answer.
 /// `GiftUseful`: the most gold worth sending now; `GiftGain(gold)`: the opinion that much would buy. Gifts go in steps of `GiftStep` up to `GiftMax`.
+/// `Intel`: what Scry and Foresight show of this realm just now, as lines to list (empty when neither is in force).
 /// `Gift(gold)`, `OfferPact()`, `AnswerPact(accept)`: true when the rules took it.
 public sealed record OpinionModel(int Id, string Race, string Name, double Opinion, IReadOnlyList<OpinionLine> Lines, string Mood, string MoodText,
     double Mine, IReadOnlyList<OpinionLine> MyLines, bool AtWar, bool Feared, int PactUntil, int PactTurnsLeft, bool PactOffered,
     bool CanGift, string? GiftWhy, int GiftUseful, int GiftStep, int GiftMax, Func<int, double> GiftGain,
-    bool CanPact, string? PactWhy, int PactAt, int PactTurns, bool WarBreaksPact, string? WarWarning, bool Scried,
+    bool CanPact, string? PactWhy, int PactAt, int PactTurns, bool WarBreaksPact, string? WarWarning, bool Scried, IReadOnlyList<string> Intel,
     Func<int, bool> Gift, Func<bool> OfferPact, Func<bool, bool> AnswerPact);
 
 // ---------- dread (Engine.dreadView → DreadView) ----------
@@ -75,9 +75,9 @@ public sealed record DreadModel(double Value, double Max, IReadOnlyList<DreadSte
 /// The adapter. Everything the screens know of spells, opinion and dread comes through here.
 public static class DeepModels
 {
-    // ================= PROVISIONAL: sample data =================
-    /// Which made-up state to show: null (none: the screens show nothing of the three systems), "closed", "early", "mid" or "late".
-    /// Set by `--deep=` and the test step `deep:`. Goes away when the core is wired in.
+    // ================= made-up states, for pictures and tests only =================
+    /// Which made-up state to show in place of the match's own: null (none: the real thing), "closed", "early", "mid" or "late".
+    /// Set by `--deep=` and the test step `deep:`. Presses in a made-up state change only the made-up state.
     public static string? Sample { get => sample; set { sample = value is "closed" or "early" or "mid" or "late" ? value : null; picked = null; gifts.Clear(); pacts.Clear(); answered.Clear(); } }
     static string? sample;
     /// What has been pressed in the sample, so that the screens can be seen to answer: nothing here touches the match.
@@ -120,30 +120,39 @@ public static class DeepModels
     };
     static readonly double[] STUDY_COST = { 0, 20, 50, 110, 200 };
     static readonly string[] TIER_TECH = { "", "Rites", "Rites", "Enchanting", "Arcana" };
-    static readonly Dictionary<string, string> AFFINITY = new()
-    {
-        ["elves"] = "life", ["lizardfolk"] = "life", ["drakkull"] = "flame", ["dwarves"] = "flame", ["orcs"] = "flame", ["humans"] = "sight", ["halflings"] = "sight", ["darkelves"] = "shadow",
-    };
-    const int AFFINITY_CUT = 25, PACT_AT = 30, PACT_TURNS = 30, GIFT_STEP = 10, GIFT_MAX = 500, GIFT_CAP = 25;
-    /// The school a spell belongs to, for its picture, where only the id is known (the spells of today's core carry no school).
-    static string SchoolOf(string id) => SPELLS.FirstOrDefault((d) => d.id == id)?.school ?? "";
+    const int SAMPLE_CUT = 25, SAMPLE_PACT_AT = 30, SAMPLE_PACT_TURNS = 30, GIFT_STEP = 10, GIFT_MAX = 500, GIFT_CAP = 25;
 
     // ================= the spell tree =================
-    /// WIRE: Engine.spellTree(s, me), field for field; StudySpell = (id) => act(new Act { type = "study", spell = id });
-    /// RaceName from RACES, AffinityCut and TierCosts from the core's constants (AFFINITY_CUT, STUDY_COST).
-    /// Null: there is no spell tree to show (today: unless a sample stage is chosen).
-    public static SpellTreeModel? Spells(State s, int me, Func<Act, bool> act)
+    /// Engine.spellTree(s, me), field for field; a press on a card sends the action "study".
+    public static SpellTreeModel Spells(State s, int me, Func<Act, bool> act)
     {
-        if (sample == null) return null;
+        if (sample != null) return SampleSpells(s, me);
+        var v = spellTree(s, me);
+        var schools = v.schools.Select((sc) => new SchoolColumn(sc.id, sc.name, sc.desc, sc.affinity, sc.spells.Select((x) =>
+            new SpellCard(x.id, x.name, x.desc, x.school, x.tier, x.mastery, x.studyCost, x.mana, x.crystal, x.dread, x.cooldown, x.state, x.why, x.turns,
+                x.studyCost > 0 ? Math.Clamp(x.progress / x.studyCost, 0, 1) : 0, x.castable, x.castWhy, x.readyTurn, x.def.target)).ToList(), sc.studied, sc.mastered)).ToList();
+        return new SpellTreeModel(v.open, v.closedWhy, schools, v.study, v.studyName, v.studyPts, v.studyCost, v.turnsLeft, v.rate, v.idle, v.tierOpen, v.nextTier,
+            v.manaStock, v.crystal, v.casts, v.castsAllowed, RACES[s.players[me].race].name, (int)AFFINITY_CUT, Engine.STUDY_COST.Values.ToList(),
+            (id) => act(new Act { type = "study", spell = id }));
+    }
+    /// Whether the player should be asked to choose a spell to study. Asked every time the bars are drawn.
+    public static bool StudyIdle(State s, int me)
+    {
+        if (sample != null) return SampleSpells(s, me).Idle;
+        var p = s.players[me];
+        return p.study == null && hasTech(s, me, "rites") && openStudies(s, me).Count > 0;
+    }
+    static SpellTreeModel SampleSpells(State s, int me)
+    {
         int stage = Stage;
         var p = s.players[me];
-        string lean = AFFINITY.GetValueOrDefault(p.race, "");
+        string lean = Engine.AFFINITY.Get(p.race, "");
         // how far along each school is, what is being studied and how much of it is done
         var done = stage switch { 2 => new[] { 2, 1, 2, 0 }, 3 => new[] { 5, 4, 3, 2 }, _ => new[] { 0, 0, 0, 0 } };
         string? study = stage switch { 2 => "regrowth", 3 => "warcall", _ => null };
         double pts = stage switch { 2 => 64, 3 => 150, _ => 0 }, rate = stage switch { 1 => 4, 2 => 9, 3 => 16, _ => 0 }, crystal = stage switch { 2 => 1, 3 => 1, _ => 0 };
         int tierOpen = stage switch { 1 => 2, 2 => 3, 3 => 4, _ => 0 };
-        double cost(Def d) => d.school == lean ? Math.Round(STUDY_COST[d.tier] * (100 - AFFINITY_CUT) / 100) : STUDY_COST[d.tier];
+        double cost(Def d) => d.school == lean ? Math.Round(STUDY_COST[d.tier] * (100 - SAMPLE_CUT) / 100) : STUDY_COST[d.tier];
         string? why(Def d, int k, int have) => tierOpen == 0 ? "Needs Rites" : d.tier > tierOpen ? $"Tier {d.tier} needs {TIER_TECH[d.tier]}" : k > have ? $"Needs {SPELLS.Where((x) => x.school == d.school).ElementAt(k - 1).name} first" : null;
         if (picked != null)
         {
@@ -171,60 +180,73 @@ public static class DeepModels
         var cur = schools.SelectMany((c) => c.Spells).FirstOrDefault((c) => c.Id == study);
         bool open = tierOpen > 0;
         return new SpellTreeModel(open, open ? null : "Research Rites to open the study of magic", schools, cur?.Id, cur?.Name, cur != null ? pts : 0, cur?.StudyCost ?? 0, cur?.Turns ?? 0, rate,
-            open && cur == null && schools.Any((c) => c.Spells.Any((x) => x.State == "available")), tierOpen, tierOpen is > 0 and < 4 ? TIER_TECH[Math.Max(3, tierOpen + 1)] : null,
-            p.mana, crystal, 0, 1, RACES[p.race].name, AFFINITY_CUT, STUDY_COST.Skip(1).ToList(),
-            (id) => { picked = id; return true; }); // sample: nothing reaches the match
+            open && cur == null && schools.Any((c) => c.Spells.Any((x) => x.State == "available")), tierOpen, tierOpen == 0 ? "Rites opens tiers 1 and 2" : tierOpen == 2 ? "Enchanting opens tier 3" : tierOpen == 3 ? "Arcana opens tier 4 and the masteries" : null,
+            p.mana, crystal, 0, 1, RACES[p.race].name, SAMPLE_CUT, STUDY_COST.Skip(1).ToList(),
+            (id) => { picked = id; return true; });
     }
     static int crystal(this Def d) => d.tier == 3 ? 1 : d.tier == 4 ? 2 : 0;
 
-    /// WIRE: Engine.spellTree(s, me).idle (or a cheaper core call). Asked every time the bars are drawn.
-    public static bool StudyIdle(State s, int me) => sample != null && Spells(s, me, (_) => false) is { Idle: true };
-
     // ================= casting =================
-    /// The spells that can be chosen to cast, and the casts left this turn. Today this stands on the core as it is (spells come with
-    /// research: knownSpells, spellCost, castsAllowed); in a sample stage the sample's studied spells are listed too, and casting those does nothing.
-    /// WIRE: from Engine.spellTree(s, me): the studied spells, with Why = castWhy ?? castReady(s, me, id), Target from the spell's definition,
-    /// Left = castsAllowed - casts; Cast = (id, x, y) => act(new Act { type = "cast", spell = id, x = x, y = y }).
+    /// The studied spells, each with why it cannot be cast this turn (castReady: casts, cooldown, mana, crystal; and for a spell on the
+    /// whole realm castBlock, as it has no tile to refuse). `Cast` sends the action "cast".
     public static CastModel Casting(State s, int me, Func<Act, bool> act)
     {
         var p = s.players[me];
-        double allowed = castsAllowed(s, me), left = Math.Max(0, allowed - p.casts);
-        var list = new List<CastEntry>();
-        foreach (var d in knownSpells(s, me))
-        {
-            double cost = spellCost(s, me, d.id);
-            list.Add(new CastEntry(d.id, d.name, d.desc, SchoolOf(d.id), d.target, cost, 0, 0, left <= 0 ? T.match.noCasts : p.mana < cost ? T.match.needMana(cost) : null));
-        }
-        double crystal = 0;
-        if (Spells(s, me, act) is { } tree)
-        {
-            crystal = tree.Crystal;
-            foreach (var c in tree.Schools.SelectMany((x) => x.Spells))
-                if (c.State == "studied" && list.All((e) => e.Id != c.Id))
-                    list.Add(new CastEntry(c.Id, c.Name, c.Desc, c.School, c.Target, c.Mana, c.Crystal, c.Dread, c.CastWhy ?? (p.mana < c.Mana ? T.match.needMana(c.Mana) : null)));
-        }
-        return new CastModel(p.mana, crystal, left, allowed, list,
-            (id, x, y) => SPELL_BY_ID.ContainsKey(id) && act(new Act { type = "cast", spell = id, x = x, y = y })); // a sample-only spell: nothing happens
+        double allowed = castsAllowed(s, me);
+        var list = knownSpells(s, me).Select((d) => new CastEntry(d.id, d.name, d.desc, d.school, d.target, spellCost(s, me, d.id), d.crystal, spellDread(s, me, d.id),
+            d.target == "realm" ? castBlock(s, me, d.id, 0, 0) : castReady(s, me, d.id))).ToList();
+        return new CastModel(p.mana, p.stock.Get("crystal", 0), Math.Max(0, allowed - p.casts), allowed, list, (id, x, y) => act(new Act { type = "cast", spell = id, x = x, y = y }));
     }
-    /// The tiles a spell can be cast on now (what the map lights for the player to choose from).
-    /// WIRE: Engine.spellTiles(s, me, spell) (scry reaches any found rival city, so not reachTiles).
-    public static IReadOnlyCollection<int> CastTiles(State s, int me, string spell)
-    {
-        var o = new List<int>();
-        if (!SPELL_BY_ID.ContainsKey(spell)) return o; // a sample-only spell
-        foreach (int i in reachTiles(s, me)) if (string.IsNullOrEmpty(castBlock(s, me, spell, i % s.w, i / s.w))) o.Add(i);
-        return o;
-    }
+    /// The tiles a spell can be cast on now (what the map lights for the player to choose from): Engine.spellTiles.
+    public static IReadOnlyCollection<int> CastTiles(State s, int me, string spell) => SPELL_BY_ID.ContainsKey(spell) ? spellTiles(s, me, spell) : new List<int>();
 
     // ================= opinion =================
-    /// The rivals who have offered a pact and wait for an answer (for the bell). WIRE: opinionView(s, me) where pactOffered.
+    /// The rivals who have offered a pact and wait for an answer (for the bell).
     public static IReadOnlyList<int> PactOffers(State s, int me)
     {
-        var o = new List<int>();
-        if (sample == null) return o;
-        foreach (var r in s.players) if (r.id != me && r.alive && hasMet(s, me, r.id) && Opinion(s, me, r.id, (_) => false) is { PactOffered: true }) o.Add(r.id);
-        return o;
+        if (sample != null) return s.players.Where((r) => r.id != me && r.alive && hasMet(s, me, r.id) && SampleOpinion(s, me, r.id) is { PactOffered: true }).Select((r) => r.id).ToList();
+        return s.players.Where((r) => r.id != me && r.alive && pactOfferFrom(s, r.id, me) != null).Select((r) => r.id).ToList();
     }
+    /// Engine.rivalView(s, me, rival) (an entry of opinionView), field for field. The turns each line has left are worked out here from the
+    /// memories behind it (each fades by 1 a turn; a line of several lasts as long as its longest). Orders: "giftGold", "pact", "pactAnswer".
+    /// Null for a rival not yet met.
+    public static OpinionModel? Opinion(State s, int me, int rival, Func<Act, bool> act)
+    {
+        if (sample != null) return SampleOpinion(s, me, rival);
+        var v = rivalView(s, me, rival);
+        if (!v.met) return null;
+        var lasts = new Dictionary<string, int>();
+        foreach (var m in s.memories)
+            if (m.holder == rival && m.of == me && MEMORY_LABEL.TryGetValue(m.kind, out var label))
+                lasts[label] = Math.Max(lasts.GetValueOrDefault(label), (int)Math.Abs(memoryNow(s, m.n, m.turn)));
+        List<OpinionLine> lines(List<Line> l, bool timed) => l.Select((x) => new OpinionLine(x.label, x.n, timed && lasts.TryGetValue(x.label, out int t) && t > 0 ? t : null)).ToList();
+        double room = Math.Max(0, OPINION_GIFT_CAP - v.giftStanding);
+        // what Scry and Foresight show of them
+        var o = s.players[rival]; var intel = new List<string>();
+        if (v.scried)
+        {
+            var held = STRATEGICS.Where((k) => o.stock.Get(k, 0) != 0).Select((k) => $"{RESOURCE_NAME[k].ToLowerInvariant()} {Js.Str(o.stock.Get(k, 0))}").ToList();
+            intel.Add(T.deep.scryStocks(Js.Str(Math.Floor(o.gold)), Js.Str(Math.Floor(o.mana)), held));
+            intel.Add(o.study != null ? T.deep.scryStudy(SPELL_BY_ID[o.study].name, studyTurns(s, rival, o.study)) : T.deep.scryNoStudy);
+            foreach (var x in s.players)
+                if (x.id != rival && x.id != me && x.alive && hasMet(s, me, x.id))
+                { double n = opinion(s, rival, x.id); intel.Add(T.deep.scryOpinion(RACES[x.race].name, T.signed(n), moodText(n))); }
+        }
+        if (foresees(s, me))
+        {
+            foreach (var c in s.cities)
+                if (c.owner == rival) intel.Add(T.deep.foreBuilds(p_explored(s, me, c) ? c.name : "?", c.queue.Count > 0 ? itemName(s, c, c.queue[0]) : T.deep.foreNothing));
+            if (!v.scried) intel.Add(o.study != null ? T.deep.scryStudy(SPELL_BY_ID[o.study].name, studyTurns(s, rival, o.study)) : T.deep.scryNoStudy);
+        }
+        return new OpinionModel(v.id, v.race, v.name, v.opinion, lines(v.lines, true), v.mood, v.moodText, v.mine, lines(v.myLines, false), v.atWar, v.feared,
+            v.pactUntil, v.pactUntil != 0 ? v.pactUntil - s.turn : 0, v.pactOffered, v.canGift, v.giftWhy, v.giftUseful, GIFT_GOLD_PER, GIFT_GOLD_MAX,
+            (gold) => Math.Min(giftOpinion(gold), room), v.canPact, v.pactWhy, (int)PACT_AT, PACT_TURNS, v.warBreaksPact, v.warWarning, v.scried, intel,
+            (gold) => act(new Act { type = "giftGold", player = rival, gold = gold }),
+            () => act(new Act { type = "pact", player = rival }),
+            (yes) => act(new Act { type = "pactAnswer", player = rival, accept = yes }));
+    }
+    static bool p_explored(State s, int me, City c) => s.players[me].explored[idx(s, c.x, c.y)] != 0;
+
     // sample opinions: lines of (label, amount, turns left)
     static readonly (string, double, int?)[][] OPINIONS =
     {
@@ -237,15 +259,9 @@ public static class DeepModels
         /* 6 broke pact */ new (string, double, int?)[] { ("Broke a pact", -52, 52), ("Known to break pacts", -17, 17), ("Declared war", -34, 34), ("Razed a city", -9, 9) },
     };
     static readonly int[][] DEALT = { new[] { 0 }, new[] { 0, 1, 0 }, new[] { 2, 3, 4, 5, 1 }, new[] { 6, 5, 4, 2, 3 } };
-    /// WIRE: the entry of Engine.opinionView(s, me) with this id, field for field (lines → Lines with TurnsLeft null unless the core
-    /// comes to give it); PactTurnsLeft = pactUntil - s.turn; GiftStep 10, GiftMax 500, PactAt 30, PactTurns 30 from the core's constants;
-    /// GiftGain(gold) from the core's gift arithmetic (1 for every 10 gold up to its cap: giftStanding is taken to be what giftUseful buys);
-    /// Gift = (gold) => act(new Act { type = "giftGold", player = rival, gold = gold }); OfferPact = () => act(new Act { type = "pact", player = rival });
-    /// AnswerPact = (yes) => act(new Act { type = "pactAnswer", player = rival, accept = yes }).
-    /// Null: nothing to show for this rival (today: unless a sample stage is chosen).
-    public static OpinionModel? Opinion(State s, int me, int rival, Func<Act, bool> act)
+    static OpinionModel? SampleOpinion(State s, int me, int rival)
     {
-        if (Stage == 0) return null;
+        if (Stage == 0 || !hasMet(s, me, rival)) return null;
         var o = s.players[rival]; var p = s.players[me];
         var met = s.players.Where((x) => x.id != me && x.alive && hasMet(s, me, x.id)).Select((x) => x.id).ToList();
         var deal = DEALT[Stage]; int kind = deal[Math.Max(0, met.IndexOf(rival)) % deal.Length];
@@ -264,27 +280,33 @@ public static class DeepModels
         string mood = n <= -30 ? "hostile" : n <= -10 ? "wary" : n < 10 ? "neutral" : n < 30 ? "warm" : "friendly";
         string moodText = mood switch { "hostile" => "Hostile", "wary" => "Wary", "warm" => "Warm", "friendly" => "Friendly", _ => "Neutral" };
         bool signed = (kind == 4 && !war) || pacts.Contains(rival);
-        int until = signed ? s.turn + (pacts.Contains(rival) ? PACT_TURNS : 18) : 0;
+        int until = signed ? s.turn + (pacts.Contains(rival) ? SAMPLE_PACT_TURNS : 18) : 0;
         bool offered = kind == 5 && !war && !signed && !answered.Contains(rival);
         string? giftWhy = war ? "You are at war with them" : p.gold < GIFT_STEP ? $"Needs {GIFT_STEP} gold" : null;
         int useful = (int)Math.Min(Math.Min(GIFT_MAX, Math.Floor(p.gold / GIFT_STEP) * GIFT_STEP), room * GIFT_STEP);
         string? pactWhy = war ? "You are at war with them" : signed ? $"A pact holds until turn {until}" : offered ? null
-            : n < PACT_AT ? $"They do not think well enough of you: a pact needs +{PACT_AT} (now {Js.Str(n)})" : null;
+            : n < SAMPLE_PACT_AT ? $"They do not think well enough of you: a pact needs +{SAMPLE_PACT_AT} (now {Js.Str(n)})" : null;
         return new OpinionModel(rival, o.race, RACES[o.race].name, n, lines, mood, moodText, 0, Array.Empty<OpinionLine>(), war, lines.Any((l) => l.Label == "Feared as the leader"),
             until, signed ? until - s.turn : 0, offered, giftWhy == null, giftWhy, useful, GIFT_STEP, GIFT_MAX, (gold) => Math.Min(Math.Floor((double)gold / GIFT_STEP), room),
-            pactWhy == null, pactWhy, PACT_AT, PACT_TURNS, signed, signed ? $"This breaks your pact: every realm that has met you will think {20} worse of you, and they {60} worse" : null, false,
-            (gold) => { gifts[rival] = sent + (int)Math.Min(Math.Floor((double)gold / GIFT_STEP), room); return true; }, // sample: no gold moves
+            pactWhy == null, pactWhy, SAMPLE_PACT_AT, SAMPLE_PACT_TURNS, signed, signed ? $"War now breaks your pact: the {RACES[o.race].name} think 100 worse of you, and every realm that knows you 20 worse" : null, kind == 2,
+            kind == 2 ? new[] { "Scry: 212 gold, 64 mana; iron 4, horses 2", "Scry: studying Flame wall, 5 turns", "Scry: they think -22 of the Orcs (Wary: will not trade)" } : Array.Empty<string>(),
+            (gold) => { gifts[rival] = sent + (int)Math.Min(Math.Floor((double)gold / GIFT_STEP), room); return true; },
             () => { pacts.Add(rival); return true; },
             (yes) => { answered.Add(rival); if (yes) pacts.Add(rival); return true; });
     }
 
     // ================= dread =================
-    /// WIRE: Engine.dreadView(s, me), field for field (steps → Steps, causes → Causes).
-    /// Null: there is no dread meter to show (today: unless a sample stage is chosen).
-    public static DreadModel? Dread(State s, int me)
+    /// Engine.dreadView(s, me), field for field.
+    public static DreadModel Dread(State s, int me)
     {
-        int stage = Stage;
-        if (stage == 0) return null;
+        if (sample != null) return SampleDread(s, me);
+        var v = dreadView(s, me);
+        return new DreadModel(v.value, v.max, v.steps.Select((x) => new DreadStep(x.at, x.name, x.effect, x.inForce, x.reached)).ToList(), v.next, v.summary, v.taint, v.worstTaint,
+            v.mostTainted, v.leastTainted, v.taintText, v.citadel, v.citadelX, v.citadelY, v.fallen, v.every, v.causes.Select((x) => new DreadLine(x.label, x.n)).ToList());
+    }
+    static DreadModel SampleDread(State s, int me)
+    {
+        int stage = Math.Max(1, Stage);
         double v = stage switch { 1 => 12, 2 => 58, _ => 93 };
         bool fury = stage == 3; // it has been to 100 and has not yet fallen below 90
         var steps = new List<DreadStep>

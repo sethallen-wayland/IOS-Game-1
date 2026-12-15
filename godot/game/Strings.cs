@@ -413,6 +413,79 @@ public static class T
         "Press End Turn. The world wraps: keep scrolling in any direction.",
     };
 
+    /// The spell tree, what rivals think, and dread.
+    public static class deep
+    {
+        // ---- the spell tree ----
+        public const string treeTitle = "Spell tree", mastery = "Mastery", cast = "Cast", studied = "Studied", studyingWord = "Studying", open = "Ready to study", locked = "Locked";
+        public const string treeInfo = "Mana income is study. Each spell needs the one above it.";
+        public const string choose = "Choose a spell to study", nothingOpen = "Nothing more can be studied yet", notYourTurn = "Wait for your turn";
+        public const string treeTip = "The four schools of magic: choose what to study, and see what each spell does.";
+        public const string toCast = "Cast spells", toCastTip = "The spells you have studied, to cast this turn.";
+        public static string masteryOf(string school) => $"Mastery of {school}";
+        public static string schoolCount(double n, double of) => $"{N(n)}/{N(of)}";
+        public static string affinityTag(double cut) => $"−{N(cut)}%";
+        public static string affinityTip(string race, string school, double cut) => $"The {race} lean to {school}: its spells take {N(cut)}% less study.";
+        public static string tierTip(double tier, double cost, bool mastery, bool open) =>
+            $"{(mastery ? "The mastery of each school: studied and cast as tier 4" : $"Tier {N(tier)}")} · {N(cost)} study{(open ? "" : " · not open to study yet")}";
+        public static string studying(string name, double have, double need, double turns) => $"Studying {name} · {N(Math.Floor(have))}/{N(need)} · {match.turns(turns)}";
+        public static string studyingTip(double progress, double turns) => $"Being studied: {N(Math.Round(progress * 100))}% done, {match.turns(turns)} left";
+        public static string openTip(double turns) => $"Ready to study: {match.turns(turns)} at your present mana income. Press to study it.";
+        public static string studyCost(double n) => $"Study: {N(n)}";
+        public static string studyCostAffinity(double n, string race, double cut) => $"Study: {N(n)} ({N(cut)}% less: the {race} lean to this school)";
+        public static string castCost(double mana, double crystal, double dread, double cooldown) =>
+            $"Cast: {N(mana)} mana{(crystal > 0 ? $", {N(crystal)} crystal" : "")}{(dread > 0 ? $" · adds {N(dread)} dread, and as much to your taint" : "")}{(cooldown > 0 ? $" · then {match.turns(cooldown)} before it can be cast again" : "")}";
+        public static string cannotCast(string why) => $"Cannot be cast now: {why}";
+        public static string studiedToast(string name) => $"{name} is studied: cast it from Spells";
+        public static string rate(double n) => $"+{N(n)} study a turn";
+        public static string rateTip(double n) => $"Study gained each turn: your mana income before upkeep ({N(n)}), and never less than 1. The mana itself is still yours to spend.";
+        public static string crystalTip(double n) => $"Crystal held: {N(n)}. Tier 3 spells take 1 crystal to cast; tier 4 spells and masteries take 2.";
+        // ---- casting ----
+        public static string castInfo(double mana, double crystal, double left, double of) => $"{N(mana)} mana · {N(crystal)} crystal · {N(left)} of {N(of)} casts left this turn · reach: 4 tiles from a city, Sanctum or hero";
+        public static string castPrice(double mana, double crystal, double dread) => $"{N(mana)} mana{(crystal > 0 ? $" · {N(crystal)} crystal" : "")}{(dread > 0 ? $" · +{N(dread)} dread" : "")}";
+        public const string castRealm = "Cast on your whole realm", castAgain = "Press again to cast", noSpells = "No spell is studied yet: choose one in the spell tree.";
+        public static string castDone(string name) => $"{name} is cast";
+        public static string lensStudy(double left) => $"Spells · {N(left)} cast{S(left)} left this turn · and the spell tree";
+        public const string lensTree = "Spell tree · choose what to study";
+        // ---- the bell, and End Turn ----
+        public const string noteStudy = "No spell is being studied", needStudy = "Choose a spell to study";
+        public static string notePact(string race) => $"The {race} offer a pact";
+        // ---- opinion ----
+        public const string opinionOf = "Their opinion of you", noLines = "Nothing has yet happened between you that they remember.", lasts = "while it lasts", feared = "Feared";
+        public const string fearedTip = "Feared as the leader: every realm thinks worse of them, and those who dislike them may league against them.";
+        public static string fades(double n) => $"fades in {match.turns(n)}";
+        public static string moodTip(double at) => $"From −100 to 100. At −{N(at)} or lower a realm is hostile: quick to war, and it will not trade. At +{N(at)} or higher it is friendly, and a pact can be offered. Each thing they remember fades by 1 a turn.";
+        public static string scaleHostile(double at) => $"hostile −{N(at)}";
+        public static string scaleFriendly(double at) => $"+{N(at)} friendly";
+        public static string pactOffer(double turns) => $"Offer a pact ({N(turns)} turns)";
+        public static string pactTip(double turns) => $"Neither of you may declare war on the other for {N(turns)} turns. Breaking it is remembered by every realm.";
+        public static string pactHolds(double left, double until) => $"Pact: {match.turns(left)} left (until turn {N(until)})";
+        public static string pactOffered(string race, double turns) => $"The {race} offer a pact: {N(turns)} turns without war between you.";
+        public const string pactAccept = "Sign the pact";
+        public static string giftSend(double gold, double gain) => $"Gift {N(gold)} gold ({signed(gain)})";
+        public const string giftTip = "Send gold as a gift: 1 opinion for every 10 gold, up to what gifts can do. It fades in time.";
+        public static string giftLess(double step) => $"{N(step)} gold less";
+        public static string giftMore(double step) => $"{N(step)} gold more";
+        public static string giftBest(double gold) => $"Most useful: {N(gold)}";
+        public const string giftBestTip = "The most gold worth sending now: more would buy no further opinion.";
+        public static string scryStocks(string gold, string mana, IEnumerable<string> held) { var l = held.ToList(); return $"Scry: {gold} gold, {mana} mana{(l.Count > 0 ? $"; {string.Join(", ", l)}" : "")}"; }
+        public static string scryStudy(string spell, double turns) => $"Studying {spell}, {match.turns(turns)}";
+        public const string scryNoStudy = "Studying nothing", foreNothing = "nothing";
+        public static string scryOpinion(string race, string n, string mood) => $"They think {n} of the {race} ({mood})";
+        public static string foreBuilds(string city, string item) => $"Foresight: {city} is making {item}";
+        // ---- dread ----
+        public const string dreadTitle = "Dread", thresholds = "What it brings", taintTitle = "Your taint", causes = "What feeds it, and what lowers it";
+        public const string inForce = "In force", reached = "Reached", notYet = "Not yet", showCitadel = "Show the Citadel", dreadMore = "Press for more.";
+        public const string dreadFallen = "The Citadel has been thrown down: the dark power is gone, and dread with it.";
+        public static string dreadInfo(double every) => $"Dread is the world’s fear, from 0 to 100, shared by every realm. It rises by 1 every {N(every)} turns and with war and ruin, and falls when thralls and lairs are destroyed. Throwing down the Citadel ends it for good.";
+        public static string stepLine(double at, string name, string effect, bool inForce, bool reached) => $"{(inForce ? "[in force]" : reached ? "[reached]" : "[not yet]")} {N(at)} · {name}: {effect}";
+        public static string taintLine(double taint, string text) => $"Your taint {N(Math.Floor(taint))} · {text}";
+        public static string taintOf(double mine, double worst) => $"{N(Math.Floor(mine))} of your own making · the most any realm carries is {N(Math.Floor(worst))}";
+        public const string taintInfo = "Taint is your own share of the dread: what your deeds added, less what they lifted.";
+        public static string dreadTip(double v, double max) => $"Dread {N(v)} of {N(max)}";
+        public static string warPact(string warning) => warning;
+    }
+
     public static class result
     {
         public const string victory = "Victory", defeat = "Defeat", fell = "Your last city has fallen.";

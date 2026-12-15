@@ -433,6 +433,7 @@ public partial class MatchScreen : Control
         var list = new List<Note>();
         var p = s.players[ME];
         if (!Y(p.research) && availableTechs(s, ME).Count > 0) list.Add(new Note { text = T.match.note.research, go = openTech, blocking = true, need = T.match.need.research });
+        if (DeepModels.StudyIdle(s, ME)) list.Add(new Note { text = T.deep.noteStudy, go = openSpellTree, blocking = true, need = T.deep.needStudy });
         foreach (var c in s.cities)
         {
             if (c.owner != ME) continue;
@@ -459,6 +460,7 @@ public partial class MatchScreen : Control
         }
         foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(RACES[s.players[d.from].race].name), go = () => openRealm() });
         foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(RACES[s.players[o.from].race].name), go = () => openRealm() });
+        foreach (int o in DeepModels.PactOffers(s, ME)) list.Add(new Note { text = T.deep.notePact(RACES[s.players[o].race].name), go = () => openRealm() });
         foreach (var f in p.fallen) list.Add(new Note { text = T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.Max(1, f.back - s.turn)), go = closeOverlay });
         return list;
     }
@@ -480,7 +482,7 @@ public partial class MatchScreen : Control
         {
             string spell = casting;
             casting = null;
-            if (spots != null && spots.ContainsKey(i)) act(new Act { type = "cast", spell = spell, x = tx, y = ty });
+            if (spots != null && spots.ContainsKey(i)) DeepModels.Casting(s, ME, order).Cast(spell, tx, ty);
             refresh();
             return;
         }
@@ -695,7 +697,7 @@ public partial class MatchScreen : Control
         if (casting != null && placing == null)
         {
             spots = new Dictionary<int, double>();
-            foreach (int i in reachTiles(s, ME)) if (!Y(castBlock(s, ME, casting, i % s.w, i / s.w))) spots[i] = -1;
+            foreach (int i in DeepModels.CastTiles(s, ME, casting)) spots[i] = -1;
             if (spots.Count == 0) { casting = null; spots = null; }
         }
         if (pendingUnit != null && !unitTargets.Contains(pendingUnit.Value)) clearPending();
@@ -741,6 +743,7 @@ public partial class MatchScreen : Control
         var si = stockIncome(s, ME); var sd = stockDraw(s, ME);
         foreach (string k in STRATEGICS) if (p.stock.Get(k, 0) != 0 || si.Get(k, 0) != 0 || sd.Get(k, 0) != 0) kids.Add(stockStat(k, p, si.Get(k, 0), sd.Get(k, 0)));
         kids.Add(stat("fame", T.match.fame, fame(s, ME)));
+        kids.Add(DreadMeter(DeepModels.Dread(s, ME)));
         if (inTurmoil(s, ME))
         {
             // the government is changing hands: how long it lasts, and in the tooltip what it costs meanwhile
@@ -783,11 +786,13 @@ public partial class MatchScreen : Control
 
         // the realm (and spells, once any is known), a divider, then the three lenses of the map
         var lensKids = new List<Control?> { Ui.Icon("realm", "realm", T.match.lensTip.realm, () => openRealm(), null, "round", "quiet") };
-        if (knownSpells(s, ME).Count > 0)
+        var castable = DeepModels.Casting(s, ME, order); var spellTree = DeepModels.Spells(s, ME, order);
+        if (castable.Spells.Count > 0 || spellTree.Open)
         {
-            double left = Math.Max(0, castsAllowed(s, ME) - p.casts);
-            var sp = Ui.Icon("spells", "spells", T.match.lensTip.spells(left), openSpells, null, "round", "quiet");
-            sp.Badge = N(left);
+            // with spells to cast: the list of them, which leads on to the tree; before any is studied: straight to the tree
+            bool any = castable.Spells.Count > 0;
+            var sp = Ui.Icon("spells", "spells", any ? T.deep.lensStudy(castable.Left) : T.deep.lensTree, () => { if (any && myTurn()) openSpells(); else openSpellTree(); }, null, "round", "quiet");
+            sp.Badge = spellTree.Idle ? "!" : any ? N(castable.Left) : null;
             lensKids.Add(sp);
         }
         foreach (var b in lensKids) ((Button)b!).Disabled = busy;
@@ -859,8 +864,8 @@ public partial class MatchScreen : Control
         bool mine = myTurn();
         if (casting != null)
         {
-            var d = SPELL_BY_ID[casting];
-            kids.Add(Ui.Row(8, new IconView("spells", 18, Ui.Lit, true), Ui.Text(T.match.castHint(d.name)))); kids.Add(Ui.Note(d.desc));
+            var d = DeepModels.Casting(s, ME, order).Find(casting);
+            kids.Add(Ui.Row(8, new IconView(Icons.ForSpell(casting, d?.School), 18, Ui.Lit, true), Ui.Text(T.match.castHint(d?.Name ?? casting)))); if (d != null) kids.Add(Ui.Note(d.Desc));
             kids.Add(SheetRow(Order("close", "cancel-cast", T.match.cancel, T.match.tip.cancelCast, () => { casting = null; refresh(); })));
         }
         else if (placing != null)
@@ -1114,7 +1119,7 @@ public partial class MatchScreen : Control
     }
 
     // ---------- for tests: reach the same handlers a person would ----------
-    /// Opens a panel by name: city | tech | spells | realm | notes | key | menu | news.
+    /// Opens a panel by name: city | tech | spells | spelltree | dread | realm | notes | key | menu | news.
     public void Open(string panel)
     {
         switch (panel)
@@ -1122,6 +1127,8 @@ public partial class MatchScreen : Control
             case "city": { var c = (sel?.kind == "city" ? cityById(s, sel.id) : null) ?? s.cities.FirstOrDefault((x) => x.owner == ME && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == ME); if (c != null) { centre(c.x, c.y); openCity(c.id); } break; }
             case "tech": openTech(); break;
             case "spells": openSpells(); break;
+            case "spelltree": openSpellTree(); break;
+            case "dread": openDread(); break;
             case "realm": openRealm(); break;
             case "notes": openNotes(); break;
             case "key": openKey(); break;

@@ -21,6 +21,8 @@ namespace Meridian.Game;
 ///   pick (every tile is picked at its centre and corners)   blob (the lit tiles are the rules' reach)   centre:x,y   zoom:F
 ///   test-only states of the deeper rules: loyal:N[,capital]   gov:<id>   turmoil:N   stock:iron=3,horses=0   short:<resource>
 ///   adopt:<policy>[,..]   culture:N   learn:<tech>[,..]   log:N (the last lines of the log)   notes (what the bell lists)
+///   the spell tree, opinions and dread: open:spelltree   open:dread   deep:none|closed|early|mid|late (a made-up state, for pictures)
+///   dread:N   taint:N   mana:N   gold:N   crystal:N   spells:id,id   opinion:N   meet   dark (dread 50: the Citadel rises as the round turns)
 ///   clickspot (a real click on the last highlighted spot)   lay:x,y (rivers and roads around a tile, to look at)   dump:/abs/state.json
 /// Steps that also work on the menu pages (`--do` without the straight-to-a-match arguments starts at the menu):
 ///   press:<id> (new-game, continue, daily, civs, settings, quit, back, pick-<race>, opt-<size|difficulty>, start, buy-<race>, buy-bundle,
@@ -370,7 +372,24 @@ public partial class TestDriver : Node
                 case "moodonly": Mood.Use(arg); result = $"mood {Mood.Cur.Id}, the map rebuilt in place"; break;
                 case "rot": (screen.Map as Map3D.Map3DView)?.Rotate(int.Parse(arg)); break;
                 case "pitch": if (screen.Map is Map3D.Map3DView m3) { m3.PitchOverride = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); m3.Repaint(); } break;
-                case "dark": s.dark.arrives = s.turn; result = "the Citadel rises at the next turn"; break;
+                case "dark": s.dark.dread = 50; s.dark.band = 2; screen.refresh(); result = "dread 50: the Citadel rises as the round turns"; break;
+                // a made-up state of the spell tree, opinions and dread, for pictures (none | closed | early | mid | late); the match is untouched
+                case "deep": DeepModels.Sample = arg; if (screen.OpenPanel != null) screen.Open("none"); screen.refresh(); result = $"sample {DeepModels.Sample ?? "none (the match's own)"}"; break;
+                // test-only states of the three systems in the match itself: dread:N   taint:N   mana:N   crystal:N   gold:N   spells:id,id (studied at once)   opinion:N (every met rival remembers a deed worth N)
+                case "dread": s.dark.dread = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); s.dark.band = s.dark.dread >= 100 ? 4 : s.dark.dread >= 75 ? 3 : s.dark.dread >= 50 ? 2 : s.dark.dread >= 25 ? 1 : 0; screen.refresh(); break;
+                case "taint": s.players[me].taint = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
+                case "mana": s.players[me].mana = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
+                case "gold": s.players[me].gold = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
+                case "crystal": s.players[me].stock["crystal"] = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
+                case "spells": { foreach (string id in arg.Split(',')) if (Engine.SPELL_BY_ID.ContainsKey(id) && !s.players[me].spells.Contains(id)) s.players[me].spells.Add(id); screen.refresh(); result = string.Join(",", s.players[me].spells); break; }
+                case "opinion":
+                {
+                    double n = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); int met = 0;
+                    foreach (var o in s.players) if (o.id != me && o.alive && Engine.hasMet(s, me, o.id)) { if (n > 0) { Engine.remember(s, o.id, me, "trade", Math.Min(n, 20)); if (n > 20) Engine.remember(s, o.id, me, "gift", n - 20); } else Engine.remember(s, o.id, me, "settled", n); met++; }
+                    screen.refresh(); result = $"{met} rivals met; opinions {string.Join(", ", s.players.Where((o) => o.id != me && o.alive && Engine.hasMet(s, me, o.id)).Select((o) => $"{o.race} {Js.Str(Engine.opinion(s, o.id, me))}"))}";
+                    break;
+                }
+                case "meet": { int n = 0; foreach (var o in s.players) if (o.id != me && o.alive && !Engine.hasMet(s, me, o.id)) { foreach (var c in s.cities) if (c.owner == o.id) s.players[me].explored[Engine.idx(s, c.x, c.y)] = 1; n++; } screen.refresh(); result = $"met {n} more"; break; }
                 case "stats": result = screen.Map.Stats; break;
                 case "reveal": screen.Map.Reveal = arg != "0"; break;
                 case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;

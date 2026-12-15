@@ -136,6 +136,7 @@ public partial class MatchScreen
         {
             var w = warOf(s, ME, o.id); int tr = truceUntil(s, ME, o.id); var offer = offerFrom(s, o.id, ME);
             var row = new List<Control?>();
+            var regard = DeepModels.Opinion(s, ME, o.id, order);
             if (offer != null)
             {
                 row.Add(Ui.Btn(T.match.realm.accept, "primary", () => go(new Act { type = "answer", player = o.id, accept = true }), $"accept-{o.id}"));
@@ -149,7 +150,11 @@ public partial class MatchScreen
                     : Ui.Confirm("danger", T.match.realm.declare, T.match.realm.declareConfirm, () => go(new Act { type = "declareWar", player = o.id }), $"war-{o.id}"));
             }
             string state = $"{(w != null ? T.match.realm.war(s.turn - w.since) : tr != 0 ? T.match.realm.truce(tr) : T.match.realm.peace)} · {T.match.realm.army(armyStrength(s, ME), armyStrength(s, o.id))}{(offer != null ? $" · {T.match.realm.offered}" : "")}";
-            var block = new List<Control?> { Ui.Row(8, raceTag(o.id), Ui.Text(state, 12.5, Ui.Ink2)), Ui.Flow(row.ToArray()) };
+            var block = new List<Control?> { Ui.Row(8, raceTag(o.id), Ui.Text(state, 12.5, Ui.Ink2)),
+                OpinionBlock(regard, mine, (f) => { if (!mine) return; if (f()) { refresh(); if (!s.over) openRealm(true); } }),
+                // war now would break a pact: what that costs is said before the button is pressed
+                regard is { WarBreaksPact: true, WarWarning: not null } && w == null ? Ui.Named(Ui.Row(7, new IconView("pact", 15, Ui.Warn, true), Ui.Text(regard.WarWarning, 12.5, Ui.Warn)), $"war-warning-{o.id}") : null,
+                Ui.Flow(row.ToArray()) };
             if (w == null)
             {
                 // trade in gold and stockpiled resources

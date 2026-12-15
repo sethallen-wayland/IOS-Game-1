@@ -61,7 +61,9 @@ public static class Ui
     public static string ContrastReport(string? mood = null)
     {
         double c(Color a, Color g) => Math.Round(UiTheme.Contrast(a, g), 2);
-        return $"{Cur.Id}/{mood ?? Mood.Cur.Id}: ink {c(Ink, Card2)} on card, {c(Ink, FaceHover)} on hover; quiet {c(Ink2, Card2)} / {c(Ink2, FaceHover)}; heading {c(Trim, Card)}; title {c(Lit, Card2)}; on-accent {c(LitInk, Lit)}; on-primary {c(AccentInk, Primary)} / {c(AccentInk, PrimaryHover)}; good {c(Good, Card2)}; warn {c(Warn, Card2)}; todo {c(Todo, Card2)}; light {c(LightInk, Light)}";
+        // the schools' colours as the spell tree writes them: on the frame behind the tree, and on the lightest card
+        double schools = SCHOOL.Values.Min((k) => Math.Min(UiTheme.Contrast(UiTheme.Legible(k, 4.6, Paper2), Paper2), UiTheme.Contrast(UiTheme.Legible(k, 4.6, Card2), Card2)));
+        return $"{Cur.Id}/{mood ?? Mood.Cur.Id}: schools {Math.Round(schools, 2)}; ink {c(Ink, Card2)} on card, {c(Ink, FaceHover)} on hover; quiet {c(Ink2, Card2)} / {c(Ink2, FaceHover)}; heading {c(Trim, Card)}; title {c(Lit, Card2)}; on-accent {c(LitInk, Lit)}; on-primary {c(AccentInk, Primary)} / {c(AccentInk, PrimaryHover)}; good {c(Good, Card2)}; warn {c(Warn, Card2)}; todo {c(Todo, Card2)}; light {c(LightInk, Light)}";
     }
 
     /// The same for every theme under every mood, one line each, and the lowest figure of all. The theme in use is put back afterwards.
@@ -82,6 +84,9 @@ public static class Ui
     }
 
     public static Color C(string css) => Canvas2D.ParseColor(css);
+    /// The colours of the four schools of magic, before they are made to read on a ground (UiTheme.Legible).
+    public static readonly Dictionary<string, Color> SCHOOL = new() { ["life"] = new("#8cc46a"), ["flame"] = new("#f0914a"), ["sight"] = new("#62b6ea"), ["shadow"] = new("#b684ea") };
+    public static Color SchoolColor(string? school) => school != null && SCHOOL.TryGetValue(school, out var c) ? c : Lit;
 
     /// CSS pixels of the page to units of the 1600 x 900 window.
     public const float K = 1.12f;

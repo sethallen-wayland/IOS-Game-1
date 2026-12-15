@@ -22,7 +22,8 @@ namespace Meridian.Game;
 ///   --turns=N        the opening is played by the computer for every seat, then seat K becomes the person's
 ///   --window=WxH --zoom=F --center=x,y --reveal --lens=yields|noborders|noresources --tutorial (show the first-match hints)
 ///   --select=unit|city        select the person's first unit or city
-///   --open=city|tech|spells|realm|notes|key|menu|news     open a panel
+///   --open=city|tech|spells|spelltree|dread|realm|notes|key|menu|news     open a panel
+///   --deep=closed|early|mid|late   show a made-up state of the spell tree, opinions and dread instead of the match's own (for pictures)
 ///   --input=click:x,y;drag:x,y,dx,dy;wheel:x,y,n;move:x,y   pointer events in window units, as a mouse would send them
 ///   --do=step;step;...   a scripted player, one step at a time through the same handlers as the buttons (see TestDriver.cs);
 ///                        on its own (or with --screen / --userdir / --fresh) the script starts at the menu
@@ -145,6 +146,7 @@ public partial class Main : Node, IMatchHost
         demo = args.ContainsKey("demo"); mapOnly = demo || args.ContainsKey("maponly");
         autoplay = args.ContainsKey("autoplay"); fast = args.ContainsKey("fast");
         testInput = args.GetValueOrDefault("input");
+        DeepModels.Sample = args.GetValueOrDefault("deep");
         if (args.TryGetValue("frames", out var fv) && int.TryParse(fv, out int fn)) shotAt = Math.Max(3, fn);
 
         // straight to a match, as the test arguments always have; otherwise the menus

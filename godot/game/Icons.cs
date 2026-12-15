@@ -343,7 +343,7 @@ public static class Icons
     {
         ["fame"] = "star", ["strike"] = "ranged", ["cancel"] = "close", ["clear"] = "lumbercamp", ["manage"] = "city", ["rush"] = "bolt", ["research"] = "flask",
         ["turns"] = "hourglass", ["settings"] = "gearwheel", ["size"] = "people", ["housing"] = "house", ["contentment"] = "smile", ["growth"] = "sprout",
-        ["balanced"] = "scales", ["wonder"] = "greatwork", ["policy"] = "records", ["government"] = "realm", ["state"] = "city", ["defence"] = "shield",
+        ["balanced"] = "scales", ["study"] = "sage", ["wonder"] = "greatwork", ["policy"] = "records", ["government"] = "realm", ["state"] = "city", ["defence"] = "shield",
     };
     /// What stands for each research: the most telling of the things it opens (a picture of its own where none of them would do).
     public static readonly Dictionary<string, string> TECH_ICON = new()
