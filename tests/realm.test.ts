@@ -98,9 +98,13 @@ describe('governments and policies', () => {
     expect(p.culture).toBe(65);
     expect(cityYields(s, c).total.food).toBe(before.food + 2);
     expect(policyCost(1)).toBe(60);
-    applyAction(s, { type: 'adopt', policy: 'frontier' });
-    expect(itemCost(s, c, { kind: 'unit', id: 'settler' })).toBeLessThan(itemCost(s, city(s, 1, 10, 15), { kind: 'unit', id: 'settler' }));
-    expect(canDo(s, { type: 'adopt', policy: 'masons' })).toMatch(/Needs 100/);
+    // Tradition closes Frontier, the policy opposed to it, for good
+    expect(canDo(s, { type: 'adopt', policy: 'frontier' })).toMatch(/Closed: your realm chose Tradition/);
+    expect(policiesLeft(s, 0).map((x) => x.id)).toEqual(['commerce', 'learning', 'discipline', 'masons', 'patronage', 'caravans']);
+    applyAction(s, { type: 'adopt', policy: 'masons' });
+    expect(itemCost(s, c, { kind: 'building', id: 'walls' })).toBeLessThan(itemCost(s, city(s, 1, 10, 15), { kind: 'building', id: 'walls' }));
+    expect(canDo(s, { type: 'adopt', policy: 'discipline' })).toMatch(/Closed/);
+    expect(canDo(s, { type: 'adopt', policy: 'learning' })).toMatch(/Needs 100/);
     expect(fameBreakdown(s, 0).policies).toBe(8);
   });
   it('saves culture each turn', () => {
@@ -111,9 +115,11 @@ describe('governments and policies', () => {
   it('chooses a government from the second age, with a wait before changing it', () => {
     const s = world(); const c = city(s, 0, 5, 5); city(s, 1, 18, 15);
     expect(canDo(s, { type: 'govern', government: 'republic' })).toMatch(/Kingdoms/);
-    s.turn = 30;
+    s.turn = 30; s.wars = [];
     const before = cityYields(s, c).total;
     applyAction(s, { type: 'govern', government: 'republic' });
+    // a first government brings no turmoil
+    expect(inTurmoil(s, 0)).toBe(false);
     expect(cityYields(s, c).total.lore).toBe(before.lore + 1);
     expect(canDo(s, { type: 'govern', government: 'magocracy' })).toMatch(/turn 50/);
     s.turn = 50;

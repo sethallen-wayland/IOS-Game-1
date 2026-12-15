@@ -1,5 +1,5 @@
 import {
-  BUILDER_CHARGES, BUILDINGS, GREAT_WORK, TECH_LIST, RACES, WONDER_BY_ID, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
+  BUILDER_CHARGES, BUILDINGS, GREAT_WORK, LOYALTY_CAPTURED, LOYALTY_MAX, REPUBLIC_SOLDIER_COST, TECH_LIST, RACES, WONDER_BY_ID, buildingDefFor, FREE_TOWN_NAMES, QUARTERS, raceCanTrain, RESOURCE_NAME, TECHS, unitDefFor,
 } from './data';
 import {
   cityById, cityMaxHp, cityName, hasGov, hasPolicy, hasTech, wonderCity, isCivilian, isOpenLand, isWater, pushLog, raceOf, resourceVisible, ruleOf,
@@ -28,7 +28,8 @@ export function itemCost(s: State, c: City, item: QueueItem): number {
   if (item.kind === 'unit') {
     const d = unitDefFor(race, item.id);
     if (item.id === 'settler') return cut(d.cost, hasPolicy(s, c.owner, 'frontier') ? 30 : 0);
-    return cut(d.cost, d.cls !== 'civilian' && !d.hero && hasGov(s, c.owner, 'warhost') ? 15 : 0);
+    const soldier = d.cls !== 'civilian' && !d.hero;
+    return cut(d.cost, soldier && hasGov(s, c.owner, 'warhost') ? 15 : soldier && hasGov(s, c.owner, 'republic') ? -REPUBLIC_SOLDIER_COST : 0);
   }
   if (item.kind === 'building') return cut(buildingDefFor(race, item.id).cost, masons);
   if (item.kind === 'wonder') return cut(WONDER_BY_ID[item.id].cost, masons);
@@ -59,7 +60,7 @@ export function foundCity(s: State, owner: number, x: number, y: number): City {
     id: s.nextId++, owner, founder: owner,
     name: owner === NEUTRAL ? FREE_TOWN_NAMES[neutralCount % FREE_TOWN_NAMES.length] : cityName(s, owner),
     x: i % s.w, y: Math.floor(i / s.w), size: owner === NEUTRAL ? 3 : 1, food: 0, culture: 0, claimed: 0, focus: 'balanced',
-    queue: [], progress: {}, buildings: [], quarters: [], capital: first, hp: 200, hitTurn: -1, struck: false, bestRanged: 0,
+    queue: [], progress: {}, buildings: [], quarters: [], capital: first, hp: 200, hitTurn: -1, struck: false, bestRanged: 0, loyalty: LOYALTY_MAX,
   };
   if (!(t.feature === 'forest' && ruleOf(s, owner) === 'forest')) delete t.feature;
   delete t.improvement; delete t.pillaged; delete t.quarter; delete t.ruin; delete t.lair;
@@ -339,6 +340,7 @@ export function captureCity(s: State, c: City, by: Unit): void {
   if (c.state) { delete c.state; for (const o of s.cities) if (o.state) { o.state.influence[by.owner] = Math.max(0, o.state.influence[by.owner] - 15); settleAlly(o); } }
   c.owner = by.owner;
   c.capital = false;
+  c.loyalty = LOYALTY_CAPTURED;
   c.size = Math.max(1, Math.floor(c.size * 0.75));
   const kept: string[] = [];
   for (const b of c.buildings) if (b !== 'walls' && rand(s) < 0.5) kept.push(b);

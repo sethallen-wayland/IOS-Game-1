@@ -4,7 +4,7 @@ export type Resource =
   | 'grain' | 'game' | 'fish' | 'stone'
   | 'gems' | 'silk' | 'wine' | 'spice' | 'pearls' | 'incense'
   | 'horses' | 'iron' | 'starmetal' | 'crystal';
-export type Strategic = 'horses' | 'iron' | 'starmetal';
+export type Strategic = 'horses' | 'iron' | 'starmetal' | 'crystal';
 export type Improvement = 'farm' | 'mine' | 'lumbercamp' | 'pasture' | 'camp' | 'quarry' | 'plantation' | 'boats' | 'well';
 export type QuarterType = 'academy' | 'market' | 'forge' | 'sanctum' | 'plaza' | 'garrison' | 'harbour';
 export type UnitClass = 'melee' | 'anticav' | 'ranged' | 'cavalry' | 'siege' | 'scout' | 'arcane' | 'naval' | 'civilian';
@@ -127,6 +127,8 @@ export interface City {
   seat?: number;
   /** Wonders standing here. */
   wonders?: string[];
+  /** Loyalty, 0 to 100. Below 30 the city is restless; at 0 it breaks away (a capital never does). */
+  loyalty: number;
   /** A city-state: what it offers, each player's influence, and who has met it. */
   state?: { kind: StateKind; influence: number[]; met: number[]; ally?: number; struck?: Record<number, number> };
 }
@@ -156,6 +158,10 @@ export interface Player {
   path: TechId[];
   techs: TechId[];
   stock: Record<Strategic, number>;
+  /** Supply owed but not yet taken from each stock, in fifths of one (a unit draws 1 every 5 turns). */
+  owed: Record<Strategic, number>;
+  /** Stocks that are empty while income does not cover the draw: what needs them is ill-supplied. */
+  short: Strategic[];
   /** Turn of the last trade struck or proposed with each other player. */
   dealt?: Record<number, number>;
   alive: boolean;
@@ -173,6 +179,8 @@ export interface Player {
   government: string | null;
   /** Turn the government was last chosen. */
   govTurn: number;
+  /** A changed government: turmoil lasts through this turn. */
+  turmoilUntil?: number;
 }
 
 /** `alert` marks news the player must be shown and dismiss: war, a lost city, disbanded units. */
@@ -261,6 +269,9 @@ export type Action =
   | { type: 'unroute'; from: number }
   | { type: 'endTurn' };
 
-/** 6: the map became a hex grid (odd-r offset rows); older saves hold square-grid maps and are discarded. */
-export const STATE_VERSION = 6;
+/**
+ * 6: the map became a hex grid (odd-r offset rows); older saves hold square-grid maps and are discarded.
+ * 7: deeper systems (city loyalty, stocks that are drawn on, crystal as a stock, turmoil); older saves are discarded.
+ */
+export const STATE_VERSION = 7;
 export const AGES = ['Dawn', 'Kingdoms', 'Steel', 'Lore', 'Legends'];

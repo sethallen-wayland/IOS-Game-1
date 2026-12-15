@@ -5,6 +5,8 @@ import {
   RESOURCE_IMPROVEMENT, RESOURCE_KIND, resourceVisible, ruleOf, rushCost, strikeBlock, techCost, TECHS, tileOwner, tileYield, unitDef, unitDefFor,
   unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, castsAllowed, knownSpells, spellCost, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
   EARLY_VICTORIES, GREAT_WORK, nearVictory, victoryProgress,
+  capitalOf, cityRestless, distanceLoss, garrisonAdjacency, GOVERNMENTS, GOVERNMENT_COOLDOWN, inTurmoil, LOYAL_REACH, loyaltyCache, loyaltyLines, POLICY_PAIRS, SUPPLY_EVERY, stockDraw, aiDealsIn,
+  type Loyalty, type LoyaltyCache, type Strategic,
   adoptBlock, armyStrength, atWar, cityStates, declareBlock, giftBlock, governBlock, GOVERNMENT_AGE, hostile, peaceBlock, policiesLeft, routeFrom,
   routesOf, routeCapacity, GOOD_VALUE, raceCanTrain, stockIncome, STRATEGICS, TRADE_LOT, tradeQuote, UNITS, routeTargets, routeYield, standing, warOf, WONDERS, giftCost,
   type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type SpellId, type State, type TechId, type Unit, type UnitType,
@@ -26,6 +28,9 @@ interface Memo {
   bought?: boolean;
   spelled?: boolean;
   realmed?: boolean;
+  supply?: { inc: Record<Strategic, number>; draw: Record<Strategic, number> };
+  loyal?: Map<number, Loyalty>;
+  loyalCache?: LoyaltyCache;
 }
 let memo: Memo | null = null;
 const noSite = new Map<string, number>();
@@ -135,8 +140,35 @@ const SIEGE_LINE: UnitType[] = ['trebuchet', 'catapult'];
 const ARCANE_LINE: UnitType[] = ['archmage', 'mage'];
 const NAVAL_LINE: UnitType[] = ['manofwar', 'warship', 'galley'];
 
-function bestOf(s: State, c: City, line: UnitType[]): UnitType | undefined {
-  return line.find((t) => !itemBlock(s, c, { kind: 'unit', id: t }));
+/** Whether this player's stocks could keep one more unit of this type supplied: income covers the draw, or the store would last 20 turns. */
+function sustains(s: State, m: Memo, pid: number, type: UnitType): boolean {
+  const p = s.players[pid];
+  const needs = unitDefFor(p.race, type).needs;
+  if (!needs) return true;
+  m.supply ??= { inc: stockIncome(s, pid), draw: stockDraw(s, pid) };
+  for (const k in needs) {
+    const r = k as Strategic, n = needs[r]!;
+    if (n <= 0) continue;
+    const draw = m.supply.draw[r] + 1;
+    if (m.supply.inc[r] * SUPPLY_EVERY >= draw) continue;
+    if ((p.stock[r] - n) * SUPPLY_EVERY < 20 * draw) return false;
+  }
+  return true;
+}
+function bestOf(s: State, c: City, line: UnitType[], m?: Memo): UnitType | undefined {
+  return line.find((t) => !itemBlock(s, c, { kind: 'unit', id: t }) && (!m || sustains(s, m, c.owner, t)));
+}
+/** What moves a city's loyalty this turn, worked out once a turn. */
+function loyaltyOf(s: State, m: Memo, c: City): Loyalty {
+  m.loyal ??= new Map(); m.loyalCache ??= loyaltyCache();
+  let l = m.loyal.get(c.id);
+  if (!l) { l = loyaltyLines(s, c, m.loyalCache); m.loyal.set(c.id, l); }
+  return l;
+}
+/** True when a city's loyalty is falling, or already low: it wants a garrison, a Plaza, a Tavern, more culture. */
+function wavering(s: State, m: Memo, c: City): boolean {
+  if (c.capital && c.loyalty >= 30) return false;
+  return c.loyalty < 60 || loyaltyOf(s, m, c).total < 0;
 }
 const QUARTER_WEIGHT: Record<QuarterType, number> = { academy: 5, market: 4, forge: 4.5, sanctum: 2, plaza: 3, garrison: 1.5, harbour: 2 };
 
@@ -158,9 +190,10 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
   const inc = income(s, pid);
   const a = age(s);
   const soldiers = army.length + queued((q) => q.kind === 'unit' && unitDefFor(p.race, q.id).cls !== 'civilian');
+  const shaky = wavering(s, m, c);
 
   // 1. someone to hold the walls
-  if (soldiers < mine.length || (threatened && soldiers < mine.length + 2)) return unit(bestOf(s, c, RANGED_LINE)) ?? unit(bestOf(s, c, MELEE_LINE)) ?? unit(bestOf(s, c, ANTICAV_LINE));
+  if (soldiers < mine.length || (threatened && soldiers < mine.length + 2)) return unit(bestOf(s, c, RANGED_LINE, m)) ?? unit(bestOf(s, c, MELEE_LINE, m)) ?? unit(bestOf(s, c, ANTICAV_LINE, m));
   if (threatened && ok({ kind: 'building', id: 'walls' })) return { kind: 'building', id: 'walls' };
   if (a === 0 && s.turn < 45 && count('scout') < 1 && mine.length <= 2) return unit('scout');
   // 2. spread
@@ -180,11 +213,19 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
       if (type === 'sanctum') w += p.race === 'darkelves' ? 4 : p.race === 'drakkull' ? 2 : 0;
       if (type === 'market' && inc.gold < 5) w += 5;
       if (type === 'garrison' && p.race === 'orcs') w += 2;
+      // a Plaza steadies a city whose loyalty is slipping
+      if (type === 'plaza' && shaky) w += 6;
       let bi = spots[0], bv = -1;
       for (const i of spots) {
         const t = s.tiles[i];
         const y = tileYield(s, pid, t);
-        const v = adjacency(s, c, type, i) * 2 - (y.food + y.production) * 0.3 + (ruleOf(s, pid) === 'forest' && t.feature === 'forest' ? 1.5 : 0);
+        let v = adjacency(s, c, type, i) * 2 - (y.food + y.production) * 0.3 + (ruleOf(s, pid) === 'forest' && t.feature === 'forest' ? 1.5 : 0);
+        // what the quarter does for the land around it, and the land for it
+        if (type === 'garrison') v += garrisonAdjacency(s, i) * 0.4;
+        if (type === 'forge' || type === 'garrison') for (const n of neighbors(s, i)) {
+          const k = s.tiles[n].improvement;
+          if (tileOwner(s, s.tiles[n]) === pid && (type === 'forge' ? k === 'mine' || k === 'quarry' : k === 'pasture')) v += 1;
+        }
         if (v > bv) { bv = v; bi = i; }
       }
       probe.x = bi % s.w; probe.y = Math.floor(bi / s.w);
@@ -197,6 +238,7 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
   if (repair && ok({ kind: 'repair', id: repair.type })) return { kind: 'repair', id: repair.type };
   // 5. buildings by value for cost
   const y = cityYields(s, c);
+  const pressed = shaky && Object.keys(loyaltyOf(s, m, c).pressure).length > 0;
   const crowded = c.size >= housing(s, c).total - 1;
   const list: { v: number; x: QueueItem }[] = [];
   for (const b of BUILDING_LIST) {
@@ -207,7 +249,9 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     const yl = d.yields ?? {};
     v += (yl.food ?? 0) * 3 + (yl.production ?? 0) * 3.5 + (yl.gold ?? 0) * 2.5 + (yl.lore ?? 0) * 3.5 + (yl.culture ?? 0) * 1.5 + (yl.mana ?? 0) * (p.race === 'darkelves' ? 3 : 1.2);
     if (d.housing) v += crowded ? d.housing * 4 : d.housing * 0.5;
-    if (d.contentment) v += y.content.balance < 0 && ruleOf(s, pid) !== 'restless' ? d.contentment * 8 : d.contentment;
+    if (d.contentment) v += ruleOf(s, pid) === 'restless' ? d.contentment : y.content.balance < 0 ? d.contentment * 8 : shaky ? d.contentment * 6 : d.contentment;
+    // culture answers a rival's culture pressing on the city
+    if (pressed && (yl.culture ?? 0)) v += yl.culture! * 3;
     if (b.id === 'walls') v += threatened ? 20 : a >= 1 ? 3 : 0.5;
     if (b.id === 'barracks') v += p.race === 'drakkull' ? 5 : 2;
     if (b.id === 'armoury') v += 3;
@@ -233,12 +277,12 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     const cls = (k: string) => army.filter((u) => unitDef(s, u).cls === k).length;
     const n = Math.max(1, army.length);
     const picks: [number, UnitType | undefined][] = [
-      [0.4 - cls('melee') / n, bestOf(s, c, MELEE_LINE)],
-      [0.3 - cls('ranged') / n, bestOf(s, c, RANGED_LINE)],
-      [0.12 - cls('anticav') / n, bestOf(s, c, ANTICAV_LINE)],
-      [0.15 - cls('cavalry') / n + (p.race === 'drakkull' ? 0.2 : 0), bestOf(s, c, CAV_LINE)],
-      [(a >= 1 ? 0.12 : 0) - cls('siege') / n, bestOf(s, c, SIEGE_LINE)],
-      [(p.mana > 40 && inc.mana >= 3 ? 0.12 : -1) - cls('arcane') / n, bestOf(s, c, ARCANE_LINE)],
+      [0.4 - cls('melee') / n, bestOf(s, c, MELEE_LINE, m)],
+      [0.3 - cls('ranged') / n, bestOf(s, c, RANGED_LINE, m)],
+      [0.12 - cls('anticav') / n, bestOf(s, c, ANTICAV_LINE, m)],
+      [0.15 - cls('cavalry') / n + (p.race === 'drakkull' ? 0.2 : 0), bestOf(s, c, CAV_LINE, m)],
+      [(a >= 1 ? 0.12 : 0) - cls('siege') / n, bestOf(s, c, SIEGE_LINE, m)],
+      [(p.mana > 40 && inc.mana >= 3 ? 0.12 : -1) - cls('arcane') / n, bestOf(s, c, ARCANE_LINE, m)],
     ];
     for (const [gap, t] of picks) if (t && gap > -0.5) list.push({ v: 9 + gap * 10 + (soldiers < want / 2 ? 6 : 0), x: { kind: 'unit', id: t } });
   }
@@ -251,7 +295,7 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
   // 7. a few ships for a city with a harbour
   if (a >= 1 && inc.gold >= 2 && activeQuarter(c, 'harbour')) {
     const navy = s.units.filter((u) => u.owner === pid && unitDef(s, u).cls === 'naval').length + queued((q) => q.kind === 'unit' && unitDefFor(p.race, q.id).cls === 'naval');
-    const ship = bestOf(s, c, NAVAL_LINE);
+    const ship = bestOf(s, c, NAVAL_LINE, m);
     if (ship && navy < Math.min(3, mine.filter((x) => activeQuarter(x, 'harbour')).length + (threatened ? 1 : 0))) list.push({ v: navy === 0 ? 14 : 9, x: { kind: 'unit', id: ship } });
   }
   return choose(s, m, list);
@@ -278,8 +322,22 @@ function jobValue(s: State, pid: number, i: number): { v: number; job: BuilderJo
     if (t.feature && !jobBlock(s, pid, i, 'clear') && hasTech(s, pid, TECHS[IMPROVEMENT_TECH(job)].id)) return { v: 3, job: 'clear' };
     return { v: 0, job: null };
   }
-  for (const [job, v] of [['farm', 3], ['mine', 3], ['lumbercamp', 2]] as [BuilderJob, number][]) if (!jobBlock(s, pid, i, job)) return { v, job };
+  for (const [job, v] of [['farm', 3], ['mine', 3], ['lumbercamp', 2]] as [BuilderJob, number][]) if (!jobBlock(s, pid, i, job)) return { v: v + synergy(s, pid, i, job), job };
   return { v: 0, job: null };
+}
+/** What an improvement here would gain from, or give to, the improvements and quarters around it. */
+function synergy(s: State, pid: number, i: number, job: BuilderJob): number {
+  const t = s.tiles[i];
+  const near = neighbors(s, i);
+  if (job === 'farm') {
+    // farms side by side: each farm with two farm neighbours yields more
+    const farms = near.filter((n) => s.tiles[n].improvement === 'farm').length;
+    return farms >= 2 ? 1.5 : farms === 1 ? 0.6 : 0;
+  }
+  if (job === 'mine' || job === 'quarry') return near.some((n) => s.tiles[n].quarter === 'forge') ? 1.5 : 0;
+  if (job === 'lumbercamp') return hasTech(s, pid, 'engineering') && (t.river || near.some((n) => s.tiles[n].river)) ? 1.5 : 0;
+  if (job === 'pasture') return near.some((n) => s.tiles[n].quarter === 'garrison') ? 1.5 : 0;
+  return 0;
 }
 const IMPROVEMENT_TECH = (job: BuilderJob): string => ({ farm: 'farming', mine: 'mining', lumbercamp: 'woodcraft', pasture: 'herding', camp: 'foraging', quarry: 'mining', plantation: 'trade', boats: 'sailing', well: 'rites' } as Record<string, string>)[job] ?? 'farming';
 
@@ -355,6 +413,12 @@ function siteScore(s: State, pid: number, i: number): number {
   if (t.river || neighbors(s, i).some((n) => s.tiles[n].river)) v += 5;
   else if (neighbors(s, i).some((n) => isWater(s.tiles[n]))) v += 1.5;
   if (ruleOf(s, pid) === 'flight' && within(s, x, y, 2).some((k) => s.tiles[k].terrain === 'mountain')) v += 6;
+  // a city far from the capital is hard to keep loyal, harder still under a king
+  const cap = capitalOf(s, pid);
+  if (cap) {
+    const far = dist(s, cap.x, cap.y, x, y);
+    v -= distanceLoss(far) * 3 + (far > LOYAL_REACH && s.players[pid].government === 'monarchy' ? 3 : 0);
+  }
   return v;
 }
 function settlerAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | null {
@@ -430,6 +494,7 @@ function pickTarget(s: State, m: Memo): City | null {
   const fighters = armyOf(s, pid).length - mine.length;
   const restless = ruleOf(s, pid) === 'restless' && s.turn - p.foughtTurn >= 10;
   const busy = s.wars.some((w) => w.a === pid || w.b === pid);
+  const cap = capitalOf(s, pid);
   // a rival one step from winning is everyone's business
   const threat = new Set<number>();
   for (const o of s.players) {
@@ -458,7 +523,10 @@ function pickTarget(s: State, m: Memo): City | null {
     const walls = c.buildings.includes('walls');
     const need = (c.state ? 5 + a : c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
     if (fighters < need) continue;
-    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state ? 0.5 : 1) * (threat.has(c.owner) ? 2 : 1);
+    // a restless city is a weak one; a city far from our capital will be hard to hold
+    const hold = c.dark || !cap ? 1 : 1 - 0.1 * Math.min(3, distanceLoss(dist(s, cap.x, cap.y, c.x, c.y)));
+    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state ? 0.5 : 1) * (threat.has(c.owner) ? 2 : 1)
+      * (cityRestless(c) ? 1.3 : 1) * hold;
     if (v > bv) { bv = v; m.target = c; }
   }
   return m.target;
@@ -468,8 +536,10 @@ function assignGarrisons(s: State, m: Memo): Map<number, number> {
   const pid = s.current;
   const g = new Map<number, number>();
   const free = armyOf(s, pid).filter((u) => { const d = unitDef(s, u); return d.cls !== 'scout' && d.cls !== 'naval' && d.cls !== 'siege' && !d.flying; });
-  for (const c of s.cities) {
-    if (c.owner !== pid) continue;
+  // cities whose loyalty is slipping are manned first
+  const order = s.cities.filter((c) => c.owner === pid);
+  const shaky = order.filter((c) => wavering(s, m, c));
+  for (const c of [...shaky, ...order.filter((c) => !shaky.includes(c))]) {
     let best: Unit | undefined, bd = 99;
     for (const u of free) {
       if (g.has(u.id)) continue;
@@ -514,7 +584,7 @@ function soldierAction(s: State, m: Memo, u: Unit, occ: Occupancy): Action | nul
   const pid = u.owner, p = s.players[pid];
   const d = unitDef(s, u);
   const here = idx(s, u.x, u.y);
-  if (!upgradeBlock(s, u) && p.gold - upgradeCost(s, u)! >= 60) return { type: 'upgrade', unit: u.id };
+  if (!upgradeBlock(s, u) && p.gold - upgradeCost(s, u)! >= 60 && sustains(s, m, pid, d.upgradesTo!)) return { type: 'upgrade', unit: u.id };
   const post = assignGarrisons(s, m).get(u.id);
   const target = pickTarget(s, m);
   const atk = bestAttack(s, u, target, post === here);
@@ -620,18 +690,79 @@ const POLICY_ORDER: Record<string, string[]> = {
   darkelves: ['tradition', 'learning', 'masons', 'commerce'], halflings: ['commerce', 'caravans', 'tradition', 'patronage'],
 };
 const GOV_OF: Record<string, string> = { orcs: 'warhost', drakkull: 'warhost', darkelves: 'magocracy', dwarves: 'monarchy', elves: 'monarchy' };
+/** What a government is worth to this player: its bonus less its cost, with a lean to the race's old habit. */
+function govScore(s: State, pid: number, g: string): number {
+  const p = s.players[pid];
+  const mine = s.cities.filter((c) => c.owner === pid);
+  const n = mine.length;
+  const cap = capitalOf(s, pid);
+  const warlike = s.wars.some((w) => w.a === pid) || p.race === 'orcs' || p.race === 'drakkull';
+  let v = GOV_OF[p.race] === g ? 12 : 0;
+  switch (g) {
+    case 'monarchy': {
+      // the capital's gain, less the loyalty lost in every far city
+      const far = cap ? mine.filter((c) => dist(s, cap.x, cap.y, c.x, c.y) > LOYAL_REACH) : [];
+      v += 31 - far.reduce((k, c) => k + (c.loyalty < 60 ? 9 : 5), 0);
+      break;
+    }
+    case 'republic':
+      // gold and lore everywhere; dearer soldiers, and discontent in a war of its own making (orcs do not care)
+      v += 6 * n - 1.5 * n * (warlike ? 1 : 0.4) - (warlike && p.race !== 'orcs' ? 3 * n : 0);
+      break;
+    case 'warhost':
+      // food and production everywhere and cheaper soldiers; a lore lost in every city
+      v += 6.5 * n - 3.5 * n + (warlike ? 2 * n : 0.8 * n) + 2;
+      break;
+    default:
+      // mana, lore and a cast; a production lost in every city
+      v += n * (p.race === 'darkelves' ? 3 : 1.2) + (p.race === 'darkelves' ? 7 : 3);
+  }
+  return v;
+}
+/** What a policy is worth to this player now. */
+function policyScore(s: State, pid: number, id: string): number {
+  const p = s.players[pid];
+  const mine = s.cities.filter((c) => c.owner === pid);
+  const n = mine.length;
+  const lean = (POLICY_ORDER[p.race] ?? []).indexOf(id);
+  let v = lean >= 0 ? 3 - lean * 0.5 : 0;
+  switch (id) {
+    case 'tradition': v += 9; break;
+    case 'frontier': v += age(s) < 2 ? 2.5 * Math.max(0, cityTarget(s) - n) : 0; break;
+    case 'commerce': v += 2 + 5 * mine.filter((c) => activeQuarter(c, 'market')).length + (income(s, pid).gold < 3 ? 8 : 0); break;
+    case 'learning': v += 2 + 7 * mine.filter((c) => activeQuarter(c, 'academy')).length; break;
+    case 'discipline': v += 6 + (s.wars.some((w) => w.a === pid || w.b === pid) ? 4 : 0); break;
+    case 'masons': v += 7 + 2 * mine.reduce((k, c) => k + (c.wonders?.length ?? 0), 0); break;
+    case 'patronage': v += 3 + 3 * cityStates(s).filter((c) => standing(s, c, pid) !== 'none').length; break;
+    case 'caravans': v += 4 + 2.5 * (routesOf(s, pid).length + 1); break;
+    default: break;
+  }
+  return v;
+}
 /** Government, policies, war and peace, gifts and trade routes. */
 function realmPhase(s: State, m: Memo): Action | null {
   if (m.realmed) return null;
   const pid = s.current, p = s.players[pid];
   const ok = (a: Action) => (canDo(s, a) ? null : a);
-  if (!p.government && age(s) >= GOVERNMENT_AGE) {
-    const mine = s.cities.filter((c) => c.owner === pid).length;
-    const g = GOV_OF[p.race] ?? (mine >= 4 ? 'republic' : 'monarchy');
-    if (!governBlock(s, pid, g)) return { type: 'govern', government: g };
+  if (age(s) >= GOVERNMENT_AGE && !inTurmoil(s, pid) && (!p.government || s.turn - p.govTurn >= GOVERNMENT_COOLDOWN)) {
+    const list = GOVERNMENTS.map((g) => ({ v: govScore(s, pid, g.id), x: g.id })).sort((a, b) => b.v - a.v);
+    const now = list.find((g) => g.x === p.government);
+    // a change brings turmoil: only for a clear gain, in peace, with every city steady
+    const calm = !s.wars.some((w) => w.a === pid || w.b === pid) && s.cities.every((c) => c.owner !== pid || c.loyalty >= 70);
+    if ((!now || (calm && list[0].v >= now.v + 14)) && list[0].x !== p.government && !governBlock(s, pid, list[0].x)) return { type: 'govern', government: list[0].x };
   }
-  const order = [...(POLICY_ORDER[p.race] ?? ['tradition', 'frontier', 'commerce', 'learning']), ...policiesLeft(s, pid).map((x) => x.id)];
-  for (const id of order) if (!adoptBlock(s, pid, id)) return { type: 'adopt', policy: id };
+  {
+    // of each opposed pair still open, the better half; then the best of those
+    const open = new Set(policiesLeft(s, pid).map((x) => x.id));
+    const list: { v: number; x: string }[] = [];
+    for (const [a, b] of POLICY_PAIRS) {
+      if (!open.has(a) || !open.has(b)) continue;
+      const va = policyScore(s, pid, a), vb = policyScore(s, pid, b);
+      list.push(va >= vb ? { v: va, x: a } : { v: vb, x: b });
+    }
+    list.sort((a, b) => b.v - a.v);
+    if (list.length && !adoptBlock(s, pid, list[0].x)) return { type: 'adopt', policy: list[0].x };
+  }
   // war: declared when the army has picked a rival's city
   const target = pickTarget(s, m);
   if (target && target.owner !== NEUTRAL && !atWar(s, pid, target.owner)) {
@@ -667,9 +798,11 @@ function realmPhase(s: State, m: Memo): Action | null {
     const others = s.players.filter((o) => o.id !== pid && o.alive);
     const rested = (o: number) => s.players[o].ai || s.turn - (p.dealt?.[o] ?? -99) >= 10;
     for (const r of STRATEGICS) {
+      if (!aiDealsIn(r)) continue;
       const lot = { kind: r, n: TRADE_LOT };
       const wanted = (Object.keys(UNITS) as UnitType[]).some((t) => { const d = unitDefFor(p.race, t); return (d.needs?.[r] ?? 0) > 0 && (!d.tech || p.techs.includes(d.tech)) && raceCanTrain(p.race, t); });
-      if (wanted && p.stock[r] < TRADE_LOT && si[r] === 0) {
+      // buy what the army lacks, and above all what it has run out of
+      if ((wanted && p.stock[r] < TRADE_LOT && si[r] === 0) || p.short.includes(r)) {
         for (const o of others) {
           if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT) continue;
           const price = o.ai ? tradeQuote(s, pid, o.id, 'buy', r)! : Math.round(GOOD_VALUE[r] * TRADE_LOT * 1.25);

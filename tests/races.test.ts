@@ -84,7 +84,7 @@ describe('Orcs', () => {
     expect(contentment(s, 0).get(c.id)!.balance).toBeLessThan(-3);
     expect(cityYields(s, c).percent).toBe(0); expect(cityYields(s, c).unrest).toBe(false);
     s.turn = 16;
-    expect(cityYields(s, c).percentLines).toEqual([['Restless: no battle in 15 turns', -10]]);
+    expect(cityYields(s, c).percentLines).toEqual([['Idle: no battle in 15 turns', -10]]);
     const b = unit(s, 0, 'warrior', 10, 10); const e = unit(s, 1, 'warrior', 11, 10);
     applyAction(s, { type: 'attack', unit: b.id, target: e.id });
     expect(cityYields(s, c).percent).toBe(0);

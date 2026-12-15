@@ -3,9 +3,9 @@ import { makeUnit } from './city';
 import { age, atWar, cityById, hasPolicy, hasTech, hasWonder, pushLog, tileOwner } from './core';
 import {
   ALLY_AT, FRIEND_AT, GIFT_INFLUENCE, GOVERNMENT_AGE, GOVERNMENT_BY_ID, GOVERNMENT_COOLDOWN, PEACE_AFTER, POLICIES, POLICY_BY_ID, RACES,
-  ROUTE_RANGE, ROUTE_TURNS, RESOURCE_NAME, STOCK_CAP, STRATEGICS, STATE_KINDS, TRUCE_TURNS, giftCost, policyCost,
+  ROUTE_RANGE, ROUTE_TURNS, RESOURCE_NAME, STOCK_CAP, STRATEGICS, STATE_KINDS, TRUCE_TURNS, TURMOIL_TURNS, giftCost, policyCost, policyOpposite,
 } from './data';
-import { activeQuarter, armyStrength, standing } from './economy';
+import { activeQuarter, armyStrength, refreshSupply, standing } from './economy';
 import { dist, idx } from './grid';
 import { randInt } from './rng';
 import { NEUTRAL, type Bundle, type City, type Deal, type Good, type State, type StateKind, type Unit, type UnitType } from './types';
@@ -152,6 +152,8 @@ export function adoptBlock(s: State, pid: number, id: string): string | null {
   const p = s.players[pid];
   if (!Object.prototype.hasOwnProperty.call(POLICY_BY_ID, id)) return 'No such policy';
   if (p.policies.includes(id)) return 'Already adopted';
+  const opp = policyOpposite(id);
+  if (opp && p.policies.includes(opp)) return `Closed: your realm chose ${POLICY_BY_ID[opp].name}`;
   const cost = policyCost(p.policies.length);
   return p.culture < cost ? `Needs ${cost} culture (have ${Math.floor(p.culture)})` : null;
 }
@@ -163,7 +165,18 @@ export function governBlock(s: State, pid: number, id: string): string | null {
   if (p.government && s.turn - p.govTurn < GOVERNMENT_COOLDOWN) return `Your government can change again on turn ${p.govTurn + GOVERNMENT_COOLDOWN}`;
   return null;
 }
-export const policiesLeft = (s: State, pid: number) => POLICIES.filter((x) => !s.players[pid].policies.includes(x.id));
+/** Policies still open to a player: not adopted, and not closed by the one opposed to them. */
+export const policiesLeft = (s: State, pid: number) => POLICIES.filter((x) => !s.players[pid].policies.includes(x.id) && !s.players[pid].policies.includes(policyOpposite(x.id) ?? ''));
+/** True when taking this government now would be a change, and so bring turmoil. */
+export const bringsTurmoil = (s: State, pid: number, id: string) => !!s.players[pid].government && s.players[pid].government !== id;
+/** Sets a player's government. A change from an earlier one brings turmoil. */
+export function setGovernment(s: State, pid: number, id: string): void {
+  const p = s.players[pid];
+  const changed = bringsTurmoil(s, pid, id);
+  p.government = id; p.govTurn = s.turn;
+  pushLog(s, `Your realm is now a ${GOVERNMENT_BY_ID[id].name}`, undefined, undefined, pid);
+  if (changed) { p.turmoilUntil = s.turn + TURMOIL_TURNS; pushLog(s, `The old order falls: ${TURMOIL_TURNS} turns of turmoil`, undefined, undefined, pid); }
+}
 
 // ---------- trade routes ----------
 export function routeCapacity(s: State, pid: number): number {
@@ -207,7 +220,9 @@ export function pruneRoutes(s: State, expire = false): void {
 /** Resources change hands in lots of this many. */
 export const TRADE_LOT = 5;
 /** What one of each good is worth in gold before need is weighed. */
-export const GOOD_VALUE: Record<Good, number> = { gold: 1, horses: 8, iron: 8, starmetal: 14 };
+export const GOOD_VALUE: Record<Good, number> = { gold: 1, horses: 8, iron: 8, starmetal: 14, crystal: 10 };
+/** Crystal is stocked but nothing draws on it yet, so computer players neither buy nor sell it. */
+export const aiDealsIn = (k: Good) => k !== 'crystal';
 /** Without a trade route between two realms, a computer player wants this much more for the trouble. */
 export const NO_ROUTE_MARKUP = 1.25;
 const goodName = (b: Bundle) => (b.kind === 'gold' ? `${b.n} gold` : `${b.n} ${RESOURCE_NAME[b.kind].toLowerCase()}`);
@@ -240,6 +255,7 @@ export function goodsBlock(s: State, a: number, b: number, give: Bundle, get: Bu
 }
 /** Whether computer player `b` would take what `a` proposes. */
 export function wouldTrade(s: State, a: number, b: number, give: Bundle, get: Bundle): boolean {
+  if (!aiDealsIn(give.kind) || !aiDealsIn(get.kind)) return false;
   return goodWorth(s, b, give, true) >= goodWorth(s, b, get, false) * (tradeLinked(s, a, b) ? 1 : NO_ROUTE_MARKUP);
 }
 export function tradeBlock(s: State, a: number, b: number, give: Bundle, get: Bundle): string | null {
@@ -254,6 +270,7 @@ function strike(s: State, a: number, b: number, give: Bundle, get: Bundle): void
     else { s.players[from].stock[x.kind] -= x.n; s.players[to].stock[x.kind] += x.n; }
   };
   move(a, b, give); move(b, a, get);
+  refreshSupply(s, a); refreshSupply(s, b);
   pushLog(s, `Trade with the ${raceName(s, b)}: gave ${goodName(give)}, received ${goodName(get)}`, undefined, undefined, a);
   pushLog(s, `Trade with the ${raceName(s, a)}: gave ${goodName(get)}, received ${goodName(give)}`, undefined, undefined, b);
 }
@@ -281,7 +298,7 @@ export function answerDeal(s: State, from: number, to: number, accept: boolean):
 }
 /** The gold a computer player would pay for, or want for, one lot of a resource. Null if it will not deal in it. */
 export function tradeQuote(s: State, me: number, them: number, dir: 'buy' | 'sell', res: Good): number | null {
-  if (res === 'gold') return null;
+  if (res === 'gold' || !aiDealsIn(res)) return null;
   const lot = { kind: res, n: TRADE_LOT };
   const mark = tradeLinked(s, me, them) ? 1 : NO_ROUTE_MARKUP;
   return dir === 'buy' ? Math.ceil(goodWorth(s, them, lot, false) * mark) : Math.floor(goodWorth(s, them, lot, true) / mark);

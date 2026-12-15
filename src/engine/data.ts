@@ -66,8 +66,12 @@ export const RESOURCE_NAME: Record<Resource, string> = {
 };
 /** Tech needed before a resource can be seen and used. */
 export const RESOURCE_REVEAL: Partial<Record<Resource, TechId>> = { horses: 'herding', iron: 'bronze', starmetal: 'starmetal', crystal: 'rites' };
-export const STRATEGICS: Strategic[] = ['horses', 'iron', 'starmetal'];
+export const STRATEGICS: Strategic[] = ['horses', 'iron', 'starmetal', 'crystal'];
 export const STOCK_CAP = 20;
+/** A unit (or Foundry) that needs a resource draws 1 of it every this many turns. */
+export const SUPPLY_EVERY = 5;
+/** Strength lost, in percent, by a unit whose resource has run out. */
+export const ILL_SUPPLIED = 25;
 
 export interface ImprovementDef { id: Improvement; name: string; tech: TechId; yields: Partial<Yields>; housing?: number }
 export const IMPROVEMENTS: Record<Improvement, ImprovementDef> = {
@@ -190,13 +194,18 @@ export const CITADEL_FAME = 60;
 export const CITADEL_TAX = 0.1;
 
 // ---------- the realm: governments, policies, wonders, city-states, trade ----------
-export interface GovernmentDef { id: string; name: string; desc: string }
+export interface GovernmentDef { id: string; name: string; desc: string; cost: string }
 export const GOVERNMENTS: GovernmentDef[] = [
-  { id: 'monarchy', name: 'Monarchy', desc: '+3 food, production, gold and culture in the capital' },
-  { id: 'republic', name: 'Republic', desc: '+1 gold and +1 lore in every city' },
-  { id: 'warhost', name: 'Warhost', desc: 'Soldiers cost 15% less to train; +1 food and +1 production in every city' },
-  { id: 'magocracy', name: 'Magocracy', desc: '+1 mana and +1 lore in every city, +1 spell cast a turn' },
+  { id: 'monarchy', name: 'Monarchy', desc: '+3 food, production, gold and culture in the capital', cost: '−1 loyalty a turn in every city more than 8 tiles from the capital' },
+  { id: 'republic', name: 'Republic', desc: '+1 gold and +1 lore in every city', cost: 'Soldiers cost 10% more to train; −1 contentment in every city while in a war you declared' },
+  { id: 'warhost', name: 'Warhost', desc: 'Soldiers cost 15% less to train; +1 food and +1 production in every city', cost: '−1 lore in every city' },
+  { id: 'magocracy', name: 'Magocracy', desc: '+1 mana and +1 lore in every city, +1 spell cast a turn', cost: '−1 production in every city' },
 ];
+/** A changed government brings this many turns of turmoil: no culture or lore, less contentment and loyalty. */
+export const TURMOIL_TURNS = 3;
+export const TURMOIL_CONTENT = 2;
+export const TURMOIL_LOYALTY = 2;
+export const REPUBLIC_SOLDIER_COST = 10;
 export const GOVERNMENT_BY_ID: Record<string, GovernmentDef> = Object.fromEntries(GOVERNMENTS.map((g) => [g.id, g]));
 export const GOVERNMENT_AGE = 1;
 export const GOVERNMENT_COOLDOWN = 20;
@@ -212,6 +221,26 @@ export const POLICIES: PolicyDef[] = [
   { id: 'caravans', name: 'Caravans', desc: '+1 trade route, and every route earns +1 gold' },
 ];
 export const POLICY_BY_ID: Record<string, PolicyDef> = Object.fromEntries(POLICIES.map((x) => [x.id, x]));
+/** Opposed policies: adopting one closes the other for the rest of the match. */
+export const POLICY_PAIRS: [string, string][] = [['tradition', 'frontier'], ['commerce', 'learning'], ['discipline', 'masons'], ['patronage', 'caravans']];
+export const policyOpposite = (id: string): string | undefined => { const p = POLICY_PAIRS.find((x) => x.includes(id)); return p ? (p[0] === id ? p[1] : p[0]) : undefined; };
+
+// ---------- loyalty ----------
+export const LOYALTY_MAX = 100;
+/** A city taken by force starts here. */
+export const LOYALTY_CAPTURED = 40;
+/** A city that has just broken away to a new owner starts here. */
+export const LOYALTY_JOINED = 50;
+/** Below this a city is restless and loses RESTLESS_PENALTY percent of every yield. */
+export const RESTLESS_AT = 30;
+export const RESTLESS_PENALTY = 25;
+/** Distance from the capital that costs nothing, and the tiles beyond it that each cost 1 loyalty a turn. */
+export const LOYAL_REACH = 8;
+export const LOYAL_STEP = 5;
+/** Rival cities this near press on a city when their culture is higher. */
+export const PRESSURE_RANGE = 6;
+/** Orcs: loyalty gained while a unit has fought lately, and lost otherwise. */
+export const ORC_LOYALTY = 2;
 export const policyCost = (n: number) => 5 * n * n + 25 * n + 30;
 export const POLICY_FAME = 4;
 
@@ -282,12 +311,12 @@ export const PROMO_BY_ID: Record<string, PromoDef> = Object.fromEntries(Object.v
 // ---------- quarters and buildings ----------
 export interface QuarterDef { id: QuarterType; name: string; cost: number; tech: TechId; base: Partial<Yields>; yieldKey: YieldKey | null; adjacency: string }
 export const QUARTERS: Record<QuarterType, QuarterDef> = {
-  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 2 }, yieldKey: 'lore', adjacency: '+1 per mountain, +½ per forest' },
+  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 2 }, yieldKey: 'lore', adjacency: '+1 per mountain (+2 in a range), +½ per forest (+1 in deep wood)' },
   market: { id: 'market', name: 'Market', cost: 60, tech: 'trade', base: { gold: 1 }, yieldKey: 'gold', adjacency: '+1 per river tile and Harbour, +½ per other quarter' },
-  forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+1 per mine and quarry, +½ per hills' },
-  sanctum: { id: 'sanctum', name: 'Sanctum', cost: 60, tech: 'rites', base: { mana: 1 }, yieldKey: 'mana', adjacency: '+1 per marsh and crystal, +½ per forest' },
-  plaza: { id: 'plaza', name: 'Plaza', cost: 60, tech: 'storytelling', base: { culture: 1 }, yieldKey: 'culture', adjacency: '+1 per quarter and the city centre' },
-  garrison: { id: 'garrison', name: 'Garrison', cost: 60, tech: 'drill', base: {}, yieldKey: null, adjacency: 'none' },
+  forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+1 per mine, quarry and range mountain, +½ per hills' },
+  sanctum: { id: 'sanctum', name: 'Sanctum', cost: 60, tech: 'rites', base: { mana: 1 }, yieldKey: 'mana', adjacency: '+1 per marsh and crystal, +½ per forest (+1 in deep wood)' },
+  plaza: { id: 'plaza', name: 'Plaza', cost: 60, tech: 'storytelling', base: { culture: 1 }, yieldKey: 'culture', adjacency: '+1 per quarter and the city centre, +1 per wonder in a city centre beside it' },
+  garrison: { id: 'garrison', name: 'Garrison', cost: 60, tech: 'drill', base: {}, yieldKey: null, adjacency: '+2 city strength per hills or mountain' },
   harbour: { id: 'harbour', name: 'Harbour', cost: 60, tech: 'shipbuilding', base: { gold: 1, food: 1 }, yieldKey: 'gold', adjacency: '+1 per fish, pearls and the city centre' },
 };
 export const QUARTER_LIST: QuarterType[] = ['academy', 'market', 'forge', 'sanctum', 'plaza', 'garrison', 'harbour'];

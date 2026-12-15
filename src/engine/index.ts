@@ -22,7 +22,7 @@ export function createGame(config: GameConfig): State {
   config.players.forEach((p, id) => {
     s.players.push({
       id, race: p.race, ai: p.ai, difficulty: p.difficulty, gold: 50, lore: 0, mana: 0, research: null, path: [], techs: [],
-      stock: { horses: 0, iron: 0, starmetal: 0 }, alive: true, bonusFame: 0, explored: blank(), citiesFounded: 0, foughtTurn: 0, fallen: [], casts: 0, culture: 0, policies: [], government: null, govTurn: 0,
+      stock: { horses: 0, iron: 0, starmetal: 0, crystal: 0 }, owed: { horses: 0, iron: 0, starmetal: 0, crystal: 0 }, short: [], alive: true, bonusFame: 0, explored: blank(), citiesFounded: 0, foughtTurn: 0, fallen: [], casts: 0, culture: 0, policies: [], government: null, govTurn: 0,
     });
   });
   starts.forEach((i, id) => {
@@ -51,5 +51,6 @@ export * from './actions';
 export * from './world';
 export * from './combat';
 export * from './realm';
+export * from './loyalty';
 export * from './victory';
 export { rand, randInt, hashSeed } from './rng';

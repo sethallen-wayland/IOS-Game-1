@@ -10,9 +10,9 @@ import { enter, fightCity, fightUnit, fought, gainXp } from './combat';
 import { tilePrice } from './economy';
 import { castBlock, castSpell } from './world';
 import {
-  roamerSlain, adoptBlock, answerDeal, dealBlock, proposeTrade, tradeBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
+  roamerSlain, setGovernment, adoptBlock, answerDeal, dealBlock, proposeTrade, tradeBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
 } from './realm';
-import { POLICY_BY_ID, GOVERNMENT_BY_ID, policyCost } from './data';
+import { POLICY_BY_ID, policyCost } from './data';
 import { dist, idx, neighbors } from './grid';
 import {
   attackBlock, cityAttackBlock, embarksOn, markExplored, previewAttack, previewCityAttack, previewStrike, reachable, strikeBlock, unitSight,
@@ -366,10 +366,7 @@ export function applyAction(s: State, a: Action): State {
       p.policies.push(a.policy);
       pushLog(s, `Policy adopted: ${POLICY_BY_ID[a.policy].name}`, undefined, undefined, s.current);
       break;
-    case 'govern':
-      p.government = a.government; p.govTurn = s.turn;
-      pushLog(s, `Your realm is now a ${GOVERNMENT_BY_ID[a.government].name}`, undefined, undefined, s.current);
-      break;
+    case 'govern': setGovernment(s, s.current, a.government); break;
     case 'route': openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;
     case 'unroute': s.routes = s.routes.filter((r) => r.from !== a.from); break;
     case 'research': {

@@ -1,4 +1,5 @@
-import { EMBARKED_STRENGTH, HERO_LEVEL_STRENGTH, type UnitDef } from './data';
+import { EMBARKED_STRENGTH, HERO_LEVEL_STRENGTH, ILL_SUPPLIED, type UnitDef } from './data';
+import { garrisonStrength, illSupplied } from './economy';
 import { levelEarned } from './core';
 import {
   cityAtI, cityMaxHp, hasPolicy, hasTech, hostile, isCivilian, isWater, promoSum, ruleOf, tileOwner, unitDef,
@@ -170,6 +171,7 @@ function attackLines(s: State, a: Unit, ad: UnitDef, target: { unit?: Unit; def?
   const l: Lines = [[ad.name, ad.ranged > 0 ? ad.ranged : ad.strength]];
   const push = (label: string, n: number) => { if (n) l.push([label, n]); };
   push('Wounded', wounded(a.hp));
+  if (illSupplied(s, a)) push('Ill-supplied', -Math.round((l[0][1] * ILL_SUPPLIED) / 100));
   heroLines(s, a, ad, push);
   if (hasPolicy(s, a.owner, 'discipline') && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) === a.owner) push('Discipline', 3);
   if (ruleOf(s, a.owner) === 'hidden') push('Halfling', -3);
@@ -192,6 +194,7 @@ function defenceLines(s: State, d: Unit, dd: UnitDef, a: { def?: UnitDef; fromI?
   const l: Lines = [[dd.name, dd.strength]];
   const push = (label: string, n: number) => { if (n) l.push([label, n]); };
   push('Wounded', wounded(d.hp));
+  if (illSupplied(s, d)) push('Ill-supplied', -Math.round((dd.strength * ILL_SUPPLIED) / 100));
   heroLines(s, d, dd, push);
   if (hasPolicy(s, d.owner, 'discipline') && tileOwner(s, t) === d.owner) push('Discipline', 3);
   if (ruleOf(s, d.owner) === 'hidden') push('Halfling', -3);
@@ -221,13 +224,15 @@ export function cityStrength(s: State, c: City): Lines {
   const l: Lines = [];
   const g = s.units.find((u) => u.x === c.x && u.y === c.y && !isCivilian(u) && u.owner === c.owner);
   const own = 10 + 2 * c.size;
+  const quarter = garrisonStrength(s, c);
+  const more = () => { if (quarter) l.push(['Garrison quarter on high ground', quarter]); if (c.dark) l.push(['Dark stone', 15]); return l; };
   if (g) {
-    const gs = unitDef(s, g).strength + wounded(g.hp);
-    if (gs > own) { l.push([`Garrison: ${unitDef(s, g).name}`, gs]); if (c.dark) l.push(['Dark stone', 15]); return l; }
+    const base = unitDef(s, g).strength;
+    const gs = base + wounded(g.hp) - (illSupplied(s, g) ? Math.round((base * ILL_SUPPLIED) / 100) : 0);
+    if (gs > own) { l.push([`Garrison: ${unitDef(s, g).name}`, gs]); return more(); }
   }
   l.push([`${c.name} (size ${c.size})`, own]);
-  if (c.dark) l.push(['Dark stone', 15]);
-  return l;
+  return more();
 }
 export function previewCityAttack(s: State, a: Unit, c: City): Preview {
   const ad = unitDef(s, a);

@@ -1,10 +1,11 @@
-import { POLICIES, policyCost, EMBARKED_MOVE, STOCK_CAP, STRATEGICS, TECH_COST, TECHS, TURN_CAP } from './data';
+import { policyCost, EMBARKED_MOVE, RESOURCE_NAME, STOCK_CAP, STRATEGICS, SUPPLY_EVERY, TECH_COST, TECHS, TURN_CAP } from './data';
 import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushLog, tileOwner, unitDef } from './core';
 import { checkEliminated, produce, removeUnit } from './city';
 import { neutralRound, returnHeroes } from './world';
-import { realmRound } from './realm';
+import { policiesLeft, realmRound } from './realm';
+import { loyaltyRound } from './loyalty';
 import {
-  armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, nextClaim, stockIncome, upkeep,
+  armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, illSupplied, nextClaim, refreshSupply, stockDraw, stockIncome, upkeep,
 } from './economy';
 import { dist, idx } from './grid';
 import { markExplored, unitSight } from './rules';
@@ -50,6 +51,8 @@ export function unitHealing(s: State, u: Unit): { amount: number; where: 'garris
   let amount = where === 'garrison' ? 30 : where === 'city' ? 20 : where === 'home' ? 15 : 10;
   amount += promoSum(u, 'heal');
   if (d.wetHeal && (t.feature === 'marsh' || t.terrain === 'coast')) amount += d.wetHeal;
+  // an ill-supplied unit does not heal
+  if (illSupplied(s, u)) amount = 0;
   return { amount, where };
 }
 /** What a city repairs each turn it is not under attack: more behind Walls and with soldiers inside. */
@@ -79,7 +82,8 @@ export function startTurn(s: State, pid: number): void {
     u.moves = u.embarked ? EMBARKED_MOVE : d.move + promoSum(u, 'move');
     markExplored(s, pid, u.x, u.y, unitSight(s, u));
   }
-  // cities
+  // cities: loyalty first, since a city that breaks away takes no further part in this turn
+  loyaltyRound(s, pid);
   const cm = contentment(s, pid);
   let gold = 0, lore = 0, mana = 0, culture = 0;
   for (const c of s.cities.slice()) {
@@ -115,10 +119,19 @@ export function startTurn(s: State, pid: number): void {
   p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
   p.casts = 0;
   p.culture += culture;
-  if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) pushLog(s, 'Your people are ready for a new policy', undefined, undefined, pid);
+  if (policiesLeft(s, pid).length && p.culture >= policyCost(p.policies.length)) pushLog(s, 'Your people are ready for a new policy', undefined, undefined, pid);
   returnHeroes(s, pid);
-  const inc = stockIncome(s, pid);
-  for (const k of STRATEGICS) p.stock[k] = Math.min(STOCK_CAP, p.stock[k] + inc[k]);
+  // stocks: income comes in, and everything that needs a resource draws 1 of it every 5 turns
+  const inc = stockIncome(s, pid), draw = stockDraw(s, pid);
+  const wasShort = p.short;
+  for (const k of STRATEGICS) {
+    p.owed[k] += draw[k];
+    const take = Math.floor(p.owed[k] / SUPPLY_EVERY);
+    p.owed[k] -= take * SUPPLY_EVERY;
+    p.stock[k] = Math.max(0, Math.min(STOCK_CAP, p.stock[k] + inc[k] - take));
+  }
+  refreshSupply(s, pid);
+  for (const k of p.short) if (!wasShort.includes(k)) pushLog(s, `No ${RESOURCE_NAME[k].toLowerCase()} left: what needs it is ill-supplied`, undefined, undefined, pid, true);
   // unpaid upkeep: units desert until the books balance
   for (const key of ['gold', 'mana'] as const) {
     if (p[key] >= 0) continue;
