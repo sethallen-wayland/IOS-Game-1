@@ -26,6 +26,8 @@ public partial class MatchScreen
         public Vector2? Wanted;
     }
     Shell? shell;
+    /// The strip a scrolling panel leaves free at the foot of the screen, where a message shows without covering it.
+    const double FOOT = 54;
 
     Shell MakeShell(string kind, string title, Control? headRight, double widthCss, bool side = false)
     {
@@ -39,7 +41,7 @@ public partial class MatchScreen
         sh.Top = Ui.Col(5);
         sh.Scroll = new AutoScroll(5) { Name = "body" };
         if (side) sh.Scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
-        else sh.Scroll.MaxHeight = () => Size.Y - 2 * Ui.Px(14) - (sh.Root.GetCombinedMinimumSize().Y - sh.Scroll.CustomMinimumSize.Y);
+        else sh.Scroll.MaxHeight = () => Size.Y - Ui.Px(14) - Ui.Px(FOOT) - (sh.Root.GetCombinedMinimumSize().Y - sh.Scroll.CustomMinimumSize.Y);
         sh.Root.AddChild(Ui.Col(5, sh.Head, new Ornament(), sh.Top, sh.Scroll));
         return sh;
     }
@@ -95,8 +97,9 @@ public partial class MatchScreen
             float w = Math.Min(sh.Width, W - 2 * pad);
             sh.Scroll.Fit();
             root.Size = new Vector2(w, 0);
-            float h = Math.Min(root.GetCombinedMinimumSize().Y, H - 2 * pad);
-            root.Size = new Vector2(w, h); root.Position = new Vector2((float)Math.Round((W - w) / 2), (float)Math.Round((H - h) / 2));
+            float foot = Ui.Px(FOOT);
+            float h = Math.Min(root.GetCombinedMinimumSize().Y, H - pad - foot);
+            root.Size = new Vector2(w, h); root.Position = new Vector2((float)Math.Round((W - w) / 2), (float)Math.Round(pad + (H - pad - foot - h) / 2));
         }
     }
 

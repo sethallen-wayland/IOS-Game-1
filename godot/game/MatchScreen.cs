@@ -234,7 +234,10 @@ public partial class MatchScreen : Control
         if (elToast.Visible)
         {
             var ts = elToast.GetCombinedMinimumSize();
-            elToast.Size = ts; elToast.Position = new Vector2((float)Math.Round((W - ts.X) / 2), topH + Ui.Px(elBanner.Visible ? 58 : 14));
+            elToast.Size = ts;
+            // Over an open panel the message sits at the foot of the screen, clear of the panel's title, status line and close button.
+            float ty = overlay.Visible ? H - ts.Y - Ui.Px(10) : topH + Ui.Px(elBanner.Visible ? 58 : 14);
+            elToast.Position = new Vector2((float)Math.Round((W - ts.X) / 2), ty);
         }
         float bw = Math.Min(Ui.Px(470), W - 2 * m);
         bottom.Size = new Vector2(bw, 0);
@@ -275,6 +278,8 @@ public partial class MatchScreen : Control
         toastUntil = Now + 4200;
         LastToast = text;
     }
+    /// Keeps the current message up: for test pictures only.
+    public void HoldToast() => toastUntil = double.MaxValue;
     /// The last thing a toast said: for tests.
     public string? LastToast { get; private set; }
     void tutorial(int step)

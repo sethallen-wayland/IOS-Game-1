@@ -707,6 +707,7 @@ public partial class TestDriver : Node
                 case "log": // the last N lines of the person's log: which are alerts and which have a place
                     result = "\n" + string.Join("\n", s.log.Where((l) => l.player == me).TakeLast(int.Parse(arg)).Select((l) => $"  t{l.turn}{(l.alert ? " ALERT" : "")}{(l.x != null ? $" @{l.x},{l.y}" : "")}: {l.text}"));
                     break;
+                case "holdsay": screen.toast(arg); screen.HoldToast(); break; // a message that stays up, for pictures of where it sits
                 case "notes": result = "\n" + string.Join("\n", screen.NoteTexts().Select((t) => "  " + t)); break;
                 case "centre": { var q = arg.Split(','); screen.Map.CenterOn(int.Parse(q[0]), int.Parse(q[1])); break; }
                 case "zoom": screen.Map.SetZoom(double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)); result = $"zoom {screen.Map.View.cam.zoom:F3}"; break;
