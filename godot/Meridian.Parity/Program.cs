@@ -3,11 +3,26 @@
 //   ... -- ai                                                          computer players: must pick the recorded actions
 //   ... -- dump <name> <from> <to>                                     write whole states for comparing with the TypeScript dump
 //   ... -- bench                                                       time the computer players
+// Traces are read from godot/traces, or from the folder named by TRACES=<folder> or --traces <folder>.
 using System.Diagnostics;
 using System.Text.Json;
 using Meridian.Core;
 
-string dir = FindTraces();
+// The traces folder: TRACES=<folder> in the environment, or --traces <folder> anywhere on the command line; otherwise godot/traces.
+string? tracesArg = null;
+{
+    var rest = new List<string>();
+    for (int k = 0; k < args.Length; k++)
+    {
+        if (args[k] == "--traces" && k + 1 < args.Length) tracesArg = args[++k];
+        else if (args[k].StartsWith("--traces=", StringComparison.Ordinal)) tracesArg = args[k].Substring("--traces=".Length);
+        else rest.Add(args[k]);
+    }
+    args = rest.ToArray();
+}
+string? tracesEnv = Environment.GetEnvironmentVariable("TRACES");
+string dir = !string.IsNullOrEmpty(tracesArg) ? tracesArg : !string.IsNullOrEmpty(tracesEnv) ? tracesEnv : FindTraces();
+if (!Directory.Exists(dir)) { Console.WriteLine("No such traces folder: " + dir); return 2; }
 string mode = args.Length > 0 ? args[0] : "replay";
 var names = Directory.GetFiles(dir, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)!).OrderBy(n => n, StringComparer.Ordinal).ToList();
 if (names.Count == 0) { Console.WriteLine("No traces. Run: TRACE=1 npx vitest run tests/trace.test.ts"); return 2; }

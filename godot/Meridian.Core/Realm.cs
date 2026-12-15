@@ -167,6 +167,8 @@ public static partial class Engine
         var p = s.players[pid];
         if (id == null || !POLICY_BY_ID.ContainsKey(id)) return "No such policy";
         if (p.policies.Contains(id)) return "Already adopted";
+        var opp = policyOpposite(id);
+        if (!string.IsNullOrEmpty(opp) && p.policies.Contains(opp)) return $"Closed: your realm chose {POLICY_BY_ID[opp].name}";
         double cost = policyCost(p.policies.Count);
         return p.culture < cost ? $"Needs {Js.Str(cost)} culture (have {Js.Str(Math.Floor(p.culture))})" : null;
     }
@@ -179,7 +181,19 @@ public static partial class Engine
         if (!string.IsNullOrEmpty(p.government) && s.turn - p.govTurn < GOVERNMENT_COOLDOWN) return $"Your government can change again on turn {Js.Str(p.govTurn + GOVERNMENT_COOLDOWN)}";
         return null;
     }
-    public static List<PolicyDef> policiesLeft(State s, int pid) => POLICIES.Where((x) => !s.players[pid].policies.Contains(x.id)).ToList();
+    /// Policies still open to a player: not adopted, and not closed by the one opposed to them.
+    public static List<PolicyDef> policiesLeft(State s, int pid) => POLICIES.Where((x) => !s.players[pid].policies.Contains(x.id) && !s.players[pid].policies.Contains(policyOpposite(x.id) ?? "")).ToList();
+    /// True when taking this government now would be a change, and so bring turmoil.
+    public static bool bringsTurmoil(State s, int pid, string id) => !string.IsNullOrEmpty(s.players[pid].government) && s.players[pid].government != id;
+    /// Sets a player's government. A change from an earlier one brings turmoil.
+    public static void setGovernment(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        bool changed = bringsTurmoil(s, pid, id);
+        p.government = id; p.govTurn = s.turn;
+        pushLog(s, $"Your realm is now a {GOVERNMENT_BY_ID[id].name}", null, null, pid);
+        if (changed) { p.turmoilUntil = s.turn + TURMOIL_TURNS; pushLog(s, $"The old order falls: {TURMOIL_TURNS} turns of turmoil", null, null, pid); }
+    }
 
     // ---------- trade routes ----------
     public static int routeCapacity(State s, int pid)
@@ -229,7 +243,9 @@ public static partial class Engine
     /// Resources change hands in lots of this many.
     public const int TRADE_LOT = 5;
     /// What one of each good is worth in gold before need is weighed.
-    public static readonly JsMap<double> GOOD_VALUE = new() { ["gold"] = 1, ["horses"] = 8, ["iron"] = 8, ["starmetal"] = 14 };
+    public static readonly JsMap<double> GOOD_VALUE = new() { ["gold"] = 1, ["horses"] = 8, ["iron"] = 8, ["starmetal"] = 14, ["crystal"] = 10 };
+    /// Crystal is stocked but nothing draws on it yet, so computer players neither buy nor sell it.
+    public static bool aiDealsIn(string k) => k != "crystal";
     /// Without a trade route between two realms, a computer player wants this much more for the trouble.
     public const double NO_ROUTE_MARKUP = 1.25;
     static string goodName(Bundle b) => b.kind == "gold" ? $"{Js.Str(b.n)} gold" : $"{Js.Str(b.n)} {RESOURCE_NAME[b.kind].ToLowerInvariant()}";
@@ -265,6 +281,7 @@ public static partial class Engine
     /// Whether computer player `b` would take what `a` proposes.
     public static bool wouldTrade(State s, int a, int b, Bundle give, Bundle get)
     {
+        if (!aiDealsIn(give.kind) || !aiDealsIn(get.kind)) return false;
         return goodWorth(s, b, give, true) >= goodWorth(s, b, get, false) * (tradeLinked(s, a, b) ? 1 : NO_ROUTE_MARKUP);
     }
     public static string? tradeBlock(State s, int a, int b, Bundle give, Bundle get)
@@ -282,6 +299,7 @@ public static partial class Engine
             else { s.players[from].stock[x.kind] -= x.n; s.players[to].stock[x.kind] += x.n; }
         }
         move(a, b, give); move(b, a, get);
+        refreshSupply(s, a); refreshSupply(s, b);
         pushLog(s, $"Trade with the {raceName(s, b)}: gave {goodName(give)}, received {goodName(get)}", null, null, a);
         pushLog(s, $"Trade with the {raceName(s, a)}: gave {goodName(get)}, received {goodName(give)}", null, null, b);
     }
@@ -322,7 +340,7 @@ public static partial class Engine
     /// The gold a computer player would pay for, or want for, one lot of a resource. Null if it will not deal in it.
     public static double? tradeQuote(State s, int me, int them, string dir, string res)
     {
-        if (res == "gold") return null;
+        if (res == "gold" || !aiDealsIn(res)) return null;
         var lot = new Bundle { kind = res, n = TRADE_LOT };
         double mark = tradeLinked(s, me, them) ? 1 : NO_ROUTE_MARKUP;
         return dir == "buy" ? Math.Ceiling(goodWorth(s, them, lot, false) * mark) : Math.Floor(goodWorth(s, them, lot, true) / mark);

@@ -23,7 +23,15 @@ public class CityYields
     public List<Line> percentLines = new();
     public Content content = new();
     public bool unrest;
+    /// Loyalty below 30: a quarter of every yield is lost.
+    public bool restless;
+    /// A changed government: no culture or lore.
+    public bool turmoil;
 }
+/// What an improvement gains from what stands around it: [yield, amount, why].
+public class ImprovementBonus { public string yield = ""; public double n; public string why = ""; }
+/// What a quarter would give on a tile. key is a yield, or "strength" for a Garrison.
+public class QuarterPreview { public string key = ""; public double n; }
 public class Upkeep { public double gold; public double mana; }
 public class Income { public double gold; public double lore; public double mana; public double culture; }
 public class FameBreakdown
@@ -63,6 +71,37 @@ public static partial class Engine
         return y;
     }
 
+    /// A mountain that touches at least two other mountains is part of a range.
+    public static bool isRange(State s, int i) => s.tiles[i].terrain == "mountain" && neighbors(s, i).Count((n) => s.tiles[n].terrain == "mountain") >= 2;
+    /// A forest that touches at least two other forests is deep wood.
+    public static bool isDeepWood(State s, int i) => s.tiles[i].feature == "forest" && neighbors(s, i).Count((n) => s.tiles[n].feature == "forest") >= 2;
+
+    /// What an improvement gains from what stands around it: [yield, amount, why], or null.
+    public static ImprovementBonus? improvementBonus(State s, int owner, int i)
+    {
+        var t = s.tiles[i];
+        if (string.IsNullOrEmpty(t.improvement) || t.pillaged) return null;
+        bool beside(string q) => neighbors(s, i).Any((n) => s.tiles[n].quarter == q && !s.tiles[n].pillaged);
+        switch (t.improvement)
+        {
+            case "farm":
+                return hasTech(s, owner, "irrigation") && neighbors(s, i).Count((n) => s.tiles[n].improvement == "farm" && !s.tiles[n].pillaged) >= 2 ? new ImprovementBonus { yield = "food", n = 1, why = "Farms side by side" } : null;
+            case "mine": case "quarry": return beside("forge") ? new ImprovementBonus { yield = "production", n = 1, why = "Beside a Forge" } : null;
+            case "lumbercamp":
+                return hasTech(s, owner, "engineering") && (t.river || neighbors(s, i).Any((n) => s.tiles[n].river)) ? new ImprovementBonus { yield = "production", n = 1, why = "Timber by river" } : null;
+            case "pasture": return beside("garrison") ? new ImprovementBonus { yield = "production", n = 1, why = "Beside a Garrison" } : null;
+            default: return null;
+        }
+    }
+    /// What the tile at i gives the city that works it: its own yield and what its improvement gains from its neighbours.
+    public static JsMap<double> tileYieldAt(State s, int owner, int i)
+    {
+        var y = tileYield(s, owner, s.tiles[i]);
+        var b = improvementBonus(s, owner, i);
+        if (b != null) y[b.yield] += b.n;
+        return y;
+    }
+
     public static int quarterLimit(State s, City c)
     {
         int per = ruleOf(s, c.owner) == "quarters" ? 2 : 3;
@@ -81,16 +120,44 @@ public static partial class Engine
             bool hasQ = !string.IsNullOrEmpty(q);
             switch (type)
             {
-                case "academy": if (t.terrain == "mountain") n += 1; else if (t.feature == "forest") n += 0.5; break;
+                case "academy": if (t.terrain == "mountain") n += 1 + (isRange(s, ni) ? RANGE_BONUS : 0); else if (t.feature == "forest") n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
                 case "market": if (t.river) n += 1; if (q == "harbour") n += 1; else if (hasQ) n += 0.5; break;
-                case "forge": if (t.improvement == "mine" || t.improvement == "quarry") n += 1; else if (t.hills) n += 0.5; break;
-                case "sanctum": if (t.feature == "marsh" || t.resource == "crystal") n += 1; else if (t.feature == "forest") n += 0.5; break;
-                case "plaza": if (hasQ || ni == centre || s.cities.Any((o) => idx(s, o.x, o.y) == ni)) n += 1; break;
+                case "forge": if (t.improvement == "mine" || t.improvement == "quarry") n += 1; else if (t.hills) n += 0.5; if (isRange(s, ni)) n += RANGE_BONUS; break;
+                case "sanctum": if (t.feature == "marsh" || t.resource == "crystal") n += 1; else if (t.feature == "forest") n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
+                case "plaza":
+                    {
+                        // wonders stand in the city centre: a Plaza beside it gains from each
+                        var o = ni == centre ? c : s.cities.FirstOrDefault((k) => idx(s, k.x, k.y) == ni);
+                        if (hasQ || o != null) n += 1;
+                        if (o != null) n += (o.wonders ?? new List<string>()).Count;
+                        break;
+                    }
                 case "harbour": if (t.resource == "fish" || t.resource == "pearls" || ni == centre) n += 1; break;
                 default: break;
             }
         }
         return (int)Math.Floor(n);
+    }
+    /// City strength a Garrison quarter on tile i would add: +2 for each adjacent hills or mountain tile.
+    public static double garrisonAdjacency(State s, int i)
+    {
+        double n = 0;
+        foreach (int ni in neighbors(s, i)) if (s.tiles[ni].hills || s.tiles[ni].terrain == "mountain") n += 2;
+        return n;
+    }
+    /// City strength from the city's Garrison quarter and the ground around it.
+    public static double garrisonStrength(State s, City c)
+    {
+        var q = c.quarters.FirstOrDefault((x) => x.type == "garrison" && !x.pillaged);
+        return q != null ? garrisonAdjacency(s, idx(s, q.x, q.y)) : 0;
+    }
+    /// What a quarter of this type would give on tile i: its base yield and its surroundings there.
+    public static QuarterPreview quarterPreview(State s, City c, string type, int i)
+    {
+        if (type == "garrison") return new QuarterPreview { key = "strength", n = garrisonAdjacency(s, i) };
+        var d = QUARTERS[type];
+        string key = d.yieldKey!;
+        return new QuarterPreview { key = key, n = d.@base.Get(key, 0) + adjacency(s, c, type, i) };
     }
     static bool cityQuarterAt(State s, int i)
     {
@@ -179,6 +246,10 @@ public static partial class Engine
         return list;
     }
 
+    /// True for the turns after a change of government.
+    public static bool inTurmoil(State s, int pid) => pid != NEUTRAL && (s.players[pid].turmoilUntil ?? 0) >= s.turn;
+    /// True while a city's loyalty is low enough to cost it yields.
+    public static bool cityRestless(City c) => c.owner != NEUTRAL && c.loyalty < RESTLESS_AT;
     /// Contentment for each of a player's cities. Each luxury serves the four neediest cities.
     public static Dictionary<int, Content> contentment(State s, int pid)
     {
@@ -194,6 +265,8 @@ public static partial class Engine
                 var d = buildingDefFor(race, id);
                 if ((d.contentment ?? 0) != 0 && (string.IsNullOrEmpty(d.quarter) || activeQuarter(c, d.quarter))) lines.Add(new Line(d.name, d.contentment!.Value));
             }
+            if (hasGov(s, pid, "republic") && s.wars.Any((w) => w.a == pid)) lines.Add(new Line("Republic: a war you declared", -1));
+            if (inTurmoil(s, pid)) lines.Add(new Line("Turmoil", -TURMOIL_CONTENT));
             double supply = lines.Aggregate(0.0, (n, l) => n + l.n);
             res[c.id] = new Content { need = need, supply = supply, balance = supply - need, lines = lines };
         }
@@ -270,7 +343,7 @@ public static partial class Engine
                 var t = s.tiles[i];
                 if (t.improvement == "mine" && !t.pillaged) mines++;
                 if (i == centreI || !string.IsNullOrEmpty(t.quarter)) continue;
-                var y = tileYield(s, c.owner, t);
+                var y = tileYieldAt(s, c.owner, i);
                 if (lighthouse && t.terrain == "coast") y["food"] += 1;
                 double v = y["food"] * w["food"] + y["production"] * w["production"] + y["gold"] * w["gold"] + y["mana"] * w["mana"];
                 if (v <= 0) continue;
@@ -298,21 +371,23 @@ public static partial class Engine
         {
             var d = buildingDefFor(race, id);
             if (!string.IsNullOrEmpty(d.quarter) && !activeQuarter(c, d.quarter)) continue;
-            if (d.yields != null) foreach (var kv in d.yields) add(kv.Key, d.name, kv.Value);
+            // a Foundry short of iron gives half
+            bool half = id == "foundry" && !neutral && s.players[c.owner].@short.Contains("iron");
+            if (d.yields != null) foreach (var kv in d.yields) add(kv.Key, d.name, half ? Math.Floor(kv.Value / 2) : kv.Value);
             if (id == "shrine" && rule == "forest")
             {
                 var q = c.quarters.FirstOrDefault((x) => x.type == "sanctum")!;
                 add("food", d.name, neighbors(s, idx(s, q.x, q.y)).Where((n) => s.tiles[n].feature == "forest").Count());
             }
-            if (id == "foundry" && rule == "mountains") add("production", d.name, mines);
+            if (id == "foundry" && rule == "mountains") add("production", d.name, half ? Math.Floor(mines / 2.0) : mines);
         }
         if (!neutral)
         {
             // government, policies, wonders
             if (hasGov(s, c.owner, "monarchy") && c.capital) { foreach (var k in new[] { "food", "production", "gold", "culture" }) add(k, "Monarchy", 3); }
             if (hasGov(s, c.owner, "republic")) { add("gold", "Republic", 1); add("lore", "Republic", 1); }
-            if (hasGov(s, c.owner, "magocracy")) { add("mana", "Magocracy", 1); add("lore", "Magocracy", 1); }
-            if (hasGov(s, c.owner, "warhost")) { add("food", "Warhost", 1); add("production", "Warhost", 1); }
+            if (hasGov(s, c.owner, "magocracy")) { add("mana", "Magocracy", 1); add("lore", "Magocracy", 1); add("production", "Magocracy", -1); }
+            if (hasGov(s, c.owner, "warhost")) { add("food", "Warhost", 1); add("production", "Warhost", 1); add("lore", "Warhost", -1); }
             if (c.capital && hasPolicy(s, c.owner, "tradition")) { add("food", "Tradition", 2); add("culture", "Tradition", 2); }
             if (hasPolicy(s, c.owner, "commerce") && activeQuarter(c, "market")) add("gold", "Commerce", 2);
             if (hasPolicy(s, c.owner, "learning") && activeQuarter(c, "academy")) add("lore", "Learning", 2);
@@ -341,15 +416,17 @@ public static partial class Engine
         bool unrest = false;
         if (!neutral)
         {
-            if (rule == "restless") { if (isRestless(s, c.owner)) percentLines.Add(new Line("Restless: no battle in 15 turns", -10)); }
+            if (rule == "restless") { if (isRestless(s, c.owner)) percentLines.Add(new Line("Idle: no battle in 15 turns", -10)); }
             else if (content.balance < 0)
             {
                 percentLines.Add(new Line($"Discontent ({Js.Str(content.balance)})", -15 * Math.Min(4, -content.balance)));
                 unrest = content.balance <= -3;
             }
+            if (cityRestless(c)) percentLines.Add(new Line($"Restless (loyalty {Js.Str(Math.Floor(c.loyalty))})", -RESTLESS_PENALTY));
             var p = s.players[c.owner];
             if (p.ai && p.difficulty == "hard") percentLines.Add(new Line("Hard difficulty", 25));
         }
+        bool turmoil = inTurmoil(s, c.owner);
         double percent = percentLines.Aggregate(0.0, (n, l) => n + l.n);
         var total = zeroYields();
         foreach (var k in YIELD_KEYS)
@@ -357,9 +434,10 @@ public static partial class Engine
             double v = lines[k].Aggregate(0.0, (n, l) => n + l.n);
             if (k == "food" && (c.blessedUntil ?? 0) >= s.turn) { double extra = Math.Floor(v * 0.5); add("food", "Harvest blessing", extra); v += extra; }
             if (k == "lore" && hasTech(s, c.owner, "loreofages")) { double extra = Math.Floor(v * 0.1); add("lore", "Lore of Ages", extra); v += extra; }
+            if (turmoil && (k == "lore" || k == "culture")) { add(k, "Turmoil", -v); v = 0; }
             total[k] = Math.Max(0, Math.Floor((v * (100 + percent)) / 100));
         }
-        return new CityYields { total = total, lines = lines, worked = worked, percent = percent, percentLines = percentLines, content = content, unrest = unrest };
+        return new CityYields { total = total, lines = lines, worked = worked, percent = percent, percentLines = percentLines, content = content, unrest = unrest, restless = cityRestless(c), turmoil = turmoil };
     }
 
     public static int growthNeeded(City c) => 8 + 4 * c.size;
@@ -409,10 +487,10 @@ public static partial class Engine
         return res;
     }
 
-    /// Strategic resources gained each turn. Keys, in order: horses, iron, starmetal.
+    /// Strategic resources gained each turn. Keys, in order: horses, iron, starmetal, crystal.
     public static JsMap<double> stockIncome(State s, int pid)
     {
-        var res = new JsMap<double> { { "horses", 0 }, { "iron", 0 }, { "starmetal", 0 } };
+        var res = new JsMap<double> { { "horses", 0 }, { "iron", 0 }, { "starmetal", 0 }, { "crystal", 0 } };
         foreach (var c in s.cities)
         {
             if (c.owner != pid) continue;
@@ -426,6 +504,66 @@ public static partial class Engine
         }
         return res;
     }
+
+    /// How many draws each stock answers to: one for every unit that needed it to train, and one for every Foundry (iron). Each takes 1 every 5 turns.
+    public static JsMap<double> stockDraw(State s, int pid)
+    {
+        var res = new JsMap<double> { { "horses", 0 }, { "iron", 0 }, { "starmetal", 0 }, { "crystal", 0 } };
+        if (pid == NEUTRAL) return res;
+        foreach (var u in s.units)
+        {
+            if (u.owner != pid) continue;
+            var needs = unitDef(s, u).needs;
+            if (needs != null) foreach (var kv in needs) if (kv.Value > 0) res[kv.Key]++;
+        }
+        foreach (var c in s.cities) if (c.owner == pid && c.buildings.Contains("foundry") && activeQuarter(c, "forge")) res["iron"]++;
+        return res;
+    }
+    /// Marks the stocks that are empty while income does not cover the draw. Called as a turn begins and when stocks change hands.
+    public static void refreshSupply(State s, int pid)
+    {
+        var p = s.players[pid];
+        JsMap<double> inc = stockIncome(s, pid), draw = stockDraw(s, pid);
+        var was = p.@short;
+        p.@short = STRATEGICS.Where((k) => draw[k] > 0 && p.stock[k] <= 0 && inc[k] * SUPPLY_EVERY < draw[k]).ToList();
+        // news, once for each resource as it runs out or comes back
+        foreach (var k in STRATEGICS)
+        {
+            bool now = p.@short.Contains(k);
+            if (now == was.Contains(k)) continue;
+            string name = RESOURCE_NAME[k];
+            var units = s.units.Where((u) => u.owner == pid && (unitDef(s, u).needs?.Get(k, 0) ?? 0) > 0).ToList();
+            var works = k == "iron" ? s.cities.Where((c) => c.owner == pid && c.buildings.Contains("foundry") && activeQuarter(c, "forge")).ToList() : new List<City>();
+            string fname = buildingDefFor(p.race, "foundry").name;
+            if (now)
+            {
+                if (units.Count > 0) pushLog(s, $"No {name.ToLowerInvariant()} left: {(units.Count == 1 ? $"your {unitDef(s, units[0]).name} is" : $"{units.Count} units are")} ill-supplied, a quarter weaker and unable to heal", units[0].x, units[0].y, pid, true);
+                pushGroup(s, pid, works, (c) => $"The {fname} in {c} works at half for lack of iron", (n, list) => $"{n} cities' {fname} works at half for lack of iron: {list}");
+            }
+            else
+            {
+                if (units.Count > 0) pushLog(s, $"{name} is flowing again: {(units.Count == 1 ? $"your {unitDef(s, units[0]).name} is" : $"{units.Count} units are")} supplied", units[0].x, units[0].y, pid);
+                pushGroup(s, pid, works, (c) => $"The {fname} in {c} is back at full work", (n, list) => $"{n} cities' {fname} is back at full work: {list}");
+            }
+        }
+    }
+    /// Turns until a stock runs dry at the present income and draw, or Infinity when it is holding or growing.
+    public static double stockTurnsLeft(double stock, double inc, double draw)
+    {
+        double loss = draw - inc * SUPPLY_EVERY;
+        return loss > 0 ? (stock * SUPPLY_EVERY) / loss : double.PositiveInfinity;
+    }
+    /// The resources a unit needs that its realm has run out of. Such a unit fights at three quarters strength and does not heal.
+    public static List<string> unitShort(State s, int owner, string type)
+    {
+        if (owner == NEUTRAL) return new List<string>();
+        var sh = s.players[owner].@short;
+        if (sh.Count == 0) return new List<string>();
+        var needs = unitDefFor(s.players[owner].race, type).needs;
+        return needs != null ? sh.Where((k) => needs.Get(k, 0) > 0).ToList() : new List<string>();
+    }
+    public static List<string> unitShort(State s, Unit u) => unitShort(s, u.owner, u.type);
+    public static bool illSupplied(State s, Unit u) => unitShort(s, u).Count > 0;
 
     public static double armyStrength(State s, int pid)
     {

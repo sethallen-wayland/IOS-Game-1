@@ -52,6 +52,24 @@ public static partial class Engine
         if (s.log.Count > 240) Js.Splice(s.log, 0, s.log.Count - 240);
     }
 
+    /// One notice for one or several places: "X is restless", or "3 cities are restless: X, Y, Z". Points at the first.
+    public static void pushGroup(State s, int pid, IReadOnlyList<City> places, Func<string, string> one, Func<int, string, string> many, bool alert = false)
+    {
+        if (places.Count == 0 || pid == NEUTRAL) return;
+        string text = places.Count == 1 ? one(places[0].name) : many(places.Count, string.Join(", ", places.Select((p) => p.name)));
+        pushLog(s, text, places[0].x, places[0].y, pid, alert);
+    }
+    /// A notice that counts up when it happens again in the same turn, rather than repeating: `one` the first time, `many(n)` after.
+    public static void pushCounted(State s, int pid, System.Text.RegularExpressions.Regex key, string one, Func<int, string> many, int? x = null, int? y = null)
+    {
+        if (pid == NEUTRAL) return;
+        var e = s.log.FirstOrDefault((l) => l.turn == s.turn && l.player == pid && key.IsMatch(l.text));
+        if (e == null) { pushLog(s, one, x, y, pid); return; }
+        var m = System.Text.RegularExpressions.Regex.Match(e.text, "^([0-9]+)");
+        int n = (m.Success ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1) + 1;
+        e.text = many(n);
+    }
+
     // ---------- promotions ----------
     public static int levelEarned(Unit u) => XP_LEVELS.Count((x) => u.xp >= x);
     public static bool promoOwed(Unit u) => u.promos.Count < levelEarned(u);

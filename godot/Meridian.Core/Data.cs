@@ -187,7 +187,7 @@ public class SpellDef
     public string desc = "";
 }
 
-public class GovernmentDef { public string id = ""; public string name = ""; public string desc = ""; }
+public class GovernmentDef { public string id = ""; public string name = ""; public string desc = ""; public string cost = ""; }
 public class PolicyDef { public string id = ""; public string name = ""; public string desc = ""; }
 
 public class WonderDef
@@ -355,8 +355,12 @@ public static partial class Engine
         ("pearls", "Pearls"), ("incense", "Incense"), ("horses", "Horses"), ("iron", "Iron"), ("starmetal", "Starmetal"), ("crystal", "Crystal"));
     /// Tech needed before a resource can be seen and used.
     public static readonly JsMap<string> RESOURCE_REVEAL = dataStrings(("horses", "herding"), ("iron", "bronze"), ("starmetal", "starmetal"), ("crystal", "rites"));
-    public static readonly List<string> STRATEGICS = new() { "horses", "iron", "starmetal" };
+    public static readonly List<string> STRATEGICS = new() { "horses", "iron", "starmetal", "crystal" };
     public const double STOCK_CAP = 20;
+    /// A unit (or Foundry) that needs a resource draws 1 of it every this many turns.
+    public const int SUPPLY_EVERY = 5;
+    /// Strength lost, in percent, by a unit whose resource has run out.
+    public const double ILL_SUPPLIED = 25;
 
     public static readonly JsMap<ImprovementDef> IMPROVEMENTS = dataById(new ImprovementDef[]
     {
@@ -450,11 +454,16 @@ public static partial class Engine
     // ---------- the realm: governments, policies, wonders, city-states, trade ----------
     public static readonly List<GovernmentDef> GOVERNMENTS = new()
     {
-        new() { id = "monarchy", name = "Monarchy", desc = "+3 food, production, gold and culture in the capital" },
-        new() { id = "republic", name = "Republic", desc = "+1 gold and +1 lore in every city" },
-        new() { id = "warhost", name = "Warhost", desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city" },
-        new() { id = "magocracy", name = "Magocracy", desc = "+1 mana and +1 lore in every city, +1 spell cast a turn" },
+        new() { id = "monarchy", name = "Monarchy", desc = "+3 food, production, gold and culture in the capital", cost = "−1 loyalty a turn in every city more than 8 tiles from the capital" },
+        new() { id = "republic", name = "Republic", desc = "+1 gold and +1 lore in every city", cost = "Soldiers cost 10% more to train; −1 contentment in every city while in a war you declared" },
+        new() { id = "warhost", name = "Warhost", desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city", cost = "−1 lore in every city" },
+        new() { id = "magocracy", name = "Magocracy", desc = "+1 mana and +1 lore in every city, +1 spell cast a turn", cost = "−1 production in every city" },
     };
+    /// A changed government brings this many turns of turmoil: no culture or lore, less contentment and loyalty.
+    public const int TURMOIL_TURNS = 3;
+    public const double TURMOIL_CONTENT = 2;
+    public const double TURMOIL_LOYALTY = 2;
+    public const double REPUBLIC_SOLDIER_COST = 10;
     public static readonly JsMap<GovernmentDef> GOVERNMENT_BY_ID = dataById(GOVERNMENTS, g => g.id);
     public const int GOVERNMENT_AGE = 1;
     public const int GOVERNMENT_COOLDOWN = 20;
@@ -470,6 +479,33 @@ public static partial class Engine
         new() { id = "caravans", name = "Caravans", desc = "+1 trade route, and every route earns +1 gold" },
     };
     public static readonly JsMap<PolicyDef> POLICY_BY_ID = dataById(POLICIES, x => x.id);
+    /// Opposed policies: adopting one closes the other for the rest of the match.
+    public static readonly List<(string a, string b)> POLICY_PAIRS = new() { ("tradition", "frontier"), ("commerce", "learning"), ("discipline", "masons"), ("patronage", "caravans") };
+    public static string? policyOpposite(string id)
+    {
+        foreach (var (a, b) in POLICY_PAIRS) { if (a == id) return b; if (b == id) return a; }
+        return null;
+    }
+
+    // ---------- loyalty ----------
+    public const double LOYALTY_MAX = 100;
+    /// A city taken by force starts here.
+    public const double LOYALTY_CAPTURED = 40;
+    /// A city that has just broken away to a new owner starts here.
+    public const double LOYALTY_JOINED = 50;
+    /// Below this a city is restless and loses RESTLESS_PENALTY percent of every yield.
+    public const double RESTLESS_AT = 30;
+    public const double RESTLESS_PENALTY = 25;
+    /// Below this a city that is not the capital is about to break away, and its owner is warned.
+    public const double LOYALTY_BRINK = 10;
+    /// Distance from the capital that costs nothing, and the tiles beyond it that each cost 1 loyalty a turn.
+    public const int LOYAL_REACH = 8;
+    public const int LOYAL_STEP = 5;
+    /// Rival cities this near press on a city when their culture is higher.
+    public const int PRESSURE_RANGE = 6;
+    /// Orcs: loyalty gained while a unit has fought lately, and lost otherwise.
+    public const double ORC_LOYALTY = 2;
+    public const double ORC_IDLE = 1;
     public static double policyCost(double n) => 5 * n * n + 25 * n + 30;
     public const double POLICY_FAME = 4;
 
@@ -546,14 +582,17 @@ public static partial class Engine
     // ---------- quarters and buildings ----------
     public static readonly JsMap<QuarterDef> QUARTERS = dataById(new QuarterDef[]
     {
-        new() { id = "academy", name = "Academy", cost = 60, tech = "runes", @base = dataNums(("lore", 2)), yieldKey = "lore", adjacency = "+1 per mountain, +½ per forest" },
+        new() { id = "academy", name = "Academy", cost = 60, tech = "runes", @base = dataNums(("lore", 2)), yieldKey = "lore", adjacency = "+1 per mountain (+1½ in a range), +½ per forest (+1 in deep wood)" },
         new() { id = "market", name = "Market", cost = 60, tech = "trade", @base = dataNums(("gold", 1)), yieldKey = "gold", adjacency = "+1 per river tile and Harbour, +½ per other quarter" },
-        new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+1 per mine and quarry, +½ per hills" },
-        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh and crystal, +½ per forest" },
-        new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter and the city centre" },
-        new() { id = "garrison", name = "Garrison", cost = 60, tech = "drill", @base = dataNums(), yieldKey = null, adjacency = "none" },
+        new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+1 per mine and quarry, +½ per hills and range mountain" },
+        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh and crystal, +½ per forest (+1 in deep wood)" },
+        new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter and the city centre, +1 per wonder in a city centre beside it" },
+        new() { id = "garrison", name = "Garrison", cost = 60, tech = "drill", @base = dataNums(), yieldKey = null, adjacency = "+2 city strength per hills or mountain" },
         new() { id = "harbour", name = "Harbour", cost = 60, tech = "shipbuilding", @base = dataNums(("gold", 1), ("food", 1)), yieldKey = "gold", adjacency = "+1 per fish, pearls and the city centre" },
     }, x => x.id);
+    /// What an Academy or Forge gains for each adjacent mountain that is part of a range, and an Academy or Sanctum for each adjacent deep-wood tile, on top of the plain bonus.
+    public const double RANGE_BONUS = 0.5;
+    public const double DEEP_WOOD_BONUS = 0.5;
     public static readonly List<string> QUARTER_LIST = new() { "academy", "market", "forge", "sanctum", "plaza", "garrison", "harbour" };
 
     static BuildingDef b(string id, string name, double cost, string tech, string desc, Action<BuildingDef>? e = null)

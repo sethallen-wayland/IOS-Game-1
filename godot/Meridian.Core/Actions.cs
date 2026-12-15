@@ -400,6 +400,7 @@ public static partial class Engine
                 int i = idx(s, a.x, a.y);
                 p.gold -= tilePrice(s, c, i);
                 s.tiles[i].city = c.id;
+                landTaken(s, c, new List<int> { i });
                 break;
             }
             case "trade": proposeTrade(s, s.current, a.player, a.give!, a.get!); break;
@@ -419,11 +420,9 @@ public static partial class Engine
                 p.culture -= policyCost(p.policies.Count);
                 p.policies.Add(a.policy!);
                 pushLog(s, $"Policy adopted: {POLICY_BY_ID[a.policy!].name}", null, null, s.current);
+                { var opp = policyOpposite(a.policy!); if (!string.IsNullOrEmpty(opp)) pushLog(s, $"{POLICY_BY_ID[opp].name} is now closed to your realm", null, null, s.current); }
                 break;
-            case "govern":
-                p.government = a.government; p.govTurn = s.turn;
-                pushLog(s, $"Your realm is now a {GOVERNMENT_BY_ID[a.government!].name}", null, null, s.current);
-                break;
+            case "govern": setGovernment(s, s.current, a.government!); break;
             case "route": openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;
             case "unroute": s.routes = s.routes.Where((r) => r.from != a.from).ToList(); break;
             case "research":

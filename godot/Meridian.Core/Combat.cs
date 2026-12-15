@@ -3,10 +3,14 @@ namespace Meridian.Core;
 
 public static partial class Engine
 {
+    static readonly System.Text.RegularExpressions.Regex PROMOTION_NOTICE = new("earned a promotion$|have earned promotions$");
     public static void gainXp(State s, Unit u, double n)
     {
         if (u.owner == NEUTRAL) return;
+        int before = levelEarned(u);
         u.xp += u.drilled ? Math.Ceiling(n * 1.25) : n;
+        if (levelEarned(u) > before && PROMOS.ContainsKey(unitDef(s, u).cls))
+            pushCounted(s, u.owner, PROMOTION_NOTICE, $"{unitDef(s, u).name} has earned a promotion", (k) => $"{k} units have earned promotions", u.x, u.y);
     }
     public static void fought(State s, params int[] owners)
     {

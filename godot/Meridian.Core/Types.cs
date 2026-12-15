@@ -108,13 +108,15 @@ public class City
     public int? blessedUntil;
     public int? seat;
     public List<string>? wonders;
+    /// Loyalty, 0 to 100. Below 30 the city is restless; at 0 it breaks away (a capital never does).
+    public double loyalty;
     public CityState? state;
 }
 
 public class Route { public int owner; public int from; public int to; public int toOwner; public int until; }
 public class War { public int a; public int b; public int since; }
 public class Truce { public int a; public int b; public int until; }
-/// kind: gold | horses | iron | starmetal.
+/// kind: gold | horses | iron | starmetal | crystal.
 public class Bundle { public string kind = ""; public double n; }
 public class Deal { public int from; public int to; public Bundle give = new(); public Bundle get = new(); public int turn; }
 public class Offer { public int from; public int to; public int turn; public bool refused; }
@@ -131,8 +133,12 @@ public class Player
     public string? research;
     public List<string> path = new();
     public List<string> techs = new();
-    /// Keys: horses, iron, starmetal.
+    /// Keys: horses, iron, starmetal, crystal.
     public JsMap<double> stock = new();
+    /// Supply owed but not yet taken from each stock, in fifths of one (a unit draws 1 every 5 turns).
+    public JsMap<double> owed = new();
+    /// Stocks that are empty while income does not cover the draw: what needs them is ill-supplied.
+    public List<string> @short = new();
     public SortedDictionary<int, int>? dealt;
     public bool alive;
     public double bonusFame;
@@ -145,6 +151,8 @@ public class Player
     public List<string> policies = new();
     public string? government;
     public int govTurn;
+    /// A changed government: turmoil lasts through this turn. Null when calm.
+    public int? turmoilUntil;
 }
 
 public class LogEntry { public int turn; public string text = ""; public int? x; public int? y; public int? player; public bool alert; }
@@ -230,6 +238,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 6;
+    public const int STATE_VERSION = 7;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

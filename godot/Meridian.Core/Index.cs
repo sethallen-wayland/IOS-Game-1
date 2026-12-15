@@ -26,7 +26,7 @@ public static partial class Engine
             s.players.Add(new Player
             {
                 id = id, race = p.race, ai = p.ai, difficulty = p.difficulty, gold = 50, lore = 0, mana = 0, research = null, path = new List<string>(), techs = new List<string>(),
-                stock = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0 }, alive = true, bonusFame = 0, explored = blank(), citiesFounded = 0, foughtTurn = 0, fallen = new List<FallenHero>(), casts = 0, culture = 0, policies = new List<string>(), government = null, govTurn = 0,
+                stock = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, owed = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, @short = new List<string>(), alive = true, bonusFame = 0, explored = blank(), citiesFounded = 0, foughtTurn = 0, fallen = new List<FallenHero>(), casts = 0, culture = 0, policies = new List<string>(), government = null, govTurn = 0,
             });
         }
         for (int id = 0; id < starts.Count; id++)

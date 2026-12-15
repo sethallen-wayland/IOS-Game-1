@@ -235,6 +235,7 @@ public static partial class Engine
         var l = new List<(string, double)> { (ad.name, ad.ranged > 0 ? ad.ranged : ad.strength) };
         Action<string, double> push = (label, n) => { if (n != 0 && !double.IsNaN(n)) l.Add((label, n)); };
         push("Wounded", wounded(a.hp));
+        if (illSupplied(s, a)) push("Ill-supplied", -Js.Round((l[0].Item2 * ILL_SUPPLIED) / 100));
         heroLines(s, a, ad, push);
         if (hasPolicy(s, a.owner, "discipline") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Discipline", 3);
         if (ruleOf(s, a.owner) == "hidden") push("Halfling", -3);
@@ -259,6 +260,7 @@ public static partial class Engine
         var l = new List<(string, double)> { (dd.name, dd.strength) };
         Action<string, double> push = (label, n) => { if (n != 0 && !double.IsNaN(n)) l.Add((label, n)); };
         push("Wounded", wounded(d.hp));
+        if (illSupplied(s, d)) push("Ill-supplied", -Js.Round((dd.strength * ILL_SUPPLIED) / 100));
         heroLines(s, d, dd, push);
         if (hasPolicy(s, d.owner, "discipline") && tileOwner(s, t) == d.owner) push("Discipline", 3);
         if (ruleOf(s, d.owner) == "hidden") push("Halfling", -3);
@@ -290,14 +292,16 @@ public static partial class Engine
         var l = new List<(string, double)>();
         var g = s.units.FirstOrDefault((u) => u.x == c.x && u.y == c.y && !isCivilian(u) && u.owner == c.owner);
         double own = 10 + 2 * c.size;
+        double quarter = garrisonStrength(s, c);
+        List<(string, double)> more() { if (quarter != 0) l.Add(("Garrison quarter on high ground", quarter)); if (c.dark) l.Add(("Dark stone", 15)); return l; }
         if (g != null)
         {
-            double gs = unitDef(s, g).strength + wounded(g.hp);
-            if (gs > own) { l.Add(($"Garrison: {unitDef(s, g).name}", gs)); if (c.dark) l.Add(("Dark stone", 15)); return l; }
+            double @base = unitDef(s, g).strength;
+            double gs = @base + wounded(g.hp) - (illSupplied(s, g) ? Js.Round((@base * ILL_SUPPLIED) / 100) : 0);
+            if (gs > own) { l.Add(($"Garrison: {unitDef(s, g).name}", gs)); return more(); }
         }
         l.Add(($"{c.name} (size {Js.Str(c.size)})", own));
-        if (c.dark) l.Add(("Dark stone", 15));
-        return l;
+        return more();
     }
     public static Preview previewCityAttack(State s, Unit a, City c)
     {

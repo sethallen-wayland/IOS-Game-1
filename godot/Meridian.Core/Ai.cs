@@ -28,6 +28,9 @@ public static partial class Ai
         public bool bought;
         public bool spelled;
         public bool realmed;
+        public (JsMap<double> inc, JsMap<double> draw)? supply;
+        public Dictionary<int, Loyalty>? loyal;
+        public LoyaltyCache? loyalCache;
     }
     static Memo? memo = null;
     static readonly Dictionary<string, int> noSite = new();
@@ -156,10 +159,41 @@ public static partial class Ai
     static readonly string[] ARCANE_LINE = { "archmage", "mage" };
     static readonly string[] NAVAL_LINE = { "manofwar", "warship", "galley" };
 
-    static string? bestOf(State s, City c, string[] line)
+    /// Whether this player's stocks could keep one more unit of this type supplied: income covers the draw, or the store would last 20 turns.
+    static bool sustains(State s, Memo m, int pid, string type)
     {
-        foreach (string t in line) if (!Tr(itemBlock(s, c, new QueueItem { kind = "unit", id = t }))) return t;
+        var p = s.players[pid];
+        var needs = unitDefFor(p.race, type).needs;
+        if (needs == null) return true;
+        m.supply ??= (stockIncome(s, pid), stockDraw(s, pid));
+        var sup = m.supply.Value;
+        foreach (var kv in needs)
+        {
+            string r = kv.Key; double n = kv.Value;
+            if (n <= 0) continue;
+            double draw = sup.draw[r] + 1;
+            if (sup.inc[r] * SUPPLY_EVERY >= draw) continue;
+            if ((p.stock[r] - n) * SUPPLY_EVERY < 20 * draw) return false;
+        }
+        return true;
+    }
+    static string? bestOf(State s, City c, string[] line, Memo? m = null)
+    {
+        foreach (string t in line) if (!Tr(itemBlock(s, c, new QueueItem { kind = "unit", id = t })) && (m == null || sustains(s, m, c.owner, t))) return t;
         return null;
+    }
+    /// What moves a city's loyalty this turn, worked out once a turn.
+    static Loyalty loyaltyOf(State s, Memo m, City c)
+    {
+        m.loyal ??= new Dictionary<int, Loyalty>(); m.loyalCache ??= loyaltyCache();
+        if (!m.loyal.TryGetValue(c.id, out var l)) { l = loyaltyLines(s, c, m.loyalCache); m.loyal[c.id] = l; }
+        return l;
+    }
+    /// True when a city's loyalty is falling, or already low: it wants a garrison, a Plaza, a Tavern, more culture.
+    static bool wavering(State s, Memo m, City c)
+    {
+        if (c.capital && c.loyalty >= 30) return false;
+        return c.loyalty < 60 || loyaltyOf(s, m, c).total < 0;
     }
     static readonly Dictionary<string, double> QUARTER_WEIGHT = new() { { "academy", 5 }, { "market", 4 }, { "forge", 4.5 }, { "sanctum", 2 }, { "plaza", 3 }, { "garrison", 1.5 }, { "harbour", 2 } };
 
@@ -220,9 +254,10 @@ public static partial class Ai
         var inc = income(s, pid);
         int a = age(s);
         int soldiers = army.Count + queued((q) => q.kind == "unit" && unitDefFor(p.race, q.id).cls != "civilian");
+        bool shaky = wavering(s, m, c);
 
         // 1. someone to hold the walls
-        if (soldiers < mine.Count || (threatened && soldiers < mine.Count + 2)) return unit(bestOf(s, c, RANGED_LINE)) ?? unit(bestOf(s, c, MELEE_LINE)) ?? unit(bestOf(s, c, ANTICAV_LINE));
+        if (soldiers < mine.Count || (threatened && soldiers < mine.Count + 2)) return unit(bestOf(s, c, RANGED_LINE, m)) ?? unit(bestOf(s, c, MELEE_LINE, m)) ?? unit(bestOf(s, c, ANTICAV_LINE, m));
         if (threatened && ok(new QueueItem { kind = "building", id = "walls" })) return new QueueItem { kind = "building", id = "walls" };
         if (a == 0 && s.turn < 45 && count("scout") < 1 && mine.Count <= 2) return unit("scout");
         // 2. spread
@@ -246,12 +281,21 @@ public static partial class Ai
                 if (type == "sanctum") w += p.race == "darkelves" ? 4 : p.race == "drakkull" ? 2 : 0;
                 if (type == "market" && inc.gold < 5) w += 5;
                 if (type == "garrison" && p.race == "orcs") w += 2;
+                // a Plaza steadies a city whose loyalty is slipping
+                if (type == "plaza" && shaky) w += 6;
                 int bi = spots[0]; double bv = -1;
                 foreach (int i in spots)
                 {
                     var t = s.tiles[i];
                     var ty = tileYield(s, pid, t);
                     double v = adjacency(s, c, type, i) * 2 - (ty["food"] + ty["production"]) * 0.3 + (ruleOf(s, pid) == "forest" && t.feature == "forest" ? 1.5 : 0);
+                    // what the quarter does for the land around it, and the land for it
+                    if (type == "garrison") v += garrisonAdjacency(s, i) * 0.4;
+                    if (type == "forge" || type == "garrison") foreach (int n in neighbors(s, i))
+                    {
+                        string? k = s.tiles[n].improvement;
+                        if (tileOwner(s, s.tiles[n]) == pid && (type == "forge" ? k == "mine" || k == "quarry" : k == "pasture")) v += 1;
+                    }
                     if (v > bv) { bv = v; bi = i; }
                 }
                 probe.x = bi % s.w; probe.y = bi / s.w;
@@ -265,6 +309,7 @@ public static partial class Ai
         if (repair != null && ok(new QueueItem { kind = "repair", id = repair.type })) return new QueueItem { kind = "repair", id = repair.type };
         // 5. buildings by value for cost
         var y = cityYields(s, c);
+        bool pressed = shaky && loyaltyOf(s, m, c).pressure.Count > 0;
         bool crowded = c.size >= housing(s, c).total - 1;
         var list = new List<(double v, QueueItem x)>();
         foreach (var b in BUILDING_LIST)
@@ -278,7 +323,9 @@ public static partial class Ai
             if (yl != null)
                 v += yl.Get("food", 0) * 3 + yl.Get("production", 0) * 3.5 + ylGold * 2.5 + yl.Get("lore", 0) * 3.5 + yl.Get("culture", 0) * 1.5 + yl.Get("mana", 0) * (p.race == "darkelves" ? 3 : 1.2);
             if (d.housing is double dh && dh != 0) v += crowded ? dh * 4 : dh * 0.5;
-            if (d.contentment is double dc && dc != 0) v += y.content.balance < 0 && ruleOf(s, pid) != "restless" ? dc * 8 : dc;
+            if (d.contentment is double dc && dc != 0) v += ruleOf(s, pid) == "restless" ? dc : y.content.balance < 0 ? dc * 8 : shaky ? dc * 6 : dc;
+            // culture answers a rival's culture pressing on the city
+            if (pressed && yl != null && yl.Get("culture", 0) != 0) v += yl.Get("culture", 0) * 3;
             if (b.id == "walls") v += threatened ? 20 : a >= 1 ? 3 : 0.5;
             if (b.id == "barracks") v += p.race == "drakkull" ? 5 : 2;
             if (b.id == "armoury") v += 3;
@@ -313,12 +360,12 @@ public static partial class Ai
             double n = Math.Max(1, army.Count);
             var picks = new (double gap, string? t)[]
             {
-                (0.4 - cls("melee") / n, bestOf(s, c, MELEE_LINE)),
-                (0.3 - cls("ranged") / n, bestOf(s, c, RANGED_LINE)),
-                (0.12 - cls("anticav") / n, bestOf(s, c, ANTICAV_LINE)),
-                (0.15 - cls("cavalry") / n + (p.race == "drakkull" ? 0.2 : 0), bestOf(s, c, CAV_LINE)),
-                ((a >= 1 ? 0.12 : 0) - cls("siege") / n, bestOf(s, c, SIEGE_LINE)),
-                ((p.mana > 40 && inc.mana >= 3 ? 0.12 : -1) - cls("arcane") / n, bestOf(s, c, ARCANE_LINE)),
+                (0.4 - cls("melee") / n, bestOf(s, c, MELEE_LINE, m)),
+                (0.3 - cls("ranged") / n, bestOf(s, c, RANGED_LINE, m)),
+                (0.12 - cls("anticav") / n, bestOf(s, c, ANTICAV_LINE, m)),
+                (0.15 - cls("cavalry") / n + (p.race == "drakkull" ? 0.2 : 0), bestOf(s, c, CAV_LINE, m)),
+                ((a >= 1 ? 0.12 : 0) - cls("siege") / n, bestOf(s, c, SIEGE_LINE, m)),
+                ((p.mana > 40 && inc.mana >= 3 ? 0.12 : -1) - cls("arcane") / n, bestOf(s, c, ARCANE_LINE, m)),
             };
             foreach (var (gap, t) in picks) if (Tr(t) && gap > -0.5) list.Add((9 + gap * 10 + (soldiers < want / 2 ? 6 : 0), new QueueItem { kind = "unit", id = t! }));
         }
@@ -336,7 +383,7 @@ public static partial class Ai
             int navy = 0;
             foreach (var u in s.units) if (u.owner == pid && unitDef(s, u).cls == "naval") navy++;
             navy += queued((q) => q.kind == "unit" && unitDefFor(p.race, q.id).cls == "naval");
-            string? ship = bestOf(s, c, NAVAL_LINE);
+            string? ship = bestOf(s, c, NAVAL_LINE, m);
             if (Tr(ship) && navy < Math.Min(3, mine.Count((x) => activeQuarter(x, "harbour")) + (threatened ? 1 : 0))) list.Add((navy == 0 ? 14 : 9, new QueueItem { kind = "unit", id = ship! }));
         }
         return choose(s, m, list);
@@ -367,10 +414,26 @@ public static partial class Ai
             if (Tr(t.feature) && !Tr(jobBlock(s, pid, i, "clear")) && hasTech(s, pid, TECHS[IMPROVEMENT_TECH(job)].id)) return (3, "clear");
             return (0, null);
         }
-        if (!Tr(jobBlock(s, pid, i, "farm"))) return (3, "farm");
-        if (!Tr(jobBlock(s, pid, i, "mine"))) return (3, "mine");
-        if (!Tr(jobBlock(s, pid, i, "lumbercamp"))) return (2, "lumbercamp");
+        if (!Tr(jobBlock(s, pid, i, "farm"))) return (3 + synergy(s, pid, i, "farm"), "farm");
+        if (!Tr(jobBlock(s, pid, i, "mine"))) return (3 + synergy(s, pid, i, "mine"), "mine");
+        if (!Tr(jobBlock(s, pid, i, "lumbercamp"))) return (2 + synergy(s, pid, i, "lumbercamp"), "lumbercamp");
         return (0, null);
+    }
+    /// What an improvement here would gain from, or give to, the improvements and quarters around it.
+    static double synergy(State s, int pid, int i, string job)
+    {
+        var t = s.tiles[i];
+        var near = neighbors(s, i);
+        if (job == "farm")
+        {
+            // farms side by side: each farm with two farm neighbours yields more
+            int farms = near.Count((n) => s.tiles[n].improvement == "farm");
+            return farms >= 2 ? 1.5 : farms == 1 ? 0.6 : 0;
+        }
+        if (job == "mine" || job == "quarry") return near.Any((n) => s.tiles[n].quarter == "forge") ? 1.5 : 0;
+        if (job == "lumbercamp") return hasTech(s, pid, "engineering") && (t.river || near.Any((n) => s.tiles[n].river)) ? 1.5 : 0;
+        if (job == "pasture") return near.Any((n) => s.tiles[n].quarter == "garrison") ? 1.5 : 0;
+        return 0;
     }
     static string IMPROVEMENT_TECH(string job) => job switch
     {
@@ -475,6 +538,13 @@ public static partial class Ai
         if (t.river || neighbors(s, i).Any((n) => s.tiles[n].river)) v += 5;
         else if (neighbors(s, i).Any((n) => isWater(s.tiles[n]))) v += 1.5;
         if (ruleOf(s, pid) == "flight" && within(s, x, y, 2).Any((k) => s.tiles[k].terrain == "mountain")) v += 6;
+        // a city far from the capital is hard to keep loyal, harder still under a king
+        var cap = capitalOf(s, pid);
+        if (cap != null)
+        {
+            int far = dist(s, cap.x, cap.y, x, y);
+            v -= distanceLoss(far) * 3 + (far > LOYAL_REACH && s.players[pid].government == "monarchy" ? 3 : 0);
+        }
         return v;
     }
     static Act? settlerAction(State s, Memo m, Unit u, Occupancy occ)
@@ -561,6 +631,7 @@ public static partial class Ai
         int fighters = armyOf(s, pid).Count - mine.Count;
         bool restless = ruleOf(s, pid) == "restless" && s.turn - p.foughtTurn >= 10;
         bool busy = s.wars.Any((w) => w.a == pid || w.b == pid);
+        var cap = capitalOf(s, pid);
         // a rival one step from winning is everyone's business
         var threat = new HashSet<int>();
         foreach (var o in s.players)
@@ -594,7 +665,10 @@ public static partial class Ai
             bool walls = c.buildings.Contains("walls");
             int need = (c.state != null ? 5 + a : c.owner == NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty == "hard" ? 1 : 0);
             if (fighters < need) continue;
-            double v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.Pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state != null ? 0.5 : 1) * (threat.Contains(c.owner) ? 2 : 1);
+            // a restless city is a weak one; a city far from our capital will be hard to hold
+            double hold = c.dark || cap == null ? 1 : 1 - 0.1 * Math.Min(3, distanceLoss(dist(s, cap.x, cap.y, c.x, c.y)));
+            double v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.Pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state != null ? 0.5 : 1) * (threat.Contains(c.owner) ? 2 : 1)
+              * (cityRestless(c) ? 1.3 : 1) * hold;
             if (v > bv) { bv = v; m.target = c; }
         }
         return m.target;
@@ -606,9 +680,11 @@ public static partial class Ai
         var g = new Dictionary<int, int>();
         var free = new List<Unit>();
         foreach (var u in armyOf(s, pid)) { var d = unitDef(s, u); if (d.cls != "scout" && d.cls != "naval" && d.cls != "siege" && !d.flying) free.Add(u); }
-        foreach (var c in s.cities)
+        // cities whose loyalty is slipping are manned first
+        var order = s.cities.Where((c) => c.owner == pid).ToList();
+        var shaky = order.Where((c) => wavering(s, m, c)).ToList();
+        foreach (var c in shaky.Concat(order.Where((c) => !shaky.Contains(c))).ToList())
         {
-            if (c.owner != pid) continue;
             Unit? best = null; double bd = 99;
             foreach (var u in free)
             {
@@ -660,7 +736,7 @@ public static partial class Ai
         var d = unitDef(s, u);
         int here = idx(s, u.x, u.y);
         // upgradeCost(s, u)! : a null cost counts as 0 in the TypeScript's subtraction
-        if (!Tr(upgradeBlock(s, u)) && p.gold - (upgradeCost(s, u) ?? 0) >= 60) return new Act { type = "upgrade", unit = u.id };
+        if (!Tr(upgradeBlock(s, u)) && p.gold - (upgradeCost(s, u) ?? 0) >= 60 && sustains(s, m, pid, d.upgradesTo!)) return new Act { type = "upgrade", unit = u.id };
         int? post = assignGarrisons(s, m).TryGetValue(u.id, out var pg) ? pg : null;
         var target = pickTarget(s, m);
         var atk = bestAttack(s, u, target, post == here);
@@ -786,24 +862,90 @@ public static partial class Ai
         { "orcs", new[] { "tradition", "frontier", "discipline", "commerce" } }, { "drakkull", new[] { "tradition", "frontier", "learning", "discipline" } },
         { "darkelves", new[] { "tradition", "learning", "masons", "commerce" } }, { "halflings", new[] { "commerce", "caravans", "tradition", "patronage" } },
     };
-    static readonly string[] POLICY_ORDER_DEFAULT = { "tradition", "frontier", "commerce", "learning" };
     static readonly Dictionary<string, string> GOV_OF = new() { { "orcs", "warhost" }, { "drakkull", "warhost" }, { "darkelves", "magocracy" }, { "dwarves", "monarchy" }, { "elves", "monarchy" } };
     /// Government, policies, war and peace, gifts and trade routes.
+    /// What a government is worth to this player: its bonus less its cost, with a lean to the race's old habit.
+    static double govScore(State s, int pid, string g)
+    {
+        var p = s.players[pid];
+        var mine = s.cities.Where((c) => c.owner == pid).ToList();
+        double n = mine.Count;
+        var cap = capitalOf(s, pid);
+        bool warlike = s.wars.Any((w) => w.a == pid) || p.race == "orcs" || p.race == "drakkull";
+        double v = GOV_OF.TryGetValue(p.race, out var habit) && habit == g ? 6 : 0;
+        switch (g)
+        {
+            case "monarchy":
+                {
+                    // the capital's gain, less the loyalty lost in every far city
+                    var far = cap != null ? mine.Where((c) => dist(s, cap.x, cap.y, c.x, c.y) > LOYAL_REACH).ToList() : new List<City>();
+                    v += 24 - far.Aggregate(0.0, (k, c) => k + (c.loyalty < 60 ? 9 : 5));
+                    break;
+                }
+            case "republic":
+                // gold and lore everywhere; dearer soldiers, and discontent in a war of its own making (orcs do not care)
+                v += 6 * n - 1.5 * n * (warlike ? 1 : 0.4) - (warlike && p.race != "orcs" ? 3 * n : 0);
+                break;
+            case "warhost":
+                // food and production everywhere and cheaper soldiers; a lore lost in every city
+                v += 6.5 * n - 3.5 * n + (warlike ? 2 * n : 0.8 * n) + 2;
+                break;
+            default:
+                // mana, lore and a cast; a production lost in every city
+                v += n * (p.race == "darkelves" ? 3 : 1.2) + (p.race == "darkelves" ? 7 : 3);
+                break;
+        }
+        return v;
+    }
+    /// What a policy is worth to this player now.
+    static double policyScore(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        var mine = s.cities.Where((c) => c.owner == pid).ToList();
+        double n = mine.Count;
+        int lean = POLICY_ORDER.TryGetValue(p.race, out var po) ? Array.IndexOf(po, id) : -1;
+        double v = lean >= 0 ? 3 - lean * 0.5 : 0;
+        switch (id)
+        {
+            case "tradition": v += 9; break;
+            case "frontier": v += age(s) < 2 ? 1 * Math.Max(0, cityTarget(s) - n) : 0; break;
+            case "commerce": v += 2 + 5 * mine.Count((c) => activeQuarter(c, "market")) + (income(s, pid).gold < 3 ? 8 : 0); break;
+            case "learning": v += 2 + 7 * mine.Count((c) => activeQuarter(c, "academy")); break;
+            case "discipline": v += 6 + (s.wars.Any((w) => w.a == pid || w.b == pid) ? 4 : 0); break;
+            case "masons": v += 8 + 2 * mine.Aggregate(0.0, (k, c) => k + (c.wonders?.Count ?? 0)); break;
+            case "patronage": v += 3 + 3 * cityStates(s).Count((c) => standing(s, c, pid) != "none"); break;
+            case "caravans": v += 4 + 2.5 * (routesOf(s, pid).Count + 1); break;
+            default: break;
+        }
+        return v;
+    }
     static Act? realmPhase(State s, Memo m)
     {
         if (m.realmed) return null;
         int pid = s.current; var p = s.players[pid];
         Act? ok(Act a) => Tr(canDo(s, a)) ? null : a;
-        if (!Tr(p.government) && age(s) >= GOVERNMENT_AGE)
+        if (age(s) >= GOVERNMENT_AGE && !inTurmoil(s, pid) && (!Tr(p.government) || s.turn - p.govTurn >= GOVERNMENT_COOLDOWN))
         {
-            int mine = 0;
-            foreach (var c in s.cities) if (c.owner == pid) mine++;
-            string g = GOV_OF.TryGetValue(p.race, out var gv) ? gv : (mine >= 4 ? "republic" : "monarchy");
-            if (!Tr(governBlock(s, pid, g))) return new Act { type = "govern", government = g };
+            var list = GOVERNMENTS.Select((g) => (v: govScore(s, pid, g.id), x: g.id)).ToList();
+            Js.Sort(list, (a, b) => b.v - a.v);
+            int nowAt = list.FindIndex((g) => g.x == p.government);
+            // a change brings turmoil: only for a clear gain, in peace, with every city steady
+            bool calm = !s.wars.Any((w) => w.a == pid || w.b == pid) && s.cities.All((c) => c.owner != pid || c.loyalty >= 70);
+            if ((nowAt < 0 || (calm && list[0].v >= list[nowAt].v + 14)) && list[0].x != p.government && !Tr(governBlock(s, pid, list[0].x))) return new Act { type = "govern", government = list[0].x };
         }
-        var order = new List<string>(POLICY_ORDER.TryGetValue(p.race, out var po) ? po : POLICY_ORDER_DEFAULT);
-        foreach (var x in policiesLeft(s, pid)) order.Add(x.id);
-        foreach (string id in order) if (!Tr(adoptBlock(s, pid, id))) return new Act { type = "adopt", policy = id };
+        {
+            // of each opposed pair still open, the better half; then the best of those
+            var open = new HashSet<string>(policiesLeft(s, pid).Select((x) => x.id));
+            var list = new List<(double v, string x)>();
+            foreach (var (a, b) in POLICY_PAIRS)
+            {
+                if (!open.Contains(a) || !open.Contains(b)) continue;
+                double va = policyScore(s, pid, a), vb = policyScore(s, pid, b);
+                list.Add(va >= vb ? (va, a) : (vb, b));
+            }
+            Js.Sort(list, (a, b) => b.v - a.v);
+            if (list.Count > 0 && !Tr(adoptBlock(s, pid, list[0].x))) return new Act { type = "adopt", policy = list[0].x };
+        }
         // war: declared when the army has picked a rival's city
         var target = pickTarget(s, m);
         if (target != null && target.owner != NEUTRAL && !atWar(s, pid, target.owner))
@@ -847,6 +989,7 @@ public static partial class Ai
             bool rested(int o) => s.players[o].ai || s.turn - (p.dealt != null && p.dealt.TryGetValue(o, out var dt) ? dt : -99) >= 10;
             foreach (string r in STRATEGICS)
             {
+                if (!aiDealsIn(r)) continue;
                 var lot = new Bundle { kind = r, n = TRADE_LOT };
                 bool wanted = false;
                 foreach (string t in UNITS.Keys)
@@ -854,7 +997,8 @@ public static partial class Ai
                     var d = unitDefFor(p.race, t);
                     if ((d.needs != null ? d.needs.Get(r, 0) : 0) > 0 && (!Tr(d.tech) || p.techs.Contains(d.tech!)) && raceCanTrain(p.race, t)) { wanted = true; break; }
                 }
-                if (wanted && p.stock[r] < TRADE_LOT && si[r] == 0)
+                // buy what the army lacks, and above all what it has run out of
+                if ((wanted && p.stock[r] < TRADE_LOT && si[r] == 0) || p.@short.Contains(r))
                 {
                     foreach (var o in others)
                     {

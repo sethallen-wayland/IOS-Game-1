@@ -22,7 +22,8 @@ public static partial class Engine
         {
             var d = unitDefFor(race, item.id);
             if (item.id == "settler") return cut(d.cost, hasPolicy(s, c.owner, "frontier") ? 30 : 0);
-            return cut(d.cost, d.cls != "civilian" && !d.hero && hasGov(s, c.owner, "warhost") ? 15 : 0);
+            bool soldier = d.cls != "civilian" && !d.hero;
+            return cut(d.cost, soldier && hasGov(s, c.owner, "warhost") ? 15 : soldier && hasGov(s, c.owner, "republic") ? -REPUBLIC_SOLDIER_COST : 0);
         }
         if (item.kind == "building") return cut(buildingDefFor(race, item.id).cost, masons);
         if (item.kind == "wonder") return cut(WONDER_BY_ID[item.id].cost, masons);
@@ -58,7 +59,7 @@ public static partial class Engine
             name = owner == NEUTRAL ? FREE_TOWN_NAMES[neutralCount % FREE_TOWN_NAMES.Count] : cityName(s, owner),
             x = i % s.w, y = i / s.w, size = owner == NEUTRAL ? 3 : 1, food = 0, culture = 0, claimed = 0, focus = "balanced",
             queue = new List<QueueItem>(), progress = new JsMap<double>(), buildings = new List<string>(), quarters = new List<CityQuarter>(),
-            capital = first, hp = 200, hitTurn = -1, struck = false, bestRanged = 0,
+            capital = first, hp = 200, hitTurn = -1, struck = false, bestRanged = 0, loyalty = LOYALTY_MAX,
         };
         if (!(t.feature == "forest" && ruleOf(s, owner) == "forest")) t.feature = null;
         t.improvement = null; t.pillaged = false; t.quarter = null; t.ruin = false; t.lair = false;
@@ -395,6 +396,7 @@ public static partial class Engine
         }
         c.owner = by.owner;
         c.capital = false;
+        c.loyalty = LOYALTY_CAPTURED;
         c.size = Math.Max(1, Js.FloorI(c.size * 0.75));
         var kept = new List<string>();
         foreach (var b in c.buildings) if (b != "walls" && rand(s) < 0.5) kept.Add(b);

@@ -54,6 +54,8 @@ public static partial class Engine
         double amount = where == "garrison" ? 30 : where == "city" ? 20 : where == "home" ? 15 : 10;
         amount += promoSum(u, "heal");
         if ((d.wetHeal ?? 0) != 0 && (t.feature == "marsh" || t.terrain == "coast")) amount += d.wetHeal!.Value;
+        // an ill-supplied unit does not heal
+        if (illSupplied(s, u)) amount = 0;
         return (amount, where);
     }
     /// What a city repairs each turn it is not under attack: more behind Walls and with soldiers inside.
@@ -64,9 +66,25 @@ public static partial class Engine
     }
     /// True while a city was attacked too recently to repair.
     public static bool underAttack(State s, City c) => c.hitTurn >= s.turn - 1;
+    /// A stock with fewer turns than this left before it runs dry is worth a warning.
+    public const int LOW_STOCK_TURNS = 5;
+    /// Tells each rival whose city could have claimed tile i that city c has taken it. One notice a rival.
+    public static void landTaken(State s, City c, List<int> tiles)
+    {
+        var told = new HashSet<int>();
+        foreach (int i in tiles) foreach (var o in s.cities)
+        {
+            if (o.owner == c.owner || o.owner == NEUTRAL || told.Contains(o.owner)) continue;
+            int x = i % s.w, y = (int)Math.Floor(i / (double)s.w);
+            if (dist(s, o.x, o.y, x, y) > 3 || !neighbors(s, i).Any((n) => s.tiles[n].city == o.id)) continue;
+            told.Add(o.owner);
+            pushLog(s, $"The borders of {c.name} have taken land beside {o.name}", x, y, o.owner);
+        }
+    }
     public static void startTurn(State s, int pid)
     {
         var p = s.players[pid];
+        if (p.turmoilUntil != null && s.turn > p.turmoilUntil) { p.turmoilUntil = null; pushLog(s, "The turmoil has passed: your government stands", null, null, pid); }
         // units rest, then get their moves back
         foreach (var u in s.units)
         {
@@ -88,9 +106,11 @@ public static partial class Engine
             u.moves = u.embarked ? EMBARKED_MOVE : d.move + promoSum(u, "move");
             markExplored(s, pid, u.x, u.y, unitSight(s, u));
         }
-        // cities
+        // cities: loyalty first, since a city that breaks away takes no further part in this turn
+        loyaltyRound(s, pid);
         var cm = contentment(s, pid);
         double gold = 0, lore = 0, mana = 0, culture = 0;
+        List<City> starving = new(), full = new();
         foreach (var c in s.cities.ToList())
         {
             if (c.owner != pid) continue;
@@ -107,33 +127,50 @@ public static partial class Engine
                     if (c.size >= cap) surplus = 0;
                     else if (c.size >= cap - 1) surplus = Math.Floor(surplus / 2);
                 }
+                if (surplus < 0 && c.food > 0 && c.food + surplus <= 0) starving.Add(c);
                 c.food = Math.Max(0, c.food + surplus);
                 if (c.size < cap && c.food >= growthNeeded(c))
                 {
                     c.food -= growthNeeded(c); c.size++;
+                    if (c.size >= cap) full.Add(c);
                 }
                 produce(s, c, y.total["production"]);
             }
             else pushLog(s, $"{c.name} is in unrest: nothing grows or is built", c.x, c.y, pid);
             c.culture += y.total["culture"]; culture += y.total["culture"];
+            var claimed = new List<int>();
             for (int guard = 0; guard < 3 && c.culture >= cultureNeeded(c); guard++)
             {
                 int i = nextClaim(s, c);
                 if (i < 0) break;
                 c.culture -= cultureNeeded(c);
-                s.tiles[i].city = c.id; c.claimed++;
+                s.tiles[i].city = c.id; c.claimed++; claimed.Add(i);
             }
+            if (claimed.Count > 0) landTaken(s, c, claimed);
             if (c.queue.Count == 0) pushLog(s, $"{c.name} needs a build order", c.x, c.y, pid);
         }
+        pushGroup(s, pid, starving, (n) => $"{n} has eaten its stores: it works too little food to feed itself", (n, list) => $"{n} cities have eaten their stores and cannot feed themselves: {list}");
+        pushGroup(s, pid, full, (n) => $"{n} has no room left to grow: it needs more housing", (n, list) => $"{n} cities have no room left to grow: {list}");
         var up = upkeep(s, pid);
         foreach (var u in s.units) if (u.owner == pid) mana += unitDef(s, u).manaGift ?? 0;
         p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
         p.casts = 0;
         p.culture += culture;
-        if (p.policies.Count < POLICIES.Count && p.culture >= policyCost(p.policies.Count)) pushLog(s, "Your people are ready for a new policy", null, null, pid);
+        if (policiesLeft(s, pid).Count > 0 && p.culture >= policyCost(p.policies.Count)) pushLog(s, "Your people are ready for a new policy", null, null, pid);
         returnHeroes(s, pid);
-        var inc = stockIncome(s, pid);
-        foreach (var k in STRATEGICS) p.stock[k] = Math.Min(STOCK_CAP, p.stock[k] + inc[k]);
+        // stocks: income comes in, and everything that needs a resource draws 1 of it every 5 turns
+        JsMap<double> inc = stockIncome(s, pid), draw = stockDraw(s, pid);
+        foreach (var k in STRATEGICS)
+        {
+            bool low(double n) => n > 0 && stockTurnsLeft(n, inc[k], draw[k]) < LOW_STOCK_TURNS;
+            double before = p.stock[k];
+            p.owed[k] += draw[k];
+            double take = Math.Floor(p.owed[k] / SUPPLY_EVERY);
+            p.owed[k] -= take * SUPPLY_EVERY;
+            p.stock[k] = Math.Max(0, Math.Min(STOCK_CAP, p.stock[k] + inc[k] - take));
+            if (low(p.stock[k]) && !low(before)) pushLog(s, $"{RESOURCE_NAME[k]} is running out: {Js.Str(p.stock[k])} left, and more is drawn than comes in", null, null, pid);
+        }
+        refreshSupply(s, pid);
         // unpaid upkeep: units desert until the books balance
         foreach (var key in new[] { "gold", "mana" })
         {
