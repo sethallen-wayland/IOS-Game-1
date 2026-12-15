@@ -454,6 +454,7 @@ public static partial class Figures
             case "spear":
             case "pike":
             {
+                if (cur != null) cur.thrusts = true;
                 bool pike = o.weapon == "pike"; float len = (pike ? 1.5f : 1.05f) * (0.55f + 0.45f * H);
                 var hd = shR + V(0.09f, -0.12f, 0.07f); Arm(shR, hd);
                 var b0 = V(hd.X, 0, hd.Z); var b1 = V(hd.X, len, hd.Z);

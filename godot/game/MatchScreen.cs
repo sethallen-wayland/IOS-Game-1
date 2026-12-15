@@ -342,19 +342,20 @@ public partial class MatchScreen : Control
         Place();
         refresh();
     }
-    sealed class Fx { public List<(Unit u, double hp, int i)> units = new(); public List<(City c, double hp)> cities = new(); public int striker = -1, at = -1; }
+    sealed class Fx { public List<(Unit u, double hp, int i)> units = new(); public List<(City c, double hp)> cities = new(); public int striker = -1, at = -1, city = -1; }
     Fx damageBefore(Act a)
     {
         var fx = new Fx();
         void addU(int id) { var u = unitById(s, id); if (u != null) fx.units.Add((u, u.hp, idx(s, u.x, u.y))); }
         if (a.type == "attack") { addU(a.unit); addU(a.target); fx.striker = a.unit; if (fx.units.Count == 2) fx.at = fx.units[1].i; }
         if (a.type == "attackCity") { addU(a.unit); var c = cityById(s, a.city); if (c != null) { fx.cities.Add((c, c.hp)); fx.striker = a.unit; fx.at = idx(s, c.x, c.y); } }
-        if (a.type == "strike") addU(a.target);
+        if (a.type == "strike") { addU(a.target); var c = cityById(s, a.city); if (c != null && fx.units.Count == 1) { fx.city = idx(s, c.x, c.y); fx.at = fx.units[0].i; } }
         return fx;
     }
     void damageAfter(Fx fx)
     {
         if (fx.striker >= 0 && fx.at >= 0) Map.Strike(fx.striker, fx.at);
+        if (fx.city >= 0 && fx.at >= 0) Map.CityStrike(fx.city, fx.at);
         for (int k = 0; k < fx.units.Count; k++)
         {
             var e = fx.units[k];

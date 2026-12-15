@@ -40,6 +40,8 @@ public interface IMapView
     void AddEffect(int tile, string text, string color, double delayMs = 0);
     /// A unit strikes at a tile (shown before the state's change is refreshed): the 3D map makes it lunge.
     void Strike(int unitId, int toTile);
+    /// A city fires on the unit on a tile: the 3D map throws a stone from its walls.
+    void CityStrike(int fromTile, int toTile);
 
     /// The tile under a point of the control, wrapped into the map.
     (int x, int y) TileAt(Vector2 at);

@@ -339,6 +339,24 @@ public partial class Map3DView
         if (foe != null) { foe.hitAt = lands; foe.hitDir = d.Normalized(); }
         if (!farOn) AddPuff(mark, lands, 0.3f);
     }
+    /// A city fires on a unit near it: a stone is thrown up from its walls and comes down on the mark, which flinches as it lands.
+    public void CityStrike(int fromTile, int toTile)
+    {
+        var s = State;
+        if (s == null || Fast || farOn) return;
+        Vector3 from = Hex3.Centre(fromTile % s.w, fromTile / s.w) + new Vector3(0, Hex3.TopY(s.tiles[fromTile]) + 1.0f, 0);
+        Vector3 to = Hex3.Centre(toTile % s.w, toTile / s.w);
+        var d = to - from; d.X = Wrap(d.X, worldW); d.Z = Wrap(d.Z, worldH); d.Y = 0;
+        UnitActor? foe = null;
+        foreach (var b in actors.Values) if (b.tile == toTile && (foe == null || isCivilian(foe.u))) foe = b;
+        var mark = foe != null ? foe.home + new Vector3(0, foe.mesh.height * foe.scale * 0.45f, 0) : to + new Vector3(0, Hex3.TopY(s.tiles[toTile]) + 0.5f, 0);
+        float far = d.Length();
+        double now = Clock, fly = Mathf.Clamp(far * 110, 300, 700);
+        shots.Add(new Shot { kind = "rock", color = Colors.White, from = from, to = mark, arc = 0.45f + 0.14f * far, dur = fly, t0 = now });
+        AddPuff(from, now, 0.4f);
+        if (foe != null && d.LengthSquared() > 0.01f) { foe.hitAt = now + fly; foe.hitDir = d.Normalized(); }
+        AddPuff(mark, now + fly, 0.35f);
+    }
     /// Later numbers over a tile wait for the blow that is on its way there (so the loss is read as the arrow lands, not as it leaves).
     double BlowAt(int tile) { double at = 0; foreach (var b in actors.Values) if (b.tile == tile && b.hitAt > at) at = b.hitAt; return at; }
 
@@ -520,7 +538,7 @@ public partial class Map3DView
             if (!rigs || farOn) { a.live |= rigs && active; continue; }
             // the shader's numbers, when they changed and the unit is where it can be seen
             float e2 = Smooth(0, 1, a.fortK), e3 = Smooth(0, 1, a.sleepK);
-            var am = new Vector4(a.gait, amt, act, ak); var st = new Vector4(a.seed, e2, e3, rdy);
+            var am = new Vector4(a.gait, amt, act == 1 && a.mesh.thrusts ? 8 : act, ak); var st = new Vector4(a.seed, e2, e3, rdy);
             if (am == a.am && st == a.st) continue;
             if (p.X < viewMin.X - 3 || p.X > viewMax.X + 3 || p.Z < viewMin.Z - 3 || p.Z > viewMax.Z + 3) { a.live = true; if (!active) { a.am = new Vector4(-1, 0, 0, 0); a.live = false; } continue; }
             if (am != a.am) { a.am = am; a.body.SetInstanceShaderParameter(AM, am); a.floaty?.SetInstanceShaderParameter(AM, am); }

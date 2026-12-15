@@ -486,6 +486,27 @@ public partial class TestDriver : Node
                     }
                     break;
                 }
+                case "bombard":
+                {
+                    // for looking at a city's shot: the viewer's capital fires at the stage's rival unit (only the picture; the match is unchanged)
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.First((e) => e.owner == me);
+                    // bombard:dx,dy instead readies a real shot (changes the match): walls for the capital and a rival swordsman that many tiles
+                    // from it, to be fired on with tap:<capital>;quick:<its tile>
+                    if (arg != "")
+                    {
+                        var d = arg.Split(','); int fx = ((c.x + int.Parse(d[0])) % s.w + s.w) % s.w, fy = ((c.y + int.Parse(d[1])) % s.h + s.h) % s.h;
+                        if (!c.buildings.Contains("walls")) c.buildings.Add("walls"); c.struck = false;
+                        s.units.RemoveAll((e) => e.x == fx && e.y == fy);
+                        Engine.makeUnit(s, (me + 1) % s.players.Count, "swordsman", fx, fy);
+                        if (!Engine.atWar(s, me, (me + 1) % s.players.Count)) Engine.declareWar(s, me, (me + 1) % s.players.Count);
+                        screen.Map.CenterOn(fx, fy); screen.refresh();
+                        result = $"walls at {c.name} ({c.x},{c.y}); rival swordsman at {fx},{fy}";
+                        break;
+                    }
+                    screen.Map.CityStrike(Engine.idx(s, c.x, c.y), Engine.idx(s, stageFoe.x, stageFoe.y));
+                    result = $"bombard from {c.name} at {stageFoe.x},{stageFoe.y}";
+                    break;
+                }
                 case "stage":
                 {
                     // for looking at one figure move: the viewer's unit of a type on cleared ground (water for a ship) south of the capital,

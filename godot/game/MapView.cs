@@ -77,6 +77,7 @@ public partial class MapView : Control, IMapView
     }
     public void Attach(State s, int player) { State = s; View.player = player; Refresh(); }
     public void Strike(int unitId, int toTile) { }
+    public void CityStrike(int fromTile, int toTile) { }
     /// What the viewer can see, what is concealed from them, and what their cities are making: shared by both map views.
     public static void Recompute(State s, View v)
     {

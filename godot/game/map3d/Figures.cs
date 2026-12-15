@@ -23,6 +23,8 @@ public sealed class UnitMesh
     public float stride = 1.3f;
     /// What it is, for the moves that are not in the shader: 0 on foot, 1 mounted, 2 a ship, 3 a flyer, 4 a machine or wagon.
     public int kind;
+    /// It fights with a spear or pike: its blow is a level thrust, not a chop.
+    public bool thrusts;
 }
 
 /// How a race's people are built and dressed, for the shared kit.

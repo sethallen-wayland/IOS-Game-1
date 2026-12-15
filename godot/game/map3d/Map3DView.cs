@@ -331,7 +331,9 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
         float fidget = smoothstep(0.75, 1.0, sin(t * 0.23 + sd * 17.0)) * awake * still;
         // an action: the wind-up, the blow (or the shot's kick), what is drawn back, what has left the hand
         float wind = 0.0, hit = 0.0, pull = 0.0, gone = 0.0, flinch = 0.0, fire = 0.0, settle = 0.0;
-        if (act == 1) { wind = smoothstep(0.0, 0.3, k) * (1.0 - smoothstep(0.32, 0.5, k)); hit = smoothstep(0.32, 0.5, k) * (1.0 - smoothstep(0.6, 1.0, k)); }
+        // (8: a strike with a spear or pike, levelled and driven straight at the foe rather than brought down on it)
+        float thrust = act == 8 ? smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.72, 1.0, k)) : 0.0;
+        if (act == 1 || act == 8) { wind = smoothstep(0.0, 0.3, k) * (1.0 - smoothstep(0.32, 0.5, k)); hit = smoothstep(0.32, 0.5, k) * (1.0 - smoothstep(0.6, 1.0, k)); }
         else if (act == 2) { pull = smoothstep(0.05, 0.5, k) * step(k, 0.55); gone = step(0.55, k) * step(k, 0.9); hit = 0.2 * smoothstep(0.55, 0.6, k) * (1.0 - smoothstep(0.6, 0.9, k)); }
         else if (act == 3) { wind = smoothstep(0.0, 0.4, k) * (1.0 - smoothstep(0.42, 0.56, k)); hit = smoothstep(0.42, 0.56, k) * (1.0 - smoothstep(0.65, 1.0, k)); gone = step(0.52, k) * step(k, 0.93); }
         else if (act == 4) flinch = sin(min(k * 5.0, 1.0) * 1.5708) * (1.0 - k);
@@ -344,6 +346,7 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
         float sw = sin(ph) * amt;
         if (part == 1) ax = -0.55 * sw;
         else if (part == 2) ax = 0.55 * sw;
+        else if (part == 3 && act == 8) ax = 1.4 * thrust - 0.34 * hit + 0.1 * wind - 0.16 * sw * (1.0 - thrust);
         else if (part == 3) ax = -0.16 * sw - 0.12 * fidget - 0.5 * rdy - 0.95 * wind + 1.15 * hit + 0.22 * fort + 0.15 * slp;
         else if (part == 4) ax = 0.3 * sw - 0.75 * fort - 0.45 * flinch + 0.15 * hit + 0.1 * slp - (act == 5 ? 0.8 * wind + 0.5 * hit : 0.0);
         else if (part == 5) { ay = 0.6 * look; ax = 0.45 * slp + 0.12 * fort - 0.25 * flinch + 0.12 * hit - 0.1 * rdy; }
@@ -369,6 +372,8 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
         else if (part == 22 || part == 23) { float sg = part == 22 ? -1.0 : 1.0; ay = sg * 0.4 * amt * sin(ph); az = sg * 0.14 * amt * cos(ph); }
         if (part == 17 || part == 18) v += pv * pull;
         else if (part != 0) { mat3 m = ry(ay) * rx(ax) * rz(az); v = pv + m * (v - pv); n = m * n; }
+        // the levelled spear is drawn back, then driven forward its own length
+        if (part == 3 && act == 8) { v.z += 0.28 * thrust - 0.2 * wind + 0.42 * hit; v.y -= 0.05 * thrust; }
         if ((part == 18 || ammo) && gone > 0.5) v = gp;
         float lean = 0.0, roll = 0.0, twist = 0.0; vec3 mv = vec3(0.0);
         if (grp == 1 || grp == 2) {
