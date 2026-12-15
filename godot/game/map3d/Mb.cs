@@ -5,6 +5,35 @@ using Godot;
 
 namespace Meridian.Game.Map3D;
 
+/// The parts of a figure that move by themselves (the vertex shader of the figures turns each about its pivot), and the groups
+/// they belong to (which lean, bob and crouch as one). Stored per corner: see `Rig`.
+public static class Rg
+{
+    public const int None = 0, LegL = 1, LegR = 2, ArmR = 3, ArmL = 4, Head = 5, Cape = 6, LegFL = 7, LegFR = 8, LegHL = 9, LegHR = 10, Neck = 11, Tail = 12,
+        WingL = 13, WingR = 14, Sling = 15, Wheel = 16, Pull = 17, Arrow = 18, OarL = 22, OarR = 23,
+        /// (as ArmR and Sling, but gone from the moment of release until the next is ready: a javelin, the stone in the cup)
+        ArmAmmo = 20, SlingAmmo = 21;
+    public const int Upper = 1, Leg = 2, Beast = 3, Rider = 4, BeastLeg = 5, Flyer = 6, Machine = 7, Ship = 8, Robed = 9;
+}
+/// What a figure's corners carry besides place, facing and colour, for the shader that moves them: the part and its pivot, the
+/// group, its pivot and a length of the figure (leg length: how far a crouch drops). Only figures have one; the rest of the map does not.
+public sealed class Rig
+{
+    public readonly List<Vector2> A = new(), B = new(); public readonly List<float> Cu = new();
+    public int part, group; public Vector3 pivot, gpivot; public float size;
+    /// For the parts that are pulled (a bowstring): how much of the pull a corner takes, by where it is (in the mesh's space).
+    public Func<Vector3, float>? weight;
+    /// Above 0: everything added belongs to this group and no part (a figure sitting in a boat does not walk).
+    public int locked;
+    public void Add(Vector3 at)
+    {
+        var p = pivot;
+        if (weight != null) p *= weight(at);
+        A.Add(new Vector2(p.X, p.Y)); B.Add(new Vector2(p.Z, part + 32 * group));
+        Cu.Add(gpivot.X); Cu.Add(gpivot.Y); Cu.Add(gpivot.Z); Cu.Add(size);
+    }
+}
+
 /// Gathers flat-shaded, vertex-coloured triangles. `X` places what is added next; `Fog` dims and greys it (land out of sight);
 /// `Glow` makes it shine by itself (stored as alpha 0: the map's shader reads that).
 public class MB
@@ -18,6 +47,8 @@ public class MB
     public bool NoGrade;
     /// Above 0: what is added next moves in the wind by this much (stored in the colour's alpha, between the solid 1 and the glowing 0).
     public float Sway;
+    /// Set for figures: every corner is tagged with the part of the body it belongs to.
+    public Rig? R;
     uint rs = 12345;
     float Rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65535f; }
 
@@ -64,6 +95,7 @@ public class MB
         var cc = Store(new Color(Mathf.Clamp(col.R * j, 0, 1), Mathf.Clamp(col.G * j, 0, 1), Mathf.Clamp(col.B * j, 0, 1), col.A));
         if (Glow) cc.A = 0; else if (Sway > 0) cc.A = 1 - Mathf.Clamp(Sway, 0.03f, 0.9f);
         V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(cc); C.Add(cc); C.Add(cc);
+        if (R != null) { R.Add(a); R.Add(b); R.Add(c); }
     }
     /// A two-sided triangle of cloth: each corner moves in the wind by its own amount (0 where it is held).
     public void Cloth(Vector3 a, Vector3 b, Vector3 c, Color col, float wa, float wb, float wc)
@@ -79,6 +111,7 @@ public class MB
         Color W(float w) => new Color(cc.R, cc.G, cc.B, w <= 0 ? 1 : 1 - Mathf.Clamp(w, 0.03f, 0.9f));
         V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(W(wa)); C.Add(W(wb)); C.Add(W(wc));
         V.Add(a); V.Add(c); V.Add(b); N.Add(-n); N.Add(-n); N.Add(-n); C.Add(W(wa)); C.Add(W(wc)); C.Add(W(wb));
+        if (R != null) { R.Add(a); R.Add(b); R.Add(c); R.Add(a); R.Add(c); R.Add(b); }
     }
     /// A flag flying from `top` (the upper end of its hoist) along `fly`, `h` deep; swallow-tailed or square.
     public void Flag(Vector3 top, Vector3 fly, float h, Color col, bool swallow)
@@ -199,6 +232,12 @@ public class MB
         if (V.Count == 0) return false;
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray();
+        if (R != null && R.A.Count == V.Count)
+        {
+            arr[(int)Mesh.ArrayType.TexUV] = R.A.ToArray(); arr[(int)Mesh.ArrayType.TexUV2] = R.B.ToArray(); arr[(int)Mesh.ArrayType.Custom0] = R.Cu.ToArray();
+            m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
+            return true;
+        }
         m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
         return true;
     }
@@ -214,6 +253,44 @@ public class Kit
     public Scope At(Vector3 p, float yawDeg = 0, float scale = 1) => Push(new Transform3D(Basis.FromEuler(new Vector3(0, Mathf.DegToRad(yawDeg), 0)).Scaled(Vector3.One * scale), p));
     public Scope Rot(Vector3 p, float xd, float yd, float zd) => Push(new Transform3D(Basis.FromEuler(new Vector3(Mathf.DegToRad(xd), Mathf.DegToRad(yd), Mathf.DegToRad(zd))), p));
     public Scope Stretch(Vector3 p, Vector3 scale) => Push(new Transform3D(Basis.Identity.Scaled(scale), p));
+    /// From here on what is built is a figure that moves: its corners are tagged (see Rig).
+    public void Rigged() { S.R = G.R = new Rig(); }
+    public struct RigScope : IDisposable
+    {
+        public Rig? R; public int part, group; public Vector3 pivot, gpivot; public float size; public Func<Vector3, float>? weight; public int locked;
+        public void Dispose() { if (R == null) return; R.part = part; R.group = group; R.pivot = pivot; R.gpivot = gpivot; R.size = size; R.weight = weight; R.locked = locked; }
+    }
+    RigScope Save() { var r = S.R; return r == null ? default : new RigScope { R = r, part = r.part, group = r.group, pivot = r.pivot, gpivot = r.gpivot, size = r.size, weight = r.weight, locked = r.locked }; }
+    /// What is added until the scope ends is this part, turning about `pivot` (a point of the figure as it is being built here).
+    public RigScope Part(int part, Vector3 pivot)
+    {
+        var sc = Save(); var r = S.R;
+        if (r != null && r.locked == 0) { r.part = part; r.pivot = S.X * pivot; r.weight = null; }
+        return sc;
+    }
+    /// A part that is pulled along `by` (a direction and distance here), each corner by its weight.
+    public RigScope Pulled(int part, Vector3 by, Func<Vector3, float>? weight = null)
+    {
+        var sc = Save(); var r = S.R;
+        if (r != null && r.locked == 0) { r.part = part; r.pivot = S.X.Basis * by; r.weight = weight; }
+        return sc;
+    }
+    /// What is added until the scope ends belongs to this group, which moves about `pivot`; `size` is the figure's length for it (see Rg).
+    public RigScope Group(int group, Vector3 pivot, float size)
+    {
+        var sc = Save(); var r = S.R;
+        if (r != null && r.locked == 0) { r.group = group; r.gpivot = S.X * pivot; r.size = size * S.X.Basis.Scale.Y; r.part = Rg.None; r.pivot = r.gpivot; r.weight = null; }
+        return sc;
+    }
+    /// Everything added until the scope ends is one rigid thing of this group (whatever its builders say).
+    public RigScope Locked(int group, Vector3 pivot, float size)
+    {
+        var sc = Group(group, pivot, size); var r = S.R;
+        if (r != null) r.locked = group;
+        return sc;
+    }
+    /// A point of the figure as it is being built here, in the finished mesh.
+    public Vector3 World(Vector3 p) => S.X * p;
     public bool Fog { set { S.Fog = G.Fog = W.Fog = value; } get => S.Fog; }
     public bool Burnt { set { S.Burnt = G.Burnt = value; } get => S.Burnt; }
     public float Jit { set { S.Jit = value; } }

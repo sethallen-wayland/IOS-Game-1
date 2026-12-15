@@ -10,7 +10,20 @@ using static Meridian.Core.Engine;
 namespace Meridian.Game.Map3D;
 
 /// A unit's model: what stands on the tile, and (for flyers) what hovers above it.
-public sealed class UnitMesh { public ArrayMesh body = null!; public ArrayMesh? floaty; public float height = 1.3f; public bool ship; }
+public sealed class UnitMesh
+{
+    public ArrayMesh body = null!; public ArrayMesh? floaty; public float height = 1.3f; public bool ship;
+    /// How it strikes from afar, for the shader (2 looses a bow, 3 throws, 5 casts, 7 fires a machine; 0: it has nothing to shoot with),
+    /// what flies ("arrow", "bolt", "stone", "javelin", "rock", "ball", "spell"), from where on the figure, and the colour of a spell.
+    public int shoots; public string shot = ""; public Vector3 muzzle; public Color shotColor;
+    /// Which way it looses, as a turn from its own front (an archer stands side-on to the target: its bow points along +X; the
+    /// dwarves' bombard is built with its muzzle over its back).
+    public float aim;
+    /// How far it goes in one turn of its walk (the shader's legs, wheels and oars keep step with the ground by this).
+    public float stride = 1.3f;
+    /// What it is, for the moves that are not in the shader: 0 on foot, 1 mounted, 2 a ship, 3 a flyer, 4 a machine or wagon.
+    public int kind;
+}
 
 /// How a race's people are built and dressed, for the shared kit.
 public sealed class RaceLook
@@ -48,6 +61,13 @@ public static partial class Figures
         ["thrall"] = new() { id = "thrall", skin = new Color("#6a6078"), hair = new Color("#1c1826"), wide = 1.05f, eyes = true, cloth = new Color("#2a2433") },
     };
     static readonly Dictionary<string, UnitMesh> cache = new();
+    /// The figure being built (its builders say how it shoots).
+    static UnitMesh? cur;
+    static void Shoots(Kit k, int how, string shot, Vector3 muzzle, bool sideways, Color? col = null, float aim = 0)
+    {
+        if (cur == null || k.S.R == null || k.S.R.locked != 0 || cur.shoots != 0) return;
+        cur.shoots = how; cur.shot = shot; cur.muzzle = k.World(muzzle); cur.aim = sideways ? -Mathf.Pi / 2 : aim; cur.shotColor = col ?? Colors.White;
+    }
     public static void Forget() => cache.Clear();
     static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
     static Color Hex(string h) => new Color(h);
@@ -72,29 +92,37 @@ public static partial class Figures
         var team = lookName == "thrall" ? Hex("#4a2a66") : lookName == "raider" ? Hex("#8a4a2a") : Pal.Team(col);
         var def = UNITS[u.type];
         var um = new UnitMesh();
-        var k = new Kit(); k.S.Jit = 0.03f;
+        var k = new Kit(); k.S.Jit = 0.03f; k.Rigged();
         Kit? fl = null;
+        cur = um;
         using (k.At(V(0, 0, 0), 0, U))
         {
-            if (u.embarked) { Rowboat(k, team); using (k.At(V(0, 0.02f, -0.02f), 0, 0.7f)) Figure(k, u.type, team, look, lookName, false); um.ship = true; um.height = 1.0f; }
-            else if (def.cls == "naval") { Ship(k, u.type, team); um.ship = true; um.height = u.type == "galley" ? 1.3f : 1.7f; }
+            if (u.embarked)
+            {
+                um.ship = true; um.height = 1.0f; um.kind = 2; um.stride = 1.6f;
+                using (k.Group(Rg.Ship, V(0, 0, 0), 1)) { Rowboat(k, team); using (k.Locked(Rg.Ship, V(0, 0, 0), 1)) using (k.At(V(0, 0.02f, -0.02f), 0, 0.7f)) Figure(k, u.type, team, look, lookName, false); }
+            }
+            else if (def.cls == "naval") { using (k.Group(Rg.Ship, V(0, 0, 0), 1)) Ship(k, u.type, team); um.ship = true; um.height = u.type == "galley" ? 1.3f : 1.7f; um.kind = 2; um.stride = 1.6f; }
             else if (def.flying)
             {
                 Base(k, team, 0.5f, def.tier, false);
                 k.S.Blob(V(0, 0.1f, 0), V(0.24f, 0.08f, 0.22f), Hex("#8a8d93"), 6, 3, 0.2f, 9, null, true);
-                fl = new Kit();
+                fl = new Kit(); fl.Rigged();
                 using (fl.At(V(0, 0, 0), 0, U)) Dragon(fl, team, look);
-                um.height = 1.75f;
+                um.height = 1.75f; um.kind = 3;
             }
             else
             {
                 bool civ = def.cls == "civilian";
+                um.kind = def.cls == "cavalry" ? 1 : def.cls == "siege" || u.type == "settler" ? 4 : 0;
+                um.stride = um.kind == 1 ? 2.0f : um.kind == 4 ? 1.5f : 1.1f + 0.35f * look.tall * look.legs;
                 Base(k, team, u.type == "settler" || def.cls == "cavalry" || def.cls == "siege" ? 0.52f : 0.46f, def.tier, civ, def.hero);
                 if (!(Kits.TryGetValue(lookName, out var kit) && kit.Build(k, u.type, team, look))) Figure(k, u.type, team, look, lookName, true);
                 um.height = def.hero ? 1.75f : def.cls == "cavalry" || def.cls == "siege" ? 1.6f : 1.15f + 0.35f * look.tall;
                 if (def.hero) { using (k.At(V(0, um.height / U + 0.08f, 0))) Star(k.G, 0.1f); um.height += 0.3f; }
             }
         }
+        cur = null;
         um.body = k.S.Build();
         if (fl != null) um.floaty = fl.S.Build();
         cache[key] = um;
@@ -126,24 +154,30 @@ public static partial class Figures
     // (people, mounts and the dispatch by unit type are in RaceKits.cs)
     static void Wheel(Kit k, Vector3 p, float r)
     {
+        using var wh = k.Part(Rg.Wheel, p);
         using var _ = k.Rot(p, 0, 0, 90);
         k.S.Frustum(V(0, -0.02f, 0), r, r, 0.04f, 10, Pal.DWood, 0, null, 1, 2); k.S.Frustum(V(0, -0.03f, 0), r * 0.3f, r * 0.3f, 0.06f, 6, Pal.Gold, 0, null, 1, 2);
     }
     static void Catapult(Kit k, Color team, RaceLook L)
     {
         var s = k.S; Crew(k, team, L, V(-0.36f, 0, 0.3f));
+        using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in new[] { -1f, 1f }) { s.Box(V(sx * 0.17f, 0.17f, 0), V(0.05f, 0.06f, 0.72f), Pal.Wood); Wheel(k, V(sx * 0.215f, 0.12f, -0.24f), 0.12f); Wheel(k, V(sx * 0.215f, 0.12f, 0.24f), 0.12f); s.Rod(V(sx * 0.17f, 0.2f, 0.1f), V(sx * 0.17f, 0.56f, -0.02f), 0.028f, Pal.DWood); s.Rod(V(sx * 0.17f, 0.2f, -0.26f), V(sx * 0.17f, 0.56f, -0.02f), 0.022f, Pal.DWood); }
         s.Box(V(0, 0.17f, 0.3f), V(0.36f, 0.05f, 0.05f), Pal.DWood); s.Box(V(0, 0.17f, -0.3f), V(0.36f, 0.05f, 0.05f), Pal.DWood);
         s.Rod(V(-0.2f, 0.56f, -0.02f), V(0.2f, 0.56f, -0.02f), 0.03f, Pal.DSteel, 5);
         // the throwing arm, drawn back, with a stone in its cup
         var a = V(0, 0.26f, 0.16f); var b = V(0, 0.84f, -0.42f);
-        s.Rod(a, b, 0.028f, 0.022f, Pal.LWood, 5); s.Frustum(b + V(0, -0.02f, -0.03f), 0.05f, 0.085f, 0.05f, 7, Pal.DWood); s.Blob(b + V(0, 0.05f, -0.03f), V(0.06f, 0.055f, 0.06f), Pal.Rock, 5, 3, 0.2f, 4);
+        // (the arm turns where it is footed; the stone leaves it at the top of its swing)
+        using (k.Part(Rg.Sling, a)) { s.Rod(a, b, 0.028f, 0.022f, Pal.LWood, 5); s.Frustum(b + V(0, -0.02f, -0.03f), 0.05f, 0.085f, 0.05f, 7, Pal.DWood); }
+        using (k.Part(Rg.SlingAmmo, a)) s.Blob(b + V(0, 0.05f, -0.03f), V(0.06f, 0.055f, 0.06f), Pal.Rock, 5, 3, 0.2f, 4);
+        Shoots(k, 7, "rock", a + V(0, 0.82f, 0.12f), false);
         s.Box(V(0, 0.3f, 0.34f), V(0.26f, 0.22f, 0.02f), team, 0.8f, 1); s.Box(V(0, 0.31f, 0.352f), V(0.08f, 0.08f, 0.01f), Pal.Gold);
         s.Blob(V(0.3f, 0.06f, 0.3f), V(0.055f, 0.05f, 0.055f), Pal.Rock, 5, 3, 0.2f, 5); s.Blob(V(0.36f, 0.05f, 0.2f), V(0.05f, 0.045f, 0.05f), Pal.RockD, 5, 3, 0.2f, 6);
     }
     static void Trebuchet(Kit k, Color team, RaceLook L)
     {
         var s = k.S; Crew(k, team, L, V(-0.4f, 0, 0.34f));
+        using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in new[] { -1f, 1f })
         {
             s.Box(V(sx * 0.2f, 0.1f, 0), V(0.05f, 0.06f, 0.84f), Pal.Wood); Wheel(k, V(sx * 0.25f, 0.09f, -0.3f), 0.09f); Wheel(k, V(sx * 0.25f, 0.09f, 0.3f), 0.09f);
@@ -152,9 +186,16 @@ public static partial class Figures
         s.Box(V(0, 0.1f, 0.38f), V(0.42f, 0.05f, 0.05f), Pal.DWood); s.Box(V(0, 0.1f, -0.38f), V(0.42f, 0.05f, 0.05f), Pal.DWood);
         s.Rod(V(-0.13f, 1.0f, 0), V(0.13f, 1.0f, 0), 0.03f, Pal.DSteel, 5);
         var a = V(0, 0.72f, 0.3f); var b = V(0, 1.52f, -0.56f);
-        s.Rod(a, b, 0.03f, 0.018f, Pal.LWood, 5);
-        s.Rod(a, a + V(0, -0.12f, 0), 0.012f, Pal.DSteel, 3); s.BoxB(a + V(0, -0.36f, 0), V(0.2f, 0.24f, 0.2f), Pal.DWood, 1, 1, Pal.Rock); s.Box(a + V(0, -0.24f, 0.102f), V(0.12f, 0.12f, 0.01f), team);
-        s.Rod(b, b + V(0, -0.36f, -0.06f), 0.005f, Pal.Ivory, 3); s.Blob(b + V(0, -0.4f, -0.06f), V(0.055f, 0.05f, 0.055f), Pal.Rock, 5, 3, 0.2f, 4);
+        // (the beam turns on its axle; the stone leaves the sling as the long end comes over)
+        var axle = V(0, 1.0f, 0);
+        using (k.Part(Rg.Sling, axle))
+        {
+            s.Rod(a, b, 0.03f, 0.018f, Pal.LWood, 5);
+            s.Rod(a, a + V(0, -0.12f, 0), 0.012f, Pal.DSteel, 3); s.BoxB(a + V(0, -0.36f, 0), V(0.2f, 0.24f, 0.2f), Pal.DWood, 1, 1, Pal.Rock); s.Box(a + V(0, -0.24f, 0.102f), V(0.12f, 0.12f, 0.01f), team);
+            s.Rod(b, b + V(0, -0.36f, -0.06f), 0.005f, Pal.Ivory, 3);
+        }
+        using (k.Part(Rg.SlingAmmo, axle)) s.Blob(b + V(0, -0.4f, -0.06f), V(0.055f, 0.05f, 0.055f), Pal.Rock, 5, 3, 0.2f, 4);
+        Shoots(k, 7, "rock", V(0, 1.95f, 0.25f), false);
         Pennant(k, V(0.09f, 1.2f, 0), team, 0.24f, 0.13f, 1); s.Rod(V(0.09f, 1.0f, 0), V(0.09f, 1.2f, 0), 0.008f, Pal.DWood, 3);
     }
     static void Wagon(Kit k, Color team, RaceLook L)
@@ -162,6 +203,7 @@ public static partial class Figures
         using var _ = k.At(V(0, 0, -0.1f), 0, 1.02f);
         var s = k.S;
         using (k.At(V(0, 0, 0.42f), 0, 0.72f)) Beast(k, L.draught, team, false, L);
+        using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         s.Box(V(0, 0.24f, -0.14f), V(0.36f, 0.06f, 0.6f), Pal.Wood);
         s.Box(V(-0.18f, 0.31f, -0.14f), V(0.03f, 0.12f, 0.6f), Pal.DWood); s.Box(V(0.18f, 0.31f, -0.14f), V(0.03f, 0.12f, 0.6f), Pal.DWood);
         s.Box(V(0, 0.31f, -0.43f), V(0.36f, 0.12f, 0.03f), Pal.DWood);
@@ -235,7 +277,7 @@ public static partial class Figures
                 float z = -0.36f + i * 0.18f;
                 foreach (float sx in new[] { -1f, 1f })
                 {
-                    s.Rod(V(sx * 0.2f, 0.12f, z), V(sx * 0.5f, -0.02f, z - 0.1f), 0.012f, Pal.LWood, 3);
+                    using (k.Part(sx < 0 ? Rg.OarL : Rg.OarR, V(sx * 0.2f, 0.12f, z))) s.Rod(V(sx * 0.2f, 0.12f, z), V(sx * 0.5f, -0.02f, z - 0.1f), 0.012f, Pal.LWood, 3);
                     using (k.Rot(V(sx * 0.225f, 0.14f, z + 0.09f), 0, 0, -sx * 90)) s.Frustum(V(0, 0, 0), 0.055f, 0.05f, 0.02f, 7, i % 2 == 0 ? team : Pal.Cream);
                 }
             }
@@ -255,6 +297,7 @@ public static partial class Figures
         if (big) { Mast(k, team, 0.34f * len, 1.5f, 0.36f, 2, false); Mast(k, team, -0.04f * len, 1.78f, 0.44f, 3, true); Mast(k, team, -0.42f * len, 1.36f, 0.3f, 2, false); }
         else { Mast(k, team, 0.3f * len, 1.28f, 0.36f, 2, true); Mast(k, team, -0.2f * len, 1.42f, 0.4f, 2, false); }
         s.Rod(V(0, 0.04f, 0.72f * len), V(0, 0.0f, 0.92f * len), 0.03f, 0, Pal.Gold, 4);
+        Shoots(k, 7, "ball", V(0, deck + 0.02f, 0.1f * len), false);
     }
     /// The boat a land unit crosses water in.
     static void Rowboat(Kit k, Color team)
@@ -271,7 +314,7 @@ public static partial class Figures
                 s.Quad(V(sx * w[q] * 0.9f, 0.03f, zs[q]), V(sx * w[q + 1] * 0.9f, 0.03f, zs[q + 1]), V(0, 0.03f, zs[q + 1]), V(0, 0.03f, zs[q]), Pal.LWood, V(0, -1, 0));
             }
         }
-        foreach (float sx in new[] { -1f, 1f }) { s.Rod(V(sx * 0.24f, 0.13f, 0.1f), V(sx * 0.56f, -0.02f, -0.06f), 0.012f, Pal.LWood, 3); s.Box(V(sx * 0.58f, -0.02f, -0.07f), V(0.08f, 0.012f, 0.045f), Pal.LWood); }
+        foreach (float sx in new[] { -1f, 1f }) using (k.Part(sx < 0 ? Rg.OarL : Rg.OarR, V(sx * 0.24f, 0.13f, 0.1f))) { s.Rod(V(sx * 0.24f, 0.13f, 0.1f), V(sx * 0.56f, -0.02f, -0.06f), 0.012f, Pal.LWood, 3); s.Box(V(sx * 0.58f, -0.02f, -0.07f), V(0.08f, 0.012f, 0.045f), Pal.LWood); }
         s.Rod(V(0, 0.1f, -0.46f), V(0, 0.62f, -0.46f), 0.012f, Pal.DWood, 4); Pennant(k, V(0, 0.62f, -0.46f), team, 0.22f, 0.12f, 1);
     }
 
@@ -280,27 +323,38 @@ public static partial class Figures
     {
         var s = k.S; var body = Hex("#5b5478"); var belly = Hex("#ead9a0"); var bodyL = Hex("#7d75a0");
         using var _ = k.At(V(0, 0.08f, 0), 0, 1.0f);
+        // (for the shader: the whole of it hovers and banks about its middle; wings beat at the shoulder, neck and tail turn at their roots)
+        using var flyer = k.Group(Rg.Flyer, V(0, 0.8f, 0), 0.8f);
+        var neckAt = V(0, 0.84f, 0.2f);
         s.Blob(V(0, 0.8f, 0), V(0.16f, 0.15f, 0.28f), body, 8, 5, 0.04f, 1, bodyL);
         s.Blob(V(0, 0.73f, 0.03f), V(0.12f, 0.1f, 0.23f), belly, 7, 4, 0, 2);
-        s.Rod(V(0, 0.84f, 0.2f), V(0, 1.0f, 0.36f), 0.105f, 0.08f, body, 6); s.Rod(V(0, 0.98f, 0.34f), V(0, 1.12f, 0.44f), 0.08f, 0.068f, body, 6);
-        s.Rod(V(0, 1.12f, 0.4f), V(0, 1.05f, 0.7f), 0.085f, 0.04f, bodyL, 5);
-        s.Rod(V(0, 1.05f, 0.45f), V(0, 0.98f, 0.66f), 0.055f, 0.028f, belly, 4);
+        using (k.Part(Rg.Neck, neckAt))
+        {
+            s.Rod(V(0, 0.84f, 0.2f), V(0, 1.0f, 0.36f), 0.105f, 0.08f, body, 6); s.Rod(V(0, 0.98f, 0.34f), V(0, 1.12f, 0.44f), 0.08f, 0.068f, body, 6);
+            s.Rod(V(0, 1.12f, 0.4f), V(0, 1.05f, 0.7f), 0.085f, 0.04f, bodyL, 5);
+            s.Rod(V(0, 1.05f, 0.45f), V(0, 0.98f, 0.66f), 0.055f, 0.028f, belly, 4);
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                s.Rod(V(sx * 0.05f, 1.17f, 0.44f), V(sx * 0.1f, 1.3f, 0.28f), 0.03f, 0, Pal.Ivory, 4);
+                k.G.Blob(V(sx * 0.062f, 1.125f, 0.54f), V(0.02f, 0.02f, 0.025f), Hex("#ffe23a"), 4, 3, 0, 3);
+            }
+            k.G.Blob(V(0, 0.99f, 0.76f), V(0.035f, 0.035f, 0.07f), Hex("#ff9a2e"), 5, 3, 0.2f, 4);
+        }
         foreach (float sx in new[] { -1f, 1f })
         {
-            s.Rod(V(sx * 0.05f, 1.17f, 0.44f), V(sx * 0.1f, 1.3f, 0.28f), 0.03f, 0, Pal.Ivory, 4);
-            k.G.Blob(V(sx * 0.062f, 1.125f, 0.54f), V(0.02f, 0.02f, 0.025f), Hex("#ffe23a"), 4, 3, 0, 3);
             s.Rod(V(sx * 0.13f, 0.76f, -0.12f), V(sx * 0.21f, 0.6f, -0.04f), 0.065f, 0.04f, body, 5); s.Rod(V(sx * 0.21f, 0.6f, -0.04f), V(sx * 0.21f, 0.53f, 0.08f), 0.04f, 0.02f, body, 4);
             s.Rod(V(sx * 0.12f, 0.76f, 0.17f), V(sx * 0.18f, 0.62f, 0.24f), 0.05f, 0.03f, body, 5); s.Rod(V(sx * 0.18f, 0.62f, 0.24f), V(sx * 0.18f, 0.57f, 0.32f), 0.03f, 0.015f, body, 4);
             Vector3 P0 = V(sx * 0.1f, 0.9f, 0.08f), P1 = V(sx * 0.45f, 1.28f, 0.0f), P2 = V(sx * 0.78f, 1.16f, -0.04f);
             Vector3 F1 = V(sx * 1.08f, 0.95f, -0.1f), F2 = V(sx * 0.88f, 0.8f, -0.42f), F3 = V(sx * 0.52f, 0.76f, -0.55f), P4 = V(sx * 0.12f, 0.84f, -0.22f);
+            using var wing = k.Part(sx < 0 ? Rg.WingL : Rg.WingR, V(sx * 0.1f, 0.88f, 0));
             s.Rod(P0, P1, 0.04f, 0.03f, body, 5); s.Rod(P1, P2, 0.03f, 0.022f, body, 5); s.Rod(P1, P1 + V(0, 0.09f, 0.03f), 0.02f, 0, Pal.Ivory, 4);
             s.Rod(P2, F1, 0.02f, 0.008f, body); s.Rod(P2, F2, 0.02f, 0.008f, body); s.Rod(P2, F3, 0.02f, 0.008f, body);
             var m1 = team; var m2 = Pal.Dk(team, 0.82f);
             s.Tri2(P2, F1, F2, m1); s.Tri2(P2, F2, F3, m2); s.Tri2(P1, P2, F3, m1); s.Tri2(P0, P1, F3, m2); s.Tri2(P0, F3, P4, m1);
         }
-        k.G.Blob(V(0, 0.99f, 0.76f), V(0.035f, 0.035f, 0.07f), Hex("#ff9a2e"), 5, 3, 0.2f, 4);
+        using (k.Part(Rg.Tail, V(0, 0.8f, -0.22f))) {
         s.Rod(V(0, 0.8f, -0.22f), V(0, 0.74f, -0.48f), 0.1f, 0.065f, body, 6); s.Rod(V(0, 0.74f, -0.48f), V(0.07f, 0.64f, -0.68f), 0.065f, 0.04f, body, 5); s.Rod(V(0.07f, 0.64f, -0.68f), V(0.2f, 0.6f, -0.82f), 0.04f, 0.012f, body, 5);
-        s.Tri2(V(0.2f, 0.6f, -0.82f), V(0.3f, 0.68f, -0.9f), V(0.3f, 0.54f, -0.92f), team);
+        s.Tri2(V(0.2f, 0.6f, -0.82f), V(0.3f, 0.68f, -0.9f), V(0.3f, 0.54f, -0.92f), team); }
         for (int i = 0; i < 4; i++) { float z = -0.42f + i * 0.09f; s.Frustum(V(0, 0.93f - Mathf.Abs(z) * 0.25f, z), 0.025f, 0, 0.07f, 4, Pal.Ivory); }
         s.Box(V(0, 0.95f, 0.02f), V(0.24f, 0.04f, 0.2f), team);
         using (k.At(V(0, 0.95f, 0.02f), 0, 0.62f))

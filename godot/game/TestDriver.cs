@@ -18,6 +18,8 @@ namespace Meridian.Game;
 ///   end   endany   wait (for the person's turn)   frames:N   shot:/abs/path.png   say (prints where the match stands)
 ///   turns:N (end N turns, giving any orders the turn needs through `endany`)
 ///   unitrow:0|1 (select a unit on an even or odd row)   nbr:k[,corner,fraction] (real click on the selected unit's k-th neighbour)
+///   the figures' moves on the 3D map: stage:<type>[,<rival's type>[,<tiles apart>]] (a unit and a rival's on cleared ground)   hold:MS (the map's clock stands at MS)   zoomcap:F (how close the view may come)
+///   anim:walk|attack|hit|ready|die|fort|sleep|wake|spawn,x,y[,tx,ty[,type]] (one move of the unit at x,y, begun at the clock's time)   rig:off|on
 ///   pick (every tile is picked at its centre and corners)   blob (the lit tiles are the rules' reach)   centre:x,y   zoom:F
 ///   test-only states of the deeper rules: loyal:N[,capital]   gov:<id>   turmoil:N   stock:iron=3,horses=0   short:<resource>
 ///   adopt:<policy>[,..]   culture:N   learn:<tech>[,..]   log:N (the last lines of the log)   notes (what the bell lists)
@@ -52,6 +54,7 @@ public partial class TestDriver : Node
 #pragma warning restore CS8618
 
     int seqLeft, seqAt; string seqPrefix = "";
+    (int x, int y) stageAt, stageFoe;
     public override void _Process(double delta)
     {
         if (seqLeft > 0) { main.Snap($"{seqPrefix}{seqAt++:00}.png"); seqLeft--; return; }
@@ -454,6 +457,61 @@ public partial class TestDriver : Node
                     }
                     screen.Map.Reveal = true; screen.Map.CenterOn(c.x, c.y + (bare || wonders ? 0 : 1)); screen.refresh();
                     result = $"{s.players[me].race}: {c.name} size {c.size}, {c.buildings.Count} buildings, {c.quarters.Count} quarters, {c.wonders?.Count ?? 0} wonders, {placed} units";
+                    break;
+                }
+                case "zoomcap": Map3D.Map3DView.ZoomLimit = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
+                case "cullmargin": Map3D.Map3DView.CULL = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
+                case "hold": Map3D.Map3DView.HoldClock(double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)); break;
+                case "rig": Map3D.Map3DView.NoRig = arg == "off"; (screen.Map as Map3D.Map3DView)?.Rematerial(); result = $"figures move part by part: {!Map3D.Map3DView.NoRig}"; break;
+                case "anim":
+                {
+                    // one named move of the unit at x,y, begun at the clock's present time: walk|attack|hit|ready (toward or from tx,ty),
+                    // die (it is taken out of the match), fort, sleep, wake (its stance in the match is changed), spawn:<type>
+                    // (a tile is x,y or one of the stage's: me, foe, west)
+                    var q = new List<string>(); foreach (string w in arg.Split(',')) { if (w == "me") { q.Add(stageAt.x.ToString()); q.Add(stageAt.y.ToString()); } else if (w == "foe") { q.Add(stageFoe.x.ToString()); q.Add(stageFoe.y.ToString()); } else if (w == "west") { q.Add((((stageAt.x - 1) % s.w + s.w) % s.w).ToString()); q.Add(stageAt.y.ToString()); } else q.Add(w); }
+                    int x = int.Parse(q[1]), y = int.Parse(q[2]); int tx = q.Count > 4 ? int.Parse(q[3]) : x + 1, ty = q.Count > 4 ? int.Parse(q[4]) : y;
+                    var at = s.units.FirstOrDefault((e) => e.x == x && e.y == y);
+                    var fm = screen.Map as Map3D.Map3DView;
+                    if (fm == null) { result = "the flat map has no figures"; break; }
+                    switch (q[0])
+                    {
+                        case "die": if (at != null) { fm.TestAnim("hit", x, y, tx, ty); s.units.Remove(at); fm.Refresh(); } result = $"removed {at?.type}"; break;
+                        case "fort": if (at != null) { at.fortified = 1; at.asleep = false; fm.Refresh(); } result = $"fortified {at?.type}"; break;
+                        case "sleep": if (at != null) { at.asleep = true; at.fortified = 0; fm.Refresh(); } result = $"asleep {at?.type}"; break;
+                        case "wake": if (at != null) { at.asleep = false; at.fortified = 0; fm.Refresh(); } result = $"awake {at?.type}"; break;
+                        default:
+                            if (q[0].StartsWith("spawn")) { var nu = Engine.makeUnit(s, me, q.Count > 5 ? q[5] : "warrior", x, y); fm.Refresh(); result = $"made {nu.type}"; }
+                            else result = fm.TestAnim(q[0], x, y, tx, ty);
+                            break;
+                    }
+                    break;
+                }
+                case "stage":
+                {
+                    // for looking at one figure move: the viewer's unit of a type on cleared ground (water for a ship) south of the capital,
+                    // and a rival's unit N tiles east of it (changes the match). stage:<type>[,<rival's type>[,<tiles apart>]]
+                    var q = arg.Split(','); string type = q[0], foe = q.Length > 1 ? q[1] : "warrior"; int gap = q.Length > 2 ? int.Parse(q[2]) : 1;
+                    int rival = (me + 1) % s.players.Count;
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.FirstOrDefault((e) => e.owner == me);
+                    var first = s.units.First((e) => e.owner == me);
+                    int x0 = c?.x ?? first.x, y0 = (c?.y ?? first.y) + 5;
+                    bool wet = Engine.UNITS[type].cls == "naval" || type.EndsWith("@sea");
+                    type = type.Replace("@sea", "");
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, x0, y0) <= 5);
+                    for (int i = 0; i < s.tiles.Count; i++)
+                    {
+                        if (Engine.dist(s, i % s.w, i / s.w, x0, y0) > 4) continue;
+                        var t = s.tiles[i]; if (t.city != null && s.cities.Any((e) => e.x == i % s.w && e.y == i / s.w)) continue;
+                        t.terrain = wet ? "coast" : "grassland"; t.hills = false; t.feature = null; t.river = false; t.road = false; t.improvement = null; t.quarter = null; t.resource = null; t.lair = false; t.ruin = false;
+                    }
+                    int W(int x) => ((x % s.w) + s.w) % s.w; int H(int y) => ((y % s.h) + s.h) % s.h;
+                    var mine = Engine.makeUnit(s, me, type, W(x0), H(y0));
+                    if (wet && Engine.UNITS[type].cls != "naval") mine.embarked = true;
+                    if (foe != "none") { var f = Engine.makeUnit(s, rival, foe, W(x0 + gap), H(y0)); if (wet && Engine.UNITS[foe].cls != "naval") f.embarked = true; }
+                    if (!Engine.atWar(s, me, rival)) Engine.declareWar(s, me, rival);
+                    stageAt = (W(x0), H(y0)); stageFoe = (W(x0 + gap), H(y0));
+                    screen.Map.Reveal = true; screen.Map.CenterOn(W(x0), H(y0)); screen.refresh();
+                    result = $"at={W(x0)},{H(y0)} foe={W(x0 + gap)},{H(y0)} {s.players[me].race} {type} against {s.players[rival].race} {foe}";
                     break;
                 }
                 case "clash":

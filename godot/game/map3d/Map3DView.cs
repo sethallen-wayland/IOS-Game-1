@@ -28,6 +28,8 @@ public partial class Map3DView : Control, IMapView
     const float PX = 50;
     const float FOV = 30;
     public const double ZOOM_MAX = 3.0;
+    /// For tests: how close the view may come (pictures of single figures are taken closer than a player can go).
+    public static double ZoomLimit = ZOOM_MAX;
     /// Tiles per side of a chunk of ground (one mesh, rebuilt when anything on it changes).
     const int CHUNK = 8;
 
@@ -68,6 +70,8 @@ public partial class Map3DView : Control, IMapView
     /// (so that a move or a strike can be looked at picture by picture).
     public static double StepMs;
     static double testNow = 1000;
+    /// For tests: holds the map's clock at this many milliseconds (pictures of one moment of a move can be taken again and again).
+    public static void HoldClock(double ms) { testNow = ms; StepMs = 1e-9; }
     public static double Clock => StepMs > 0 ? testNow : MapView.Now;
 
     public Map3DView() : this(null) { }
@@ -186,6 +190,8 @@ void fragment() {
         puffMesh = null; fortMesh = null;
         if (dimMat != null) { dimMat.SetShaderParameter("tint", V3(Mood.Cur.DimTint)); dimMat.SetShaderParameter("grey", Mood.Cur.DimGrey); }
         if (spentMat != null) { spentMat.SetShaderParameter("tint", V3(Mood.Cur.SpentTint)); spentMat.SetShaderParameter("grey", Mood.Cur.SpentGrey); }
+        if (figSpentMat != null) { figSpentMat.SetShaderParameter("tint", V3(Mood.Cur.SpentTint)); figSpentMat.SetShaderParameter("grey", Mood.Cur.SpentGrey); }
+        shotMeshes.Clear();
         shaderKind = -1;
         if (solidShader != null) SetShaders(Gfx.L);
     }
@@ -199,6 +205,13 @@ void fragment() {
         if (Gfx.L.SmallProps != builtProps) foreach (var c in chunks) if (c.built) c.have = c.want ^ 0x5bd1e995;
         foreach (var c in chunks) foreach (var cp in c.copies) for (int p = 0; p < cp.props.Length; p++) if (cp.props[p] != null) cp.props[p]!.CastShadow = Casts((Prop)p);
         placeDirty = true; camDirty = true; camFresh = false; hlDirty = true; actorsMoved = true;
+        Rematerial();
+    }
+    /// The units take the material their level of quality asks for (figures that move part by part, or the plain one).
+    public void Rematerial()
+    {
+        foreach (var a in actors.Values) { a.body.ExtraCullMargin = CULL; if (a.floaty != null) a.floaty.ExtraCullMargin = CULL; a.body.MaterialOverride = null; a.am = new Vector4(-1, 0, 0, 0); a.st = new Vector4(-1, 0, 0, 0); }
+        if (State != null && ctx != null) SyncActors(false);
     }
     float builtProps = -1;
     static GeometryInstance3D.ShadowCastingSetting Casts(Prop p) => PropMeshes.Small(p) || (p == Prop.Cloud && !Gfx.L.CloudShadows) ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
@@ -287,6 +300,136 @@ void fragment() {
     METALLIC = 0.15;
     SPECULAR = 0.8;
 }";
+    // What the figures' shader adds to the solid one: every corner of a figure says which part of the body it is and where that
+    // part turns (UV: the pivot's x and y; UV2: its z, and the part + 32 x the group; CUSTOM0: the group's pivot and the figure's
+    // leg length). Parts turn first, then the group they belong to leans, bobs and crouches. `am`: the walk's phase and strength,
+    // the action (1 strike, 2 loose a bow, 3 throw, 4 flinch, 5 cast, 6 settle after a walk, 7 fire a machine) and how far through
+    // it is. `st`: the unit's own number (so that no two stand alike), how dug in, how asleep, the gesture of being picked.
+    const string FIGURE_HEAD = @"
+uniform float clock = 0.0;
+instance uniform vec4 am = vec4(0.0);
+instance uniform vec4 st = vec4(0.0);
+mat3 rx(float a) { float c = cos(a), s = sin(a); return mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, c, s), vec3(0.0, -s, c)); }
+mat3 ry(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, 0.0, -s), vec3(0.0, 1.0, 0.0), vec3(s, 0.0, c)); }
+mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), vec3(-s, c, 0.0), vec3(0.0, 0.0, 1.0)); }
+";
+    const string FIGURE_BODY = @"
+    float code = UV2.y;
+    if (code > 0.5) {
+        float gf = floor((code + 0.5) / 32.0);
+        int grp = int(gf); int part = int(code - gf * 32.0 + 0.5);
+        vec3 pv = vec3(UV.x, UV.y, UV2.x); vec3 gp = CUSTOM0.xyz; float sz = CUSTOM0.w;
+        vec3 v = VERTEX; vec3 n = NORMAL;
+        float ph = am.x, amt = am.y, k = am.w; int act = int(am.z + 0.5);
+        float sd = st.x * 6.2832, fort = st.y, slp = st.z, rdy = st.w, awake = 1.0 - slp;
+        float t = clock, still = 1.0 - amt;
+        // standing: breath, a shift of weight, now and then a look about or a hitch of the weapon (each unit in its own time)
+        float breath = sin(t * (1.9 - 0.9 * slp) + sd * 3.0);
+        float shift = sin(t * 0.55 + sd * 5.0) * still;
+        float lk = sin(t * 0.31 + sd * 11.0);
+        float look = sign(lk) * smoothstep(0.55, 0.9, abs(lk)) * awake * still;
+        float fidget = smoothstep(0.75, 1.0, sin(t * 0.23 + sd * 17.0)) * awake * still;
+        // an action: the wind-up, the blow (or the shot's kick), what is drawn back, what has left the hand
+        float wind = 0.0, hit = 0.0, pull = 0.0, gone = 0.0, flinch = 0.0, fire = 0.0, settle = 0.0;
+        if (act == 1) { wind = smoothstep(0.0, 0.3, k) * (1.0 - smoothstep(0.32, 0.5, k)); hit = smoothstep(0.32, 0.5, k) * (1.0 - smoothstep(0.6, 1.0, k)); }
+        else if (act == 2) { pull = smoothstep(0.05, 0.5, k) * step(k, 0.55); gone = step(0.55, k) * step(k, 0.9); hit = 0.2 * smoothstep(0.55, 0.6, k) * (1.0 - smoothstep(0.6, 0.9, k)); }
+        else if (act == 3) { wind = smoothstep(0.0, 0.4, k) * (1.0 - smoothstep(0.42, 0.56, k)); hit = smoothstep(0.42, 0.56, k) * (1.0 - smoothstep(0.65, 1.0, k)); gone = step(0.52, k) * step(k, 0.93); }
+        else if (act == 4) flinch = sin(min(k * 5.0, 1.0) * 1.5708) * (1.0 - k);
+        else if (act == 5) { wind = smoothstep(0.0, 0.45, k) * (1.0 - smoothstep(0.5, 0.62, k)); hit = smoothstep(0.5, 0.62, k) * (1.0 - smoothstep(0.7, 1.0, k)); }
+        else if (act == 6) settle = sin(k * 3.1416) * (1.0 - k);
+        else if (act == 7) { wind = smoothstep(0.0, 0.28, k) * step(k, 0.3); fire = smoothstep(0.3, 0.42, k) * (1.0 - smoothstep(0.7, 1.0, k)); pull = fire; gone = step(0.36, k) * step(k, 0.95); }
+        bool ammo = part == 20 || part == 21;
+        if (part == 20) part = 3; else if (part == 21) part = 15;
+        float ax = 0.0, ay = 0.0, az = 0.0;
+        float sw = sin(ph) * amt;
+        if (part == 1) ax = -0.55 * sw;
+        else if (part == 2) ax = 0.55 * sw;
+        else if (part == 3) ax = -0.16 * sw - 0.12 * fidget - 0.5 * rdy - 0.95 * wind + 1.15 * hit + 0.22 * fort + 0.15 * slp;
+        else if (part == 4) ax = 0.3 * sw - 0.75 * fort - 0.45 * flinch + 0.15 * hit + 0.1 * slp - (act == 5 ? 0.8 * wind + 0.5 * hit : 0.0);
+        else if (part == 5) { ay = 0.6 * look; ax = 0.45 * slp + 0.12 * fort - 0.25 * flinch + 0.12 * hit - 0.1 * rdy; }
+        else if (part == 6) ax = 0.04 + 0.035 * sin(t * 2.3 + sd) + amt * (0.38 + 0.1 * sin(ph * 2.0)) + 0.4 * hit + 0.3 * flinch;
+        else if (part >= 7 && part <= 10) {
+            float o = part == 7 ? 0.0 : part == 8 ? 0.7 : part == 9 ? 3.1416 : 3.84;
+            ax = -0.6 * amt * sin(ph + o);
+            if (part <= 8) ax += -0.55 * wind - 0.3 * rdy;
+            if (part == 7) ax -= 0.32 * smoothstep(0.9, 1.0, sin(t * 0.37 + sd * 7.0)) * abs(sin(t * 4.0)) * awake * still;
+        }
+        else if (part == 11) {
+            ax = 0.1 * amt * sin(ph + 1.0) + 0.5 * slp - 0.3 * rdy - 0.25 * wind + 0.35 * hit - 0.3 * flinch + 0.2 * fort;
+            if (grp == 6) ay = 0.3 * look; else ax += 0.5 * smoothstep(0.7, 0.95, sin(t * 0.19 + sd * 23.0)) * awake * still;
+        }
+        else if (part == 12) ay = 0.35 * sin(t * 1.7 + sd * 9.0) * (0.25 + 0.75 * smoothstep(0.2, 0.9, sin(t * 0.27 + sd * 31.0))) + 0.25 * sw;
+        else if (part == 13 || part == 14) {
+            float f = grp == 6 ? 0.1 + 0.36 * sin(t * (5.0 - 2.0 * slp) + ph + sd) * (1.0 - 0.6 * slp) + 0.5 * wind - 0.5 * hit
+                : 0.07 * sin(t * 1.3 + sd) + 0.35 * amt * sin(ph) + 0.4 * wind + 0.3 * rdy;
+            az = part == 14 ? f : -f;
+        }
+        else if (part == 15) ax = -0.2 * wind + 1.2 * fire;
+        else if (part == 16) ax = ph;
+        else if (part == 22 || part == 23) { float sg = part == 22 ? -1.0 : 1.0; ay = sg * 0.4 * amt * sin(ph); az = sg * 0.14 * amt * cos(ph); }
+        if (part == 17 || part == 18) v += pv * pull;
+        else if (part != 0) { mat3 m = ry(ay) * rx(ax) * rz(az); v = pv + m * (v - pv); n = m * n; }
+        if ((part == 18 || ammo) && gone > 0.5) v = gp;
+        float lean = 0.0, roll = 0.0, twist = 0.0; vec3 mv = vec3(0.0);
+        if (grp == 1 || grp == 2) {
+            // on two legs: the legs shorten to crouch, the rest comes down with them and leans about the hip
+            float c = min(0.42, 0.3 * fort + 0.12 * slp + 0.08 * wind + 0.1 * settle);
+            if (grp == 2) { float ground = gp.y - sz; v.y = ground + (v.y - ground) * (1.0 - c); }
+            else {
+                v.y += (v.y - gp.y) * 0.02 * breath * (1.0 + slp);
+                lean = 0.16 * amt + 0.32 * hit - 0.24 * wind + 0.12 * fort + 0.3 * slp - 0.38 * flinch - 0.1 * settle + 0.015 * breath - 0.1 * rdy;
+                roll = 0.045 * shift + 0.05 * sw;
+                twist = 0.1 * sw - 0.35 * hit + 0.3 * wind;
+                mv.y = -c * sz + amt * 0.06 * sz * (abs(cos(ph)) - 0.6) + 0.05 * sz * rdy;
+            }
+        }
+        else if (grp >= 3 && grp <= 5) {
+            // a beast and who rides it: it rocks about its middle as it bounds, rears to strike, sinks to rest
+            float len = grp == 4 ? sz * 2.7 : sz;
+            float c = 0.14 * slp + 0.07 * fort;
+            float bob = amt * 0.05 * len * sin(ph + 1.2);
+            float pitch = amt * 0.07 * cos(ph + 0.3) - 0.3 * wind + 0.12 * hit - 0.18 * rdy - 0.12 * flinch;
+            if (grp == 5) { float ground = gp.y - sz; v.y = ground + (v.y - ground) * (1.0 - c); mv.y = bob; lean = pitch; }
+            else if (grp == 3) { v.y += (v.y - gp.y) * 0.015 * breath; mv.y = bob - c * len; lean = pitch; }
+            else { lean = pitch + 0.14 * amt + 0.3 * hit - 0.2 * wind + 0.3 * slp - 0.35 * flinch - 0.08 * rdy; mv.y = bob - c * len; mv.z = sin(pitch) * sz; roll = 0.03 * shift; }
+        }
+        else if (grp == 6) {
+            // on the wing: it hovers, noses down to travel, stoops to strike, settles to sleep
+            mv.y = 0.07 * sin(t * 2.1 + sd) * (1.0 - 0.7 * slp) + sz * (0.12 * wind - 0.3 * hit - 0.42 * slp - 0.08 * fort + 0.08 * rdy);
+            mv.z = 0.25 * hit * sz;
+            lean = 0.22 * amt - 0.3 * wind + 0.5 * hit - 0.3 * flinch + 0.04 * sin(t * 1.3 + sd * 2.0);
+            roll = 0.06 * sin(t * 0.9 + sd * 4.0) + 0.25 * flinch;
+        }
+        else if (grp == 7) { mv.z = -0.07 * fire; lean = -0.05 * fire + 0.03 * wind; mv.y = amt * 0.012 * sin(ph * 3.0); roll = 0.05 * flinch * sin(k * 20.0); }
+        else if (grp == 8) {
+            // afloat: it rolls and lifts with the water, pitches as it makes way, heels to its own guns and to a hit
+            float w = sin(t * 1.3 + sd);
+            roll = w * 0.035 + 0.1 * fire * sin(k * 9.0) + 0.14 * flinch;
+            lean = w * 0.021 + amt * (0.05 * sin(ph) - 0.045) + 0.1 * hit - 0.05 * wind;
+            mv.y = sin(t * 1.7 + sd * 2.0) * 0.012;
+        }
+        else if (grp == 9) {
+            // robed: no legs to see; it sways, glides, and bows into its casting
+            v.y = gp.y + (v.y - gp.y) * (1.0 - 0.1 * fort - 0.1 * slp + 0.012 * breath);
+            lean = 0.12 * amt + 0.2 * hit - 0.14 * wind + 0.14 * slp - 0.22 * flinch + 0.05 * fort;
+            roll = 0.04 * shift + 0.04 * sw;
+            mv.y = amt * 0.02 * abs(sin(ph)) + 0.03 * wind;
+        }
+        if (grp != 0) { mat3 m = ry(twist) * rx(lean) * rz(roll); v = gp + m * (v - gp) + mv; n = m * n; }
+        VERTEX = v; NORMAL = n;
+    }
+";
+    static ShaderMaterial? figMat, figSpentMat; static Shader? figShader;
+    static Shader FigShader { get { if (figShader == null) SetShaders(Gfx.L); return figShader!; } }
+    static ShaderMaterial Fig(Vector3 tint, float grey)
+    {
+        var m = new ShaderMaterial { Shader = FigShader };
+        m.SetShaderParameter("tint", tint); m.SetShaderParameter("grey", grey);
+        return m;
+    }
+    /// The solid material for figures that move part by part, and the same for the player's units with nothing left to do.
+    public static ShaderMaterial FigMat => figMat ??= Fig(Vector3.One, 0);
+    public static ShaderMaterial FigSpentMat => figSpentMat ??= Fig(V3(Mood.Cur.SpentTint), Mood.Cur.SpentGrey);
     static ShaderMaterial? waterShaderMat;
     public static ShaderMaterial WaterMat => waterShaderMat ??= new ShaderMaterial { Shader = WaterShader };
     static ShaderMaterial Solid(Vector3 tint, float grey)
@@ -304,7 +447,7 @@ void fragment() {
     {
         var md = Mood.Cur;
         int kind = (L.Animated ? 1 : 0) | (L.ClearWater ? 2 : 0);
-        solidShader ??= new Shader(); waterShader ??= new Shader();
+        solidShader ??= new Shader(); waterShader ??= new Shader(); figShader ??= new Shader();
         if (kind == shaderKind) return;
         shaderKind = kind;
         string clock = L.Animated ? "TIME" : "0.0";
@@ -321,6 +464,7 @@ void fragment() {
             dim = $"(a > 0.8 ? {F(Top(MB.Store(md.WaterDeep)) / 0.85f)} : {F(Top(MB.Store(md.WaterShallow)) / 0.85f)})";
         }
         solidShader.Code = solid.Replace("TIME", clock);
+        figShader.Code = solid.Replace("TIME", clock).Replace("varying vec3 wp;", FIGURE_HEAD + "varying vec3 wp;").Replace("void vertex() {", "void vertex() {" + FIGURE_BODY);
         string w = water.Replace("TIME", clock);
         if (!L.ClearWater) w = w.Replace("ALBEDO = c;", "if (a < 0.6) discard; float dimk = clamp(max(COLOR.r, max(COLOR.g, COLOR.b)) / " + dim + ", 0.0, 1.0); " + flat).Replace("ALPHA = a;", "");
         waterShader.Code = w;
@@ -401,7 +545,12 @@ void fragment() {
         Settle();
     }
     public void SetZoom(double zoom) { View.cam.zoom = zoom; Settle(); }
-    public void AddEffect(int tile, string text, string color, double delayMs = 0) => View.effects.Add(new Effect { i = tile, text = text, color = color, t0 = Clock + delayMs });
+    public void AddEffect(int tile, string text, string color, double delayMs = 0)
+    {
+        // (a loss is shown as the blow lands: MatchScreen calls Strike first, which knows when that is)
+        double at = Clock + delayMs, blow = Fast || !Rigs || color != "#b3261e" ? 0 : BlowAt(tile);
+        View.effects.Add(new Effect { i = tile, text = text, color = color, t0 = Math.Max(at, blow) });
+    }
     /// Turns the view by steps of a sixth of a circle (0 is north up).
     public void Rotate(int steps) { yawStep += steps; yawGoal = yawStep * Mathf.Pi / 3; if (Fast) yaw = yawGoal; camDirty = true; camFresh = false; }
     public string Stats
@@ -479,7 +628,7 @@ void fragment() {
             }
             zoomMin = hi;
         }
-        c.zoom = Math.Min(ZOOM_MAX, Math.Max(zoomMin, c.zoom));
+        c.zoom = Math.Min(ZoomLimit, Math.Max(zoomMin, c.zoom));
         double W = s.w * MapRender.TILE, H = s.h * MapRender.ROW;
         c.x = ((c.x % W) + W) % W;
         c.y = ((c.y % H) + H) % H;

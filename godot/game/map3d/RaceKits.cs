@@ -343,9 +343,13 @@ public static partial class Figures
         var s = k.S; float H = L.tall, W = L.wide * o.bulk;
         float lh = 0.3f * H * L.legs, th = 0.3f * H * L.torso, tw = 0.25f * W, td = 0.15f * W, sy = lh + th - 0.03f;
         Color armour = o.bare ? L.skin : o.armour;
+        // (for the shader that moves the figure: the legs swing at the hip, everything above leans and bobs about it)
+        var hip = V(0, lh, 0);
+        using var upper = k.Group(Rg.Upper, hip, lh);
         // legs and boots
         foreach (float sx in Sides)
         {
+            using var lg = k.Group(Rg.Leg, hip, lh); using var lp = k.Part(sx < 0 ? Rg.LegL : Rg.LegR, V(sx * tw * 0.26f, lh, 0));
             s.BoxB(V(sx * tw * 0.26f, 0, 0), V(tw * 0.36f, lh + 0.02f, td * 0.62f), L.snout ? L.skin : o.legs);
             s.BoxB(V(sx * tw * 0.26f, 0, 0.012f), V(tw * 0.42f, lh * 0.38f, td * (L.barefoot ? 1.0f : 0.8f)), L.barefoot ? L.skin : L.leather);
         }
@@ -357,6 +361,7 @@ public static partial class Figures
         if (o.bare) s.Box(V(0, lh - 0.03f, td * 0.54f), V(tw * 0.55f, lh * 0.55f, 0.02f), team);
         else if (o.tabard) s.Box(V(0, lh + th * 0.42f, td * 0.53f), V(tw * 0.5f, th * 0.9f, 0.02f), team);
         if (o.apron) s.Box(V(0, lh + th * 0.2f, td * 0.53f), V(tw * 0.7f, th * 1.1f, 0.02f), L.leather);
+        using (k.Part(Rg.Cape, V(0, sy - 0.02f, -td * 0.6f)))
         if (L.wings)
         {
             // folded wings in place of a cloak (spread wider on those who would wear one)
@@ -375,14 +380,15 @@ public static partial class Figures
         if (o.pauldrons) foreach (float sx in Sides) { s.Blob(V(sx * tw * 0.62f, sy + 0.02f, 0), V(0.085f * W, 0.06f, 0.1f * W), L.metal, 6, 3, 0, 1); if (L.id == "orcs" || L.id == "darkelves") s.Rod(V(sx * tw * 0.7f, sy + 0.05f, 0), V(sx * tw * 1.0f, sy + 0.17f, 0), 0.025f, 0, L.metal, 4); }
         if (o.pack) { s.BoxB(V(0, lh + th * 0.25f, -td * 0.95f), V(tw * 0.7f, th * 0.6f, 0.09f), L.leather); s.Rod(V(-tw * 0.4f, lh + th * 0.9f, -td * 0.95f), V(tw * 0.4f, lh + th * 0.9f, -td * 0.95f), 0.035f, Pal.Cream, 5); }
         if (o.quiver) { s.Rod(V(-tw * 0.4f, lh + 0.06f, -td * 0.85f), V(tw * 0.3f, sy + 0.08f, -td * 0.85f), 0.035f, L.leather, 5); s.Rod(V(tw * 0.3f, sy + 0.08f, -td * 0.85f), V(tw * 0.42f, sy + 0.16f, -td * 0.85f), 0.026f, Pal.Ivory, 4); }
-        if (L.tail) s.Rod(V(0, lh + 0.04f, -td * 0.5f), V(0, 0.04f, -td * 2.8f), 0.065f * W, 0.012f, L.skin, 5);
+        if (L.tail) using (k.Part(Rg.Tail, V(0, lh + 0.04f, -td * 0.5f))) s.Rod(V(0, lh + 0.04f, -td * 0.5f), V(0, 0.04f, -td * 2.8f), 0.065f * W, 0.012f, L.skin, 5);
         // neck and head
         float hr = 0.092f * L.head; var hc = V(0, lh + th + hr * 0.95f - (L.hunch ? 0.035f : 0), 0.01f + (L.hunch ? 0.055f : 0));
-        Head(k, L, hc, hr, o.helm, team);
+        using (k.Part(Rg.Head, V(0, lh + th, hc.Z))) Head(k, L, hc, hr, o.helm, team);
         Color sleeve = armour; Color hand = L.skin;
         var shR = V(tw * 0.56f, sy, 0); var shL = V(-tw * 0.56f, sy, 0);
         void Arm(Vector3 sh, Vector3 hd) { s.Rod(sh, hd, 0.045f * W, 0.04f * W, sleeve); s.Blob(hd, V(0.042f, 0.042f, 0.042f), hand, 5, 3, 0, 6); }
-        // weapon hand (+X)
+        // weapon hand (+X): it and what it holds turn at the shoulders (both of them lie on the one line a two-handed weapon turns about)
+        using (k.Part(Rg.ArmR, shR))
         switch (o.weapon)
         {
             case "axe":
@@ -457,6 +463,8 @@ public static partial class Figures
             }
             case "bow":
             {
+                // (the bow is held still against the body: what is pulled on it has no shoulder of its own to turn about)
+                using var steady = k.Part(Rg.None, hip);
                 var hd = shR + V(0.22f, -0.02f, 0.04f); Arm(shR, hd);
                 bool longbow = L.id == "elves" || L.id == "humans";
                 float R = (longbow ? 0.5f : L.id == "orcs" ? 0.34f : 0.42f) * (0.6f + 0.4f * H); Color wood = L.id == "elves" ? Hex("#efe6cf") : L.id == "darkelves" ? Hex("#2a2433") : L.id == "orcs" ? Pal.Ivory : Pal.DWood;
@@ -469,9 +477,15 @@ public static partial class Figures
                     if (q == 0) tip0 = p; if (q == 6) tip1 = p; prev = p;
                 }
                 var nock = V(tw * 0.5f, hd.Y, 0.06f);
-                s.Rod(tip0, nock, 0.005f, Pal.Ivory, 3); s.Rod(nock, tip1, 0.005f, Pal.Ivory, 3);
-                s.Rod(nock, hd + V(0.1f, 0, 0), 0.01f, Pal.LWood, 3); s.Rod(hd + V(0.1f, 0, 0), hd + V(0.17f, 0, 0), 0.025f, 0, Pal.Steel, 4);
-                s.Rod(shL, V(-tw * 0.4f, sy - 0.1f, 0.1f), 0.04f, sleeve); s.Rod(V(-tw * 0.4f, sy - 0.1f, 0.1f), nock, 0.036f, 0.03f, sleeve); s.Blob(nock, V(0.035f, 0.035f, 0.035f), hand, 5, 3, 0, 5);
+                // the string, the arrow and the hand that draws them are pulled back from the bow: each corner by how near the nock it is
+                var draw = V(-(0.1f + R * 0.22f), 0, 0); var nockW = k.World(nock); float reach = (k.World(tip0) - nockW).Length();
+                using (k.Pulled(Rg.Pull, draw, (at) => Mathf.Clamp(1 - (at - nockW).Length() / reach, 0, 1))) { s.Rod(tip0, nock, 0.005f, Pal.Ivory, 3); s.Rod(nock, tip1, 0.005f, Pal.Ivory, 3); }
+                using (k.Pulled(Rg.Arrow, draw)) { s.Rod(nock, hd + V(0.1f, 0, 0), 0.01f, Pal.LWood, 3); s.Rod(hd + V(0.1f, 0, 0), hd + V(0.17f, 0, 0), 0.025f, 0, Pal.Steel, 4); }
+                var elbow = V(-tw * 0.4f, sy - 0.1f, 0.1f); var elbowW = k.World(elbow); float fore = (elbowW - nockW).Length();
+                s.Rod(shL, elbow, 0.04f, sleeve);
+                using (k.Pulled(Rg.Pull, draw, (at) => Mathf.Clamp(1 - (at - nockW).Length() / fore, 0, 1))) s.Rod(elbow, nock, 0.036f, 0.03f, sleeve);
+                using (k.Pulled(Rg.Pull, draw)) s.Blob(nock, V(0.035f, 0.035f, 0.035f), hand, 5, 3, 0, 5);
+                Shoots(k, 2, "arrow", hd + V(0.17f, 0, 0), true);
                 break;
             }
             case "sling":
@@ -479,9 +493,11 @@ public static partial class Figures
                 // whirled overhead, with a bag of stones at the belt
                 var hd = shR + V(0.1f, 0.2f, 0.04f); Arm(shR, hd);
                 var st = hd + V(-0.2f, 0.26f, 0.05f);
-                s.Rod(hd, st, 0.006f, Pal.Ivory, 3); s.Rod(hd + V(0.01f, 0, 0.02f), st + V(0.02f, 0, 0.02f), 0.006f, Pal.Ivory, 3); s.Blob(st, V(0.05f, 0.04f, 0.05f), L.leather, 5, 3, 0, 2); s.Blob(st + V(0, 0.01f, 0), V(0.036f, 0.036f, 0.036f), Pal.Rock, 5, 3, 0.2f, 3);
+                s.Rod(hd, st, 0.006f, Pal.Ivory, 3); s.Rod(hd + V(0.01f, 0, 0.02f), st + V(0.02f, 0, 0.02f), 0.006f, Pal.Ivory, 3); s.Blob(st, V(0.05f, 0.04f, 0.05f), L.leather, 5, 3, 0, 2); using (k.Part(Rg.ArmAmmo, shR)) s.Blob(st + V(0, 0.01f, 0), V(0.036f, 0.036f, 0.036f), Pal.Rock, 5, 3, 0.2f, 3);
                 for (int q = 0; q < 5; q++) { float a = q * 1.25f; s.Box(st + V(Mathf.Cos(a) * 0.17f, -0.02f, Mathf.Sin(a) * 0.17f), V(0.05f, 0.006f, 0.014f), new Color(1, 1, 1)); }
-                Arm(shL, shL + V(-0.05f, -0.17f, 0.08f)); s.Blob(V(-tw * 0.55f, lh + 0.02f, td * 0.5f), V(0.06f, 0.07f, 0.05f), L.leather, 5, 3, 0.1f, 4); s.Blob(V(-tw * 0.55f, lh + 0.08f, td * 0.5f), V(0.03f, 0.025f, 0.03f), Pal.Rock, 4, 2, 0, 5);
+                using (k.Part(Rg.ArmL, shL)) Arm(shL, shL + V(-0.05f, -0.17f, 0.08f));
+                using (k.Part(Rg.None, hip)) { s.Blob(V(-tw * 0.55f, lh + 0.02f, td * 0.5f), V(0.06f, 0.07f, 0.05f), L.leather, 5, 3, 0.1f, 4); s.Blob(V(-tw * 0.55f, lh + 0.08f, td * 0.5f), V(0.03f, 0.025f, 0.03f), Pal.Rock, 4, 2, 0, 5); }
+                Shoots(k, 3, "stone", hd + V(0, 0.2f, 0.3f), false);
                 break;
             }
             case "javelin":
@@ -489,23 +505,25 @@ public static partial class Figures
                 // one poised to throw, more on the back
                 var hd = shR + V(0.08f, 0.14f, 0.0f); Arm(shR, hd);
                 var a = hd + V(0, -0.06f, -0.4f); var b = hd + V(0, 0.1f, 0.42f);
-                s.Rod(a, b, 0.012f, Pal.LWood, 4); s.Rod(b, b + (b - a).Normalized() * 0.12f, 0.026f, 0, Hex("#23252e"), 4); s.Tri2(a, a + V(0, 0.07f, 0.1f), a + V(0, 0, 0.12f), team);
-                for (int q = 0; q < 3; q++) { var j0 = V(-tw * 0.3f + q * 0.04f, lh, -td * 0.9f); var j1 = V(-tw * 0.1f + q * 0.05f, sy + 0.34f, -td * 0.9f); s.Rod(j0, j1, 0.01f, Pal.LWood, 3); s.Rod(j1, j1 + V(0, 0.08f, 0), 0.02f, 0, Hex("#23252e"), 3); }
-                Arm(shL, shL + V(-0.06f, -0.12f, 0.12f)); using (k.Rot(shL + V(-0.07f, -0.13f, 0.17f), 90, 0, 0)) Shield(k, L, "round", team, 0.62f);
+                using (k.Part(Rg.ArmAmmo, shR)) { s.Rod(a, b, 0.012f, Pal.LWood, 4); s.Rod(b, b + (b - a).Normalized() * 0.12f, 0.026f, 0, Hex("#23252e"), 4); s.Tri2(a, a + V(0, 0.07f, 0.1f), a + V(0, 0, 0.12f), team); }
+                using (k.Part(Rg.None, hip)) for (int q = 0; q < 3; q++) { var j0 = V(-tw * 0.3f + q * 0.04f, lh, -td * 0.9f); var j1 = V(-tw * 0.1f + q * 0.05f, sy + 0.34f, -td * 0.9f); s.Rod(j0, j1, 0.01f, Pal.LWood, 3); s.Rod(j1, j1 + V(0, 0.08f, 0), 0.02f, 0, Hex("#23252e"), 3); }
+                using (k.Part(Rg.ArmL, shL)) { Arm(shL, shL + V(-0.06f, -0.12f, 0.12f)); using (k.Rot(shL + V(-0.07f, -0.13f, 0.17f), 90, 0, 0)) Shield(k, L, "round", team, 0.62f); }
+                Shoots(k, 3, "javelin", hd + V(0, 0.2f, 0.35f), false);
                 break;
             }
             case "twin":
             {
                 // a blade in each hand
                 var hd = shR + V(0.12f, -0.12f, 0.1f); Arm(shR, hd); using (k.Rot(hd, 20, 0, -30)) Blade(k, L, 0.34f, 0.028f);
-                var h2 = shL + V(-0.12f, -0.12f, 0.1f); Arm(shL, h2); using (k.Rot(h2, 20, 0, 30)) Blade(k, L, 0.34f, 0.028f);
+                var h2 = shL + V(-0.12f, -0.12f, 0.1f); using (k.Part(Rg.ArmL, shL)) { Arm(shL, h2); using (k.Rot(h2, 20, 0, 30)) Blade(k, L, 0.34f, 0.028f); }
                 break;
             }
             case "spyglass":
             {
                 // the Skywatcher: a glass to the eye, and wings half spread
-                var hd = hc + V(0.08f, -0.01f, 0.13f); Arm(shR, hd); s.Rod(hc + V(0.05f, 0.0f, 0.08f), hc + V(0.07f, 0.02f, 0.3f), 0.022f, 0.03f, Pal.Gold, 5); k.G.Disc(hc + V(0.07f, 0.02f, 0.302f), 0.02f, 5, Hex("#9ff3ff"));
-                Arm(shL, shL + V(-0.07f, -0.18f, 0.06f));
+                var hd = hc + V(0.08f, -0.01f, 0.13f);
+                using (k.Part(Rg.None, hip)) { Arm(shR, hd); s.Rod(hc + V(0.05f, 0.0f, 0.08f), hc + V(0.07f, 0.02f, 0.3f), 0.022f, 0.03f, Pal.Gold, 5); k.G.Disc(hc + V(0.07f, 0.02f, 0.302f), 0.02f, 5, Hex("#9ff3ff")); }
+                using (k.Part(Rg.ArmL, shL)) Arm(shL, shL + V(-0.07f, -0.18f, 0.06f));
                 break;
             }
             case "xbow":
@@ -514,7 +532,8 @@ public static partial class Figures
                 s.Box(hd + V(0, 0.01f, 0.06f), V(0.05f, 0.045f, 0.4f), L.wood);
                 s.Rod(hd + V(-0.2f, 0.02f, 0.2f), hd + V(0, 0.02f, 0.27f), 0.016f, L.metalD); s.Rod(hd + V(0.2f, 0.02f, 0.2f), hd + V(0, 0.02f, 0.27f), 0.016f, L.metalD);
                 s.Rod(hd + V(-0.2f, 0.02f, 0.2f), hd + V(0, 0.03f, 0.04f), 0.005f, Pal.Ivory, 3); s.Rod(hd + V(0.2f, 0.02f, 0.2f), hd + V(0, 0.03f, 0.04f), 0.005f, Pal.Ivory, 3);
-                s.Rod(hd + V(0, 0.04f, 0.04f), hd + V(0, 0.04f, 0.33f), 0.01f, 0, Pal.Steel, 3);
+                using (k.Part(Rg.ArmAmmo, shR)) s.Rod(hd + V(0, 0.04f, 0.04f), hd + V(0, 0.04f, 0.33f), 0.01f, 0, Pal.Steel, 3);
+                Shoots(k, 2, "bolt", hd + V(0, 0.04f, 0.33f), false);
                 break;
             }
             case "staff":
@@ -535,6 +554,7 @@ public static partial class Figures
             default: Arm(shR, shR + V(0.06f, -0.2f, 0.04f)); break;
         }
         // shield hand (-X)
+        using (k.Part(o.shield == "pavise" ? Rg.None : Rg.ArmL, o.shield == "pavise" ? hip : shL))
         switch (o.shield)
         {
             case "round":
@@ -560,9 +580,16 @@ public static partial class Figures
         var s = k.S;
         // straw hat, hammer, and a load of timber and stone
         float H = L.tall * 0.92f; float hr = 0.092f * L.head * 0.92f; var hc = V(-0.12f, (0.3f * H * L.legs + 0.3f * H * L.torso + hr * 0.95f) - (L.hunch ? 0.03f : 0), 0.01f + (L.hunch ? 0.05f : 0));
-        s.Frustum(hc + V(0, hr * 0.55f, 0), hr * 1.9f, hr * 1.7f, 0.02f, 9, Hex("#e3c35c")); s.Frustum(hc + V(0, hr * 0.7f, 0), hr * 0.95f, hr * 0.65f, hr * 0.7f, 7, Hex("#d9b44c")); s.Frustum(hc + V(0, hr * 0.75f, 0), hr * 0.98f, hr * 0.98f, 0.02f, 7, team, 0, null, 1, 0);
-        var hd = V(0.06f, 0.42f * H, 0.1f);
-        s.Rod(hd + V(0, -0.1f, 0), hd + V(0.02f, 0.26f, 0), 0.015f, Pal.Wood); s.Box(hd + V(0.02f, 0.27f, 0), V(0.13f, 0.065f, 0.065f), Pal.DSteel);
+        // (the hat and the hammer move with the figure they belong to: the same hip, neck and shoulder as in Humanoid)
+        float lhB = 0.3f * H * L.legs, thB = 0.3f * H * L.torso; var hipB = V(-0.12f, lhB, 0.02f);
+        using (k.Group(Rg.Upper, hipB, lhB))
+        {
+            using (k.Part(Rg.Head, V(hc.X, lhB + thB, hc.Z)))
+            { s.Frustum(hc + V(0, hr * 0.55f, 0), hr * 1.9f, hr * 1.7f, 0.02f, 9, Hex("#e3c35c")); s.Frustum(hc + V(0, hr * 0.7f, 0), hr * 0.95f, hr * 0.65f, hr * 0.7f, 7, Hex("#d9b44c")); s.Frustum(hc + V(0, hr * 0.75f, 0), hr * 0.98f, hr * 0.98f, 0.02f, 7, team, 0, null, 1, 0); }
+            var hd = V(0.06f, 0.42f * H, 0.1f);
+            using (k.Part(Rg.ArmR, V(-0.12f + 0.92f * 0.25f * L.wide * 0.56f, lhB + thB - 0.03f * 0.92f, 0.02f)))
+            { s.Rod(hd + V(0, -0.1f, 0), hd + V(0.02f, 0.26f, 0), 0.015f, Pal.Wood); s.Box(hd + V(0.02f, 0.27f, 0), V(0.13f, 0.065f, 0.065f), Pal.DSteel); }
+        }
         s.BoxB(V(0.24f, 0, -0.05f), V(0.2f, 0.13f, 0.16f), Pal.Wood, 1, 1, Pal.LWood); s.BoxB(V(0.25f, 0.13f, -0.05f), V(0.14f, 0.07f, 0.12f), Hex("#dedbd2"));
         for (int q = 0; q < 3; q++) using (k.Rot(V(0.14f + q * 0.05f, 0.035f + (q == 1 ? 0.045f : 0), 0.22f), 0, 20, 90)) s.Frustum(V(0, -0.14f, 0), 0.028f, 0.028f, 0.28f, 5, Pal.LWood, 0, null, 1, 2);
     }
@@ -573,18 +600,20 @@ public static partial class Figures
         Color robe = rank == 2 ? Hex("#f1e7cd") : rank == 3 ? Hex("#2f5d8a") : id switch { "elves" => Hex("#3f8f6a"), "dwarves" => Hex("#6e4a3a"), "orcs" => Hex("#6a4a30"), "darkelves" => Hex("#8a1f3a"), "lizardfolk" => Hex("#c9a35a"), "halflings" => Hex("#7a5a9a"), "drakkull" => Hex("#5a2a30"), _ => Hex("#5a3f94") };
         Color orb = rank == 3 ? Hex("#ffe08a") : id switch { "darkelves" => Hex("#ff3a5a"), "orcs" => Hex("#8aff5a"), "elves" => Hex("#8affc0"), "drakkull" => Hex("#ff8a2a"), "lizardfolk" => Hex("#ffd84a"), _ => Hex("#9ff3ff") };
         using var _ = k.At(V(0, 0, 0), 0, size * (0.72f + 0.28f * L.tall));
+        using var robed = k.Group(Rg.Robed, V(0, 0, 0), 0.5f);
         var s = k.S; var grey = Hex("#e4e2dc");
         s.Frustum(V(0, 0, 0), 0.2f * L.wide, 0.1f, 0.52f, 7, robe, 0, null, 1, 0);
         s.Frustum(V(0, 0, 0), 0.208f * L.wide, 0.19f * L.wide, 0.06f, 7, Pal.Gold, 0, null, 1, 0);
         s.Frustum(V(0, 0.27f, 0), 0.155f, 0.145f, 0.05f, 7, team, 0, null, 1, 0);
         s.Frustum(V(0, 0.44f, 0), 0.17f, 0.07f, 0.11f, 7, team);
-        if (L.tail) s.Rod(V(0, 0.2f, -0.12f), V(0, 0.03f, -0.4f), 0.06f, 0.012f, L.skin, 5);
-        if (L.wings) foreach (float sx in Sides) { Vector3 a = V(sx * 0.05f, 0.48f, -0.08f), b = V(sx * 0.3f, 0.82f, -0.22f), c2 = V(sx * 0.24f, 0.2f, -0.24f); s.Rod(a, b, 0.016f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, rank == 1 ? Hex("#7a1c1c") : team); }
+        if (L.tail) using (k.Part(Rg.Tail, V(0, 0.2f, -0.12f))) s.Rod(V(0, 0.2f, -0.12f), V(0, 0.03f, -0.4f), 0.06f, 0.012f, L.skin, 5);
+        if (L.wings) using (k.Part(Rg.Cape, V(0, 0.5f, -0.1f))) foreach (float sx in Sides) { Vector3 a = V(sx * 0.05f, 0.48f, -0.08f), b = V(sx * 0.3f, 0.82f, -0.22f), c2 = V(sx * 0.24f, 0.2f, -0.24f); s.Rod(a, b, 0.016f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, rank == 1 ? Hex("#7a1c1c") : team); }
         float hr = 0.09f * L.head; var hc = V(0, 0.62f, L.hunch ? 0.03f : 0);
         // the head, bare of the race's helmets; a hat or headdress follows
         bool hat = id == "humans" || id == "halflings" || id == "raider" || id == "thrall";
         string under = rank == 3 ? "none" : id switch { "elves" => "antlers", "dwarves" => "hood", "orcs" => "skull", "darkelves" => "spirecrown", "lizardfolk" => rank == 2 ? "sun" : "feathers", "drakkull" => "crestcrown", _ => "bald" };
         var bare = new RaceLook { id = "bare", skin = L.skin, hair = rank == 3 && !L.snout && id != "elves" && id != "darkelves" ? grey : L.hair, ears = L.ears, tusks = L.tusks, snout = L.snout, horns = L.horns, eyes = L.eyes, beard = L.beard, metal = L.metal, metalD = L.metalD, leather = L.leather };
+        using var headPart = k.Part(Rg.Head, V(0, 0.55f, 0));
         if (under is "none" or "bald" or "hood") Head(k, bare, hc, hr, under, team);
         else { var dressed = new RaceLook { id = id, skin = L.skin, hair = L.hair, ears = L.ears, tusks = L.tusks, snout = L.snout, horns = L.horns, eyes = L.eyes, beard = L.beard, metal = L.metal, metalD = L.metalD, leather = L.leather }; Head(k, dressed, hc, hr, under switch { "antlers" => "crown", "skull" => "crown", "spirecrown" => "crown", "sun" => "crown", "feathers" => "plume", "crestcrown" => "crown", _ => "bald" }, team); }
         if (!L.snout && !L.beard && id != "elves" && id != "darkelves" && id != "halflings") s.Blob(V(0, 0.51f, 0.075f), V(0.065f, 0.13f, 0.045f), id == "orcs" ? L.hair : grey, 6, 4, 0.08f, 2);
@@ -592,10 +621,14 @@ public static partial class Figures
         {
             // the sage: bare-headed under a circlet, with an open book
             s.Frustum(hc + V(0, hr * 0.55f, 0), hr * 1.07f, hr * 1.07f, 0.022f, 8, Pal.Gold, 0, null, 1, 0); k.G.Blob(hc + V(0, hr * 0.7f, hr * 1.0f), V(0.018f, 0.022f, 0.012f), Hex("#ffe08a"), 4, 3, 0, 2);
+            headPart.Dispose();
             var bk = V(-0.24f, 0.5f, 0.16f);
-            using (k.Rot(bk, 30, 0, 0)) { s.Box(V(-0.055f, 0, 0), V(0.1f, 0.02f, 0.14f), Pal.Cream); s.Box(V(0.055f, 0, 0), V(0.1f, 0.02f, 0.14f), Pal.Cream); s.Box(V(0, -0.012f, 0), V(0.23f, 0.012f, 0.16f), team); }
-            s.Rod(V(-0.11f, 0.5f, 0), bk, 0.045f, 0.04f, robe);
-            s.Box(V(0, 0.3f, -0.13f), V(0.34f, 0.5f, 0.03f), team, 0.6f, 1);
+            using (k.Part(Rg.ArmL, V(-0.11f, 0.5f, 0)))
+            {
+                using (k.Rot(bk, 30, 0, 0)) { s.Box(V(-0.055f, 0, 0), V(0.1f, 0.02f, 0.14f), Pal.Cream); s.Box(V(0.055f, 0, 0), V(0.1f, 0.02f, 0.14f), Pal.Cream); s.Box(V(0, -0.012f, 0), V(0.23f, 0.012f, 0.16f), team); }
+                s.Rod(V(-0.11f, 0.5f, 0), bk, 0.045f, 0.04f, robe);
+            }
+            using (k.Part(Rg.Cape, V(0, 0.52f, -0.13f))) s.Box(V(0, 0.3f, -0.13f), V(0.34f, 0.5f, 0.03f), team, 0.6f, 1);
         }
         else
         {
@@ -607,11 +640,17 @@ public static partial class Figures
                 s.Frustum(hc + V(0, hr * 0.75f, 0), 0.115f * hs, 0.108f * hs, 0.035f, 7, Pal.Gold, 0, null, 1, 0);
                 using (k.Rot(hc + V(0, hr * 0.75f + 0.16f, 0), -25, 0, 20)) s.Frustum(V(0, 0, 0), 0.06f, 0f, rank == 2 ? 0.26f : 0.17f, 7, team);
             }
-            s.Rod(V(-0.11f, 0.5f, 0), V(-0.26f, 0.6f, 0.12f), 0.045f, 0.04f, robe); s.Blob(V(-0.26f, 0.6f, 0.12f), V(0.04f, 0.04f, 0.04f), L.skin, 5, 3, 0, 5);
-            k.G.Blob(V(-0.3f, 0.7f, 0.15f), V(0.045f, 0.06f, 0.045f) * (id == "darkelves" ? 1.3f : 1), rank == 2 ? Hex("#7fe8ff") : id == "darkelves" ? Hex("#ff2a4a") : Hex("#ffb347"), 5, 4, 0.2f, 6);
+            headPart.Dispose();
+            using (k.Part(Rg.ArmL, V(-0.11f, 0.5f, 0)))
+            {
+                s.Rod(V(-0.11f, 0.5f, 0), V(-0.26f, 0.6f, 0.12f), 0.045f, 0.04f, robe); s.Blob(V(-0.26f, 0.6f, 0.12f), V(0.04f, 0.04f, 0.04f), L.skin, 5, 3, 0, 5);
+                k.G.Blob(V(-0.3f, 0.7f, 0.15f), V(0.045f, 0.06f, 0.045f) * (id == "darkelves" ? 1.3f : 1), rank == 2 ? Hex("#7fe8ff") : id == "darkelves" ? Hex("#ff2a4a") : Hex("#ffb347"), 5, 4, 0.2f, 6);
+            }
         }
-        if (rank == 2) { s.Box(V(0, 0.3f, -0.13f), V(0.36f, 0.56f, 0.03f), team, 0.6f, 1); foreach (var (a, y) in new[] { (0.6f, 0.95f), (2.7f, 1.05f), (4.6f, 0.9f) }) k.G.Blob(V(Mathf.Cos(a) * 0.3f, y, Mathf.Sin(a) * 0.3f), V(0.04f, 0.04f, 0.04f), orb, 5, 3, 0, 9); }
-        // the staff, topped the race's way
+        if (rank == 2) { using (k.Part(Rg.Cape, V(0, 0.56f, -0.13f))) s.Box(V(0, 0.3f, -0.13f), V(0.36f, 0.56f, 0.03f), team, 0.6f, 1); foreach (var (a, y) in new[] { (0.6f, 0.95f), (2.7f, 1.05f), (4.6f, 0.9f) }) k.G.Blob(V(Mathf.Cos(a) * 0.3f, y, Mathf.Sin(a) * 0.3f), V(0.04f, 0.04f, 0.04f), orb, 5, 3, 0, 9); }
+        // the staff, topped the race's way (it and the arm that holds it turn at the shoulder)
+        using var staff = k.Part(Rg.ArmR, V(0.11f, 0.5f, 0));
+        Shoots(k, 5, "spell", V(0.25f, rank == 1 ? 1.1f : 1.2f, 0.2f), false, orb);
         var st = V(0.25f, 0, 0.06f); float top = rank == 1 ? 0.98f : 1.08f; var tp = st + V(0, top, 0);
         s.Rod(st, tp, 0.02f, id == "elves" ? Hex("#efe6cf") : id == "darkelves" ? Pal.Dark : Pal.DWood, 5);
         switch (id)
@@ -659,10 +698,15 @@ public static partial class Figures
             case "drake": col = Hex("#8c3a34"); mane = Hex("#e8dcc0"); y = 0.4f; len = 0.29f; gir = 0.125f; lr = 0.046f; break;
         }
         bool low = kind == "lizard";
+        // (for the shader: the body rocks about its middle, each leg swings where it joins it, neck and tail at their roots)
+        var mid = V(0, y, 0);
+        using var beast = k.Group(Rg.Beast, mid, y);
         s.Blob(V(0, y, 0), V(gir, gir * 1.08f, len), col, 7, 4, kind == "ram" ? 0.1f : 0.03f, 1, kind == "drake" || low ? Pal.Dk(col, 0.86f) : (Color?)null);
         if (low || kind == "drake") s.Blob(V(0, y - gir * 0.35f, 0.02f), V(gir * 0.8f, gir * 0.8f, len * 0.9f), Hex("#e6d9a0"), 6, 3, 0, 2);
         foreach (float sx in Sides) foreach (float sz in Sides)
         {
+            using var lg = k.Group(Rg.BeastLeg, mid, y);
+            using var lp = k.Part(sz > 0 ? (sx < 0 ? Rg.LegFL : Rg.LegFR) : (sx < 0 ? Rg.LegHL : Rg.LegHR), low ? V(sx * gir * 0.6f, y, sz * len * 0.62f) : V(sx * gir * 0.65f, y - 0.04f, sz * len * 0.7f));
             if (low)
             {
                 var knee = V(sx * (gir + 0.1f), y * 0.9f, sz * len * 0.62f); var foot = V(sx * (gir + 0.14f), 0.03f, sz * len * 0.62f + 0.05f);
@@ -674,54 +718,63 @@ public static partial class Figures
                 s.BoxB(V(sx * gir * 0.68f, 0, sz * len * 0.72f + 0.015f), V(lr * 1.55f, 0.05f, lr * 1.8f), kind is "wolf" or "panther" or "drake" ? Pal.Dk(col, 0.8f) : Pal.Dark);
             }
         }
-        var chest = V(0, y + 0.03f, len * 0.7f);
+        var chest = V(0, y + 0.03f, len * 0.7f); var rump = V(0, y + 0.04f, -len * 0.9f);
+        Kit.RigScope neck() => k.Part(Rg.Neck, chest); Kit.RigScope tail() => k.Part(Rg.Tail, rump);
         switch (kind)
         {
             case "ram":
             {
                 var hd = V(0, y + 0.2f, len + 0.12f);
-                s.Rod(chest, hd, 0.09f, 0.07f, col, 5); s.Rod(hd, hd + V(0, -0.1f, 0.14f), 0.065f, 0.04f, Hex("#4a4038"), 5);
-                foreach (float sx in Sides) Curl(s, hd + V(sx * 0.05f, 0.02f, -0.02f), sx, 0.09f, Hex("#c9b48a"));
+                using (neck()) { s.Rod(chest, hd, 0.09f, 0.07f, col, 5); s.Rod(hd, hd + V(0, -0.1f, 0.14f), 0.065f, 0.04f, Hex("#4a4038"), 5);
+                foreach (float sx in Sides) Curl(s, hd + V(sx * 0.05f, 0.02f, -0.02f), sx, 0.09f, Hex("#c9b48a")); }
                 s.Blob(V(0, y + 0.12f, -len * 0.2f), V(gir * 0.9f, gir * 0.6f, len * 0.8f), Pal.Lt(col, 0.3f), 6, 3, 0.14f, 4);
-                s.Rod(V(0, y + 0.04f, -len), V(0, y - 0.02f, -len - 0.08f), 0.035f, 0.02f, col, 4);
+                using (tail()) s.Rod(V(0, y + 0.04f, -len), V(0, y - 0.02f, -len - 0.08f), 0.035f, 0.02f, col, 4);
                 break;
             }
             case "boar":
             {
                 var hd = V(0, y - 0.06f, len + 0.3f);
+                using var nk = neck();
                 s.Rod(V(0, y + 0.02f, len * 0.6f), hd, gir * 0.82f, 0.055f, col, 6); s.Frustum(hd + V(0, -0.02f, 0.0f), 0.05f, 0.05f, 0.02f, 5, Hex("#c98a7a"));
                 foreach (float sx in Sides) { s.Rod(hd + V(sx * 0.05f, -0.02f, -0.07f), hd + V(sx * 0.1f, 0.1f, -0.02f), 0.02f, 0, Pal.Ivory, 4); s.Rod(V(sx * 0.08f, y + 0.12f, len + 0.02f), V(sx * 0.13f, y + 0.22f, len - 0.02f), 0.035f, 0, col, 4); k.G.Blob(V(sx * 0.06f, y + 0.06f, len + 0.13f), V(0.014f, 0.014f, 0.012f), Hex("#ff5a2a"), 4, 2, 0, 5); }
+                nk.Dispose();
                 for (int q = 0; q < 6; q++) s.Frustum(V(0, y + gir * 0.95f, len * (0.8f - 0.3f * q)), 0.03f, 0, 0.1f - 0.008f * q, 4, mane);
-                s.Rod(V(0, y + 0.04f, -len), V(0.03f, y + 0.1f, -len - 0.09f), 0.014f, 0.006f, col, 3);
+                using (tail()) s.Rod(V(0, y + 0.04f, -len), V(0.03f, y + 0.1f, -len - 0.09f), 0.014f, 0.006f, col, 3);
                 break;
             }
             case "wolf":
             case "panther":
             {
                 var hd = V(0, y + 0.13f, len + 0.2f);
+                using var nk = neck();
                 s.Rod(chest + V(0, -0.02f, 0), hd, 0.085f, 0.07f, col, 5); s.Blob(hd, V(0.075f, 0.07f, 0.085f), col, 6, 3, 0, 3);
                 s.Rod(hd + V(0, -0.02f, 0.04f), hd + V(0, -0.05f, 0.19f), 0.045f, 0.028f, kind == "wolf" ? Pal.Lt(col, 0.3f) : col, 5);
                 foreach (float sx in Sides) { s.Rod(hd + V(sx * 0.045f, 0.04f, -0.02f), hd + V(sx * 0.06f, 0.14f, -0.04f), 0.028f, 0, col, 4); k.G.Blob(hd + V(sx * 0.04f, 0.02f, 0.07f), V(0.014f, 0.012f, 0.01f), kind == "wolf" ? Hex("#ffd84a") : Hex("#c45aff"), 4, 2, 0, 5); }
-                if (kind == "wolf") { s.Rod(V(0, y + 0.05f, -len * 0.9f), V(0, y - 0.1f, -len - 0.22f), 0.06f, 0.02f, mane, 5); s.Blob(V(0, y + gir * 0.8f, len * 0.5f), V(gir * 0.8f, gir * 0.5f, len * 0.4f), mane, 5, 3, 0.2f, 6); }
-                else { var t1 = V(0, y - 0.04f, -len - 0.2f); s.Rod(V(0, y + 0.04f, -len * 0.9f), t1, 0.03f, 0.022f, col, 4); s.Rod(t1, t1 + V(0, 0.16f, -0.1f), 0.022f, 0.012f, col, 4); }
+                nk.Dispose();
+                if (kind == "wolf") { using (tail()) s.Rod(V(0, y + 0.05f, -len * 0.9f), V(0, y - 0.1f, -len - 0.22f), 0.06f, 0.02f, mane, 5); s.Blob(V(0, y + gir * 0.8f, len * 0.5f), V(gir * 0.8f, gir * 0.5f, len * 0.4f), mane, 5, 3, 0.2f, 6); }
+                else using (tail()) { var t1 = V(0, y - 0.04f, -len - 0.2f); s.Rod(V(0, y + 0.04f, -len * 0.9f), t1, 0.03f, 0.022f, col, 4); s.Rod(t1, t1 + V(0, 0.16f, -0.1f), 0.022f, 0.012f, col, 4); }
                 break;
             }
             case "lizard":
             {
                 var hd = V(0, y + 0.06f, len + 0.16f);
+                using (neck()) {
                 s.Rod(V(0, y + 0.02f, len * 0.6f), hd, gir * 0.75f, 0.07f, col, 6); s.Rod(hd, hd + V(0, -0.02f, 0.2f), 0.075f, 0.045f, col, 5); s.Rod(hd + V(0, -0.05f, 0), hd + V(0, -0.06f, 0.18f), 0.05f, 0.035f, Hex("#e6d9a0"), 4);
-                foreach (float sx in Sides) s.Blob(hd + V(sx * 0.055f, 0.05f, 0.02f), V(0.022f, 0.022f, 0.022f), Hex("#ffd84a"), 4, 2, 0, 5);
+                foreach (float sx in Sides) s.Blob(hd + V(sx * 0.055f, 0.05f, 0.02f), V(0.022f, 0.022f, 0.022f), Hex("#ffd84a"), 4, 2, 0, 5); }
                 for (int q = 0; q < 6; q++) s.Tri2(V(0, y + gir, len * (0.9f - 0.32f * q)), V(0, y + gir + 0.1f - 0.01f * q, len * (0.74f - 0.32f * q)), V(0, y + gir - 0.01f, len * (0.58f - 0.32f * q)), mane);
+                using var tl = tail();
                 var t1 = V(0, y * 0.6f, -len - 0.28f); s.Rod(V(0, y, -len * 0.8f), t1, gir * 0.7f, 0.05f, col, 5); s.Rod(t1, t1 + V(0.1f, -y * 0.4f, -0.22f), 0.05f, 0.01f, col, 4);
                 break;
             }
             case "drake":
             {
                 var n1 = V(0, y + 0.24f, len + 0.08f); var hd = V(0, y + 0.36f, len + 0.2f);
+                using (neck()) {
                 s.Rod(chest, n1, 0.085f, 0.065f, col, 5); s.Rod(n1, hd, 0.065f, 0.055f, col, 5); s.Rod(hd, hd + V(0, -0.06f, 0.2f), 0.065f, 0.035f, col, 5);
-                foreach (float sx in Sides) { s.Rod(hd + V(sx * 0.04f, 0.04f, -0.02f), hd + V(sx * 0.08f, 0.16f, -0.16f), 0.024f, 0, mane, 4); k.G.Blob(hd + V(sx * 0.045f, 0.02f, 0.08f), V(0.016f, 0.016f, 0.014f), Hex("#ffe23a"), 4, 2, 0, 3); }
-                foreach (float sx in Sides) { Vector3 a = V(sx * gir * 0.6f, y + gir * 0.8f, len * 0.3f), b = V(sx * (gir + 0.16f), y + gir + 0.2f, -len * 0.2f), c2 = V(sx * (gir + 0.06f), y + 0.02f, -len * 0.9f); s.Rod(a, b, 0.02f, 0.012f, col, 3); s.Tri2(a, b, c2, Pal.Dk(team, 0.9f)); }
-                var t1 = V(0, y - 0.06f, -len - 0.26f); s.Rod(V(0, y + 0.02f, -len * 0.8f), t1, gir * 0.6f, 0.04f, col, 5); s.Rod(t1, t1 + V(0.08f, -0.08f, -0.2f), 0.04f, 0.01f, col, 4); s.Tri2(t1 + V(0.08f, -0.08f, -0.2f), t1 + V(0.14f, 0.0f, -0.3f), t1 + V(0.14f, -0.14f, -0.3f), mane);
+                foreach (float sx in Sides) { s.Rod(hd + V(sx * 0.04f, 0.04f, -0.02f), hd + V(sx * 0.08f, 0.16f, -0.16f), 0.024f, 0, mane, 4); k.G.Blob(hd + V(sx * 0.045f, 0.02f, 0.08f), V(0.016f, 0.016f, 0.014f), Hex("#ffe23a"), 4, 2, 0, 3); } }
+                foreach (float sx in Sides) { using var wg = k.Part(sx < 0 ? Rg.WingL : Rg.WingR, V(sx * gir * 0.6f, y + gir * 0.8f, 0)); Vector3 a = V(sx * gir * 0.6f, y + gir * 0.8f, len * 0.3f), b = V(sx * (gir + 0.16f), y + gir + 0.2f, -len * 0.2f), c2 = V(sx * (gir + 0.06f), y + 0.02f, -len * 0.9f); s.Rod(a, b, 0.02f, 0.012f, col, 3); s.Tri2(a, b, c2, Pal.Dk(team, 0.9f)); }
+                using (tail()) {
+                var t1 = V(0, y - 0.06f, -len - 0.26f); s.Rod(V(0, y + 0.02f, -len * 0.8f), t1, gir * 0.6f, 0.04f, col, 5); s.Rod(t1, t1 + V(0.08f, -0.08f, -0.2f), 0.04f, 0.01f, col, 4); s.Tri2(t1 + V(0.08f, -0.08f, -0.2f), t1 + V(0.14f, 0.0f, -0.3f), t1 + V(0.14f, -0.14f, -0.3f), mane); }
                 for (int q = 0; q < 4; q++) s.Frustum(V(0, y + gir, -len * (0.3f + 0.2f * q)), 0.022f, 0, 0.06f, 4, mane);
                 break;
             }
@@ -730,6 +783,7 @@ public static partial class Figures
                 // horse, pony, elk, ox
                 float up = kind == "elk" ? 0.3f : kind == "pony" ? 0.2f : 0.25f;
                 var n1 = V(0, y + up, len + 0.07f);
+                using var nk = neck();
                 s.Rod(V(0, y + 0.03f, len * 0.7f), n1, 0.085f, 0.06f, col, 5);
                 s.Rod(n1 + V(0, 0.02f, -0.03f), n1 + V(0, -0.08f, 0.17f), 0.065f, 0.04f, col, 5);
                 foreach (float sx in Sides) s.Rod(n1 + V(sx * 0.04f, 0.05f, -0.03f), n1 + V(sx * 0.05f, 0.13f, -0.05f), 0.02f, 0, col, 4);
@@ -741,8 +795,9 @@ public static partial class Figures
                 }
                 else s.Rod(V(0, y + 0.08f, len * 0.55f), n1 + V(0, 0.07f, -0.05f), kind == "pony" ? 0.05f : 0.035f, mane, 4);
                 if (kind == "pony") s.Blob(n1 + V(0, 0.07f, 0.02f), V(0.05f, 0.04f, 0.06f), mane, 5, 3, 0.2f, 7);
-                s.Rod(V(0, y + 0.05f, -len * 0.93f), V(0, y - 0.22f, -len - 0.08f), kind == "elk" ? 0.03f : 0.045f, 0.015f, mane, 5);
                 if (barded && kind != "elk") s.Box(n1 + V(0, -0.02f, 0.1f), V(0.12f, 0.14f, 0.03f), L.metal);
+                nk.Dispose();
+                using (tail()) s.Rod(V(0, y + 0.05f, -len * 0.93f), V(0, y - 0.22f, -len - 0.08f), kind == "elk" ? 0.03f : 0.045f, 0.015f, mane, 5);
                 break;
             }
         }
@@ -759,20 +814,26 @@ public static partial class Figures
         Color arm = knight ? L.metal : L.id == "orcs" ? L.skin : L.leather;
         using var __ = k.At(V(0, back - 0.55f, 0));
         float bh = 0.26f * (0.7f + 0.3f * L.tall) * L.torso;
+        using var rider = k.Group(Rg.Rider, V(0, 0.5f, 0), back * 0.27f);
         s.BoxB(V(0, 0.5f, -0.02f), V(0.2f * L.wide, bh, 0.14f), arm, 1.15f, 1f);
         s.Box(V(0, 0.5f + bh * 0.4f, 0.055f), V(0.1f, bh * 0.5f, 0.02f), team);
         foreach (float sx in Sides) s.Rod(V(sx * 0.1f, 0.54f, 0), V(sx * 0.16f, 0.3f, 0.07f), 0.05f, 0.04f, knight ? L.metalD : L.snout ? L.skin : Pal.DWood);
         float hy = 0.5f + bh + 0.08f * L.head;
-        Head(k, L, V(0, hy, L.hunch ? 0.03f : -0.01f), 0.08f * L.head, knight ? "plume" : "cap", team);
+        using (k.Part(Rg.Head, V(0, 0.5f + bh, L.hunch ? 0.03f : -0.01f))) Head(k, L, V(0, hy, L.hunch ? 0.03f : -0.01f), 0.08f * L.head, knight ? "plume" : "cap", team);
+        using var cape = k.Part(Rg.Cape, V(0, 0.5f + bh * 0.9f, -0.09f));
         if (knight && !L.wings) s.Box(V(0, 0.5f + bh * 0.3f, -0.1f), V(0.22f, bh * 1.2f, 0.02f), team, 0.8f, 1);
         if (L.wings) foreach (float sx in Sides) { Vector3 a = V(sx * 0.04f, 0.5f + bh * 0.8f, -0.08f), b = V(sx * 0.3f, 0.5f + bh + 0.2f, -0.26f), c2 = V(sx * 0.22f, 0.45f, -0.3f); s.Rod(a, b, 0.014f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, knight ? team : Hex("#7a1c1c")); }
-        if (L.tail) s.Rod(V(0, 0.52f, -0.08f), V(0, 0.36f, -0.36f), 0.04f, 0.01f, L.skin, 4);
+        cape.Dispose();
+        if (L.tail) using (k.Part(Rg.Tail, V(0, 0.52f, -0.08f))) s.Rod(V(0, 0.52f, -0.08f), V(0, 0.36f, -0.36f), 0.04f, 0.01f, L.skin, 4);
         float sh = 0.5f + bh - 0.04f;
+        using var lance = k.Part(Rg.ArmR, V(0.12f, sh, 0));
         var a0 = V(0.2f, sh - 0.3f, -0.25f); var b0 = knight ? V(0.2f, sh + 0.58f, 0.2f) : V(0.2f, sh + 0.4f, 0.12f);
         s.Rod(a0, b0, 0.016f, L.id == "darkelves" ? Pal.Dark : Pal.LWood, 5);
         using (k.Push(new Transform3D(new Basis(new Quaternion(Vector3.Up, (b0 - a0).Normalized())), b0))) Tip(k, L, V(0, 0, 0), false, team);
         if (knight) { var pt = a0.Lerp(b0, 0.93f); s.Tri2(pt, a0.Lerp(b0, 0.78f), a0.Lerp(b0, 0.85f) + V(0, 0.02f, -0.28f), team); }
         s.Rod(V(0.12f, sh, 0), V(0.2f, sh - 0.1f, -0.1f), 0.04f, arm);
+        lance.Dispose();
+        using var shieldArm = k.Part(Rg.ArmL, V(-0.12f, sh, 0));
         s.Rod(V(-0.12f, sh, 0), V(-0.18f, sh - 0.12f, 0.06f), 0.04f, arm);
         using (k.Rot(V(-0.2f, sh - 0.12f, 0.05f), 0, 0, 90)) Shield(k, L, knight ? "kite" : "round", team, knight ? 0.95f : 0.75f);
     }
@@ -781,10 +842,13 @@ public static partial class Figures
     {
         var s = k.S; var bronze = Hex("#c08a3a"); var bronzeD = Hex("#8a5f28");
         Crew(k, team, L, V(-0.38f, 0, 0.26f));
+        using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in Sides) { Wheel(k, V(sx * 0.24f, 0.17f, 0.02f), 0.17f); s.Box(V(sx * 0.15f, 0.2f, -0.12f), V(0.05f, 0.07f, 0.62f), L.wood); }
         s.Box(V(0, 0.2f, -0.4f), V(0.34f, 0.06f, 0.06f), Pal.Dk(L.wood, 0.8f)); s.Rod(V(-0.26f, 0.17f, 0.02f), V(0.26f, 0.17f, 0.02f), 0.025f, Pal.DSteel, 5);
         using (k.Rot(V(0, 0.34f, -0.1f), -62, 0, 0))
+        using (k.Pulled(Rg.Pull, V(0, -0.13f, 0)))
         {
+            Shoots(k, 7, "ball", V(0, 0.56f, 0), false, null, Mathf.Pi);
             s.Frustum(V(0, -0.22f, 0), 0.105f, 0.085f, 0.72f, 8, bronze, 0, Pal.Dark, 1, 2);
             foreach (float y in new[] { -0.16f, 0.12f, 0.4f }) s.Frustum(V(0, y, 0), 0.115f, 0.115f, 0.045f, 8, y > 0.3f ? team : bronzeD, 0, null, 1, 2);
             s.Blob(V(0, -0.24f, 0), V(0.1f, 0.06f, 0.1f), bronzeD, 6, 3, 0, 2);
