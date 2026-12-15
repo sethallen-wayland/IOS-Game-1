@@ -150,6 +150,7 @@ public sealed partial class TileBuilder
 
         if (city == null && !built && !mountain) Omens(t, i, forest, marsh, coastal);
         if (city == null) Scatter(t, i, built, forest, marsh, mountain);
+        if (city == null) Joins(t, i, nb, forest, mountain);
         if (owner != null && c.v.lens.borders) Border(i, p, y, nb, owner.Value, false);
 
         if (city == null)
@@ -207,6 +208,47 @@ public sealed partial class TileBuilder
         else if (c.QueuedAt(i) is { } qd) QuarterWorks(qd.type, qd.owner);
         else if (!veiled && t.improvement != null) Improvement(t, i, owner);
         if (t.resource != null && c.v.lens.resources && resourceVisible(s, c.v.player, t)) Resource(t.resource, true);
+    }
+
+    /// Mountains next to mountains join into a range, and woods next to woods into one wood: a lower peak, or a stand of trees,
+    /// on the shared edge. Each edge belongs to one of its two tiles (the one it lies east or south of), so it is drawn once.
+    void Joins(Tile t, int i, int[] nb, bool forest, bool mountain)
+    {
+        if (!mountain && !forest) return;
+        var md = Mood.Cur;
+        for (int e = 3; e < 6; e++)
+        {
+            int n = nb[e]; if (!c.Known(n)) continue;
+            var o = s.tiles[n]; if (Wet(o) || c.CityShown(n) != null) continue;
+            var mid = pt + Mid[e]; var along = (Cnr[MapRender.EDGE[e][0]] - Cnr[MapRender.EDGE[e][1]]).Normalized();
+            if (mountain && o.terrain == "mountain")
+            {
+                bool cold = t.terrain == "tundra" || o.terrain == "tundra";
+                foreach (int q in neighbors(s, i)) if (s.tiles[q].terrain == "tundra") cold = true;
+                var bc = cold ? Pal.PeakFootCold : Pal.PeakFoot;
+                // a saddle: one peak on the edge, lower than the summits either side, and a shoulder beside it
+                Peak(mid + along * g.R(-0.12f, 0.12f) + V(0, -0.02f, 0), 0.6f, g.R(0.95f, 1.25f), cold || g.F() < 0.3f, bc);
+                Peak(mid + along * (g.F() < 0.5f ? -0.42f : 0.42f) + V(0, -0.02f, 0), 0.4f, g.R(0.55f, 0.8f), cold, bc);
+            }
+            else if (forest && o.feature == "forest" && !mountain && o.terrain != "mountain")
+            {
+                float lift = Mathf.Max(TopY(o) - TopY(t), 0);
+                for (int q = 0; q < 2; q++)
+                {
+                    var at = mid + along * (-0.27f + 0.54f * q + g.R(-0.12f, 0.12f)) + Mid[e] * g.R(-0.1f, 0.1f) + V(0, lift, 0);
+                    float f = g.F(), sc = g.R(0.6f, 0.85f);
+                    if (!Clear(at, 0.1f)) continue;
+                    // (kept low on the two southern edges: they stand in front of this tile's middle, where its unit is)
+                    float low = e == 3 ? 0.9f : 0.74f;
+                    bool tundra = t.terrain == "tundra" || o.terrain == "tundra";
+                    bool dead = md.DeadTrees > 0 && MB.Hash(i, 30 + e * 4 + q, 61) < md.DeadTrees * (tundra ? 0.6f : 1);
+                    if (dead) AddProp(Prop.DeadTree, at, sc * low * 1.05f);
+                    else if (tundra) AddProp(Prop.ConiferSnow, at, sc * low);
+                    else if (f < 0.55f) AddProp(Prop.Conifer, at, sc * low, Leaf(0.1f));
+                    else AddProp(Prop.Broadleaf, at, sc * 0.85f * low, f > 0.93f ? md.AutumnTint : Leaf(0.14f));
+                }
+            }
+        }
     }
 
     void Scatter(Tile t, int i, bool built, bool forest, bool marsh, bool mountain)
