@@ -166,7 +166,7 @@ public static class T
         public const string stockShort = " None is left: what needs it is ill-supplied.";
         public const string restlessTag = "Restless";
         /// The top bar's mark while the government is changing hands (the tooltip is realm.turmoilNow).
-        public static string turmoilLeft(double n) => $"Turmoil · {N(n)} turn{S(n)}";
+        public static string turmoilLeft(double n) => n > 0 ? $"Turmoil · {N(n)} turn{S(n)} left" : "Turmoil · ends this turn";
         public const string thralls = "Thralls", raiders = "Raiders", shadow = "The Shadow";
         public static string carries(IEnumerable<string> items) => $"Carries {string.Join(", ", items)}";
         public const string noItems = "Carries no artifacts yet: heroes find them in ruins, lairs and the Citadel";

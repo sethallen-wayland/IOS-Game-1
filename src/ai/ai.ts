@@ -884,7 +884,7 @@ function realmPhase(s: State, m: Memo): Action | null {
       const a: Action = { type: 'pact', player: o.id };
       if (!canDo(s, a)) return a;
     }
-    if (!m.gifted && inc.gold >= 3 && p.gold >= 300) {
+    if (!m.gifted && inc.gold >= 3 && p.gold >= 220) {
       let best = -1, bv = 0;
       for (const o of peers) {
         if (pactUntil(s, pid, o.id) || (target && target.owner === o.id) || s.feared.includes(o.id)) continue;
@@ -894,8 +894,8 @@ function realmPhase(s: State, m: Memo): Action | null {
         if (given >= OPINION_GIFT_CAP) continue;
         const theirArmy = armyStrength(s, o.id);
         const strong = theirArmy > 1.2 * mineArmy;
-        if (their < -30 || (!strong && their < PACT_AT - 10)) continue;
-        const v = theirArmy / Math.max(1, mineArmy) + (their >= PACT_AT - 10 ? 1 : 0);
+        if (their < -30 || (!strong && their < PACT_AT - 15)) continue;
+        const v = theirArmy / Math.max(1, mineArmy) + (their >= PACT_AT - 15 ? 1 : 0);
         if (v > bv) { bv = v; best = o.id; }
       }
       m.gifted = true;

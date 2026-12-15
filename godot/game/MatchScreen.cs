@@ -728,7 +728,7 @@ public partial class MatchScreen : Control
         var pt = Ui.Text(T.match.stockPer(inc, draw / SUPPLY_EVERY), 12, down ? Ui.Warn : Ui.Good, 600, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         line.AddChild(pt);
         line.Name = $"stat-{k}"; line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        return Ui.Tipped(line, T.match.stockTip(RESOURCE_NAME[k], inc, draw, double.IsFinite(left) ? Math.Ceiling(left) : null) + (empty ? T.match.stockShort : ""));
+        return Ui.Tipped(line, T.match.stockTip(RESOURCE_NAME[k], inc, draw, double.IsFinite(left) && have > 0 ? Math.Ceiling(left) : null) + (empty ? T.match.stockShort : ""));
     }
     void refreshBars()
     {
@@ -746,7 +746,7 @@ public partial class MatchScreen : Control
             // the government is changing hands: how long it lasts, and in the tooltip what it costs meanwhile
             var pill = new PanelContainer { Name = "turmoil", SizeFlagsVertical = SizeFlags.ShrinkCenter };
             pill.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Warn, 0.16f), Ui.Warn, 12, 1, 8, 2));
-            pill.AddChild(Ui.Row(5, new IconView("turmoil", 14, Ui.Warn, true), Ui.Text(T.match.turmoilLeft(p.turmoilUntil!.Value - s.turn + 1), 12.5, Ui.Warn, 700, false, false)));
+            pill.AddChild(Ui.Row(5, new IconView("turmoil", 14, Ui.Warn, true), Ui.Text(T.match.turmoilLeft(p.turmoilUntil!.Value - s.turn), 12.5, Ui.Warn, 700, false, false)));
             kids.Add(Ui.Tipped(pill, T.match.realm.turmoilNow(p.turmoilUntil.Value)));
         }
         Ui.Fill(elStats, kids);

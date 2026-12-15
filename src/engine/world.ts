@@ -2,7 +2,7 @@
 import { foundCity, makeUnit, removeUnit } from './city';
 import { fightCity, fightUnit, fought, enter } from './combat';
 import { age, cityAtI, cityMaxHp, hasWonder, isCivilian, isOpenLand, isWater, pushLog, tileOwner, unitDef } from './core';
-import { ARTIFACTS, CITADEL_FAME, DREAD_LAIR, DREAD_RUIN, HERO_RETURN_TURNS, HERO_TYPES, MAP_SIZES, MAX_ITEMS, RACES, TAINT_PULL, UNITS } from './data';
+import { ARTIFACTS, CITADEL_FAME, DREAD_LAIR, HERO_RETURN_TURNS, HERO_TYPES, MAP_SIZES, MAX_ITEMS, RACES, TAINT_PULL, UNITS } from './data';
 import { addDread, mostTainted, settleDread, thrallTide } from './dread';
 import { THRALL_BY_AGE } from './magic';
 import { dist, idx, neighbors, within } from './grid';
@@ -76,7 +76,7 @@ export function arrive(s: State, u: Unit, i: number): void {
   const t = s.tiles[i];
   if (t.ruin) {
     delete t.ruin;
-    addDread(s, DREAD_RUIN, u.owner);
+    addDread(s, MAP_SIZES[s.size].ruinDread, u.owner);
     ruinReward(s, u);
     if (unitDef(s, u).delver) ruinReward(s, u);
   }

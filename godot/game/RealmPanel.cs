@@ -95,7 +95,7 @@ public partial class MatchScreen
                 {
                     double runs = stockTurnsLeft(p.stock.Get(k, 0), inc.Get(k, 0), draw.Get(k, 0));
                     bool empty = p.@short.Contains(k), down = inc.Get(k, 0) * SUPPLY_EVERY < draw.Get(k, 0);
-                    string tip = T.match.stockTip(RESOURCE_NAME[k], inc.Get(k, 0), draw.Get(k, 0), double.IsFinite(runs) ? Math.Ceiling(runs) : null) + (empty ? T.match.stockShort : "");
+                    string tip = T.match.stockTip(RESOURCE_NAME[k], inc.Get(k, 0), draw.Get(k, 0), double.IsFinite(runs) && p.stock.Get(k, 0) > 0 ? Math.Ceiling(runs) : null) + (empty ? T.match.stockShort : "");
                     list.AddChild(Ui.Named(Ui.Row(9, new IconView(empty ? "illsupplied" : k, 16, empty || down ? Ui.Warn : Ui.Ink2, true),
                         Ui.Text(N(p.stock.Get(k, 0)), 14, empty ? Ui.Warn : Ui.Ink, 700, false, false), Ui.Text(tip, 13, empty || down ? Ui.Warn : Ui.Ink2)), $"stock-{k}"));
                 }

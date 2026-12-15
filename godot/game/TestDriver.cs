@@ -658,9 +658,10 @@ public partial class TestDriver : Node
                     var c = (q.Length > 1 ? null : s.cities.FirstOrDefault((x) => x.owner == me && !x.capital)) ?? s.cities.First((x) => x.owner == me);
                     c.loyalty = double.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture);
                     screen.SelectCity(c.id);
-                    result = $"{c.name} at {c.x},{c.y} (id {c.id}) loyalty {c.loyalty}, restless {Engine.cityRestless(c)}";
+                    result = $"{c.name} at {c.x},{c.y} (id {c.id}) loyalty {c.loyalty} ({T.signed(Engine.loyaltyLines(s, c).total)} a turn), restless {Engine.cityRestless(c)}";
                     break;
                 }
+                case "breakaway": { var c = s.cities.First((x) => x.owner == me && !x.capital); Engine.breakAway(s, c, arg == "" ? Engine.NEUTRAL : int.Parse(arg)); screen.refresh(); result = $"{c.name} now held by {c.owner}"; break; }
                 case "gov": { Engine.setGovernment(s, me, arg); s.players[me].govTurn = -99; screen.refresh(); result = $"government {s.players[me].government}, age {Engine.age(s)}, turmoil until {s.players[me].turmoilUntil?.ToString() ?? "none"}"; break; }
                 case "turmoil": { s.players[me].turmoilUntil = s.turn + int.Parse(arg) - 1; screen.refresh(); result = $"in turmoil {Engine.inTurmoil(s, me)} through turn {s.players[me].turmoilUntil}"; break; }
                 case "stock": { foreach (string kv in arg.Split(',')) { var q = kv.Split('='); s.players[me].stock[q[0]] = double.Parse(q[1]); } Engine.refreshSupply(s, me); screen.refresh(); result = string.Join(", ", Engine.STRATEGICS.Select((k) => $"{k} {s.players[me].stock[k]}")); break; }
