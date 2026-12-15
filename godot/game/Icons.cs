@@ -136,6 +136,17 @@ public static class Icons
         }
         return poly(q.ToArray());
     }
+    /// A teardrop with its point at the top (a small flame, an ear of grain): `r` is the radius of its round end.
+    static string tear(double cx, double top, double r) =>
+        $"M{N(cx)} {N(top)}c{N(r * 0.35)} {N(r * 1.3)} {N(r)} {N(r * 1.7)} {N(r)} {N(r * 2.7)}a{N(r)} {N(r)} 0 0 1 {N(-2 * r)} 0c0 {N(-r)} {N(r * 0.65)} {N(-r * 1.4)} {N(r)} {N(-r * 2.7)}z";
+    /// A star of `n` sharp points between the radii r0 and r1.
+    static string burst(double cx, double cy, double r0, double r1, int n)
+    {
+        var q = new List<double>();
+        for (int k = 0; k < n * 2; k++) { double a = k * Math.PI / n - Math.PI / 2, r = k % 2 == 0 ? r1 : r0; q.Add(Math.Round(cx + r * Math.Cos(a), 2)); q.Add(Math.Round(cy + r * Math.Sin(a), 2)); }
+        return poly(q.ToArray());
+    }
+    const string LEAF = "M4 20C4 10 10 4 20 4c0 10-6 16-16 16z";
     const string HEX = "M12 2.8l8 4.6v9.2l-8 4.6-8-4.600V7.400z";
     const string SHIELD = "M12 2.5l8 2.5v6.5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5z";
     const string HEART = "M12 20.5C5.5 15.5 3 12.3 3 8.8 3 6 5.1 4 7.7 4c1.700 0 3.300.9 4.300 2.400C13 4.900 14.600 4 16.300 4 18.900 4 21 6 21 8.800c0 3.500-2.500 6.700-9 11.700z";
@@ -281,6 +292,42 @@ public static class Icons
         ["runes"] = new() { fill = "M7 3h10l3 5v13H4V8z", cut = $"{box(11.3, 7, 1.4, 10.5)} M12 9.500l3.500-2 .700 1.200-3.500 2z M12 13.500l3.500-2 .700 1.200-3.500 2z" },
         ["irrigation"] = new() { fill = "M12 2c3 4 4.500 6 4.500 8a4.500 4.500 0 0 1-9 0c0-2 1.500-4 4.500-8z", line = "M3 17.500c3-2 6 2 9 0s6 2 9 0 M3 21.500c3-2 6 2 9 0s6 2 9 0" },
         ["target"] = new() { line = $"{dot(12, 12, 8)} M12 1.500v5 M12 17.500v5 M1.500 12h5 M17.500 12h5", fill = dot(12, 12, 2.6) },
+        // ---- magic: a picture for each school, and one for each spell under "sp-" and its id (ForSpell) ----
+        // a leaf with its vein; a flame of three tongues; an eye under rays; a disc with a darker disc across it
+        ["school-life"] = new() { fill = LEAF, cut = "M6.3 16.800L16.800 6.300l.900.900L7.200 17.700z" },
+        ["school-flame"] = new() { fill = "M12 1.500c1 3.500 5.500 6 5.500 11.500 0 .800-.100 1.500-.400 2.200 1-.700 1.700-1.800 2-3.200 1.200 1.500 1.900 3.300 1.900 5 0 3.300-4 5.500-9 5.500s-9-2.200-9-5.500c0-2.500 1.200-4.500 2.800-6 .200 1.500.800 2.600 1.700 3.300C7.300 9.500 9.500 5.500 12 1.500z", cut = "M12 13c1.500 1.800 2.600 3 2.600 4.800a2.600 2.600 0 0 1-5.200 0c0-1.800 1.100-3 2.600-4.800z" },
+        ["school-sight"] = new() { fill = "M2 14c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7z", cut = dot(12, 14, 3.4), line = "M12 1.500v2.500 M5.500 3l1.300 2.200 M18.500 3l-1.300 2.200" },
+        ["school-shadow"] = new() { fill = dot(12, 12, 9.5), cut = dot(14.3, 9.7, 6.3) },
+        // Life: a healer's cross; a tied sheaf; a leaf inside a turning arrow; a sheltering arch with a heart; a halo over a star
+        ["sp-mend"] = new() { fill = "M9.300 3h5.400v6.300H21v5.400h-6.300V21H9.300v-6.300H3V9.300h6.300z" },
+        ["sp-harvest"] = new() { line = "M12 21.500V10 M12 21.500L6.500 10.500 M12 21.500l5.500-11", fill = $"{tear(12, 2, 2.7)} {tear(5.6, 3.6, 2.5)} {tear(18.4, 3.6, 2.5)} {box(8.6, 15.2, 6.8, 2.4)}" },
+        ["sp-regrowth"] = new() { line = "M19.500 12.500a7.500 7.500 0 1 1-2.600-6.200 M17.500 2.300v4.500H13", fill = "M12 8c2.600 1.300 3.800 3.200 3.800 4.900 0 1.900-1.600 3.300-3.800 3.900-2.200-.600-3.800-2-3.800-3.900C8.200 11.200 9.400 9.300 12 8z" },
+        ["sp-sanctuary"] = new() { fill = "M3 21.500V13a9 9 0 0 1 18 0v8.500z", cut = "M12 19c-3.300-2.500-4.700-4.100-4.700-6 0-1.500 1.200-2.600 2.500-2.600.900 0 1.700.500 2.200 1.300.500-.800 1.300-1.300 2.200-1.300 1.300 0 2.500 1.100 2.500 2.600 0 1.900-1.400 3.500-4.700 6z" },
+        ["sp-hallow"] = new() { line = "M5.500 5a6.500 2.400 0 1 0 13 0a6.500 2.400 0 1 0-13 0z", fill = "M12 9l1.900 5.100L19 16l-5.100 1.900L12 23l-1.900-5.100L5 16l5.100-1.900z" },
+        // Flame: a flame with a bolt in it; an arrow with the wind behind it; three flames in a row; a falling stone; a horn that sounds
+        ["sp-firebolt"] = new() { fill = FLAME, cut = "M13 8.500l-3.200 5.300h2.300l-.800 4.200 3.500-5.700h-2.400z" },
+        ["sp-haste"] = new() { fill = "M12.500 4.500l9.500 7.500-9.500 7.500v-4.700H8.500V9.200h4z", line = "M2 8.500h4.500 M2 15.500h4.500 M3.500 12h2" },
+        ["sp-flamewall"] = new() { fill = $"{tear(5.5, 5.5, 2.7)} {tear(12, 2, 3.3)} {tear(18.5, 5.500, 2.7)} {box(2.5, 19.5, 19, 2.5)}" },
+        ["sp-meteor"] = new() { fill = poly(3.5, 14.5, 7.5, 11, 12.5, 11.5, 14, 16, 11, 20.5, 5.5, 20.5), line = "M13.500 9.500L21 2 M17 13.500l4.500-4.500 M9.500 7.500L14 3" },
+        ["sp-warcall"] = new() { fill = $"{poly(2.5, 9.5, 5.5, 9.5, 14.5, 4.5, 14.5, 19.5, 5.5, 14.5, 2.5, 14.5)} {box(5.5, 15, 3, 5.5)}", line = "M17.500 9c1.300 1.700 1.300 4.300 0 6 M20 6.500c2.600 3.200 2.600 7.800 0 11" },
+        // Sight: a spyglass; an eye struck through; a seeing-stone on its stand; a coil that draws the mind; an eye in a triangle
+        ["sp-farsight"] = new() { fill = $"{poly(2.5, 16.5, 12.5, 8.8, 15.2, 12.300, 5.2, 20)} {poly(13.5, 6.200, 17.500, 3.200, 21.800, 8.800, 17.800, 11.800)}", line = "M8 18.500L6 22.500 M8 18.500l3.500 3.500" },
+        ["sp-veil"] = new() { line = "M2.500 12c3-4.500 6-6.500 9.500-6.500s6.500 2 9.500 6.500c-3 4.500-6 6.500-9.500 6.500S5.500 16.500 2.500 12z M4.500 21L19.500 3", fill = dot(12, 12, 2.7) },
+        ["sp-scry"] = new() { fill = $"{dot(12, 10, 7.7)} M6 21.500l2.300-4h7.400l2.300 4z", cut = "M7.800 8.500c.800-2 2.400-3.200 4.400-3.300v1.400c-1.400.100-2.500 1-3.100 2.400z" },
+        ["sp-sway"] = new() { line = "M12 12a1.500 1.500 0 0 1 3 0a3.500 3.500 0 0 1-7 0a5.500 5.500 0 0 1 11 0a7.500 7.500 0 0 1-15 0" },
+        ["sp-foresight"] = new() { line = "M12 2.500L22 20.500H2z", fill = "M6.500 15c1.800-2.600 3.600-3.700 5.500-3.700s3.700 1.100 5.500 3.700c-1.800 2.600-3.600 3.700-5.500 3.700S8.300 17.600 6.500 15z", cut = dot(12, 15, 1.7) },
+        // Shadow: bare branches; a spirit driven off; a stone over a grave; a leaf eaten through; strings from a hand above
+        ["sp-wither"] = new() { line = "M12 22V8.500 M12 13.500L7.500 9.500 M12 10.500l4.500-4.500 M12 17l4.500-2.800 M7.500 9.500V5.500 M7.500 9.500H4 M16.500 6V2.500 M16.500 6H20" },
+        ["sp-banish"] = new() { fill = "M4.500 21.500V10.500a7.500 7.500 0 0 1 15 0v11l-2.500-2.200-2.500 2.200-2.500-2.200-2.500 2.200-2.500-2.200z", cut = $"{dot(9.300, 10.500, 1.6)} {dot(14.700, 10.500, 1.6)}" },
+        ["sp-raisethrall"] = new() { fill = $"M6.500 19.500V9a5.500 5.500 0 0 1 11 0v10.500z {box(2.5, 19.5, 19, 2.5)}", cut = "M11.200 6.500h1.600v2.700h2.700v1.600h-2.700v5.200h-1.600v-5.200H8.500V9.200h2.700z" },
+        ["sp-blight"] = new() { fill = LEAF, cut = $"{dot(10.3, 10.6, 1.7)} {dot(14.2, 13.6, 1.9)} {dot(9.6, 15.3, 1.3)} {dot(14.5, 8.8, 1.1)}" },
+        ["sp-dominion"] = new() { line = "M3.500 3.500h17 M6.500 3.500v8 M12 3.500v10.500 M17.500 3.500v8", fill = $"{dot(6.5, 14, 2.6)} {dot(12, 16.5, 2.6)} {dot(17.5, 14, 2.6)} {box(10.5, 1.5, 3, 3)}" },
+        // ---- between realms, and the dark: what they think of you; a purse of gold; two rings joined; a baleful star; a drop gone bad ----
+        ["opinion"] = new() { fill = "M3 3.500h18v12.500h-9.500L6 21v-5H3z", cut = "M12 14c-2.800-2.100-4-3.500-4-5.100 0-1.300 1-2.300 2.100-2.300.800 0 1.500.400 1.900 1.100.400-.700 1.100-1.100 1.900-1.100 1.100 0 2.100 1 2.100 2.300 0 1.600-1.200 3-4 5.100z" },
+        ["giftgold"] = new() { fill = "M8.500 2.500h7l-1.800 4c4.300 1.500 6.800 5 6.800 8.700 0 3.800-3.400 6.300-8.500 6.300s-8.500-2.500-8.500-6.300c0-3.700 2.500-7.200 6.800-8.700z", cut = $"{box(8.8, 6.300, 6.400, 1.300)} {dot(12, 14.300, 2.6)}" },
+        ["pact"] = new() { line = $"{dot(8.3, 12, 5.6)} {dot(15.7, 12, 5.6)}" },
+        ["dread"] = new() { fill = burst(12, 12, 5.8, 11, 8), cut = "M12 6.800c1.700 1.700 2.400 3.400 2.400 5.200s-.700 3.500-2.400 5.200c-1.700-1.700-2.400-3.400-2.400-5.200s.700-3.500 2.400-5.200z" },
+        ["taint"] = new() { fill = "M12 2c3.800 4.800 7 8.500 7 12.700a7 7 0 0 1-14 0C5 10.500 8.200 6.800 12 2z", cut = "M12.800 8.500l-2.900 4.700 2.500 1.400-1.900 5 1 .400 3-6-2.500-1.400 1.800-3.600z" },
         // ---- the emblems of the eight peoples, and of no one in particular ----
         ["em-humans"] = new() { fill = "M6 3h3v2.500h1.500V3h3v2.500H15V3h3v6l-2 2v7h2v3H6v-3h2v-7L6 9z" },
         ["em-elves"] = new() { fill = "M12 2c5 3 8 7 8 11 0 4-3.500 7-8 9-4.500-2-8-5-8-9 0-4 3-8 8-11z", cut = "M11.400 6h1.200v14h-1.200z M12 12l4-3 .700.9-4 3z M12 15.500l-4-3-.700.9 4 3z" },
@@ -307,6 +354,10 @@ public static class Icons
         ["steel"] = "knight", ["siegecraft"] = "trebuchet", ["crossbows"] = "crossbowman", ["banking"] = "countinghouse", ["academies"] = "college", ["starmetal"] = "starmetal", ["navigation"] = "warship", ["theatre"] = "theatre",
         ["plate"] = "champion", ["arcana"] = "archmage", ["foundries"] = "foundry", ["greathalls"] = "greathall", ["ballistics"] = "target", ["admiralty"] = "manofwar", ["tactics"] = "pikeman", ["loreofages"] = "hourglass",
     };
+    /// The picture for a spell: its own ("sp-" and its id), else its school's, else the general one for spells.
+    public static string ForSpell(string? id, string? school = null) =>
+        id != null && UI.ContainsKey("sp-" + id) ? "sp-" + id : ForSchool(school);
+    public static string ForSchool(string? school) => school != null && UI.ContainsKey("school-" + school) ? "school-" + school : "spells";
     /// The name of the picture for something a city can make (a unit, building, quarter, wonder or repair).
     public static string ForItem(string kind, string id) => kind == "repair" ? "repair" : Has(id) ? id : kind == "wonder" ? "wonder" : kind == "unit" ? "warrior" : "city";
 
