@@ -210,6 +210,17 @@ public sealed partial class TileBuilder
         if (t.resource != null && c.v.lens.resources && resourceVisible(s, c.v.player, t)) Resource(t.resource, true);
     }
 
+    static readonly int[] Opp = { 5, 4, 3, 2, 1, 0 };
+    static int Axis(int e) => e < 3 ? e : 5 - e;
+    int Run(int i, int e) { int k = 0; for (int at = i; k < 6; k++) { at = neighbors(s, at)[e]; if (s.tiles[at].terrain != "mountain") break; } return k; }
+    /// The axis (0 NW–SE, 1 NE–SW, 2 W–E) a mountain's ridge runs along: the one with the longest unbroken run of mountains through it; -1 if it stands alone.
+    int RidgeAxis(int i)
+    {
+        int best = -1, len = 0;
+        foreach (int a in new[] { 2, 0, 1 }) { int l = Run(i, a) + Run(i, Opp[a]); if (l > len) { len = l; best = a; } }
+        return best;
+    }
+
     /// Mountains next to mountains join into a range, and woods next to woods into one wood: a lower peak, or a stand of trees,
     /// on the shared edge. Each edge belongs to one of its two tiles (the one it lies east or south of), so it is drawn once.
     void Joins(Tile t, int i, int[] nb, bool forest, bool mountain)
@@ -223,12 +234,15 @@ public sealed partial class TileBuilder
             var mid = pt + Mid[e]; var along = (Cnr[MapRender.EDGE[e][0]] - Cnr[MapRender.EDGE[e][1]]).Normalized();
             if (mountain && o.terrain == "mountain")
             {
+                // ranges run in lines: each mountain picks the axis its longest run of mountains lies on, and joins along that only
+                if (RidgeAxis(i) != Axis(e) && RidgeAxis(n) != Axis(e)) continue;
                 bool cold = t.terrain == "tundra" || o.terrain == "tundra";
                 foreach (int q in neighbors(s, i)) if (s.tiles[q].terrain == "tundra") cold = true;
                 var bc = cold ? Pal.PeakFootCold : Pal.PeakFoot;
-                // a saddle: one peak on the edge, lower than the summits either side, and a shoulder beside it
-                Peak(mid + along * g.R(-0.12f, 0.12f) + V(0, -0.02f, 0), 0.6f, g.R(0.95f, 1.25f), cold || g.F() < 0.3f, bc);
-                Peak(mid + along * (g.F() < 0.5f ? -0.42f : 0.42f) + V(0, -0.02f, 0), 0.4f, g.R(0.55f, 0.8f), cold, bc);
+                // a crest strung along the line from one summit to the next: lowest at the saddle on the edge
+                Peak(mid + along * g.R(-0.06f, 0.06f) + V(0, -0.02f, 0), 0.5f, g.R(0.9f, 1.1f), cold || g.F() < 0.3f, bc);
+                Peak(mid - Mid[e] * 0.48f + along * g.R(-0.06f, 0.06f) + V(0, -0.02f, 0), 0.5f, g.R(1.15f, 1.4f), cold || g.F() < 0.5f, bc);
+                Peak(mid + Mid[e] * 0.48f + along * g.R(-0.06f, 0.06f) + V(0, -0.02f, 0), 0.5f, g.R(1.15f, 1.4f), cold || g.F() < 0.5f, bc);
             }
             else if (forest && o.feature == "forest" && !mountain && o.terrain != "mountain")
             {
