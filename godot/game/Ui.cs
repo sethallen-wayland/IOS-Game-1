@@ -2,6 +2,7 @@
 // (button.act, button.option, .tag, .tip, .panel ...), built from Godot controls in code.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Meridian.Game;
@@ -25,9 +26,9 @@ public static class Ui
     public static void UseTheme(string? race) { var t = UiTheme.For(race); if (t == Cur) return; Cur = t; Apply(); }
     /// The interface's share of the world's mood: a slight shade over the theme's grounds. Text keeps its contrast.
     public static void ApplyMood(Mood m) => Apply();
-    static void Apply()
+    static void Apply(Mood? mood = null)
     {
-        var t = Cur; var m = Mood.Cur;
+        var t = Cur; var m = mood ?? Mood.Cur;
         Color shade(Color c, float k = 1)
         {
             if (m.UiShadeAmount <= 0) return c;
@@ -44,10 +45,11 @@ public static class Ui
         Lit = UiTheme.Legible(shade(t.Accent, 0.5f), 4.6, Card2, FaceHover); Gold = Lit;
         LitInk = UiTheme.Legible(b.Darkened(0.35f), 5, Lit, Lit.Lightened(0.12f).Darkened(0.02f));
         Trim = UiTheme.Legible(shade(t.Trim, 0.5f), 4.6, PanelBg, Card);
+        // the primary colour gives way until pale text stands on it, and on its lighter hover, at 4.6 to 1
         Primary = shade(t.Primary, 0.5f);
-        AccentInk = UiTheme.Legible(new Color("#fff6e8"), 4.6, Primary, Primary.Lightened(0.1f));
-        // (if white cannot stand on the primary colour's lighter hover, the hover is the one to give way)
-        PrimaryHover = Primary.Lightened(UiTheme.Contrast(AccentInk, Primary.Lightened(0.1f)) >= 4.5 ? 0.1f : 0.04f);
+        var pale = new Color("#fff6e8");
+        for (int k = 0; k < 20 && UiTheme.Contrast(pale, Primary.Lightened(0.07f)) < 4.6; k++) Primary = Primary.Darkened(0.04f);
+        AccentInk = pale; PrimaryHover = Primary.Lightened(0.07f);
         PrimaryDown = Primary.Darkened(0.18f); PrimaryEdge = Primary.Darkened(0.5f);
         Accent = UiTheme.Legible(Primary.Lightened(0.25f), 4.6, Paper, PanelBg);
         Good = UiTheme.Legible(new Color("#8cc46a"), 4.6, Card2, FaceHover);
@@ -56,10 +58,27 @@ public static class Ui
         Light = t.Ink; LightInk = UiTheme.Legible(b, 7, Light, Light.Darkened(0.12f));
     }
     /// How the theme in use reads: the contrast of each kind of text against the lightest ground it is written on. For tests.
-    public static string ContrastReport()
+    public static string ContrastReport(string? mood = null)
     {
         double c(Color a, Color g) => Math.Round(UiTheme.Contrast(a, g), 2);
-        return $"{Cur.Id}/{Mood.Cur.Id}: ink {c(Ink, Card2)} on card, {c(Ink, FaceHover)} on hover; quiet {c(Ink2, Card2)} / {c(Ink2, FaceHover)}; heading {c(Trim, Card)}; title {c(Lit, Card2)}; on-accent {c(LitInk, Lit)}; on-primary {c(AccentInk, Primary)} / {c(AccentInk, PrimaryHover)}; good {c(Good, Card2)}; warn {c(Warn, Card2)}; todo {c(Todo, Card2)}; light {c(LightInk, Light)}";
+        return $"{Cur.Id}/{mood ?? Mood.Cur.Id}: ink {c(Ink, Card2)} on card, {c(Ink, FaceHover)} on hover; quiet {c(Ink2, Card2)} / {c(Ink2, FaceHover)}; heading {c(Trim, Card)}; title {c(Lit, Card2)}; on-accent {c(LitInk, Lit)}; on-primary {c(AccentInk, Primary)} / {c(AccentInk, PrimaryHover)}; good {c(Good, Card2)}; warn {c(Warn, Card2)}; todo {c(Todo, Card2)}; light {c(LightInk, Light)}";
+    }
+
+    /// The same for every theme under every mood, one line each, and the lowest figure of all. The theme in use is put back afterwards.
+    public static string ContrastAll()
+    {
+        var was = Cur; var lines = new List<string>(); double worst = 99; string where = "";
+        foreach (var t in new[] { UiTheme.Neutral }.Concat(UiTheme.Races.Values))
+            foreach (var m in Mood.All)
+            {
+                Cur = t; Apply(m);
+                string line = ContrastReport(m.Id); lines.Add(line);
+                foreach (System.Text.RegularExpressions.Match x in System.Text.RegularExpressions.Regex.Matches(line.Substring(line.IndexOf(':')), @"\d+(\.\d+)?"))
+                { double v = double.Parse(x.Value, System.Globalization.CultureInfo.InvariantCulture); if (v < worst) { worst = v; where = $"{t.Id}/{m.Id}"; } }
+            }
+        Cur = was; Apply();
+        lines.Add($"lowest contrast of any text in any theme and mood: {worst} ({where})");
+        return string.Join("\n", lines);
     }
 
     public static Color C(string css) => Canvas2D.ParseColor(css);
@@ -210,6 +229,7 @@ public static class Ui
         var col = Col(3, Text(text, 12.5, ink ?? Ink), new Bar(frac, fill, 0, 5));
         col.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var row = Row(9, new IconView(icon, 18, Ink2, !Icons.ICONS.ContainsKey(icon)), col);
+        row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; col.CustomMinimumSize = new Vector2(Px(150), 0);
         if (tip != null) Tipped(row, tip);
         return row;
     }
@@ -460,7 +480,7 @@ public partial class IconButton : Button
         {
             var f = Ui.Font(700); int fs = Ui.Px(10.5);
             float w = f.GetStringSize(Badge, HorizontalAlignment.Left, -1, fs).X, r = Ui.Px(8.5f);
-            var at = new Vector2(Size.X - r * 0.75f, r * 0.75f);
+            var at = new Vector2(Size.X - r + Ui.Px(3), r - Ui.Px(2));
             bool lit = Tone is "on" or "armed";
             DrawCircle(at, r, Ui.Edge, true, -1, true);
             DrawCircle(at, r - 1.5f, lit ? Ui.LitInk : Ui.Lit, true, -1, true);

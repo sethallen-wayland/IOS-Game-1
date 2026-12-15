@@ -15,7 +15,7 @@ public partial class MatchScreen
         var c = cityById(s, id);
         if (c == null || c.owner != ME) return;
         // the panel is put up first: refresh() draws it when it sees `panelCity`
-        var sh = MakeShell("city", c.name, Ui.Btn(T.match.close, "act", closeOverlay, "close-city"), 520, true);
+        var sh = MakeShell("city", c.name, CloseBtn("close-city", closeOverlay), 520, true);
         ShowPanel(sh);
         panelCity = id; sel = Sel.City(id); clearPending(); casting = null;
         refresh();
@@ -35,16 +35,20 @@ public partial class MatchScreen
         double turnsFor(QueueItem item, double ahead = 0) => Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0) + ahead) / prod));
         var top = new List<Control?>();
         var kids = new List<Control?>();
-        top.Add(Ui.Stats($"{T.match.size} {c.size}{(c.capital ? $" · {T.match.capital}" : "")} · {defences(c)}"));
+        var figs = Figures(Fig("people", $"{T.match.size} {c.size}", $"{T.match.size} {c.size}"), Health("shield", c.hp, cityMaxHp(c), defences(c)), Fig("strength", N(cityStrength(s, c).Sum((l) => l.Item2)), T.match.cityStrength(cityStrength(s, c).Sum((l) => l.Item2))));
+        if (c.capital) figs.AddChild(Fig("star", T.match.capital, T.match.capital, Ui.Lit));
+        if (c.hp < cityMaxHp(c)) figs.AddChild(Ui.Text(underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c)), 12.5, Ui.Ink2, 400, false, false));
+        figs.Name = "city-figures";
+        top.Add(figs);
         // yields with a breakdown
         var yields = Ui.Grid(6); yields.Name = "yields";
         foreach (string k in YIELDS)
         {
             bool on = shownYield == k;
-            var b = new Tap(on ? Ui.Light : Ui.Face, Ui.Edge, 8, 2, 4) { Name = $"yield-{k}", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(48)) };
-            var name = Ui.Text(T.match.yieldName[k].ToUpperInvariant(), 9, on ? Ui.C("#4a5653") : Ui.Ink2, 500, false, false); name.HorizontalAlignment = HorizontalAlignment.Center;
-            var val = Ui.Row(3, new IconView(k, 16), Ui.Text(N(y.total.Get(k, 0)), 16, on ? Ui.LightInk : Ui.Ink, 700, false, false)); val.Alignment = BoxContainer.AlignmentMode.Center;
-            var col = Ui.Col(1, name, val); col.Alignment = BoxContainer.AlignmentMode.Center;
+            var b = new Tap(on ? Ui.Lit : Ui.Face, on ? Ui.Lit : Ui.Edge, 9, 2, 5) { Name = $"yield-{k}", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(52)), TooltipText = T.match.yieldName[k] };
+            var name = Ui.Text(T.match.yieldName[k].ToUpperInvariant(), 9.5, on ? Ui.LitInk : Ui.Ink2, 600, false, false); name.HorizontalAlignment = HorizontalAlignment.Center;
+            var val = Ui.Row(4, new IconView(k, 18, on ? Ui.LitInk : null, on), Ui.Text(N(y.total.Get(k, 0)), 16.5, on ? Ui.LitInk : Ui.Ink, 700, false, false)); val.Alignment = BoxContainer.AlignmentMode.Center;
+            var col = Ui.Col(1, val, name); col.Alignment = BoxContainer.AlignmentMode.Center;
             b.AddChild(col);
             b.Pressed += () => { shownYield = shownYield == k ? null : k; renderCity(); };
             yields.AddChild(b);
@@ -62,40 +66,42 @@ public partial class MatchScreen
             foreach (var l in y.percentLines) lines.AddChild(line(l.label, $"{T.signed(l.n)}%"));
             if (lines.GetChildCount() == 0) lines.AddChild(Ui.Muted("—"));
             var box = new PanelContainer { Name = "breakdown" };
-            box.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Card, Ui.Line, 8, 1, 10, 6));
+            box.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Well, Ui.Line, 8, 1, 10, 6));
             box.AddChild(lines);
             top.Add(box);
         }
         else top.Add(Ui.Note(T.match.city.breakdown));
-        // growth, housing, contentment, culture
+        // growth, housing, contentment, culture: each a picture, a line and a bar
         var hs = housing(s, c);
         double net = y.total.Get("food", 0) - 2 * c.size;
         double eff = c.size >= hs.total ? 0 : c.size >= hs.total - 1 ? Math.Floor(Math.Max(0, net) / 2) : net;
         double? grow = eff > 0 ? Math.Max(1, Math.Ceiling((growthNeeded(c) - c.food) / eff)) : null;
-        kids.Add(Ui.Stats(T.match.city.growth(c.food, growthNeeded(c), net, grow)));
-        string hLine = $"{T.match.city.housing(c.size, hs.total)} ({lineList(hs.lines)})";
-        kids.Add(Ui.Stats(hLine + (c.size >= hs.total ? $" — {T.match.city.full}" : c.size >= hs.total - 1 ? $" — {T.match.city.crowded}" : ""), c.size >= hs.total ? Ui.Warn : null));
-        if (ruleOf(s, ME) == "restless") kids.Add(Ui.Stats(T.match.city.orcs + (y.percent != 0 ? $" · {T.match.city.percent(y.percent)}" : "")));
+        var meters = Ui.Grid(2); meters.Name = "meters";
+        meters.AddThemeConstantOverride("h_separation", Ui.Px(18)); meters.AddThemeConstantOverride("v_separation", Ui.Px(9));
+        meters.AddChild(Ui.Meter("growth", T.match.city.growth(c.food, growthNeeded(c), net, grow), c.food / Math.Max(1, growthNeeded(c)), Ui.C(Icons.ICONS["food"].color)));
+        string hLine = T.match.city.housing(c.size, hs.total) + (c.size >= hs.total ? $" — {T.match.city.full}" : c.size >= hs.total - 1 ? $" — {T.match.city.crowded}" : "");
+        meters.AddChild(Ui.Meter("housing", hLine, c.size / Math.Max(1, hs.total), c.size >= hs.total ? Ui.Warn : Ui.Ink2, c.size >= hs.total ? Ui.Warn : null, lineList(hs.lines)));
+        if (ruleOf(s, ME) == "restless") meters.AddChild(Ui.Meter("contentment", T.match.city.orcs + (y.percent != 0 ? $" · {T.match.city.percent(y.percent)}" : ""), 1, Ui.Good));
         else
         {
             var cn = y.content;
-            string src = cn.lines.Count > 0 ? $" ({lineList(cn.lines)})" : "";
-            kids.Add(Ui.Stats($"{T.match.city.content(cn.need, cn.supply)}{src}" + (y.unrest ? $" — {T.match.city.unrest}" : cn.balance < 0 ? $" — {T.match.city.percent(y.percent)}" : ""), cn.balance < 0 ? Ui.Warn : null));
+            meters.AddChild(Ui.Meter("contentment", T.match.city.content(cn.need, cn.supply) + (y.unrest ? $" — {T.match.city.unrest}" : cn.balance < 0 ? $" — {T.match.city.percent(y.percent)}" : ""),
+                cn.need > 0 ? cn.supply / cn.need : 1, cn.balance < 0 ? Ui.Warn : Ui.Good, cn.balance < 0 ? Ui.Warn : null, cn.lines.Count > 0 ? lineList(cn.lines) : null));
         }
-        kids.Add(Ui.Stats(T.match.city.culture(c.culture, cultureNeeded(c), Math.Max(1, Math.Ceiling((cultureNeeded(c) - c.culture) / Math.Max(1, y.total.Get("culture", 0)))))));
+        meters.AddChild(Ui.Meter("culture", T.match.city.culture(c.culture, cultureNeeded(c), Math.Max(1, Math.Ceiling((cultureNeeded(c) - c.culture) / Math.Max(1, y.total.Get("culture", 0))))), c.culture / Math.Max(1, cultureNeeded(c)), Ui.C(Icons.ICONS["culture"].color)));
+        kids.Add(Ui.Margin(meters, 0, 4, 0, 0));
         // focus
-        kids.Add(Ui.H4(T.match.city.focus));
+        kids.Add(Ui.H4(T.match.city.focus, 14, "people"));
         var seg = Ui.Row(6); seg.Name = "focus";
         foreach (var (f, label) in T.match.city.focuses)
         {
-            var b = Ui.Btn(label, c.focus == f ? "light" : "act", () => { if (act(new Act { type = "focus", city = c.id, focus = f })) refresh(); }, $"focus-{f}");
-            b.SizeFlagsHorizontal = SizeFlags.ExpandFill; b.CustomMinimumSize = new Vector2(0, Ui.Px(40)); b.AddThemeFontSizeOverride("font_size", Ui.Px(13.5));
-            foreach (string st in new[] { "normal", "hover", "pressed" }) if (b.GetThemeStylebox(st) is StyleBoxFlat sb) sb.SetCornerRadiusAll(Ui.Px(10));
+            var b = Ui.Icon(f, $"focus-{f}", f == "balanced" ? T.match.city.focusBalanced : T.match.city.focusTip(label), () => { if (act(new Act { type = "focus", city = c.id, focus = f })) refresh(); }, label, "tile", c.focus == f ? "on" : "plain");
+            b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             seg.AddChild(b);
         }
         kids.Add(seg);
         // queue
-        kids.Add(Ui.H4(T.match.city.queue));
+        kids.Add(Ui.H4(T.match.city.queue, 14, "production"));
         if (c.queue.Count == 0) kids.Add(Ui.Note(T.match.city.empty));
         double ahead = 0;
         for (int k = 0; k < c.queue.Count; k++)
@@ -105,23 +111,25 @@ public partial class MatchScreen
             string? wait = k == 0 ? waitBlock(s, c, item) : null;
             double turns = turnsFor(item, ahead);
             ahead += Math.Max(0, cost - have);
-            Button btn(string label, string id, Act a, bool on = true)
+            Button btn(string glyph, string id, string tip, Act a, bool on = true)
             {
-                var b = Ui.Btn(label, "mini", () => { if (act(a)) refresh(); }, id);
+                var b = Ui.Icon(glyph, id, tip, () => { if (act(a)) refresh(); }, null, "mini");
                 b.Disabled = !on || !mine;
                 return b;
             }
-            kids.Add(QRow($"queue-{k}", itemName(s, c, item), $"{T.match.city.progress(have, cost)} · {(Y(wait) ? wait : T.match.turns(turns))}",
-                btn("↑", $"up-{k}", new Act { type = "reorder", city = c.id, from = k, to = k - 1 }, k > 0),
-                btn("↓", $"down-{k}", new Act { type = "reorder", city = c.id, from = k, to = k + 1 }, k < c.queue.Count - 1),
-                btn("✕", $"remove-{k}", new Act { type = "unqueue", city = c.id, index = k })));
+            kids.Add(QRow($"queue-{k}", itemName(s, c, item), $"{T.match.city.progress(have, cost)} · {(Y(wait) ? wait : T.match.turns(turns))}", Icons.ForItem(item.kind, item.id), have / Math.Max(1, cost),
+                btn("up", $"up-{k}", T.match.tip.queueUp, new Act { type = "reorder", city = c.id, from = k, to = k - 1 }, k > 0),
+                btn("down", $"down-{k}", T.match.tip.queueDown, new Act { type = "reorder", city = c.id, from = k, to = k + 1 }, k < c.queue.Count - 1),
+                btn("close", $"remove-{k}", T.match.tip.queueRemove, new Act { type = "unqueue", city = c.id, index = k })));
             if (k == 0 && rushCost(s, c) is double rc)
             {
                 Control rush(bool mana)
                 {
                     var a = new Act { type = "rush", city = c.id, mana = mana };
                     string? why = canDo(s, a);
-                    return Ui.Off(Ui.Btn(mana ? T.match.city.rushMana(rc) : T.match.city.rush(rc), "act", () => { if (Y(why)) { toast(why!); return; } if (act(a)) refresh(); }, mana ? "rush-mana" : "rush"), Y(why));
+                    var rb = Ui.Btn(mana ? T.match.city.rushMana(rc) : T.match.city.rush(rc), "act", () => { if (Y(why)) { toast(why!); return; } if (act(a)) refresh(); }, mana ? "rush-mana" : "rush", why);
+                    rb.CustomMinimumSize = new Vector2(0, Ui.Px(34)); rb.AddThemeFontSizeOverride("font_size", Ui.Px(13));
+                    return Ui.Off(rb, Y(why));
                 }
                 kids.Add(Ui.Margin(Ui.Flow(rush(false), p.race == "darkelves" ? rush(true) : null), 0, 2, 0, 2));
             }
@@ -130,13 +138,13 @@ public partial class MatchScreen
         Tap option(QueueItem item, string sub, string id, Action? onPick = null)
         {
             string? why = c.queue.Count >= 5 ? T.match.city.queueFull : itemBlock(s, c, item);
-            return Option(id, itemName(s, c, item), Y(why) ? why : $"{N(itemCost(s, c, item))} · {T.match.turns(turnsFor(item, ahead))}", sub, Y(why), () =>
+            return Option(id, itemName(s, c, item), why, sub, Y(why), () =>
             {
                 if (!mine) return;
                 if (Y(why)) { toast(why!); return; }
                 if (onPick != null) { onPick(); return; }
                 if (act(new Act { type = "queue", city = c.id, item = item })) refresh();
-            });
+            }, Icons.ForItem(item.kind, item.id), Y(why) ? null : CostLine(itemCost(s, c, item), T.match.turns(turnsFor(item, ahead))));
         }
         bool known(string? tech) => !Y(tech) || p.techs.Contains(tech!);
         string unitSub(string t)
@@ -151,26 +159,26 @@ public partial class MatchScreen
         var units = UNITS.Keys.Where((t) => raceCanTrain(p.race, t) && (known(UNITS[t].tech) || (t == "drakerider" && p.race == "drakkull")) && (!UNITS[t].hero || c.capital))
             .Where((t) => !(UNITS[t].upgradesTo != null && known(UNITS[UNITS[t].upgradesTo!].tech) && !Y(itemBlock(s, c, new QueueItem { kind = "unit", id = UNITS[t].upgradesTo! })) && UNITS[t].cls != "scout")).ToList();
         if (p.race == "drakkull") kids.Add(Ui.Tip(T.match.city.drakes(drakeCount(s, ME), drakeLimit(s, ME), within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain"), known("riding")), false, "drake-tip"));
-        kids.Add(Ui.H4(T.match.city.units));
+        kids.Add(Ui.H4(T.match.city.units, 14, "attack"));
         kids.Add(Ui.Grid(2, units.Select((t) => (Control?)option(new QueueItem { kind = "unit", id = t }, unitSub(t), $"build-{t}")).ToArray()));
         var wonders = WONDERS.Append(GREAT_WORK).Where((w) => known(w.tech) && wonderCity(s, w.id) == null && !c.queue.Any((x) => x.kind == "wonder" && x.id == w.id)).ToList();
         bool hasWonders = c.wonders != null && c.wonders.Count > 0;
         if (wonders.Count > 0 || hasWonders)
         {
-            kids.Add(Ui.H4(T.match.city.wonders));
+            kids.Add(Ui.H4(T.match.city.wonders, 14, "wonder"));
             if (hasWonders) kids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.wonders!.Select((id) => WONDER_BY_ID[id].name))}", 13.5));
             if (wonders.Count > 0) kids.Add(Ui.Grid(2, wonders.Select((w) => (Control?)option(new QueueItem { kind = "wonder", id = w.id }, w.desc, $"build-{w.id}")).ToArray()));
         }
         if (p.techs.Contains("trade"))
         {
-            kids.Add(Ui.H4($"{T.match.city.route} · {T.match.realm.routeCount(routesOf(s, ME).Count, routeCapacity(s, ME))}"));
+            kids.Add(Ui.H4($"{T.match.city.route} · {T.match.realm.routeCount(routesOf(s, ME).Count, routeCapacity(s, ME))}", 14, "route"));
             var r = routeFrom(s, c.id);
             if (r != null)
             {
                 var ry = routeYield(s, r); var to = cityById(s, r.to)!;
-                var end = Ui.Btn("✕", "mini", () => { if (act(new Act { type = "unroute", from = c.id })) refresh(); }, "end-route", T.match.realm.endRoute);
+                var end = Ui.Icon("close", "end-route", T.match.realm.endRouteTip, () => { if (act(new Act { type = "unroute", from = c.id })) refresh(); }, null, "mini");
                 end.Disabled = !mine;
-                kids.Add(QRow("route", T.match.city.routeTo(to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until), end));
+                kids.Add(QRow("route", T.match.city.routeTo(to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until), "route", null, end));
             }
             else
             {
@@ -178,19 +186,19 @@ public partial class MatchScreen
                 if (targets.Count > 0)
                     kids.Add(Ui.Grid(2, targets.Select((q) => (Control?)Option($"route-{q.t.id}", q.t.name, $"+{N(q.y.gold)} gold{(q.y.lore != 0 ? $", +{N(q.y.lore)} lore" : "")}",
                         q.t.state != null ? $"{STATE_KINDS[q.t.state.kind].name} city-state · +1 influence a turn" : raceName(q.t.owner), false,
-                        () => { if (!mine) return; if (act(new Act { type = "route", from = c.id, to = q.t.id })) refresh(); })).ToArray()));
+                        () => { if (!mine) return; if (act(new Act { type = "route", from = c.id, to = q.t.id })) refresh(); }, "route")).ToArray()));
                 else kids.Add(Ui.Note(T.match.city.noRoutes));
             }
         }
         var repairs = c.quarters.Where((q) => q.pillaged).ToList();
         if (repairs.Count > 0)
         {
-            kids.Add(Ui.H4(T.match.city.repairs));
+            kids.Add(Ui.H4(T.match.city.repairs, 14, "repair"));
             kids.Add(Ui.Grid(2, repairs.Select((q) => (Control?)option(new QueueItem { kind = "repair", id = q.type }, "", $"repair-{q.type}")).ToArray()));
         }
         int limit = quarterLimit(s, c);
         var quarters = QUARTER_LIST.Where((q) => known(QUARTERS[q].tech) && !c.quarters.Any((x) => x.type == q) && !c.queue.Any((x) => x.kind == "quarter" && x.id == q)).ToList();
-        kids.Add(Ui.H4($"{T.match.city.quarters} · {T.match.city.quarterLimit(c.quarters.Count + c.queue.Count((x) => x.kind == "quarter"), limit)}"));
+        kids.Add(Ui.H4($"{T.match.city.quarters} · {T.match.city.quarterLimit(c.quarters.Count + c.queue.Count((x) => x.kind == "quarter"), limit)}", 14, "city"));
         if (c.quarters.Count > 0) kids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.quarters.Select((q) => QUARTERS[q.type].name + (q.pillaged ? $" ({T.match.pillaged})" : "")))}", 13.5));
         if (quarters.Count > 0)
             kids.Add(Ui.Grid(2, quarters.Select((q) =>
@@ -211,7 +219,7 @@ public partial class MatchScreen
             }).ToArray()));
         else kids.Add(Ui.Note(T.match.city.nothing));
         var buildings = BUILDING_LIST.Where((b) => known(b.tech) && !c.buildings.Contains(b.id) && !c.queue.Any((x) => x.kind == "building" && x.id == b.id)).ToList();
-        kids.Add(Ui.H4(T.match.city.buildings));
+        kids.Add(Ui.H4(T.match.city.buildings, 14, "walls"));
         if (c.buildings.Count > 0) kids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.buildings.Select((b) => buildingDefFor(p.race, b).name))}", 13.5));
         if (buildings.Count > 0) kids.Add(Ui.Grid(2, buildings.Select((b) => (Control?)option(new QueueItem { kind = "building", id = b.id }, buildingDefFor(p.race, b.id).desc, $"build-{b.id}")).ToArray()));
         else kids.Add(Ui.Note(T.match.city.nothing));

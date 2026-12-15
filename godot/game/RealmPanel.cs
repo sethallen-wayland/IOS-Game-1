@@ -40,13 +40,13 @@ public partial class MatchScreen
         var p = s.players[ME];
         bool mine = myTurn();
         void go(Act a) { if (!mine) return; if (act(a)) { refresh(); if (!s.over) openRealm(true); } }
-        Tap opt(string id, string name, string tag, string desc, string? why, Act a) => Option(id, name, tag, desc, Y(why), () => { if (Y(why)) { toast(why!); return; } go(a); });
+        Tap opt(string id, string name, string tag, string desc, string? why, Act a, string icon) => Option(id, name, tag, desc, Y(why), () => { if (Y(why)) { toast(why!); return; } go(a); }, icon);
         Control offBtn(string id, string label, string? why, Action press, string kind = "act") => Ui.Off(Ui.Btn(label, kind, () => { if (Y(why)) { toast(why!); return; } press(); }, id), Y(why));
-        var sh = MakeShell("realm", T.match.realm.title, Ui.Btn(T.match.close, "act", () => { closeOverlay(); refresh(); }, "close-realm"), 640);
+        var sh = MakeShell("realm", T.match.realm.title, CloseBtn("close-realm", () => { closeOverlay(); refresh(); }), 640);
         var kids = new List<Control?>();
 
         // ways to win
-        kids.Add(Ui.H4(T.match.realm.victory, 2)); kids.Add(Ui.Muted(T.match.realm.victoryInfo, 13.5));
+        kids.Add(Ui.H4(T.match.realm.victory, 2, "star")); kids.Add(Ui.Muted(T.match.realm.victoryInfo, 13.5));
         var mineP = victoryProgress(s, ME);
         var rivalsP = s.players.Where((o) => o.id != ME && o.alive).Select((o) => (o, pr: victoryProgress(s, o.id))).ToList();
         var victories = Ui.Col(3); victories.Name = "victories";
@@ -61,24 +61,24 @@ public partial class MatchScreen
         kids.Add(victories);
 
         // government
-        kids.Add(Ui.H4($"{T.match.realm.government} · {(Y(p.government) ? GOVERNMENTS.First((g) => g.id == p.government).name : T.match.realm.noGovernment)}"));
+        kids.Add(Ui.H4($"{T.match.realm.government} · {(Y(p.government) ? GOVERNMENTS.First((g) => g.id == p.government).name : T.match.realm.noGovernment)}", 14, "government"));
         if (age(s) < GOVERNMENT_AGE) kids.Add(Ui.Muted(T.match.realm.governLater, 13.5));
         else kids.Add(Ui.Grid(2, GOVERNMENTS.Select((g) =>
         {
             string? why = governBlock(s, ME, g.id);
             bool current = p.government == g.id;
-            return (Control?)opt($"gov-{g.id}", g.name, current ? T.match.realm.current : why ?? "", g.desc, current ? T.match.realm.current : why, new Act { type = "govern", government = g.id });
+            return (Control?)opt($"gov-{g.id}", g.name, current ? T.match.realm.current : why ?? "", g.desc, current ? T.match.realm.current : why, new Act { type = "govern", government = g.id }, "government");
         }).ToArray()));
 
         // policies
         var left = POLICIES.Where((x) => !p.policies.Contains(x.id)).ToList();
-        kids.Add(Ui.H4(T.match.realm.policies));
+        kids.Add(Ui.H4(T.match.realm.policies, 14, "policy"));
         kids.Add(Ui.Muted(left.Count > 0 ? T.match.realm.culture(Math.Floor(p.culture), policyCost(p.policies.Count), income(s, ME).culture) : T.match.realm.allPolicies, 13.5));
         if (p.policies.Count > 0) kids.Add(Ui.Muted($"{T.match.realm.adopted}: {string.Join(", ", p.policies.Select((id) => POLICIES.First((x) => x.id == id).name))}", 13.5));
-        if (left.Count > 0) kids.Add(Ui.Grid(2, left.Select((x) => { string? why = adoptBlock(s, ME, x.id); return (Control?)opt($"policy-{x.id}", x.name, Y(why) ? "" : T.match.realm.ready, x.desc, why, new Act { type = "adopt", policy = x.id }); }).ToArray()));
+        if (left.Count > 0) kids.Add(Ui.Grid(2, left.Select((x) => { string? why = adoptBlock(s, ME, x.id); return (Control?)opt($"policy-{x.id}", x.name, Y(why) ? "" : T.match.realm.ready, x.desc, why, new Act { type = "adopt", policy = x.id }, "policy"); }).ToArray()));
 
         // rivals
-        kids.Add(Ui.H4(T.match.realm.rivals));
+        kids.Add(Ui.H4(T.match.realm.rivals, 14, "attack"));
         var others = s.players.Where((o) => o.id != ME && o.alive).ToList();
         var met = others.Where((o) => hasMet(s, ME, o.id)).ToList();
         if (met.Count == 0) kids.Add(Ui.Muted(T.match.realm.noRivals, 13.5));
@@ -135,7 +135,7 @@ public partial class MatchScreen
         if (others.Count > met.Count) kids.Add(Ui.Muted(T.match.realm.unmet(others.Count - met.Count), 13.5));
 
         // city-states
-        kids.Add(Ui.H4(T.match.realm.states));
+        kids.Add(Ui.H4(T.match.realm.states, 14, "city"));
         var states = cityStates(s).Where((c) => c.state!.met.Contains(ME)).ToList();
         kids.Add(Ui.Muted(states.Count == 0 ? T.match.realm.noStates : T.match.realm.thresholds(FRIEND_AT, ALLY_AT), 13.5));
         foreach (var c in states)
@@ -153,18 +153,18 @@ public partial class MatchScreen
 
         // trade routes
         var routes = routesOf(s, ME);
-        kids.Add(Ui.H4($"{T.match.realm.routes} · {T.match.realm.routeCount(routes.Count, routeCapacity(s, ME))}"));
+        kids.Add(Ui.H4($"{T.match.realm.routes} · {T.match.realm.routeCount(routes.Count, routeCapacity(s, ME))}", 14, "route"));
         kids.Add(Ui.Muted(T.match.realm.routeHint, 13.5));
         foreach (var r in routes)
         {
             var from = cityById(s, r.from)!; var to = cityById(s, r.to)!; var ry = routeYield(s, r);
-            var end = Ui.Btn("✕", "mini", () => go(new Act { type = "unroute", from = r.from }), null, T.match.realm.endRoute);
+            var end = Ui.Icon("close", $"unroute-{r.from}", T.match.realm.endRouteTip, () => go(new Act { type = "unroute", from = r.from }), null, "mini");
             end.Disabled = !mine;
-            kids.Add(QRow(null, T.match.realm.routeLine(from.name, to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until), end));
+            kids.Add(QRow(null, T.match.realm.routeLine(from.name, to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until), "route", null, end));
         }
 
         // wonders
-        kids.Add(Ui.H4(T.match.realm.wonders)); kids.Add(Ui.Muted(T.match.realm.fameEach(WONDER_FAME), 13.5));
+        kids.Add(Ui.H4(T.match.realm.wonders, 14, "wonder")); kids.Add(Ui.Muted(T.match.realm.fameEach(WONDER_FAME), 13.5));
         var wonderList = Ui.Col(3); wonderList.Name = "wonderlist";
         foreach (var w in WONDERS)
         {

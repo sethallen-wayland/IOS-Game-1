@@ -728,9 +728,9 @@ public partial class MatchScreen : Control
         double perTurn = Math.Max(1, inc.lore);
         string techText = Y(p.research) ? $"{TECHS[p.research!].name} · {T.match.turns(Math.Max(1, Math.Ceiling((techCost(p.research!) - p.lore) / perTurn)))}" : needsTech ? T.match.chooseTech : T.match.techNone;
         bool nudge = needsTech && myTurn();
-        var btnTech = new Tap(nudge ? Ui.Lit : Ui.Face, Ui.Edge, 10, 9, 4) { Name = "tech", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.35f, CustomMinimumSize = new Vector2(0, Ui.Px(48)), TooltipText = T.match.tip.tech };
-        Color techInk = nudge ? Ui.LitInk : Ui.Ink;
-        var tl = Ui.Text(T.match.tech.ToUpperInvariant(), 10, nudge ? Ui.LitInk : Ui.Ink2, 600, false, false);
+        var btnTech = new Tap(Ui.Face, nudge ? Ui.Lit : Ui.Edge, 10, 9, 4, nudge ? 2 : 1) { Name = "tech", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.35f, CustomMinimumSize = new Vector2(0, Ui.Px(48)), TooltipText = T.match.tip.tech };
+        Color techInk = nudge ? Ui.Lit : Ui.Ink;
+        var tl = Ui.Text(T.match.tech.ToUpperInvariant(), 10, Ui.Ink2, 600, false, false);
         var tb = Ui.Clip(techText, 13, techInk, 700);
         var tcol = Ui.Col(0, tl, tb); tcol.Alignment = BoxContainer.AlignmentMode.Center; tcol.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         if (Y(p.research)) tcol.AddChild(Ui.Margin(new Bar(p.lore / Math.Max(1, techCost(p.research!)), Ui.C(Icons.ICONS["lore"].color), 0, 4), 0, 2, 0, 0));

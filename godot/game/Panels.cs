@@ -31,18 +31,32 @@ public partial class MatchScreen
     {
         var sh = new Shell { Kind = kind, Width = Ui.Px(widthCss), Side = side };
         sh.Root = new PanelContainer { Name = $"panel-{kind}" };
-        var box = Ui.Box(Ui.PanelBg, Ui.Trim, 14, 1, 16, 14);
+        var box = Ui.Box(Ui.PanelBg, Ui.Trim, 14, Ui.Cur.Frame, 16, 12);
         box.ShadowColor = new Color(0, 0, 0, 0.6f); box.ShadowSize = Ui.Px(20); box.ShadowOffset = new Vector2(0, Ui.Px(8));
         sh.Root.AddThemeStyleboxOverride("panel", box);
-        var h2 = Ui.Text(title, 22, Ui.Lit, 700, true, false); h2.SizeFlagsVertical = SizeFlags.ShrinkCenter; h2.SizeFlagsHorizontal = SizeFlags.ExpandFill; h2.ClipText = true;
-        sh.Head = Ui.Row(8, h2, headRight);
-        sh.Top = Ui.Col(4);
-        sh.Scroll = new AutoScroll(4) { Name = "body" };
+        var h2 = Ui.Text(title, 21, Ui.Lit, 700, true, false); h2.SizeFlagsVertical = SizeFlags.ShrinkCenter; h2.SizeFlagsHorizontal = SizeFlags.ExpandFill; h2.ClipText = true;
+        sh.Head = Ui.Row(10, h2, headRight);
+        sh.Top = Ui.Col(5);
+        sh.Scroll = new AutoScroll(5) { Name = "body" };
         if (side) sh.Scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
         else sh.Scroll.MaxHeight = () => Size.Y - 2 * Ui.Px(14) - (sh.Root.GetCombinedMinimumSize().Y - sh.Scroll.CustomMinimumSize.Y);
-        sh.Root.AddChild(Ui.Col(6, sh.Head, Ui.Rule(), sh.Top, sh.Scroll));
+        sh.Root.AddChild(Ui.Col(5, sh.Head, new Ornament(), sh.Top, sh.Scroll));
         return sh;
     }
+    /// The round button at the top right of a panel that puts it away.
+    static IconButton CloseBtn(string name, Action press) => Ui.Icon("close", name, T.match.tip.close, press, null, "bar");
+    /// A picture in a small well: what an option or a queued thing is.
+    static Control IconTile(string icon, double css = 36, Color? ink = null)
+    {
+        var p = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(Ui.Px(css), Ui.Px(css)) };
+        p.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Well, Ui.Line, 9, 1, 0, 0));
+        var v = new IconView(icon, css * 0.58, ink ?? Ui.Ink, !Icons.ICONS.ContainsKey(icon)) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        p.AddChild(v);
+        return p;
+    }
+    /// What something costs to build and how long it will take, as pictures with numbers.
+    static Control CostLine(double cost, string turns) =>
+        Ui.Row(4, new IconView("production", 12), Ui.Text(N(cost), 12, Ui.Gold, 600, false, false), Ui.Spacer(false, 3), new IconView("hourglass", 11, Ui.Gold, true), Ui.Text(turns, 12, Ui.Gold, 600, false, false));
     void ShowPanel(Shell sh)
     {
         Ui.Clear(overlay);
@@ -87,10 +101,13 @@ public partial class MatchScreen
     }
 
     /// button.option: a name, a line in gold (its price, or in red why not), and a quiet line of detail.
-    static Tap Option(string id, string name, string? tag, string? sub, bool off, Action press)
+    /// (`icon`: a picture at its left; `cost`: shown in place of `tag`, as pictures with numbers.)
+    static Tap Option(string id, string name, string? tag, string? sub, bool off, Action press, string? icon = null, Control? cost = null)
     {
-        var t = new Tap(Ui.Face, Ui.Edge, 8, 9, 6) { Name = id, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(54)) };
-        t.With(Ui.Text(name, 13.5, Ui.Ink, 700), Y(tag) ? Ui.Text(tag!, 11.5, off ? Ui.Warn : Ui.Gold, 600) : null, Y(sub) ? Ui.Text(sub!, 11.5, Ui.Ink2) : null);
+        var t = new Tap(Ui.Face, Ui.Edge, 8, 9, 7) { Name = id, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(56)) };
+        var words = Ui.Col(1, Ui.Text(name, 13.5, Ui.Ink, 700), cost ?? (Y(tag) ? Ui.Text(tag!, 12, off ? Ui.Warn : Ui.Gold, 600) : null), Y(sub) ? Ui.Text(sub!, 12, Ui.Ink2) : null);
+        words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        if (icon != null) t.AddChild(Ui.Row(10, IconTile(icon), words)); else t.AddChild(words);
         Ui.Off(t, off);
         t.Pressed += press;
         return t;
@@ -103,9 +120,12 @@ public partial class MatchScreen
         return b;
     }
     /// .qrow: a name with a quiet line under it, and small buttons on the right.
-    static Control QRow(string? id, string name, string sub, params Control?[] buttons)
+    static Control QRow(string? id, string name, string sub, params Control?[] buttons) => QRow(id, name, sub, null, null, buttons);
+    /// (`icon`: a picture at its left; `frac`: a bar of how far along it is.)
+    static Control QRow(string? id, string name, string sub, string? icon, double? frac, params Control?[] buttons)
     {
-        var row = Ui.Row(4, Ui.Expand(Ui.Col(0, Ui.Text(name, 15, Ui.Ink, 700), Ui.Text(sub, 12, Ui.Ink2))));
+        var words = Ui.Col(2, Ui.Text(name, 14.5, Ui.Ink, 700), frac != null ? new Bar(frac.Value, Ui.C(Icons.ICONS["production"].color), 0, 5) : null, Ui.Text(sub, 12, Ui.Ink2));
+        var row = Ui.Row(5, icon != null ? Ui.Margin(IconTile(icon, 38), 0, 0, 5, 0) : null, Ui.Expand(words));
         foreach (var b in buttons) if (b != null) { b.SizeFlagsVertical = SizeFlags.ShrinkCenter; row.AddChild(b); }
         var col = Ui.Col(4, row, Ui.Rule());
         if (id != null) col.Name = id;
@@ -119,7 +139,7 @@ public partial class MatchScreen
         Sfx.tap();
         var p = s.players[ME];
         double left = Math.Max(0, castsAllowed(s, ME) - p.casts);
-        var sh = MakeShell("spells", T.match.spellTitle, Ui.Btn(T.match.close, "act", closeOverlay, "close-spells"), 500);
+        var sh = MakeShell("spells", T.match.spellTitle, CloseBtn("close-spells", closeOverlay), 500);
         sh.Top.AddChild(Ui.Muted(T.match.spellInfo(p.mana, left, castsAllowed(s, ME))));
         foreach (var d in knownSpells(s, ME))
         {
@@ -131,7 +151,7 @@ public partial class MatchScreen
                 closeOverlay(); sel = null; clearPending(); placing = null; casting = d.id;
                 refresh();
                 if (casting == null) toast(T.match.noTargets);
-            }));
+            }, "spells"));
         }
         ShowPanel(sh);
     }
@@ -145,7 +165,7 @@ public partial class MatchScreen
         var list = notes();
         var mine = s.log.Where((l) => l.player == ME).ToList();
         var past = mine.Skip(Math.Max(0, mine.Count - 120)).Reverse().ToList();
-        var sh = MakeShell("notes", T.match.notes, Ui.Btn(T.match.close, "act", closeOverlay, "close-notes"), 520);
+        var sh = MakeShell("notes", T.match.notes, CloseBtn("close-notes", closeOverlay), 520);
         if (list.Count == 0) sh.Body.AddChild(Ui.Muted(T.match.noNotes));
         for (int k = 0; k < list.Count; k++)
         {
@@ -168,7 +188,7 @@ public partial class MatchScreen
             {
                 bool there = l.x != null && l.y != null;
                 var when = Ui.Text(T.match.turnNo(l.turn), 11, Ui.Ink2, 600, false, false); when.CustomMinimumSize = new Vector2(Ui.Px(58), 0); when.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-                var line = Ui.Row(6, when, Ui.Text(l.text, 13, l.alert ? Ui.C("#f0cb6c") : Ui.Ink));
+                var line = Ui.Row(6, when, Ui.Text(l.text, 13, l.alert ? Ui.Todo : Ui.Ink));
                 if (there)
                 {
                     var tap = new Tap(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), 4, 2, 5, 0, new Color(1, 1, 1, 0.06f));
@@ -212,7 +232,7 @@ public partial class MatchScreen
     /// A key to the pictures on the map.
     void openKey()
     {
-        var K = Ui.Btn(T.match.close, "act", closeOverlay, "close-key");
+        var K = CloseBtn("close-key", closeOverlay);
         var sh = MakeShell("key", T.match.key.title, K, 520);
         Control row(BadgeView pic, string name, string note) => Ui.Margin(Ui.Row(10, pic, Ui.Expand(Ui.Col(0, Ui.Text(name, 13, Ui.Ink, 700), Ui.Text(note, 12, Ui.Ink2)))), 0, 3, 0, 3);
         bool first = true;

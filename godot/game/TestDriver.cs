@@ -14,6 +14,7 @@ namespace Meridian.Game;
 ///   aim (as attack, but stops at the preview)   spot (tap the first highlighted spot: quarter placement, spell target)
 ///   click:x,y   rclick:x,y   hover:x,y (real pointer events, in window units)
 ///   list:<prefix> (names of the controls that start with it; faded or disabled ones are marked)   scroll:N (the open panel, to N units down)
+///   tips (every picture button on screen, and any without a tooltip or a name)
 ///   end   endany   wait (for the person's turn)   frames:N   shot:/abs/path.png   say (prints where the match stands)
 ///   turns:N (end N turns, giving any orders the turn needs through `endany`)
 ///   unitrow:0|1 (select a unit on an even or odd row)   nbr:k[,corner,fraction] (real click on the selected unit's k-th neighbour)
@@ -651,6 +652,13 @@ public partial class TestDriver : Node
                 case "zoom": screen.Map.SetZoom(double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)); result = $"zoom {screen.Map.View.cam.zoom:F3}"; break;
                 case "list":
                     result = string.Join(" ", screen.FindChildren(arg + "*", "", true, false).OfType<Control>().Select((c) => c.Name + (c.Modulate.A < 1 || (c is BaseButton b && b.Disabled) ? "(off)" : "")));
+                    break;
+                case "tips": // every picture button on screen, and any that has no tooltip or no name of its own
+                    {
+                        var all = screen.FindChildren("*", "", true, false).OfType<IconButton>().Where((b) => b.IsVisibleInTree()).ToList();
+                        var bad = all.Where((b) => string.IsNullOrEmpty(b.TooltipText) || b.Name.ToString().StartsWith("@")).Select((b) => b.Name.ToString()).ToList();
+                        result = $"{all.Count} picture buttons ({string.Join(" ", all.Select((b) => b.Name.ToString()))}); without a tooltip or a name: {(bad.Count == 0 ? "none" : string.Join(" ", bad))}";
+                    }
                     break;
                 case "scroll":
                     foreach (var sc in screen.FindChildren("body", "ScrollContainer", true, false).OfType<ScrollContainer>()) sc.ScrollVertical = int.Parse(arg);

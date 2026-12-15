@@ -119,12 +119,11 @@ public partial class Shell : Control
     }
     Control header(string title, Action back)
     {
-        var b = Ui.Btn("‹", "act", () => { Sfx.tap(); back(); }, "back", "Esc");
-        b.AddThemeFontSizeOverride("font_size", Ui.Px(26));
-        b.CustomMinimumSize = new Vector2(Ui.Px(44), Ui.Px(44));
-        var h = Ui.Text(title, 24, Ui.Ink, 700, true, false);
+        var b = Ui.Icon("back", "back", T.backTip, () => { Sfx.tap(); back(); }, null, "big");
+        b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var h = Ui.Text(title, 24, Ui.Lit, 700, true, false);
         h.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        return Ui.Margin(Ui.Row(10, b, h), 0, 0, 0, 12);
+        return Ui.Margin(Ui.Col(6, Ui.Row(12, b, h), new Ornament()), 0, 0, 0, 12);
     }
     static Label mid(string text, double px, Color color, int weight = 400, bool serif = false)
     {
@@ -135,7 +134,7 @@ public partial class Shell : Control
     static Control starRow(int n, Color ink)
     {
         var row = Ui.Row(1);
-        for (int i = 0; i < 3; i++) row.AddChild(Ui.Text("★", 18, new Color(ink, i < n ? 1 : 0.3f), 400, false, false));
+        for (int i = 0; i < 3; i++) row.AddChild(new IconView("star", 16, new Color(ink, i < n ? 1 : 0.3f), true));
         row.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         return row;
     }
@@ -188,6 +187,7 @@ public partial class Shell : Control
     // ---------- home ----------
     public void home()
     {
+        wear(null);
         var saved = Profiles.loadMatch(kv);
         string today = Profiles.localDate();
         var daily = Profiles.dailyChallenge(today);
@@ -195,16 +195,16 @@ public partial class Shell : Control
         double? best = profile.daily.bestDate == today ? profile.daily.best : null;
         bool dailyArmed = false;
         Label? dailySub = null;
-        Tap big(string id, string label, string? sub, Action run, bool primary = false)
+        Tap big(string id, string icon, string label, string? sub, Action run, bool primary = false)
         {
-            var t = primary ? new Tap(Ui.C("#b9442d"), Ui.C("#6b1f12"), 10, 16, 8, 1, Ui.C("#cf5239")) : new Tap(Ui.Face, Ui.Edge, 10, 16, 8, 1, Ui.FaceHover);
+            var t = primary ? new Tap(Ui.Primary, Ui.PrimaryEdge, 10, 16, 8, 1, Ui.PrimaryHover) : new Tap(Ui.Face, Ui.Edge, 10, 16, 8, 1, Ui.FaceHover);
             t.Name = id; t.CustomMinimumSize = new Vector2(0, Ui.Px(58));
             var ink = primary ? Ui.AccentInk : Ui.Ink;
             var b = Ui.Text(label, 19, ink, 600, true, false);
             var v = Ui.Col(0, b);
-            if (sub != null) { var sl = Ui.Clip(sub, 13, new Color(ink, 0.8f)); v.AddChild(sl); if (id == "daily") dailySub = sl; }
-            v.Alignment = BoxContainer.AlignmentMode.Center;
-            t.AddChild(v);
+            if (sub != null) { var sl = Ui.Clip(sub, 13, primary ? ink : Ui.Ink2); v.AddChild(sl); if (id == "daily") dailySub = sl; }
+            v.Alignment = BoxContainer.AlignmentMode.Center; v.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            t.AddChild(Ui.Row(14, new IconView(icon, 24, primary ? ink : Ui.Lit, true) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, v));
             t.Pressed += () => { Sfx.tap(); run(); };
             return t;
         }
@@ -219,12 +219,12 @@ public partial class Shell : Control
         title.AddThemeConstantOverride("shadow_offset_x", 0); title.AddThemeConstantOverride("shadow_offset_y", 2);
         var compass = new Compass(92) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         var menus = Ui.Col(10,
-            saved != null ? big("continue", T.home.@continue, T.home.continueSub(Engine.RACES[saved.players[0].race].name, saved.turn), () => play(saved), true) : null,
-            big("new-game", T.home.newGame, null, () => newGame(), saved == null),
-            big("daily", T.home.daily, T.home.dailySub(Engine.RACES[daily.race].name, streak, best), runDaily),
-            big("civs", T.home.races, T.home.stars(Profiles.totalStars(profile), Engine.RACE_LIST.Count * 3), () => civs()),
-            big("settings", T.home.settings, null, () => settings()),
-            big("quit", T.home.quit, null, () => main.SaveAndQuit()));
+            saved != null ? big("continue", "play", T.home.@continue, T.home.continueSub(Engine.RACES[saved.players[0].race].name, saved.turn), () => play(saved), true) : null,
+            big("new-game", "found", T.home.newGame, null, () => newGame(), saved == null),
+            big("daily", "hourglass", T.home.daily, T.home.dailySub(Engine.RACES[daily.race].name, streak, best), runDaily),
+            big("civs", "people", T.home.races, T.home.stars(Profiles.totalStars(profile), Engine.RACE_LIST.Count * 3), () => civs()),
+            big("settings", "settings", T.home.settings, null, () => settings()),
+            big("quit", "close", T.home.quit, null, () => main.SaveAndQuit()));
         page("title", 440, true, null, () => { Sfx.tap(); if (saved != null) play(saved); else newGame(); },
             Ui.Margin(Ui.Col(4, compass, title, mid(T.tagline, 15, Ui.Ink2, 400, true)), 0, 0, 0, 22),
             menus,
@@ -282,6 +282,7 @@ public partial class Shell : Control
         string size = "small", difficulty = "normal";
         void render()
         {
+            wear(Profiles.canPlay(profile, civ) ? civ : null); // the page tries on the look of the race chosen
             var grid = Ui.Grid(4);
             foreach (string c in Engine.RACE_LIST)
             {
@@ -312,14 +313,15 @@ public partial class Shell : Control
                     b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
                     b.CustomMinimumSize = new Vector2(0, Ui.Px(40));
                     b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                    if (id == cur) foreach (string st in new[] { "normal", "hover", "pressed" }) b.AddThemeStyleboxOverride(st, Ui.Box(Ui.Light, Ui.Edge, 10, 1, 14, 6));
                     row.AddChild(b);
                 }
                 return row;
             }
             var ms = Engine.MAP_SIZES[size];
             void start() { Sfx.tap(); if (!Profiles.canPlay(profile, civ)) { civs(civ); return; } begin(civ, size, difficulty, freshSeed()); }
-            var info = card(Ui.Card, Ui.Line, 10, 12, 10, Ui.Col(4, raceInfo(civ)));
+            var infoHead = Ui.Row(10, new Portrait($"em-{civ}", Ui.Primary, Ui.AccentInk, 34), Ui.Text(Engine.RACES[civ].name, 18, Ui.Lit, 700, true, false));
+            infoHead.GetChild<Control>(1).SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var info = card(Ui.Card, Ui.Line, 10, 12, 10, Ui.Col(4, new Control[] { infoHead }.Concat(raceInfo(civ)).ToArray()));
             info.Name = "civinfo"; info.CustomMinimumSize = new Vector2(0, Ui.Px(128));
             var left = Ui.Col(0, Ui.H4(T.newGame.race, 0), grid, Ui.Margin(info, 0, 10));
             left.CustomMinimumSize = new Vector2(Ui.Px(560), 0);
@@ -343,6 +345,7 @@ public partial class Shell : Control
     // ---------- races and the store ----------
     public void civs(string? focus = null)
     {
+        wear(null);
         void buy(string id, string name) => store.Purchase(id, (r) => { if (r.ok) { Sfx.learn(); civs(focus); flash(T.shop.thanks(name)); } });
         var bundle = Catalogue.Find(Catalogue.BUNDLE_ID)!;
         bool ownsAll = profile.owned.Contains(Catalogue.BUNDLE_ID) || Engine.RACE_LIST.All((c) => Profiles.isUnlocked(profile, c));
@@ -411,6 +414,7 @@ public partial class Shell : Control
     static readonly string[] WINDOWS = { "1280x720", "1600x900", "1920x1080" };
     public void settings()
     {
+        wear(null);
         var set = profile.settings;
         Tap line(string id, string label, Func<string> value, Func<bool> lit, Action press)
         {
@@ -486,6 +490,7 @@ public partial class Shell : Control
     /// `me` is the seat the person played (always 0 for matches begun from the menu).
     public void result(State s, int me = 0)
     {
+        wear(null);
         Profiles.clearMatch(kv);
         var p = s.players[me];
         bool won = p.alive && s.winner == me;

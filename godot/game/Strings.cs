@@ -11,6 +11,7 @@ namespace Meridian.Game;
 #pragma warning disable CS8981 // keys keep the TypeScript names
 public static class T
 {
+    public const string backTip = "Back (Esc)";
     static string N(double n) => Js.Str(n);
     static string S(double n) => n == 1 ? "" : "s";
     public static string signed(double n) => $"{(n >= 0 ? "+" : "")}{Js.Str(n)}";
@@ -137,6 +138,11 @@ public static class T
         }
         public static string techReplaces(string @base, string desc) => $"replaces the {@base}: {desc}";
         public static string techOwn(string race) => $"marks what only the {race} get.";
+        public static string techOnly(string race) => $"Only the {race}:";
+        public static string techUnlocks(string what) => $"Unlocks: {what}";
+        public static string techNeeds(IEnumerable<string> list) => $"Needs: {string.Join(", ", list)}";
+        public static string techCostTip(double cost) => $"Each of these costs {N(cost)} lore.";
+        public const string techOpen = "Ready to research", techLocked = "Needs earlier research";
         public static string techStart(IEnumerable<string> list) => $"From the start: {string.Join("; ", list)}.";
         public const string sleep = "Sleep", wake = "Wake";
         public static string swap(double n) => $"Swap · {N(n)} more";
@@ -252,7 +258,7 @@ public static class T
             public const string routeHint = "Open a route from a city’s panel. Markets add routes.";
             public static string routeLine(string from, string to) => $"{from} → {to}";
             public static string routeYield(double gold, double lore, double until) => $"+{N(gold)} gold{(lore != 0 ? $", +{N(lore)} lore" : "")} · until turn {N(until)}";
-            public const string raided = "Stopped: raiders are near", endRoute = "End";
+            public const string raided = "Stopped: raiders are near", endRoute = "End", endRouteTip = "End this trade route.";
             public const string wonders = "Wonders";
             public static string stands(string city, string who) => $"Stands in {city} ({who})";
             public const string yours = "yours", unbuilt = "Not yet built";
@@ -361,6 +367,9 @@ public static class T
             public static string quarterLimit(double have, double limit) => $"{N(have)} of {N(limit)}";
             public const string built = "Built", nothing = "Research more to unlock this.";
             public const string breakdown = "Tap a yield to see where it comes from.";
+            public static string focusTip(string name) => $"Citizens work the tiles that give the most {name.ToLowerInvariant()}.";
+            public const string focusBalanced = "Citizens work a balance of food, production and gold.";
+            public static string buildCost(double cost) => $"{N(cost)} production";
         }
     }
 

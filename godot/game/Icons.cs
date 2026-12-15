@@ -206,10 +206,10 @@ public static class Icons
         ["promote"] = new() { fill = "M12 3l7 5v3.500l-7-5-7 5V8z M12 10.500l7 5V19l-7-5-7 5v-3.500z" },
         ["gift"] = new() { fill = $"{box(4, 9, 16, 3.5)} {box(5.5, 13.5, 13, 7.5)}", line = "M12 9C10 4 5.500 5 7 8 M12 9c2-5 6.500-4 5-1", cut = box(11, 9, 2, 12) },
         // ---- units ----
-        ["warrior"] = new() { line = "M7 21L15 5", fill = "M14.800 3.500L12.300 9l4.200 1.500c2.500.800 4.500-.500 4.500-3.500 0-2.500-2-4.300-4.300-4.300z" },
+        ["warrior"] = new() { line = "M9.500 2.500V22", fill = "M9.500 8l5.500-4c3.200 1.200 5 3.700 5 6.700s-1.800 5.500-5 6.700l-5.500-4z" },
         ["swordsman"] = new() { fill = $"M12 2l2 3v10h-4V5z {box(7, 15, 10, 2)} {box(11, 17, 2, 3.5)} {dot(12, 21.2, 1.3)}" },
-        ["champion"] = new() { fill = "M12 2.500c-4.500 0-7.500 3.500-7.500 8V19l4 2.500V15h7v6.500l4-2.500v-8.500c0-4.500-3-8-7.500-8z", cut = $"{box(7, 10, 10, 2)} {box(11.2, 10, 1.6, 5)}" },
-        ["spearman"] = new() { line = "M12 22V8", fill = $"M12 1.500l3.500 7h-7z {dot(16.8, 15.5, 3.6)}" },
+        ["champion"] = new() { fill = SHIELD, cut = $"{box(11.2, 6, 1.6, 10.5)} {box(8.8, 13, 6.4, 1.6)}" },
+        ["spearman"] = new() { line = "M9 22V9", fill = "M9 1.500l3 5-3 4-3-4z M10.500 11.500h9l-2.500 2.500 2.500 2.500h-9z" },
         ["pikeman"] = new() { line = "M6 21L16.500 5 M18 21L7.500 5", fill = "M18 2.500l.300 4.500-3.800-2.400z M6 2.500l-.300 4.500 3.800-2.400z" },
         ["archer"] = new() { line = "M7 4C17 6 17 18 7 20 M7 4v16 M3 12h16 M15.500 8.500L19 12l-3.500 3.500" },
         ["crossbowman"] = new() { line = "M12 5v16 M4.500 10c3-4.500 12-4.500 15 0 M4.500 10l7.500 3.500 7.500-3.500 M9.500 21h5", fill = "M12 1.500l2.400 4h-4.800z" },
@@ -221,7 +221,7 @@ public static class Icons
         ["ranger"] = new() { line = "M5.500 18.500L18 6", fill = "M20.500 3.500l-1 6.300-5.300-5.300z M3 21l1-5 4 4z" },
         ["mage"] = new() { line = "M8 22L13.500 8.500", fill = $"{dot(15, 5.5, 3.4)} M5 4l.800 2.200L8 7l-2.200.800L5 10l-.800-2.200L2 7l2.200-.800z" },
         ["archmage"] = new() { fill = "M12 1.500l5 13.500H7z M2.500 17c5.500-2.800 13.500-2.800 19 0v3c-5.500-2.300-13.500-2.300-19 0z", cut = "M12 7l.9 2 2.100.300-1.500 1.500.4 2.100-1.900-1-1.900 1 .4-2.100L9 9.300l2.100-.300z" },
-        ["galley"] = new() { fill = "M2.500 13h19l-3 6h-13z M13 4h6.500L13 11z", line = "M12 13V3.500 M7 19l-1.500 3 M12 19v3 M17 19l1.500 3" },
+        ["galley"] = new() { fill = $"M2 13h20l-3 5.500H5z {box(6.5, 3, 11, 6.5)}", line = "M12 9.500V13 M3 22c2-1.400 4-1.400 6 0s4 1.400 6 0 4-1.400 6 0" },
         ["warship"] = new() { fill = "M2 15.500h20l-3 5.500H5z M11 2.500v11.500H4.500z M13 5.500V14h6z" },
         ["manofwar"] = new() { fill = $"M2 16h20l-2.500 5.500h-15z {box(4.5, 8, 5, 6.5)} {box(10.5, 3, 5.5, 11.5)} {box(17, 8.5, 4.5, 6)}" },
         ["settler"] = new() { fill = $"M3 9.500c0-3 2.500-5.500 6-5.500h6c3.500 0 6 2.500 6 5.500V15H3z {dot(7.5, 18, 3)} {dot(16.5, 18, 3)}", cut = $"{dot(7.5, 18, 1.1)} {dot(16.5, 18, 1.1)} {box(8.8, 4.5, 1, 10)} {box(14.2, 4.5, 1, 10)}" },
@@ -255,9 +255,9 @@ public static class Icons
         ["theatre"] = new() { fill = "M4 4c5 1.500 11 1.500 16 0v8c0 5-3.500 9-8 9s-8-4-8-9z", cut = "M7 9.500c1-1 2.500-1 3.500 0-1 1-2.500 1-3.500 0z M13.500 9.500c1-1 2.500-1 3.500 0-1 1-2.500 1-3.500 0z M8 14.500c2.500 2 5.500 2 8 0-1 3-2.500 4-4 4s-3-1-4-4z" },
         ["greathall"] = new() { fill = $"M3 21V11l9-6 9 6v10z {box(11.3, 1, 1.4, 4.5)} M12.700 1l4 1.300-4 1.300z", cut = "M9.500 21v-5.500a2.500 2.500 0 0 1 5 0V21z" },
         ["barracks"] = new() { line = "M7 22V2.500", fill = "M8.500 3.500h11.500v10l-5.700-2.800-5.800 2.800z" },
-        ["armoury"] = new() { fill = "M7 3l5 2 5-2 3.500 4-3 3v11h-11V10l-3-3z", cut = "M9.500 13h5v1.300h-5z" },
+        ["armoury"] = new() { fill = "M12 2.500c-4.500 0-7.500 3.500-7.500 8V19l4 2.500V15h7v6.500l4-2.500v-8.500c0-4.500-3-8-7.500-8z", cut = $"{box(7, 10, 10, 2)} {box(11.2, 10, 1.6, 5)}" },
         ["lighthouse"] = new() { fill = TOWER, line = "M4 3.500l3 1.500 M4 9l3-1.500 M20 3.500l-3 1.500 M20 9l-3-1.500" },
-        ["shipyard"] = new() { fill = "M3 9h18c0 4-3 7-9 7s-9-3-9-7z", line = "M6 21l2-5 M18 21l-2-5 M4 21h16 M12 9V3" },
+        ["shipyard"] = new() { line = "M3 11h18 M3 11c0 5.500 4 9 9 9s9-3.500 9-9 M12 4v16 M7.500 11v7.300 M16.500 11v7.300" },
         // ---- wonders ----
         ["gardens"] = new() { fill = $"{dot(12, 7.5, 5)} {box(11, 12, 2, 4)} {box(6, 16, 12, 2.4)} {box(3, 19, 18, 2.5)}" },
         ["records"] = new() { fill = $"{box(5, 5, 14, 14)} {box(3, 3, 18, 2.6)} {box(3, 18.4, 18, 2.6)}", cut = $"{box(8, 8, 8, 1.3)} {box(8, 11.3, 8, 1.3)} {box(8, 14.6, 5, 1.3)}" },
@@ -286,7 +286,7 @@ public static class Icons
     /// Glyphs that stand for another: the same picture under a second name.
     static readonly Dictionary<string, string> ALIAS = new()
     {
-        ["food"] = "food", ["fame"] = "star", ["strike"] = "ranged", ["cancel"] = "close", ["clear"] = "lumbercamp", ["manage"] = "city", ["rush"] = "bolt", ["research"] = "flask",
+        ["fame"] = "star", ["strike"] = "ranged", ["cancel"] = "close", ["clear"] = "lumbercamp", ["manage"] = "city", ["rush"] = "bolt", ["research"] = "flask",
         ["turns"] = "hourglass", ["settings"] = "gearwheel", ["size"] = "people", ["housing"] = "house", ["contentment"] = "smile", ["growth"] = "sprout",
         ["balanced"] = "scales", ["wonder"] = "greatwork", ["policy"] = "records", ["government"] = "realm", ["state"] = "city", ["defence"] = "shield",
     };

@@ -15,6 +15,7 @@ namespace Meridian.Game;
 ///   --userdir=/abs/dir   keep the profile and the saved match there instead of user://      --fresh   start from an empty profile
 ///   --unlocked           every race open (as the project setting meridian/unlock_all)
 ///   --screen=title|new|store|settings|result   open on that page (result: of a short made-up match; --victory=KIND --lost)
+///   --screen=icons [--race=ID]                 every picture the interface draws, under its name, in that race's theme; prints the text contrast of every theme and mood
 ///   --newseed=N          new matches begun from the menu use this seed
 /// Testing arguments that skip the menu and go straight to a match, as before the menus existed (nothing is stored unless --userdir is given):
 ///   --seed=N --size=duel|small|standard|large --player=K --turnlimit (end at the map size's turn limit, not 1,000)
@@ -204,7 +205,7 @@ public partial class Main : Node, IMatchHost
                 case "new": Shell.newGame(args.GetValueOrDefault("race")); break;
                 case "store": Shell.civs(args.GetValueOrDefault("race")); break;
                 case "settings": Shell.settings(); break;
-                case "icons": Shell.iconSheet(args.GetValueOrDefault("race")); break;
+                case "icons": GD.Print(Ui.ContrastAll()); Shell.iconSheet(args.GetValueOrDefault("race")); break;
                 case "result": Shell.result(MadeUpResult(seed), 0); break;
                 default: Shell.home(); break;
             }
