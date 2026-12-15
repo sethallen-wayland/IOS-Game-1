@@ -74,12 +74,15 @@ public static partial class Engine
             pressure[o.owner] = (pressure.TryGetValue(o.owner, out double had) ? had : 0) + n;
         }
         if (inTurmoil(s, pid)) add("Turmoil", -TURMOIL_LOYALTY);
+        // a Sanctuary lets nothing wear loyalty down
+        { double total = lines.Aggregate(0.0, (n, l) => n + l.n); if (total < 0 && (c.sanctuaryUntil ?? 0) >= s.turn) add("Sanctuary", -total); }
         return new Loyalty { total = lines.Aggregate(0.0, (n, l) => n + l.n), lines = lines, pressure = pressure };
     }
 
     /// Changes a city's loyalty, keeping it between 0 and 100. Spells that sway a city call this.
     public static void addLoyalty(State _s, City c, double n)
     {
+        if (n < 0 && (c.sanctuaryUntil ?? 0) >= _s.turn) return;
         c.loyalty = Math.Max(0, Math.Min(LOYALTY_MAX, c.loyalty + n));
     }
 

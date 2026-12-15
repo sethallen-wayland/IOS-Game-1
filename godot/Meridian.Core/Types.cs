@@ -16,6 +16,8 @@ public class Tile
     public string? quarter;
     public bool ruin;
     public bool lair;
+    /// Regrowth spell: +1 food here through this turn.
+    public int? regrown;
 }
 
 public class Unit
@@ -44,6 +46,10 @@ public class Unit
     /// "raider" or "thrall".
     public string? roams;
     public List<string>? items;
+    /// A thrall raised or taken by a spell: it serves its owner through this turn, then crumbles. It costs no upkeep and draws no stock.
+    public int? bound;
+    /// Veil spell: unseen by others through this turn, except from the next tile.
+    public int? veiled;
 }
 
 public class FallenHero
@@ -106,6 +112,10 @@ public class City
     public double bestRanged;
     public bool dark;
     public int? blessedUntil;
+    /// Sanctuary spell: through this turn the city cannot lose loyalty and heals the units in and beside it.
+    public int? sanctuaryUntil;
+    /// Blight spell: half its food is lost through this turn.
+    public int? blightedUntil;
     public int? seat;
     public List<string>? wonders;
     /// Loyalty, 0 to 100. Below 30 the city is restless; at 0 it breaks away (a capital never does).
@@ -120,6 +130,13 @@ public class Truce { public int a; public int b; public int until; }
 public class Bundle { public string kind = ""; public double n; }
 public class Deal { public int from; public int to; public Bundle give = new(); public Bundle get = new(); public int turn; }
 public class Offer { public int from; public int to; public int turn; public bool refused; }
+/// A pact of non-aggression between two realms, until a turn. Declaring war while it holds breaks it.
+public class Pact { public int a; public int b; public int until; }
+/// Something `holder` remembers `of` doing on `turn`: worth `n` to its opinion then, fading by 1 a turn.
+/// kind: war | broke | faith | took | settled | trade | gift | ally | sway | blight.
+public class Memory { public int holder; public int of; public string kind = ""; public double n; public int turn; }
+/// A Flame wall: enemy soldiers of `owner` who step onto one of `tiles` are burned, through turn `until`.
+public class Fire { public int owner; public List<int> tiles = new(); public int until; }
 
 public class Player
 {
@@ -153,11 +170,42 @@ public class Player
     public int govTurn;
     /// A changed government: turmoil lasts through this turn. Null when calm.
     public int? turmoilUntil;
+    /// Spells studied, in the order they were learned.
+    public List<string> spells = new();
+    /// The spell being studied. Null when none.
+    public string? study;
+    /// Study saved towards the current spell: mana income counts toward it each turn while a spell is being studied.
+    public double studyPts;
+    /// For spells with a cooldown: the first turn each may be cast again. Keyed by spell id.
+    public JsMap<int> cooldown = new();
+    /// This player's share of the dread they caused.
+    public double taint;
+    /// How each other player was last said to regard this one: -1 hostile, 0 neither, 1 friendly. Indexed by player id.
+    public List<int> mood = new();
+    /// Warcall: every unit fights at +5 through this turn.
+    public int? warcallUntil;
+    /// Foresight: rivals' production, study and hidden units are seen through this turn, and units defend at +3.
+    public int? foresightUntil;
+    /// Scry: for each rival watched (by player id), the last turn its stocks, study and opinions are seen.
+    public SortedDictionary<int, int>? scry;
 }
 
 public class LogEntry { public int turn; public string text = ""; public int? x; public int? y; public int? player; public bool alert; }
 
-public class Dark { public int arrives; public int? city; public bool fallen; }
+/// The dark power. `dread` runs 0 to 100; `band` is how many of its thresholds (25, 50, 75, 100) are in force;
+/// `losses` counts soldiers lost in wars between players toward the next point of dread;
+/// `rose` is the turn the Citadel rose, `city` its id while it stands, `fallen` whether it has been thrown down.
+public class Dark
+{
+    public double dread;
+    public int band;
+    public int losses;
+    public int? rose;
+    public int? city;
+    public bool fallen;
+    /// No longer a rule: the Citadel rises when dread reaches 50, not on a fixed turn. Kept so older callers compile; never saved or read.
+    [System.Text.Json.Serialization.JsonIgnore] public int arrives;
+}
 
 public class State
 {
@@ -188,6 +236,15 @@ public class State
     public List<Offer> offers = new();
     public List<Deal>? deals;
     public List<Route> routes = new();
+    /// What players remember of each other: the dated entries that make up opinion.
+    public List<Memory> memories = new();
+    public List<Pact> pacts = new();
+    /// Pacts offered to a person and not yet answered (or refused, and remembered for 8 turns).
+    public List<Offer> pactOffers = new();
+    /// Flame walls burning on the map.
+    public List<Fire> fires = new();
+    /// Players feared as the leader, updated as each round begins.
+    public List<int> feared = new();
     public string? victory;
     public List<string> warned = new();
 }
@@ -202,7 +259,8 @@ public class GameConfig
     public bool endless;
 }
 
-/// The TypeScript `Action` union as one class: `type` says which fields are in use.
+/// Every action as one class: `type` says which fields are in use.
+/// Added with state version 8: study { spell }, giftGold { player, gold }, pact { player }, pactAnswer { player, accept }.
 public class Act
 {
     public string type = "";
@@ -230,6 +288,8 @@ public class Act
     public Bundle? get;
     public string? policy;
     public string? government;
+    /// giftGold: how much gold is sent.
+    public int gold;
 }
 
 /// Thrown where the TypeScript throws Error: an action that is not allowed.
@@ -238,6 +298,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 7;
+    public const int STATE_VERSION = 8;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

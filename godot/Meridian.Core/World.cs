@@ -10,6 +10,8 @@ public static partial class Engine
     public const string CITADEL_NAME = "The Ashen Citadel";
     const int LAIR_EVERY = 10;
     const int THRALL_EVERY = 6;
+    /// Roaming thralls the Citadel keeps in the field at most; two more while they come twice as often.
+    public static int thrallLimit(State s) => Math.Min(4, 1 + age(s)) + (thrallTide(s) ? 2 : 0);
     static void everyone(State s, string text, int? x = null, int? y = null) { foreach (var p in s.players) if (p.alive) pushLog(s, text, x, y, p.id); }
     static (int x, int y) xy(State s, int i) => (i % s.w, i / s.w);
 
@@ -85,6 +87,7 @@ public static partial class Engine
         if (t.ruin)
         {
             t.ruin = false;
+            addDread(s, MAP_SIZES[s.size].ruinDread, u.owner, u.x, u.y);
             ruinReward(s, u);
             if (unitDef(s, u).delver) ruinReward(s, u);
         }
@@ -96,6 +99,7 @@ public static partial class Engine
             p.gold += g; p.bonusFame += 3; u.xp += 10;
             pushLog(s, $"Raider lair destroyed: {Js.Str(g)} gold, +3 Fame", u.x, u.y, u.owner);
             lairCleared(s, u.owner, u.x, u.y);
+            addDread(s, -DREAD_LAIR, u.owner);
             if (unitDef(s, u).hero) giveItem(s, u);
         }
     }
@@ -166,13 +170,13 @@ public static partial class Engine
             double v = Math.Min(near, 14) + rand(s) * 0.5;
             if (near >= 5 && v > bv) { bv = v; best = i; }
         }
-        if (best < 0) { s.dark.fallen = true; everyone(s, "The shadow found no ground to stand on and has dispersed."); return; }
+        if (best < 0) { s.dark.fallen = true; s.dark.dread = 0; s.dark.band = 0; s.dark.losses = 0; everyone(s, "The shadow found no ground to stand on and has dispersed."); return; }
         var (x, y) = xy(s, best);
         s.tiles[best].ruin = false; s.tiles[best].feature = null; s.tiles[best].hills = false;
         {
             var c = foundCity(s, NEUTRAL, x, y);
             c.name = CITADEL_NAME; c.dark = true; c.size = 6; c.buildings = new List<string> { "walls" }; c.hp = cityMaxHp(c);
-            s.dark.city = c.id;
+            s.dark.city = c.id; s.dark.rose = s.turn;
         }
         var g = makeUnit(s, NEUTRAL, THRALL_BY_AGE[age(s)], x, y);
         g.fortified = 2;
@@ -186,6 +190,7 @@ public static partial class Engine
         foreach (var t in s.tiles) if (t.city == c.id) { t.city = null; t.quarter = null; }
         Js.Splice(s.cities, s.cities.IndexOf(c), 1);
         s.dark.fallen = true; s.dark.city = null;
+        s.dark.dread = 0; s.dark.band = 0; s.dark.losses = 0;
         var p = s.players[by.owner];
         p.bonusFame += CITADEL_FAME; p.gold += 150;
         by.x = c.x; by.y = c.y; by.embarked = false;
@@ -236,7 +241,15 @@ public static partial class Engine
         int goal = -1, gd = 99;
         if (u.roams == "thrall")
         {
-            foreach (var c in s.cities) { if (c.owner == NEUTRAL) continue; int dd = dist(s, u.x, u.y, c.x, c.y); if (dd < gd) { gd = dd; goal = idx(s, c.x, c.y); } }
+            // thralls are drawn to the most tainted realm: its cities count as nearer than they are
+            int drawn = mostTainted(s);
+            int gv = 99;
+            foreach (var c in s.cities)
+            {
+                if (c.owner == NEUTRAL) continue;
+                int dd = dist(s, u.x, u.y, c.x, c.y), v = dd - (c.owner == drawn ? TAINT_PULL : 0);
+                if (v < gv) { gv = v; gd = dd; goal = idx(s, c.x, c.y); }
+            }
         }
         else
         {
@@ -292,120 +305,22 @@ public static partial class Engine
             else if (on.Any((u) => u.owner == NEUTRAL && string.IsNullOrEmpty(u.roams)) && s.turn >= 15 && (s.turn + i) % LAIR_EVERY == 0
                 && s.units.Count((u) => u.roams == "raider" && dist(s, u.x, u.y, x, y) <= 6) < 1) spawnNear(s, x, y, RAIDER_BY_AGE[a], "raider");
         }
+        s.fires = s.fires.Where((f) => f.until >= s.turn).ToList();
         if (!s.dark.fallen)
         {
-            if (s.turn == s.dark.arrives - 8) everyone(s, "A shadow gathers in the wild lands. In 8 turns its Citadel will rise.");
-            if (s.turn >= s.dark.arrives && s.dark.city == null) raiseCitadel(s);
+            // dread: it creeps up on its own, the Citadel rises once it has reached 50, and thresholds it has fallen back under let go
+            if (s.dark.band >= 2 && s.dark.city == null) raiseCitadel(s);
+            if (!s.dark.fallen && s.turn % MAP_SIZES[s.size].dreadEvery == 0) addDread(s, 1);
+            settleDread(s);
             var c = s.dark.city == null ? null : s.cities.FirstOrDefault((k) => k.id == s.dark.city);
             if (c != null)
             {
                 if (!s.units.Any((u) => u.x == c.x && u.y == c.y)) makeUnit(s, NEUTRAL, THRALL_BY_AGE[a], c.x, c.y).fortified = 2;
-                if ((s.turn - s.dark.arrives) % THRALL_EVERY == 0 && s.units.Count((u) => u.roams == "thrall") < Math.Min(4, 1 + a))
+                int every = thrallTide(s) ? THRALL_EVERY / 2 : THRALL_EVERY;
+                if ((s.turn - (s.dark.rose ?? 0)) % every == 0 && s.units.Count((u) => u.roams == "thrall") < thrallLimit(s))
                     spawnNear(s, c.x, c.y, THRALL_BY_AGE[a], "thrall");
             }
         }
         foreach (var u in Js.Sorted(s.units.Where((k) => !string.IsNullOrEmpty(k.roams)), (p, q) => p.id - q.id)) if (s.units.Contains(u)) roam(s, u);
-    }
-
-    // ---------- spells ----------
-    public static int castsAllowed(State s, int pid)
-    {
-        int n = 1;
-        foreach (var c in s.cities) if (c.owner == pid && activeQuarter(c, "sanctum")) n++;
-        if (hasGov(s, pid, "magocracy")) n++;
-        if (hasWonder(s, pid, "moonwell")) n++;
-        return Math.Min(4, n);
-    }
-    public static double spellCost(State s, int pid, string spell)
-    {
-        bool cheap = s.units.Any((u) => u.owner == pid && UNITS[u.type].cheapSpells);
-        return cheap ? Math.Ceiling(SPELL_BY_ID[spell].cost * 0.75) : SPELL_BY_ID[spell].cost;
-    }
-    public static List<SpellDef> knownSpells(State s, int pid) => SPELL_BY_ID.Values.Where((d) => hasTech(s, pid, d.tech)).ToList();
-    static bool inReach(State s, int pid, int x, int y)
-    {
-        foreach (var c in s.cities)
-        {
-            if (c.owner != pid) continue;
-            if (dist(s, c.x, c.y, x, y) <= SPELL_RANGE) return true;
-            foreach (var q in c.quarters) if (q.type == "sanctum" && !q.pillaged && dist(s, q.x, q.y, x, y) <= SPELL_RANGE) return true;
-        }
-        return s.units.Any((u) => u.owner == pid && UNITS[u.type].hero && dist(s, u.x, u.y, x, y) <= SPELL_RANGE);
-    }
-    /// Every tile this player's spells can reach.
-    public static HashSet<int> reachTiles(State s, int pid)
-    {
-        var o = new HashSet<int>();
-        void add(int x, int y) { foreach (int i in within(s, x, y, SPELL_RANGE)) o.Add(i); }
-        foreach (var c in s.cities)
-        {
-            if (c.owner != pid) continue;
-            add(c.x, c.y);
-            foreach (var q in c.quarters) if (q.type == "sanctum" && !q.pillaged) add(q.x, q.y);
-        }
-        foreach (var u in s.units) if (u.owner == pid && UNITS[u.type].hero) add(u.x, u.y);
-        return o;
-    }
-    /// The unit a spell would fall on at this tile, if any.
-    public static Unit? spellUnit(State s, int pid, string spell, int x, int y)
-    {
-        var d = SPELL_BY_ID[spell];
-        var here = s.units.Where((u) => u.x == x && u.y == y).ToList();
-        if (d.target == "ownUnit")
-        {
-            var mine = here.Where((u) => u.owner == pid).ToList();
-            if (spell == "mend") return Js.Sorted(mine.Where((u) => u.hp < 100), (a, b) => a.hp - b.hp).FirstOrDefault() ?? mine.FirstOrDefault();
-            return mine.FirstOrDefault((u) => !isCivilian(u)) ?? mine.FirstOrDefault();
-        }
-        if (d.target == "enemyUnit") return cityAtI(s, idx(s, x, y)) != null ? null : here.FirstOrDefault((u) => hostile(s, u.owner, pid) && !isCivilian(u) && canSeeUnit(s, pid, u));
-        if (d.target == "roamer") return here.FirstOrDefault((u) => !string.IsNullOrEmpty(u.roams) && canSeeUnit(s, pid, u));
-        return null;
-    }
-    /// Why this player cannot cast the spell on this tile now, or null.
-    public static string? castBlock(State s, int pid, string spell, int x, int y)
-    {
-        if (spell == null || !SPELL_BY_ID.TryGetValue(spell, out var d) || d == null) return "No such spell";
-        // Number.isInteger(x), Number.isInteger(y): always true for int.
-        var p = s.players[pid];
-        if (!hasTech(s, pid, d.tech)) return $"Needs {TECHS[d.tech].name}";
-        if (p.casts >= castsAllowed(s, pid)) return "No casts left this turn";
-        double cost = spellCost(s, pid, spell);
-        if (p.mana < cost) return $"Needs {Js.Str(cost)} mana";
-        if (!inReach(s, pid, x, y)) return $"Out of reach: within {Js.Str(SPELL_RANGE)} tiles of your city, Sanctum or hero";
-        int i = idx(s, x, y);
-        if (d.target == "tile") return null;
-        if (d.target == "ownCity")
-        {
-            var c = cityAtI(s, i);
-            if (c == null || c.owner != pid) return "Choose one of your cities";
-            return (c.blessedUntil ?? 0) >= s.turn ? "Already blessed" : null;
-        }
-        var u = spellUnit(s, pid, spell, x, y);
-        if (u == null) return d.target == "ownUnit" ? "Choose one of your units" : d.target == "roamer" ? "Choose a raider or thrall you can see" : "Choose an enemy unit you can see, outside a city";
-        if (spell == "mend" && u.hp >= 100) return "Already at full health";
-        return null;
-    }
-    /// Casts a spell. The caller has checked castBlock.
-    public static void castSpell(State s, int pid, string spell, int x, int y)
-    {
-        var p = s.players[pid];
-        p.mana -= spellCost(s, pid, spell); p.casts++;
-        var u = spellUnit(s, pid, spell, x, y);
-        switch (spell)
-        {
-            case "mend": u!.hp = Math.Min(100, u!.hp + 40); break;
-            case "haste": u!.moves += 2; break;
-            case "farsight": markExplored(s, pid, x, y, 4); break;
-            case "harvest": cityAtI(s, idx(s, x, y))!.blessedUntil = s.turn + 8; break;
-            case "firebolt":
-                {
-                    var t = u!;
-                    fought(s, pid, t.owner);
-                    t.hp -= 30;
-                    if (t.hp <= 0) { removeUnit(s, t); if (!string.IsNullOrEmpty(t.roams)) roamerSlain(s, pid, t.x, t.y); checkEliminated(s, t.owner); }
-                    break;
-                }
-            case "banish": removeUnit(s, u!); roamerSlain(s, pid, u!.x, u!.y); break;
-        }
     }
 }

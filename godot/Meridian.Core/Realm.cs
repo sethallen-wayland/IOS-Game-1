@@ -32,12 +32,23 @@ public static partial class Engine
     }
     public static void declareWar(State s, int a, int b)
     {
+        // war on a realm you have a pact with breaks it: they will not forget, and everyone who knows you thinks less of you
+        bool broke = breakPact(s, a, b);
+        remember(s, b, a, "war", OPINION_WAR);
         s.wars.Add(new War { a = a, b = b, since = s.turn });
         s.offers = s.offers.Where((o) => !((o.from == a && o.to == b) || (o.from == b && o.to == a))).ToList();
         if (s.deals != null) s.deals = s.deals.Where((d) => !((d.from == a && d.to == b) || (d.from == b && d.to == a))).ToList();
         pruneRoutes(s);
-        pushLog(s, $"You declared war on the {raceName(s, b)}", null, null, a);
-        pushLog(s, $"The {raceName(s, a)} have declared war on you", null, null, b, true);
+        if (broke)
+        {
+            pushNamed(s, a, "You broke your pact with ", " and declared war: every realm that knows you thinks less of you", b);
+            pushNamed(s, b, "", " have broken their pact with you and declared war", a, true);
+        }
+        else
+        {
+            realmNews(s, a, b, $"You declared war on the {raceName(s, b)}");
+            realmNews(s, b, a, $"The {raceName(s, a)} have declared war on you", true);
+        }
     }
     public static string? peaceBlock(State s, int a, int b)
     {
@@ -56,6 +67,8 @@ public static partial class Engine
         if (w == null) return false;
         int len = s.turn - w.since;
         if (len >= 20) return true;
+        // a realm that thinks well of the one who asks comes to terms sooner
+        if (opinion(s, to, from) > 20) return len >= 12 || armyStrength(s, to) < 1.5 * armyStrength(s, from);
         return len >= 8 && armyStrength(s, to) < 1.25 * armyStrength(s, from);
     }
     public static void makePeace(State s, int a, int b)
@@ -111,7 +124,12 @@ public static partial class Engine
         int? was = c.state.ally;
         c.state.influence[pid] = Math.Max(0, Math.Min(120, c.state.influence[pid] + n));
         settleAlly(c);
-        if (was != null && was != pid && c.state.ally != was && s.players[was.Value].alive) pushLog(s, $"{c.name} no longer counts you as its ally", c.x, c.y, was);
+        if (was != null && was != pid && c.state.ally != was && s.players[was.Value].alive)
+        {
+            pushLog(s, $"{c.name} no longer counts you as its ally", c.x, c.y, was);
+            // the realm that was its ally resents whoever won it away
+            if (c.state.ally == pid) remember(s, was.Value, pid, "ally", OPINION_ALLY);
+        }
         string after = standing(s, c, pid);
         if (after != before && after != "none") pushLog(s, $"{c.name} now counts you as {(after == "ally" ? "its ally" : "a friend")}: {(after == "ally" ? STATE_KINDS[c.state.kind].ally : STATE_KINDS[c.state.kind].friend)}", c.x, c.y, pid);
     }
@@ -244,8 +262,8 @@ public static partial class Engine
     public const int TRADE_LOT = 5;
     /// What one of each good is worth in gold before need is weighed.
     public static readonly JsMap<double> GOOD_VALUE = new() { ["gold"] = 1, ["horses"] = 8, ["iron"] = 8, ["starmetal"] = 14, ["crystal"] = 10 };
-    /// Crystal is stocked but nothing draws on it yet, so computer players neither buy nor sell it.
-    public static bool aiDealsIn(string k) => k != "crystal";
+    /// The goods computer players buy and sell: all of them, now that the higher spells draw on crystal.
+    public static bool aiDealsIn(string k) => true;
     /// Without a trade route between two realms, a computer player wants this much more for the trouble.
     public const double NO_ROUTE_MARKUP = 1.25;
     static string goodName(Bundle b) => b.kind == "gold" ? $"{Js.Str(b.n)} gold" : $"{Js.Str(b.n)} {RESOURCE_NAME[b.kind].ToLowerInvariant()}";
@@ -282,6 +300,7 @@ public static partial class Engine
     public static bool wouldTrade(State s, int a, int b, Bundle give, Bundle get)
     {
         if (!aiDealsIn(give.kind) || !aiDealsIn(get.kind)) return false;
+        if (opinion(s, b, a) < TRADE_OPINION) return false;
         return goodWorth(s, b, give, true) >= goodWorth(s, b, get, false) * (tradeLinked(s, a, b) ? 1 : NO_ROUTE_MARKUP);
     }
     public static string? tradeBlock(State s, int a, int b, Bundle give, Bundle get)
@@ -289,6 +308,7 @@ public static partial class Engine
         var why = goodsBlock(s, a, b, give, get);
         if (!string.IsNullOrEmpty(why)) return why;
         if (!s.players[b].ai) return (s.deals ?? new List<Deal>()).Any((d) => d.from == a && d.to == b) ? "They have your offer already" : null;
+        if (opinion(s, b, a) < TRADE_OPINION) return "They will not trade: they think too little of you";
         return wouldTrade(s, a, b, give, get) ? null : "They decline those terms";
     }
     static void strike(State s, int a, int b, Bundle give, Bundle get)
@@ -298,8 +318,11 @@ public static partial class Engine
             if (x.kind == "gold") { s.players[from].gold -= x.n; s.players[to].gold += x.n; }
             else { s.players[from].stock[x.kind] -= x.n; s.players[to].stock[x.kind] += x.n; }
         }
+        double ca = s.players[a].stock["crystal"], cb = s.players[b].stock["crystal"];
         move(a, b, give); move(b, a, get);
         refreshSupply(s, a); refreshSupply(s, b);
+        crystalNews(s, a, ca); crystalNews(s, b, cb);
+        remember(s, a, b, "trade", OPINION_TRADE); remember(s, b, a, "trade", OPINION_TRADE);
         pushLog(s, $"Trade with the {raceName(s, b)}: gave {goodName(give)}, received {goodName(get)}", null, null, a);
         pushLog(s, $"Trade with the {raceName(s, a)}: gave {goodName(get)}, received {goodName(give)}", null, null, b);
     }
@@ -356,6 +379,7 @@ public static partial class Engine
         s.offers = s.offers.Where((o) => o.turn >= s.turn - 8 && s.players[o.from].alive && s.players[o.to].alive).ToList();
         if (s.deals != null) s.deals = s.deals.Where((d) => d.turn >= s.turn - 1 && s.players[d.from].alive && s.players[d.to].alive && !atWar(s, d.from, d.to)).ToList();
         pruneRoutes(s, true);
+        opinionRound(s);
         foreach (var c in cityStates(s))
         {
             var st = c.state!;

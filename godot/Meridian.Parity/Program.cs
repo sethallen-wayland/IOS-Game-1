@@ -1,9 +1,14 @@
-// Replays matches recorded from the TypeScript game and checks the C# rules and computer players agree.
-//   dotnet run -c Release --project godot/Meridian.Parity -- replay   rules: apply the recorded actions, compare the world after each
-//   ... -- ai                                                          computer players: must pick the recorded actions
-//   ... -- dump <name> <from> <to>                                     write whole states for comparing with the TypeScript dump
-//   ... -- bench                                                       time the computer players
+// Checks on the rules in Meridian.Core, which is now the only place the rules live.
+//   dotnet run -c Release --project godot/Meridian.Parity -- check [filter]      rule checks, determinism, save and load
+//   ... -- balance [N=120] [size=small] [--jobs J] [--verbose]                    computer-only matches: wins by race, victories, dread
+//   ... -- record <folder> [matches=4]                                            record computer-only matches at this state version
+//   ... -- replay   rules: apply the recorded actions, compare the world after each
+//   ... -- ai       computer players: must pick the recorded actions
+//   ... -- dump <name> <from> <to>                                                write whole states of a recorded match
+//   ... -- bench                                                                  time the computer players
 // Traces are read from godot/traces, or from the folder named by TRACES=<folder> or --traces <folder>.
+// A trace made for another state version (those recorded from the old web game are version 7 and carry no version of their own)
+// cannot be replayed against these rules: replay and ai say so and pass over it, rather than call it a failure.
 using System.Diagnostics;
 using System.Text.Json;
 using Meridian.Core;
@@ -20,13 +25,16 @@ string? tracesArg = null;
     }
     args = rest.ToArray();
 }
+if (args.Length > 0 && args[0] == "balance") return Balance.Run(args);
+if (args.Length > 0 && args[0] == "check") return Checks.Run(args);
+if (args.Length > 0 && args[0] == "record") return Record(args.Length > 1 ? args[1] : tracesArg ?? "traces", args.Length > 2 ? int.Parse(args[2]) : 4);
 string? tracesEnv = Environment.GetEnvironmentVariable("TRACES");
 string dir = !string.IsNullOrEmpty(tracesArg) ? tracesArg : !string.IsNullOrEmpty(tracesEnv) ? tracesEnv : FindTraces();
 if (!Directory.Exists(dir)) { Console.WriteLine("No such traces folder: " + dir); return 2; }
 string mode = args.Length > 0 ? args[0] : "replay";
 var names = Directory.GetFiles(dir, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)!).OrderBy(n => n, StringComparer.Ordinal).ToList();
-if (names.Count == 0) { Console.WriteLine("No traces. Run: TRACE=1 npx vitest run tests/trace.test.ts"); return 2; }
-int failed = 0;
+if (names.Count == 0) { Console.WriteLine("No traces in " + dir + ". Record some with: record <folder>"); return 2; }
+int failed = 0, stale = 0, checkedCount = 0;
 
 if (mode == "dump")
 {
@@ -39,6 +47,13 @@ foreach (var name in names)
 {
     if (args.Length > 1 && args[1] != name) continue;
     var t = Load(name);
+    if (t.version != Engine.STATE_VERSION && mode != "bench")
+    {
+        stale++;
+        Console.WriteLine($"old  {mode} {name}: recorded for state version {t.version}; the rules are now version {Engine.STATE_VERSION}, so it cannot be replayed (not a failure)");
+        continue;
+    }
+    checkedCount++;
     var sw = Stopwatch.StartNew();
     try
     {
@@ -52,14 +67,42 @@ foreach (var name in names)
         Console.WriteLine($"FAIL {mode} {name}: {e.GetType().Name}: {e.Message}\n{e.StackTrace}");
     }
 }
-Console.WriteLine(failed == 0 ? "All matches agree." : $"{failed} matches differ.");
+if (stale > 0) Console.WriteLine($"{stale} of {stale + checkedCount} traces are for an older state version and were not replayed. Record new ones with: record <folder>");
+Console.WriteLine(failed > 0 ? $"{failed} matches differ." : checkedCount == 0 ? $"No trace for state version {Engine.STATE_VERSION} to check: nothing was compared." : $"All {checkedCount} matches agree.");
 return failed == 0 ? 0 : 1;
+
+// Plays computer-only matches and writes them in the trace format, with the state version, a hash every 25 actions and at the end.
+int Record(string folder, int matches)
+{
+    Directory.CreateDirectory(folder);
+    var sizes = new[] { "duel", "small", "duel", "small", "standard" };
+    for (int k = 0; k < matches; k++)
+    {
+        string size = sizes[k % sizes.Length]; long seed = 9000 + k * 17;
+        var config = new GameConfig { seed = seed, size = size, players = Balance.RacesFor(size, k).Select(r => new PlayerConfig { race = r, ai = true }).ToList() };
+        Ai.resetAiMemo();
+        var s = Engine.createGame(config);
+        var acts = new List<string>(); var hashes = new SortedDictionary<int, string> { [0] = Json.Hash(Json.Canon(s)) };
+        while (!s.over)
+        {
+            var a = Ai.aiNextAction(s);
+            Engine.applyAction(s, a);
+            acts.Add(Json.Text(a));
+            if (acts.Count % 25 == 0 || s.over) hashes[acts.Count] = Json.Hash(Json.Canon(s));
+        }
+        string name = $"{size}-v{Engine.STATE_VERSION}-{k}";
+        File.WriteAllText(Path.Combine(folder, name + ".json"),
+            $"{{\"name\":\"{name}\",\"version\":{Engine.STATE_VERSION},\"config\":{Json.Text(config)},\"actions\":[{string.Join(",", acts)}],\"hashes\":{{{string.Join(",", hashes.Select(h => $"\"{h.Key}\":\"{h.Value}\""))}}},\"turn\":{s.turn},\"victory\":\"{s.victory}\"}}");
+        Console.WriteLine($"recorded {name}: {acts.Count} actions, ended on turn {s.turn} by {s.victory}");
+    }
+    return 0;
+}
 
 Trace Load(string name)
 {
     using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, name + ".json")));
     var r = doc.RootElement;
-    var t = new Trace { name = name, config = Json.Parse<GameConfig>(r.GetProperty("config").GetRawText()) };
+    var t = new Trace { name = name, version = r.TryGetProperty("version", out var ver) ? ver.GetInt32() : 7, config = Json.Parse<GameConfig>(r.GetProperty("config").GetRawText()) };
     foreach (var a in r.GetProperty("actions").EnumerateArray()) { t.actions.Add(Json.Parse<Act>(a.GetRawText())); t.raw.Add(a.Clone()); }
     foreach (var h in r.GetProperty("hashes").EnumerateObject()) t.hashes[int.Parse(h.Name)] = h.Value.GetString()!;
     if (r.TryGetProperty("probes", out var probes))
@@ -167,6 +210,8 @@ static string FindTraces()
 class Trace
 {
     public string name = "";
+    /// The state version the match was recorded at. Traces from the web game carry none: they are version 7.
+    public int version = 7;
     public GameConfig config = new();
     public List<Act> actions = new();
     public List<JsonElement> raw = new();

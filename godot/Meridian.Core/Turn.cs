@@ -81,14 +81,23 @@ public static partial class Engine
             pushLog(s, $"The borders of {c.name} have taken land beside {o.name}", x, y, o.owner);
         }
     }
+    static readonly System.Text.RegularExpressions.Regex CRUMBLE_NOTICE = new("^A thrall bound to you has crumbled$|thralls bound to you have crumbled$");
     public static void startTurn(State s, int pid)
     {
         var p = s.players[pid];
         if (p.turmoilUntil != null && s.turn > p.turmoilUntil) { p.turmoilUntil = null; pushLog(s, "The turmoil has passed: your government stands", null, null, pid); }
+        // thralls bound by a spell crumble when their time is up
+        foreach (var u in s.units.Where((k) => k.owner == pid && k.bound != null && s.turn > k.bound).ToList())
+        {
+            removeUnit(s, u, true);
+            pushCounted(s, pid, CRUMBLE_NOTICE, "A thrall bound to you has crumbled", (k) => $"{k} thralls bound to you have crumbled", u.x, u.y);
+        }
+        var havens = s.cities.Where((c) => c.owner == pid && (c.sanctuaryUntil ?? 0) >= s.turn).ToList();
         // units rest, then get their moves back
         foreach (var u in s.units)
         {
             if (u.owner != pid) continue;
+            if (u.veiled != null && u.veiled < s.turn) u.veiled = null;
             var d = unitDef(s, u);
             var t = s.tiles[idx(s, u.x, u.y)];
             if (!u.moved && !u.attacked)
@@ -99,6 +108,8 @@ public static partial class Engine
                 if (!isCivilian(u)) u.fortified = Math.Min(2, u.fortified + 1);
             }
             else { u.fortified = 0; u.healed = null; }
+            // a Sanctuary heals the units in and beside it, whatever they did
+            if (u.hp < 100 && havens.Any((c) => dist(s, c.x, c.y, u.x, u.y) <= 1)) { double before = u.hp; u.hp = Math.Min(100, u.hp + SANCTUARY_HEAL); u.healed = (u.healed ?? 0) + u.hp - before; }
             if (u.resting && u.hp >= 100) { u.resting = false; u.asleep = false; u.guard = false; }
             u.moved = false; u.attacked = false;
             if (u.asleep && u.guard && s.units.Any((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { u.asleep = false; u.guard = false; u.resting = false; }
@@ -160,6 +171,7 @@ public static partial class Engine
         returnHeroes(s, pid);
         // stocks: income comes in, and everything that needs a resource draws 1 of it every 5 turns
         JsMap<double> inc = stockIncome(s, pid), draw = stockDraw(s, pid);
+        double crystal = p.stock["crystal"];
         foreach (var k in STRATEGICS)
         {
             bool low(double n) => n > 0 && stockTurnsLeft(n, inc[k], draw[k]) < LOW_STOCK_TURNS;
@@ -171,6 +183,7 @@ public static partial class Engine
             if (low(p.stock[k]) && !low(before)) pushLog(s, $"{RESOURCE_NAME[k]} is running out: {Js.Str(p.stock[k])} left, and more is drawn than comes in", null, null, pid);
         }
         refreshSupply(s, pid);
+        crystalNews(s, pid, crystal);
         // unpaid upkeep: units desert until the books balance
         foreach (var key in new[] { "gold", "mana" })
         {
@@ -180,6 +193,7 @@ public static partial class Engine
             Func<Unit, double> share = (u) =>
             {
                 var d = unitDef(s, u);
+                if (u.bound != null) return 0;
                 if (key == "gold") return p.race == "darkelves" ? 0 : d.upkeep;
                 return (d.manaUpkeep ?? 0) + (p.race == "darkelves" ? d.upkeep / 2 : 0);
             };
@@ -205,6 +219,8 @@ public static partial class Engine
         }
         research(s, pid);
         if (string.IsNullOrEmpty(p.research) && p.techs.Count < TECHS.Count) pushLog(s, "Choose what to research", null, null, pid);
+        // study: the mana that came in this turn, before upkeep, also counts toward the spell being studied
+        studyRound(s, pid, mana);
     }
 
     static int? leader(State s, Func<int, double> score)

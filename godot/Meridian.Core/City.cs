@@ -383,7 +383,7 @@ public static partial class Engine
     public static void captureCity(State s, City c, Unit by)
     {
         int old = c.owner;
-        foreach (var u in s.units.Where((x) => x.x == c.x && x.y == c.y).ToList()) removeUnit(s, u);
+        foreach (var u in s.units.Where((x) => x.x == c.x && x.y == c.y).ToList()) { removeUnit(s, u); unitSlain(s, u, by.owner); }
         if (c.state != null)
         {
             c.state = null;
@@ -412,6 +412,10 @@ public static partial class Engine
         pushLog(s, $"{c.name} was captured", c.x, c.y, by.owner);
         if (old != NEUTRAL && by.owner != old) pushLog(s, $"{c.name} has fallen to {(by.owner == NEUTRAL ? "raiders" : $"the {RACES[s.players[by.owner].race].name}")}", c.x, c.y, old, true);
         pruneRoutes(s);
+        // a city taken by force feeds the dread, and its old owner will not forget
+        addDread(s, DREAD_CAPTURE, by.owner, c.x, c.y);
+        if (old != NEUTRAL && by.owner != old && by.owner != NEUTRAL) remember(s, old, by.owner, "took", OPINION_TOOK);
+        c.sanctuaryUntil = null; c.blightedUntil = null;
         if (old != NEUTRAL) { ensureCapital(s, old); checkEliminated(s, old); }
     }
 }

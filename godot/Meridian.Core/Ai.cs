@@ -27,6 +27,8 @@ public static partial class Ai
         public int guard;
         public bool bought;
         public bool spelled;
+        public bool gifted;
+        public Dictionary<int, double>? ops;
         public bool realmed;
         public (JsMap<double> inc, JsMap<double> draw)? supply;
         public Dictionary<int, Loyalty>? loyal;
@@ -150,6 +152,34 @@ public static partial class Ai
         return choose(s, m, list);
     }
 
+    // ---------- study ----------
+    /// The school the race leans to first, as far as it is open; then the cheapest open spell, leaning to what the moment calls for.
+    static string? pickStudy(State s, Memo m)
+    {
+        int pid = s.current; var p = s.players[pid];
+        var open = openStudies(s, pid);
+        if (open.Count == 0) return null;
+        string lean = AFFINITY.Get(p.race, "");
+        bool warring = s.wars.Any((w) => w.a == pid || w.b == pid);
+        bool darkening = !s.dark.fallen && (s.dark.dread >= STUDY_DREAD_HIGH || mostTainted(s) == pid);
+        // its own school first, unless that school is Shadow and the world is already dark enough
+        var own = open.FirstOrDefault((d) => d.school == lean);
+        if (own != null && !(own.school == "shadow" && own.dread > 0 && darkening)) return own.id;
+        double weigh(SpellDef d) => (d.school == "life" && !s.dark.fallen && (s.dark.dread >= 50 || p.taint >= 10) ? 15 : 0) + (d.school == "flame" && warring ? 10 : 0)
+            + (d.school == "shadow" && darkening ? -40 : 0);
+        return choose(s, m, open.Select((d) => (v: weigh(d) - studyCost(s, pid, d.id), x: d.id)).ToList());
+    }
+    /// Dread at which a computer player turns away from studying and casting what feeds it.
+    const double STUDY_DREAD_HIGH = 60;
+    const double CAST_DREAD_HIGH = 70;
+    /// What this player thinks of another, worked out once a turn.
+    static double regard(State s, Memo m, int of)
+    {
+        m.ops ??= new Dictionary<int, double>();
+        if (!m.ops.TryGetValue(of, out double v)) { v = opinion(s, s.current, of); m.ops[of] = v; }
+        return v;
+    }
+
     // ---------- cities ----------
     static readonly string[] MELEE_LINE = { "champion", "swordsman", "warrior" };
     static readonly string[] RANGED_LINE = { "crossbowman", "archer" };
@@ -231,6 +261,8 @@ public static partial class Ai
     /// An unknown size gives undefined in the TypeScript, and every `<` against it is false: 0 behaves the same here.
     static int cityTarget(State s) => s.size switch { "duel" => 5, "small" => 6, "standard" => 7, "large" => 8, _ => 0 };
 
+    /// Dread at which a computer player keeps one soldier more, before the Citadel has even risen.
+    const double AI_DREAD_GUARD = 40;
     static QueueItem? chooseBuild(State s, Memo m, City c)
     {
         int pid = c.owner; var p = s.players[pid];
@@ -348,7 +380,9 @@ public static partial class Ai
             }
         }
         // 6. the army
-        double want = Js.Round(2 + mine.Count * 1.4 + a * 1.5 + (p.difficulty == "hard" ? 2 : p.difficulty == "easy" ? -1 : 0));
+        // dread near its height, or the Citadel standing, calls for one soldier more
+        int darkNeed = !s.dark.fallen && (s.dark.city != null || s.dark.dread >= AI_DREAD_GUARD) ? 1 : 0;
+        double want = Js.Round(2 + mine.Count * 1.4 + a * 1.5 + (p.difficulty == "hard" ? 2 : p.difficulty == "easy" ? -1 : 0)) + darkNeed;
         if (soldiers < want && inc.gold >= 1)
         {
             int cls(string k)
@@ -640,6 +674,9 @@ public static partial class Ai
             var pr = victoryProgress(s, o.id);
             if (EARLY_VICTORIES.Any((k) => nearVictory(k, pr[k]))) threat.Add(o.id);
         }
+        // a feared leader this player dislikes, already at war with someone else: that war may be joined without the usual army check
+        bool leagued(int o) => o != NEUTRAL && s.feared.Contains(o) && regard(s, m, o) < 0 && s.wars.Any((w) => (w.a == o || w.b == o) && w.a != pid && w.b != pid);
+        bool tainted = mostTainted(s) == pid;
         double bv = 0;
         foreach (var c in s.cities)
         {
@@ -649,8 +686,13 @@ public static partial class Ai
                 var o = s.players[c.owner];
                 if (p.difficulty == "easy" && !o.ai && c.capital && a < 2) continue;
                 if (a < 1) continue;
-                // one war at a time: a rival at peace is a target only when no war is on and none is barred
-                if (!atWar(s, pid, c.owner) && ((busy && !threat.Contains(c.owner)) || Tr(declareBlock(s, pid, c.owner)))) continue;
+                if (!atWar(s, pid, c.owner))
+                {
+                    // a pact is kept, and no war is started on a realm well thought of, unless it is about to win
+                    if (!threat.Contains(c.owner) && (pactUntil(s, pid, c.owner) != 0 || regard(s, m, c.owner) > 40)) continue;
+                    // one war at a time: a rival at peace is a target only when no war is on and none is barred; a feared leader may be leagued against all the same
+                    if ((busy && !threat.Contains(c.owner) && !leagued(c.owner)) || Tr(declareBlock(s, pid, c.owner))) continue;
+                }
             }
             else if (c.state != null && standing(s, c, pid) != "none") continue;
             var f = field(s, m, idx(s, c.x, c.y), walk);
@@ -663,12 +705,14 @@ public static partial class Ai
             }
             if (double.IsPositiveInfinity(near)) continue;
             bool walls = c.buildings.Contains("walls");
-            int need = (c.state != null ? 5 + a : c.owner == NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty == "hard" ? 1 : 0);
-            if (fighters < need) continue;
+            bool disliked = c.owner != NEUTRAL && regard(s, m, c.owner) < TRADE_OPINION;
+            // war comes sooner on a realm disliked
+            int need = (c.state != null ? 5 + a : c.owner == NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty == "hard" ? 1 : 0) - (disliked && !atWar(s, pid, c.owner) ? 1 : 0);
+            if (fighters < need && !(leagued(c.owner) && fighters >= 2)) continue;
             // a restless city is a weak one; a city far from our capital will be hard to hold
             double hold = c.dark || cap == null ? 1 : 1 - 0.1 * Math.Min(3, distanceLoss(dist(s, cap.x, cap.y, c.x, c.y)));
-            double v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.Pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state != null ? 0.5 : 1) * (threat.Contains(c.owner) ? 2 : 1)
-              * (cityRestless(c) ? 1.3 : 1) * hold;
+            double v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.Pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 * (thrallTide(s) ? 1.3 : 1) * (tainted ? 1.2 : 1) : c.state != null ? 0.5 : 1) * (threat.Contains(c.owner) ? 2 : 1)
+              * (cityRestless(c) ? 1.3 : 1) * hold * (disliked ? 1.1 : 1);
             if (v > bv) { bv = v; m.target = c; }
         }
         return m.target;
@@ -961,7 +1005,9 @@ public static partial class Ai
             int len = s.turn - w.since;
             bool losing = armyStrength(s, pid) < 0.7 * armyStrength(s, o);
             bool stalled = len >= 15 && (target == null || target.owner != o);
-            if ((len >= 8 && losing) || stalled || len >= 30) return new Act { type = "peace", player = o };
+            // a war on a realm this one thinks well of is ended sooner
+            bool fond = len >= 8 && regard(s, m, o) > 20 && (target == null || target.owner != o);
+            if ((len >= 8 && losing) || stalled || fond || len >= 30) return new Act { type = "peace", player = o };
         }
         var inc = income(s, pid);
         // trade routes: the richest destination for each city that has none
@@ -991,8 +1037,9 @@ public static partial class Ai
             {
                 if (!aiDealsIn(r)) continue;
                 var lot = new Bundle { kind = r, n = TRADE_LOT };
-                bool wanted = false;
-                foreach (string t in UNITS.Keys)
+                // crystal is wanted by a realm that knows, or is studying, a spell that draws on it
+                bool wanted = r == "crystal" && (p.spells.Any((id) => SPELL_BY_ID[id].crystal > 0) || (p.study != null && SPELL_BY_ID[p.study].crystal > 0));
+                if (r != "crystal") foreach (string t in UNITS.Keys)
                 {
                     var d = unitDefFor(p.race, t);
                     if ((d.needs != null ? d.needs.Get(r, 0) : 0) > 0 && (!Tr(d.tech) || p.techs.Contains(d.tech!)) && raceCanTrain(p.race, t)) { wanted = true; break; }
@@ -1002,7 +1049,7 @@ public static partial class Ai
                 {
                     foreach (var o in others)
                     {
-                        if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT) continue;
+                        if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT || regard(s, m, o.id) < TRADE_OPINION) continue;
                         // tradeQuote(...)! : a null quote counts as 0 in the TypeScript's comparison
                         double price = o.ai ? (tradeQuote(s, pid, o.id, "buy", r) ?? 0) : Js.Round(GOOD_VALUE[r] * TRADE_LOT * 1.25);
                         if (price > p.gold - 60) continue;
@@ -1010,11 +1057,11 @@ public static partial class Ai
                         if (!Tr(canDo(s, a))) return a;
                     }
                 }
-                if (p.stock[r] >= 15 && si[r] > 0)
+                if (p.stock[r] >= 15 && si[r] > 0 && !(r == "crystal" && wanted && p.stock[r] < 18))
                 {
                     foreach (var o in others)
                     {
-                        if (!rested(o.id) || o.stock[r] >= 2 * TRADE_LOT) continue;
+                        if (!rested(o.id) || o.stock[r] >= 2 * TRADE_LOT || regard(s, m, o.id) < TRADE_OPINION) continue;
                         double price = o.ai ? (tradeQuote(s, pid, o.id, "sell", r) ?? 0) : GOOD_VALUE[r] * TRADE_LOT;
                         if (price < GOOD_VALUE[r] * TRADE_LOT * 0.75) continue;
                         var a = new Act { type = "trade", player = o.id, give = lot, get = new Bundle { kind = "gold", n = price } };
@@ -1038,37 +1085,169 @@ public static partial class Ai
             }
             if (best != null) return new Act { type = "gift", city = best.id };
         }
+        // goodwill: gold to a stronger neighbour who is no friend, or to a realm a little short of a pact; and a pact where one can be had
+        {
+            double mineArmy = armyStrength(s, pid);
+            bool warring = s.wars.Any((w) => w.a == pid || w.b == pid);
+            var peers = s.players.Where((o) => o.id != pid && o.alive && !atWar(s, pid, o.id) && hasMet(s, pid, o.id)).ToList();
+            foreach (var o in peers)
+            {
+                if (pactUntil(s, pid, o.id) != 0 || (target != null && target.owner == o.id) || regard(s, m, o.id) < 0) continue;
+                // a pact serves when they are no weaker than us, or when we are busy elsewhere; never with a leader we fear
+                if (s.feared.Contains(o.id) || !(warring || armyStrength(s, o.id) >= 0.8 * mineArmy)) continue;
+                var a = ok(new Act { type = "pact", player = o.id });
+                if (a != null) return a;
+            }
+            if (!m.gifted && inc.gold >= 3 && p.gold >= AI_GIFT_PURSE)
+            {
+                int best = -1; double bv = 0;
+                foreach (var o in peers)
+                {
+                    if (pactUntil(s, pid, o.id) != 0 || (target != null && target.owner == o.id) || s.feared.Contains(o.id)) continue;
+                    double their = opinion(s, o.id, pid);
+                    if (their >= PACT_AT) continue;
+                    if (giftStanding(s, o.id, pid) + giftOpinion(AI_GIFT) > OPINION_GIFT_CAP) continue;
+                    double theirArmy = armyStrength(s, o.id);
+                    bool strong = theirArmy > 1.2 * mineArmy;
+                    if (their < -30 || (!strong && their < PACT_AT - 15)) continue;
+                    double v = theirArmy / Math.Max(1, mineArmy) + (their >= PACT_AT - 15 ? 1 : 0);
+                    if (v > bv) { bv = v; best = o.id; }
+                }
+                m.gifted = true;
+                if (best >= 0) { var a = ok(new Act { type = "giftGold", player = best, gold = AI_GIFT }); if (a != null) return a; }
+            }
+        }
         m.realmed = true;
         return null;
     }
+    /// Gold a computer player sends as a gift, and the purse it must hold before it sends any.
+    const int AI_GIFT = 100;
+    const double AI_GIFT_PURSE = 220;
     static Act? spellPhase(State s, Memo m)
     {
         int pid = s.current; var p = s.players[pid];
         if (m.spelled || p.casts >= castsAllowed(s, pid)) return null;
-        var known = new HashSet<string>();
-        foreach (var d in knownSpells(s, pid)) known.Add(d.id);
+        var known = new HashSet<string>(p.spells);
         if (known.Count == 0) { m.spelled = true; return null; }
         double reserve = p.race == "darkelves" ? 40 : 0;
-        Act? can(string spell, int x, int y)
+        bool keepCrystal = p.spells.Any((id) => SPELL_BY_ID[id].tier == 4);
+        Act? can(string spell, int x, int y, double spare = 0)
         {
+            if (!known.Contains(spell) || p.mana - spellCost(s, pid, spell) < reserve + spare) return null;
+            // crystal is kept back for the great spells: a tier 3 spell is cast only if 2 crystal would be left for a tier 4 one it knows
+            if (keepCrystal && SPELL_BY_ID[spell].tier == 3 && p.stock["crystal"] - SPELL_BY_ID[spell].crystal < 2) return null;
             var a = new Act { type = "cast", spell = spell, x = x, y = y };
-            return known.Contains(spell) && p.mana - spellCost(s, pid, spell) >= reserve && !Tr(canDo(s, a)) ? a : null;
+            return !Tr(canDo(s, a)) ? a : null;
         }
         var mine = citiesOf(s, pid);
-        foreach (var c in mine) foreach (var e in enemiesNear(s, pid, c.x, c.y, 5))
+        // dread: lift it when it is high or our own share of it is; add to it only while it is low and thralls are not drawn to us
+        if (s.dark.dread >= 40 || p.taint >= 10) { var a = can("hallow", 0, 0); if (a != null) return a; }
+        bool shadow = s.dark.fallen || (s.dark.dread < CAST_DREAD_HIGH && !(s.dark.city != null && mostTainted(s) == pid));
+        foreach (var c in mine)
         {
-            var a = (Tr(e.roams) ? can("banish", e.x, e.y) : null) ?? (e.hp <= 30 || Tr(e.roams) ? can("firebolt", e.x, e.y) : null);
-            if (a != null) return a;
+            var foes = enemiesNear(s, pid, c.x, c.y, 5);
+            foreach (var e in foes)
+            {
+                Act? a = Tr(e.roams) ? can("banish", e.x, e.y) : null;
+                if (a == null && known.Contains("meteor"))
+                {
+                    var hit = meteorHits(s, pid, e.x, e.y);
+                    if (hit.units.Sum((h) => Math.Min(h.damage, h.unit.hp)) >= 55) a = can("meteor", e.x, e.y);
+                }
+                a ??= e.hp <= 30 || Tr(e.roams) ? can("firebolt", e.x, e.y) : null;
+                if (a != null) return a;
+            }
+            if (foes.Count == 0) continue;
+            // thralls at the gates may be turned; a wall of flame goes where the nearest enemy would step next
+            if (shadow && known.Contains("dominion") && dominionThralls(s, c.x, c.y).Count >= 2) { var a = can("dominion", c.x, c.y); if (a != null) return a; }
+            int ci = idx(s, c.x, c.y);
+            if (known.Contains("flamewall") && !neighbors(s, ci).Any((n) => burning(s, n, pid)))
+            {
+                var e = Js.Sorted(foes, (a, b) => { double d = dist(s, a.x, a.y, c.x, c.y) - dist(s, b.x, b.y, c.x, c.y); return d != 0 ? d : a.id - b.id; })[0];
+                var steps = Js.Sorted(neighbors(s, ci).Where((n) => isOpenLand(s.tiles[n]) && !s.units.Any((u) => idx(s, u.x, u.y) == n)),
+                    (a, b) => { double d = dist(s, a % s.w, a / s.w, e.x, e.y) - dist(s, b % s.w, b / s.w, e.x, e.y); return d != 0 ? d : a - b; });
+                if (steps.Count > 0 && dist(s, e.x, e.y, c.x, c.y) >= 2) { var a = can("flamewall", steps[0] % s.w, steps[0] / s.w); if (a != null) return a; }
+            }
+            if (shadow && foes.Count >= 2 && known.Contains("raisethrall"))
+            {
+                foreach (int n in neighbors(s, ci)) { var a = can("raisethrall", n % s.w, n / s.w); if (a != null) return a; }
+            }
         }
-        foreach (var u in s.units) if (u.owner == pid && !isCivilian(u) && u.hp <= 50) { var a = can("mend", u.x, u.y); if (a != null) return a; }
+        foreach (var u in s.units) if (u.owner == pid && !isCivilian(u) && u.bound == null && u.hp <= 50) { var a = can("mend", u.x, u.y); if (a != null) return a; }
+        // a city whose loyalty is draining is given sanctuary
+        if (known.Contains("sanctuary")) foreach (var c in mine) if (!c.capital && c.loyalty < 50 && loyaltyOf(s, m, c).total < 0) { var a = can("sanctuary", c.x, c.y); if (a != null) return a; }
+        // the war: a call to arms as the army closes, and fire, blight and doubt on the city it marches on
+        var target = pickTarget(s, m);
+        if (target != null)
+        {
+            var closing = armyOf(s, pid).Where((u) => dist(s, u.x, u.y, target.x, target.y) <= 4).ToList();
+            int close = closing.Count;
+            if (target.owner != NEUTRAL && atWar(s, pid, target.owner))
+            {
+                if (close >= 3) { var a = can("warcall", 0, 0) ?? can("foresight", 0, 0, 40); if (a != null) return a; }
+                {
+                    var a = (target.hp > 60 && close >= 2 ? can("meteor", target.x, target.y) : null) ?? (target.loyalty < 60 && !target.capital ? can("sway", target.x, target.y) : null)
+                        ?? (shadow ? can("blight", target.x, target.y, 30) : null);
+                    if (a != null) return a;
+                }
+                if (close >= 3 && known.Contains("veil"))
+                {
+                    var lead = closing.Where((u) => (u.veiled ?? 0) < s.turn).OrderBy((u) => u.id).FirstOrDefault();
+                    var v = lead != null ? can("veil", lead.x, lead.y, 30) : null;
+                    if (v != null) return v;
+                }
+                if (close >= 2 && known.Contains("haste"))
+                {
+                    // the soldier furthest back is hurried up to the walls
+                    var last = armyOf(s, pid).Where((u) => { int d = dist(s, u.x, u.y, target.x, target.y); return d >= 3 && d <= 6 && u.moves > 0 && !unitDef(s, u).hero; }).OrderBy((u) => u.id).FirstOrDefault();
+                    var h = last != null ? can("haste", last.x, last.y, 40) : null;
+                    if (h != null) return h;
+                }
+            }
+            else if (target.dark && close >= 3)
+            {
+                var a = can("warcall", 0, 0) ?? (target.hp > 60 ? can("meteor", target.x, target.y) : null);
+                if (a != null) return a;
+            }
+        }
+        // spare mana: spoil an enemy's land, mend our own, bless a harvest, and look about (Scry shows a computer player nothing it can use, so it never casts it)
         if (p.mana >= reserve + 60)
         {
-            var roomy = new List<City>();
-            foreach (var x in mine) if (x.size < housing(s, x).total - 1) roomy.Add(x);
-            Js.Sort(roomy, (a, b) => b.size - a.size);
-            var c = roomy.Count > 0 ? roomy[0] : null;
-            var act = c != null ? can("harvest", c.x, c.y) : null;
-            if (act != null) return act;
+            if (shadow && known.Contains("wither") && s.wars.Any((w) => w.a == pid || w.b == pid)) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 4))
+            {
+                if (!Tr(s.tiles[i].improvement) || s.tiles[i].pillaged) continue;
+                var a = can("wither", i % s.w, i / s.w, 40);
+                if (a != null) return a;
+            }
+            if (known.Contains("regrowth")) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
+            {
+                var t = s.tiles[i];
+                if (!(Tr(t.improvement) && t.pillaged) || tileOwner(s, t) != pid) continue;
+                var a = can("regrowth", i % s.w, i / s.w, 20);
+                if (a != null) return a;
+            }
+            {
+                var roomy = new List<City>();
+                foreach (var x in mine) if (x.size < housing(s, x).total - 1) roomy.Add(x);
+                Js.Sort(roomy, (a, b) => b.size - a.size);
+                var c = roomy.Count > 0 ? roomy[0] : null;
+                var act = c != null ? can("harvest", c.x, c.y) : null;
+                if (act != null) return act;
+            }
+            if (known.Contains("farsight") && p.mana >= reserve + 100) foreach (var c in mine)
+            {
+                // unknown ground on the edge of reach is mapped
+                int best = -1, bn = 5;
+                foreach (int i in within(s, c.x, c.y, SPELL_RANGE))
+                {
+                    if (dist(s, c.x, c.y, i % s.w, i / s.w) != SPELL_RANGE) continue;
+                    int n = 0;
+                    foreach (int k in within(s, i % s.w, i / s.w, 4)) if (p.explored[k] == 0) n++;
+                    if (n > bn) { bn = n; best = i; }
+                }
+                var a = best >= 0 ? can("farsight", best % s.w, best / s.w, 80) : null;
+                if (a != null) return a;
+            }
         }
         m.spelled = true;
         return null;
@@ -1125,6 +1304,11 @@ public static partial class Ai
         {
             string? t = pickResearch(s, m);
             if (Tr(t)) return new Act { type = "research", tech = t };
+        }
+        if (p.study == null)
+        {
+            string? sp = pickStudy(s, m);
+            if (Tr(sp)) { var a = new Act { type = "study", spell = sp }; if (!Tr(canDo(s, a))) return a; }
         }
         foreach (var u in s.units)
         {
