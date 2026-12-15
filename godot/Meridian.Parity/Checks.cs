@@ -1167,7 +1167,7 @@ public static class Checks
             True(war(s => { Recall(s, 0, 1, "gift", 25); Recall(s, 0, 1, "trade", 15); }), "at +40 it still may");
             True(!war(s => { s.pacts.Add(new Pact { a = 0, b = 1, until = s.turn + 10 }); }), "not under a pact");
         });
-        Test("computer: goes to war sooner on a realm it dislikes, and may league against a feared leader without the usual army", () =>
+        Test("computer: goes to war sooner on a realm it dislikes, and may join a war on a feared leader without the usual army", () =>
         {
             bool war(int soldiers, Action<State>? set = null)
             {
@@ -1179,8 +1179,10 @@ public static class Checks
             True(!war(least - 1), "one soldier short, no war");
             True(war(least - 1, s => { Recall(s, 0, 1, "war", -30); }), "one soldier short is enough against a realm disliked");
             True(!war(3), "three soldiers are too few");
-            True(war(3, s => { s.feared.Add(1); }), "but enough to join a league against a feared leader: fear alone makes it disliked");
-            True(!war(3, s => { s.feared.Add(1); Recall(s, 0, 1, "gift", 25); Recall(s, 0, 1, "trade", 5); }), "a feared leader it still thinks well of is left alone");
+            True(war(3, s => { s.feared.Add(1); s.wars.Add(new War { a = 2, b = 1, since = s.turn - 3 }); }), "but enough to join another realm's war on a feared leader: fear alone makes it disliked");
+            True(!war(3, s => { s.feared.Add(1); }), "it does not start that war itself");
+            True(!war(3, s => { s.wars.Add(new War { a = 2, b = 1, since = s.turn - 3 }); }), "nor join a war on a realm no one fears");
+            True(!war(3, s => { s.feared.Add(1); s.wars.Add(new War { a = 2, b = 1, since = s.turn - 3 }); Recall(s, 0, 1, "gift", 25); Recall(s, 0, 1, "trade", 5); }), "a feared leader it still thinks well of is left alone");
         });
         Test("computer: sends gold to a stronger neighbour it is not friends with, and offers a pact where one can be had", () =>
         {

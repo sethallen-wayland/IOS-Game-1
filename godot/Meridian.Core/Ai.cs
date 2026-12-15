@@ -1130,9 +1130,12 @@ public static partial class Ai
         var known = new HashSet<string>(p.spells);
         if (known.Count == 0) { m.spelled = true; return null; }
         double reserve = p.race == "darkelves" ? 40 : 0;
+        bool keepCrystal = p.spells.Any((id) => SPELL_BY_ID[id].tier == 4);
         Act? can(string spell, int x, int y, double spare = 0)
         {
             if (!known.Contains(spell) || p.mana - spellCost(s, pid, spell) < reserve + spare) return null;
+            // crystal is kept back for the great spells: a tier 3 spell is cast only if 2 crystal would be left for a tier 4 one it knows
+            if (keepCrystal && SPELL_BY_ID[spell].tier == 3 && p.stock["crystal"] - SPELL_BY_ID[spell].crystal < 2) return null;
             var a = new Act { type = "cast", spell = spell, x = x, y = y };
             return !Tr(canDo(s, a)) ? a : null;
         }
