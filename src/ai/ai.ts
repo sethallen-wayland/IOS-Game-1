@@ -3,10 +3,11 @@ import {
   hasTech, housing, idx, income, isCivilian, isOpenLand, isRestless, isWater, itemBlock, jobBlock, MAP_SIZES, neighbors, NEUTRAL, occupancy,
   pillageBlock, previewAttack, previewCityAttack, previewStrike, promoChoices, promoOwed, QUARTER_LIST, quarterLimit, quarterSpots, reachable,
   RESOURCE_IMPROVEMENT, RESOURCE_KIND, resourceVisible, ruleOf, rushCost, strikeBlock, techCost, TECHS, tileOwner, tileYield, unitDef, unitDefFor,
-  unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, castsAllowed, knownSpells, spellCost, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
+  unitRange, upgradeBlock, upgradeCost, upkeep, within, claimBlock, tilePrice, castBlock, castsAllowed, knownSpells, spellCost, buildingDefFor, activeQuarter, hasFreshWater, luxuries, waitBlock,
   EARLY_VICTORIES, GREAT_WORK, nearVictory, victoryProgress,
   capitalOf, cityRestless, distanceLoss, garrisonAdjacency, GOVERNMENTS, GOVERNMENT_COOLDOWN, inTurmoil, LOYAL_REACH, loyaltyCache, loyaltyLines, POLICY_PAIRS, SUPPLY_EVERY, stockDraw, aiDealsIn,
-  type Loyalty, type LoyaltyCache, type Strategic,
+  type Loyalty, type LoyaltyCache, type Strategic, type SpellDef,
+  AFFINITY, burning, dominionThralls, meteorHits, mostTainted, openStudies, opinion, opinionLines, pactUntil, PACT_AT, SPELL_BY_ID, studyCost, MEMORY_LABEL, OPINION_GIFT_CAP, TRADE_OPINION, thrallTide,
   adoptBlock, armyStrength, atWar, cityStates, declareBlock, giftBlock, governBlock, GOVERNMENT_AGE, hostile, peaceBlock, policiesLeft, routeFrom,
   routesOf, routeCapacity, GOOD_VALUE, raceCanTrain, stockIncome, STRATEGICS, TRADE_LOT, tradeQuote, UNITS, routeTargets, routeYield, standing, warOf, WONDERS, giftCost,
   type Action, type BuilderJob, type City, type Focus, type Occupancy, type QuarterType, type QueueItem, type SpellId, type State, type TechId, type Unit, type UnitType,
@@ -27,6 +28,8 @@ interface Memo {
   guard: number;
   bought?: boolean;
   spelled?: boolean;
+  gifted?: boolean;
+  ops?: Map<number, number>;
   realmed?: boolean;
   supply?: { inc: Record<Strategic, number>; draw: Record<Strategic, number> };
   loyal?: Map<number, Loyalty>;
@@ -129,6 +132,27 @@ function pickResearch(s: State, m: Memo): TechId | undefined {
     return { v: w / Math.pow(techCost(id), 0.75), x: id };
   });
   return choose(s, m, list);
+}
+
+// ---------- study ----------
+/** The school the race leans to first, as far as it is open; then the cheapest open spell, leaning to what the moment calls for. */
+function pickStudy(s: State, m: Memo): SpellId | undefined {
+  const pid = s.current, p = s.players[pid];
+  const open = openStudies(s, pid);
+  if (!open.length) return undefined;
+  const own = open.find((d) => d.school === AFFINITY[p.race]);
+  if (own) return own.id;
+  const warring = s.wars.some((w) => w.a === pid || w.b === pid);
+  const lean = (d: SpellDef) => (d.school === 'life' && (s.dark.dread >= 50 || p.taint >= 10) ? 15 : 0) + (d.school === 'flame' && warring ? 10 : 0)
+    + (d.school === 'shadow' && (s.dark.dread >= 60 || mostTainted(s) === pid) ? -40 : 0);
+  return choose(s, m, open.map((d) => ({ v: lean(d) - studyCost(s, pid, d.id), x: d.id })));
+}
+/** What this player thinks of another, worked out once a turn. */
+function regard(s: State, m: Memo, of: number): number {
+  m.ops ??= new Map();
+  let v = m.ops.get(of);
+  if (v === undefined) { v = opinion(s, s.current, of); m.ops.set(of, v); }
+  return v;
 }
 
 // ---------- cities ----------
@@ -272,7 +296,9 @@ function chooseBuild(s: State, m: Memo, c: City): QueueItem | undefined {
     }
   }
   // 6. the army
-  const want = Math.round(2 + mine.length * 1.4 + a * 1.5 + (p.difficulty === 'hard' ? 2 : p.difficulty === 'easy' ? -1 : 0));
+  // dread near its height, or the Citadel standing, calls for one soldier more
+  const dark = !s.dark.fallen && (s.dark.city !== undefined || s.dark.dread >= 40) ? 1 : 0;
+  const want = Math.round(2 + mine.length * 1.4 + a * 1.5 + (p.difficulty === 'hard' ? 2 : p.difficulty === 'easy' ? -1 : 0)) + dark;
   if (soldiers < want && inc.gold >= 1) {
     const cls = (k: string) => army.filter((u) => unitDef(s, u).cls === k).length;
     const n = Math.max(1, army.length);
@@ -502,6 +528,9 @@ function pickTarget(s: State, m: Memo): City | null {
     const pr = victoryProgress(s, o.id);
     if (EARLY_VICTORIES.some((k) => nearVictory(k, pr[k]))) threat.add(o.id);
   }
+  // a feared leader this player dislikes: a war on it may be joined without the usual army check
+  const leagued = (o: number) => o !== NEUTRAL && s.feared.includes(o) && regard(s, m, o) < 0;
+  const tainted = mostTainted(s) === pid;
   let bv = 0;
   for (const c of s.cities) {
     if (c.owner === pid || !p.explored[idx(s, c.x, c.y)]) continue;
@@ -509,8 +538,12 @@ function pickTarget(s: State, m: Memo): City | null {
       const o = s.players[c.owner];
       if (p.difficulty === 'easy' && !o.ai && c.capital && a < 2) continue;
       if (a < 1) continue;
-      // one war at a time: a rival at peace is a target only when no war is on and none is barred
-      if (!atWar(s, pid, c.owner) && ((busy && !threat.has(c.owner)) || declareBlock(s, pid, c.owner))) continue;
+      if (!atWar(s, pid, c.owner)) {
+        // a pact is kept, and no war is started on a realm well thought of, unless it is about to win
+        if (!threat.has(c.owner) && (pactUntil(s, pid, c.owner) || regard(s, m, c.owner) > 40)) continue;
+        // one war at a time: a rival at peace is a target only when no war is on and none is barred; a feared leader may be leagued against all the same
+        if ((busy && !threat.has(c.owner) && !leagued(c.owner)) || declareBlock(s, pid, c.owner)) continue;
+      }
     } else if (c.state && standing(s, c, pid) !== 'none') continue;
     const f = field(s, m, idx(s, c.x, c.y), walk);
     let near = Infinity;
@@ -521,12 +554,15 @@ function pickTarget(s: State, m: Memo): City | null {
     }
     if (near === Infinity) continue;
     const walls = c.buildings.includes('walls');
-    const need = (c.state ? 5 + a : c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0);
-    if (fighters < need) continue;
+    const disliked = c.owner !== NEUTRAL && regard(s, m, c.owner) < TRADE_OPINION;
+    // war comes sooner on a realm disliked
+    const need = (c.state ? 5 + a : c.owner === NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty === 'hard' ? 1 : 0) - (disliked && !atWar(s, pid, c.owner) ? 1 : 0);
+    if (fighters < need && !(leagued(c.owner) && fighters >= 2)) continue;
     // a restless city is a weak one; a city far from our capital will be hard to hold
     const hold = c.dark || !cap ? 1 : 1 - 0.1 * Math.min(3, distanceLoss(dist(s, cap.x, cap.y, c.x, c.y)));
-    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 : c.state ? 0.5 : 1) * (threat.has(c.owner) ? 2 : 1)
-      * (cityRestless(c) ? 1.3 : 1) * hold;
+    // the Citadel is worth more while thralls pour from it, and most to the realm they are drawn to
+    const v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 * (thrallTide(s) ? 1.3 : 1) * (tainted ? 1.2 : 1) : c.state ? 0.5 : 1) * (threat.has(c.owner) ? 2 : 1)
+      * (cityRestless(c) ? 1.3 : 1) * hold * (disliked ? 1.1 : 1);
     if (v > bv) { bv = v; m.target = c; }
   }
   return m.target;
@@ -776,7 +812,9 @@ function realmPhase(s: State, m: Memo): Action | null {
     const len = s.turn - w.since;
     const losing = armyStrength(s, pid) < 0.7 * armyStrength(s, o);
     const stalled = len >= 15 && (!target || target.owner !== o);
-    if ((len >= 8 && losing) || stalled || len >= 30) return { type: 'peace', player: o };
+    // a war on a realm this one thinks well of is ended sooner
+    const fond = len >= 8 && regard(s, m, o) > 20 && (!target || target.owner !== o);
+    if ((len >= 8 && losing) || stalled || fond || len >= 30) return { type: 'peace', player: o };
   }
   const inc = income(s, pid);
   // trade routes: the richest destination for each city that has none
@@ -800,20 +838,22 @@ function realmPhase(s: State, m: Memo): Action | null {
     for (const r of STRATEGICS) {
       if (!aiDealsIn(r)) continue;
       const lot = { kind: r, n: TRADE_LOT };
-      const wanted = (Object.keys(UNITS) as UnitType[]).some((t) => { const d = unitDefFor(p.race, t); return (d.needs?.[r] ?? 0) > 0 && (!d.tech || p.techs.includes(d.tech)) && raceCanTrain(p.race, t); });
+      // crystal is wanted by a realm that knows, or is studying, a spell that draws on it
+      const wanted = r === 'crystal' ? [...p.spells, ...(p.study ? [p.study] : [])].some((id) => SPELL_BY_ID[id].crystal > 0)
+        : (Object.keys(UNITS) as UnitType[]).some((t) => { const d = unitDefFor(p.race, t); return (d.needs?.[r] ?? 0) > 0 && (!d.tech || p.techs.includes(d.tech)) && raceCanTrain(p.race, t); });
       // buy what the army lacks, and above all what it has run out of
       if ((wanted && p.stock[r] < TRADE_LOT && si[r] === 0) || p.short.includes(r)) {
         for (const o of others) {
-          if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT) continue;
+          if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT || regard(s, m, o.id) < TRADE_OPINION) continue;
           const price = o.ai ? tradeQuote(s, pid, o.id, 'buy', r)! : Math.round(GOOD_VALUE[r] * TRADE_LOT * 1.25);
           if (price > p.gold - 60) continue;
           const a: Action = { type: 'trade', player: o.id, give: { kind: 'gold', n: price }, get: lot };
           if (!canDo(s, a)) return a;
         }
       }
-      if (p.stock[r] >= 15 && si[r] > 0) {
+      if (p.stock[r] >= 15 && si[r] > 0 && !(r === 'crystal' && wanted && p.stock[r] < 18)) {
         for (const o of others) {
-          if (!rested(o.id) || o.stock[r] >= 2 * TRADE_LOT) continue;
+          if (!rested(o.id) || o.stock[r] >= 2 * TRADE_LOT || regard(s, m, o.id) < TRADE_OPINION) continue;
           const price = o.ai ? tradeQuote(s, pid, o.id, 'sell', r)! : GOOD_VALUE[r] * TRADE_LOT;
           if (price < GOOD_VALUE[r] * TRADE_LOT * 0.75) continue;
           const a: Action = { type: 'trade', player: o.id, give: lot, get: { kind: 'gold', n: price } };
@@ -832,6 +872,36 @@ function realmPhase(s: State, m: Memo): Action | null {
     }
     if (best) return { type: 'gift', city: best.id };
   }
+  // goodwill: gold to a stronger neighbour who is no friend, or to a realm a little short of a pact; and a pact where one can be had
+  {
+    const mineArmy = armyStrength(s, pid);
+    const warring = s.wars.some((w) => w.a === pid || w.b === pid);
+    const peers = s.players.filter((o) => o.id !== pid && o.alive && !atWar(s, pid, o.id) && !canDo(s, { type: 'giftGold', player: o.id, gold: 10 }));
+    for (const o of peers) {
+      if (pactUntil(s, pid, o.id) || (target && target.owner === o.id) || regard(s, m, o.id) < 0) continue;
+      // a pact serves when they are no weaker than us, or when we are busy elsewhere; never with a leader we fear
+      if (s.feared.includes(o.id) || !(warring || armyStrength(s, o.id) >= 0.8 * mineArmy)) continue;
+      const a: Action = { type: 'pact', player: o.id };
+      if (!canDo(s, a)) return a;
+    }
+    if (!m.gifted && inc.gold >= 3 && p.gold >= 300) {
+      let best = -1, bv = 0;
+      for (const o of peers) {
+        if (pactUntil(s, pid, o.id) || (target && target.owner === o.id) || s.feared.includes(o.id)) continue;
+        const their = opinion(s, o.id, pid);
+        if (their >= PACT_AT) continue;
+        const given = opinionLines(s, o.id, pid).find((l) => l[0] === MEMORY_LABEL.gift)?.[1] ?? 0;
+        if (given >= OPINION_GIFT_CAP) continue;
+        const theirArmy = armyStrength(s, o.id);
+        const strong = theirArmy > 1.2 * mineArmy;
+        if (their < -30 || (!strong && their < PACT_AT - 10)) continue;
+        const v = theirArmy / Math.max(1, mineArmy) + (their >= PACT_AT - 10 ? 1 : 0);
+        if (v > bv) { bv = v; best = o.id; }
+      }
+      m.gifted = true;
+      if (best >= 0) return { type: 'giftGold', player: best, gold: 100 };
+    }
+  }
   m.realmed = true;
   return null;
 }
@@ -841,17 +911,70 @@ function spellPhase(s: State, m: Memo): Action | null {
   const known = new Set(knownSpells(s, pid).map((d) => d.id));
   if (!known.size) { m.spelled = true; return null; }
   const reserve = p.race === 'darkelves' ? 40 : 0;
-  const can = (spell: SpellId, x: number, y: number): Action | null => {
+  const can = (spell: SpellId, x: number, y: number, spare = 0): Action | null => {
     const a: Action = { type: 'cast', spell, x, y };
-    return known.has(spell) && p.mana - spellCost(s, pid, spell) >= reserve && !canDo(s, a) ? a : null;
+    return known.has(spell) && p.mana - spellCost(s, pid, spell) >= reserve + spare && !canDo(s, a) ? a : null;
   };
+  const xy = (i: number): [number, number] => [i % s.w, Math.floor(i / s.w)];
   const mine = s.cities.filter((c) => c.owner === pid);
-  for (const c of mine) for (const e of enemiesNear(s, pid, c.x, c.y, 5)) {
-    const a = (e.roams ? can('banish', e.x, e.y) : null) ?? (e.hp <= 30 || e.roams ? can('firebolt', e.x, e.y) : null);
-    if (a) return a;
+  // dread: lift it when it is high or our own share of it is; add to it only while it is low and thralls are not drawn to us
+  if (s.dark.dread >= 40 || p.taint >= 10) { const a = can('hallow', 0, 0); if (a) return a; }
+  const shadow = s.dark.dread < 70 && !(s.dark.city !== undefined && mostTainted(s) === pid);
+  for (const c of mine) {
+    const foes = enemiesNear(s, pid, c.x, c.y, 5);
+    for (const e of foes) {
+      const hit = known.has('meteor') ? meteorHits(s, pid, e.x, e.y) : null;
+      const a = (e.roams ? can('banish', e.x, e.y) : null)
+        ?? (hit && hit.units.reduce((n, h) => n + Math.min(h[1], h[0].hp), 0) >= 55 ? can('meteor', e.x, e.y) : null)
+        ?? (e.hp <= 30 || e.roams ? can('firebolt', e.x, e.y) : null);
+      if (a) return a;
+    }
+    if (!foes.length) continue;
+    // thralls at the gates may be turned; a wall of flame goes where the nearest enemy would step next
+    if (shadow && known.has('dominion') && dominionThralls(s, c.x, c.y).length >= 2) { const a = can('dominion', c.x, c.y); if (a) return a; }
+    const ci = idx(s, c.x, c.y);
+    if (known.has('flamewall') && !neighbors(s, ci).some((n) => burning(s, n, pid))) {
+      const e = foes.slice().sort((a, b) => dist(s, a.x, a.y, c.x, c.y) - dist(s, b.x, b.y, c.x, c.y) || a.id - b.id)[0];
+      const step = neighbors(s, ci).filter((n) => isOpenLand(s.tiles[n]) && !s.units.some((u) => idx(s, u.x, u.y) === n))
+        .sort((a, b) => dist(s, ...xy(a), e.x, e.y) - dist(s, ...xy(b), e.x, e.y) || a - b)[0];
+      if (step !== undefined && dist(s, e.x, e.y, c.x, c.y) >= 2) { const a = can('flamewall', ...xy(step)); if (a) return a; }
+    }
+    if (shadow && foes.length >= 2 && known.has('raisethrall')) {
+      const spot = neighbors(s, ci).find((n) => !castBlock(s, pid, 'raisethrall', ...xy(n)));
+      if (spot !== undefined) { const a = can('raisethrall', ...xy(spot)); if (a) return a; }
+    }
   }
   for (const u of s.units) if (u.owner === pid && !isCivilian(u) && u.hp <= 50) { const a = can('mend', u.x, u.y); if (a) return a; }
+  // a city whose loyalty is draining is given sanctuary
+  if (known.has('sanctuary')) for (const c of mine) if (!c.capital && c.loyalty < 50 && loyaltyOf(s, m, c).total < 0) { const a = can('sanctuary', c.x, c.y); if (a) return a; }
+  // the war: a call to arms as the army closes, and fire, blight and doubt on the city it marches on
+  const target = pickTarget(s, m);
+  if (target && target.owner !== NEUTRAL && atWar(s, pid, target.owner)) {
+    const close = armyOf(s, pid).filter((u) => dist(s, u.x, u.y, target.x, target.y) <= 4).length;
+    if (close >= 3) { const a = can('warcall', 0, 0) ?? can('foresight', 0, 0, 40); if (a) return a; }
+    const a = (target.hp > 60 && close >= 2 ? can('meteor', target.x, target.y) : null) ?? (target.loyalty < 60 && !target.capital ? can('sway', target.x, target.y) : null)
+      ?? (shadow ? can('blight', target.x, target.y, 30) : null);
+    if (a) return a;
+    if (close >= 3 && known.has('veil')) {
+      const lead = armyOf(s, pid).filter((u) => dist(s, u.x, u.y, target.x, target.y) <= 4 && (u.veiled ?? 0) < s.turn).sort((x, y) => x.id - y.id)[0];
+      const v = lead ? can('veil', lead.x, lead.y, 30) : null;
+      if (v) return v;
+    }
+  }
+  if (target?.dark && known.has('warcall') && armyOf(s, pid).filter((u) => dist(s, u.x, u.y, target.x, target.y) <= 4).length >= 3) { const a = can('warcall', 0, 0); if (a) return a; }
+  // spare mana: spoil an enemy's land, mend our own, bless a harvest
   if (p.mana >= reserve + 60) {
+    if (shadow && known.has('wither') && s.wars.some((w) => w.a === pid || w.b === pid)) for (const c of mine) for (const i of within(s, c.x, c.y, 4)) {
+      if (!s.tiles[i].improvement || s.tiles[i].pillaged) continue;
+      const a = can('wither', ...xy(i), 40);
+      if (a) return a;
+    }
+    if (known.has('regrowth')) for (const c of mine) for (const i of within(s, c.x, c.y, 3)) {
+      const t = s.tiles[i];
+      if (!(t.improvement && t.pillaged) || tileOwner(s, t) !== pid) continue;
+      const a = can('regrowth', ...xy(i), 20);
+      if (a) return a;
+    }
     const c = mine.filter((x) => x.size < housing(s, x).total - 1).sort((a, b) => b.size - a.size)[0];
     const a = c ? can('harvest', c.x, c.y) : null;
     if (a) return a;
@@ -901,6 +1024,10 @@ export function aiNextAction(s: State): Action {
   if (!p.research) {
     const t = pickResearch(s, m);
     if (t) return { type: 'research', tech: t };
+  }
+  if (!p.study) {
+    const sp = pickStudy(s, m);
+    if (sp && !canDo(s, { type: 'study', spell: sp })) return { type: 'study', spell: sp };
   }
   for (const u of s.units) {
     if (u.owner !== pid || !promoOwed(u)) continue;

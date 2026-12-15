@@ -164,6 +164,17 @@ public static class Ui
     public static Label Stats(string text, Color? color = null) => Text(text, 13.5, color);
     /// .note: small, quiet, italic on the page (the system fonts here have no italic, so colour alone sets it apart).
     public static Label Note(string text) => Text(text, 13, Ink2);
+    /// Strikes a line of text through (the page's `text-decoration: line-through`): the first line of the label, as wide as its words.
+    public static Label Strike(Label l)
+    {
+        l.Draw += () =>
+        {
+            var font = l.GetThemeFont("font"); int size = l.GetThemeFontSize("font_size");
+            float w = Math.Min(l.Size.X, font.GetStringSize(l.Text, HorizontalAlignment.Left, -1, size).X), y = Mathf.Round(font.GetAscent(size) * 0.62f) + 0.5f;
+            l.DrawLine(new Vector2(0, y), new Vector2(w, y), l.GetThemeColor("font_color"), Math.Max(1, Px(1.3)));
+        };
+        return l;
+    }
     /// h4: a small spaced heading in brass.
     public static Control H4(string text, int top = 14, string? icon = null)
     {

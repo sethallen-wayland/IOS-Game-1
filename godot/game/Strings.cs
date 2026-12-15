@@ -159,6 +159,14 @@ public static class T
         public static string charges(double n) => $"{N(n)} charge{S(n)} left";
         public const string embarked = "Embarked";
         public static string fortified(double n) => $"Fortified +{N(n)}";
+        public static string illSupplied(IEnumerable<string> names) => $"Ill-supplied: no {string.Join(" or ", names)} left. A quarter weaker, and it does not heal.";
+        public static string stockPer(double inc, double draw) => draw != 0 ? $"+{N(inc)} −{N(draw)}" : $"+{N(inc)}";
+        public static string stockTip(string name, double inc, double users, double? turns) =>
+            $"{name}: +{N(inc)} a turn comes in. {(users != 0 ? $"{N(users)} unit{S(users)} or work{S(users)} draw 1 each every 5 turns." : "Nothing draws on it.")}{(turns == null ? "" : $" Runs dry in {N(turns.Value)} turn{S(turns.Value)}.")}";
+        public const string stockShort = " None is left: what needs it is ill-supplied.";
+        public const string restlessTag = "Restless";
+        /// The top bar's mark while the government is changing hands (the tooltip is realm.turmoilNow).
+        public static string turmoilLeft(double n) => $"Turmoil · {N(n)} turn{S(n)}";
         public const string thralls = "Thralls", raiders = "Raiders", shadow = "The Shadow";
         public static string carries(IEnumerable<string> items) => $"Carries {string.Join(", ", items)}";
         public const string noItems = "Carries no artifacts yet: heroes find them in ruins, lairs and the Citadel";
@@ -223,7 +231,15 @@ public static class T
             public static string youHave(double have, double need) => $"You {N(have)}/{N(need)}";
             public static string rivalHas(string name, double have, double need) => $"{name} {N(have)}/{N(need)}";
             public const string government = "Government", noGovernment = "None yet", governLater = "Governments come with the age of Kingdoms.", current = "Current";
-            public const string policies = "Policies";
+            public static string cost(string text) => $"Cost: {text}";
+            public static string turmoilWarn(double n) => $"Changing your government brings {N(n)} turns of turmoil: no culture or lore, −2 contentment and −2 loyalty a turn in every city.";
+            public const string turmoilConfirm = "Tap again: turmoil follows";
+            public static string turmoilNow(double until) => $"In turmoil through turn {N(until)}: no culture or lore, −2 contentment and −2 loyalty a turn in every city.";
+            public const string pairs = "Policies come in opposed pairs. Adopting one closes the other for the rest of the match.";
+            public static string closedBy(string name) => $"Closed by {name}";
+            public static string closes(string name) => $"Closes {name}";
+            public const string versus = "or";
+            public const string policies = "Policies", stockpiles = "Stockpiles";
             public static string culture(double have, double cost, double per) => $"Culture {N(have)}/{N(cost)} · {signed(per)} a turn";
             public const string allPolicies = "Every policy is adopted.";
             public const string adopted = "Adopted", ready = "Ready to adopt";
@@ -237,6 +253,9 @@ public static class T
                 public static string sell(double n, string name, double gold) => $"Sell {N(n)} {name.ToLowerInvariant()} · {N(gold)} gold";
                 public static string offer(string give, string get) => $"They offer {give} for {get}.";
                 public const string accept = "Accept trade";
+                public const string you = "You", they = "They";
+                public static string stocks(string who, IEnumerable<string> parts) => $"{who}: {string.Join(" · ", parts)}";
+                public static string stock(string name, double have, double inc, double draw) => $"{name.ToLowerInvariant()} {N(have)} (+{N(inc)}{(draw != 0 ? $", −{N(draw)}" : "")} a turn)";
             }
             public const string rivals = "Rivals";
             public static string unmet(double n) => $"{N(n)} realm{S(n)} not yet met.";
@@ -304,6 +323,9 @@ public static class T
             public static string queue(string c) => $"{c} needs a build order";
             public static string promo(string u) => $"{u} has earned a promotion";
             public static string unrest(string c) => $"{c} is in unrest";
+            public static string restless(string c, double n) => $"{c} is restless (loyalty {N(n)})";
+            public static string leaving(string c, double n) => $"{c} is about to break away (loyalty {N(n)})";
+            public static string @short(string res, double n) => $"No {res.ToLowerInvariant()} left: {N(n)} unit{(n == 1 ? " is" : "s are")} ill-supplied";
             public static string attacked(string c) => $"{c} was attacked";
             public static string strike(string c) => $"{c} can strike an enemy";
             public const string policy = "A new policy can be adopted", government = "Choose a government";
@@ -344,6 +366,9 @@ public static class T
             public static string housing(double size, double cap) => $"Housing {N(size)}/{N(cap)}";
             public static string content(double need, double have) => $"Contentment {N(have)}/{N(need)}";
             public const string contentOk = "Content", orcs = "Orcs ignore contentment";
+            public static string loyalty(double n, double per) => $"Loyalty {N(n)}/100 · {signed(per)} a turn";
+            public const string loyaltySteady = "nothing moves it";
+            public const string restless = "Restless: a quarter of every yield is lost", leaving = "About to break away", breaksAt = "At 0 the city breaks away", capitalStays = "A capital never breaks away";
             public const string unrest = "Unrest: nothing grows or is built";
             public static string percent(double n) => $"{signed(n)}% to all yields";
             public static string culture(double have, double need, double turns) => $"Culture {N(have)}/{N(need)} · next tile in {N(turns)}";
@@ -359,7 +384,13 @@ public static class T
             public const string units = "Units", wonders = "Wonders", route = "Trade route";
             public static string routeTo(string name) => $"Trading with {name}";
             public const string noRoutes = "No city in reach, or no free route.", buildings = "Buildings", quarters = "Quarters", repairs = "Repairs", place = "Choose a tile";
-            public static string placing(string name) => $"Choose a tile for the {name}. Numbers show its bonus.";
+            public static string placing(string name) => $"Choose a tile for the {name}. Numbers show what it would give there.";
+            public static readonly Dictionary<string, string> placingKey = new()
+            {
+                ["food"] = "food", ["production"] = "production", ["gold"] = "gold", ["lore"] = "lore", ["culture"] = "culture", ["mana"] = "mana", ["strength"] = "city strength",
+            };
+            /// The best and the least a quarter would give on the tiles open to it (the map shows each tile's own number).
+            public static string placingRange(double lo, double hi, string what) => lo == hi ? $"+{N(hi)} {what} on every open tile" : $"+{N(lo)} to +{N(hi)} {what}, by tile";
             public const string noSpots = "No free tile for this quarter";
             public const string queueFull = "The queue is full", settlerNote = "Founds a city; costs 1 population", builderNote = "Improves tiles: 3 charges";
             public static string unitLine(string cls, double str, double ranged, double move) => $"{cls} · strength {N(str)}{(ranged != 0 ? $", ranged {N(ranged)}" : "")} · move {N(move)}";

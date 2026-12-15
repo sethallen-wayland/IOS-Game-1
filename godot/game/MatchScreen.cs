@@ -68,6 +68,10 @@ public partial class MatchScreen : Control
     Dictionary<int, double>? moves;
     HashSet<int> unitTargets = new(), cityTargets = new();
     Dictionary<int, double>? spots;
+    /// What the numbers on the placement spots count: a yield, or "strength" (a Garrison). Null for spell targets.
+    string? spotsKind;
+    /// The government whose button has been pressed once, where the change brings turmoil (the realm panel asks twice).
+    string? armedGov;
     HashSet<int>? worked;
     bool busy, skipAI, alive = true;
     readonly HashSet<int> skipped = new();
@@ -436,6 +440,8 @@ public partial class MatchScreen : Control
             void show() { closeOverlay(); centre(c.x, c.y); select(Sel.City(c.id)); }
             if (c.queue.Count == 0) list.Add(new Note { text = T.match.note.queue(c.name), go = open, blocking = true, need = T.match.need.queue });
             if (cityYields(s, c).unrest) list.Add(new Note { text = T.match.note.unrest(c.name), go = open });
+            if (!c.capital && c.loyalty < LOYALTY_BRINK) list.Add(new Note { text = T.match.note.leaving(c.name, Math.Floor(c.loyalty)), go = open });
+            else if (cityRestless(c)) list.Add(new Note { text = T.match.note.restless(c.name, Math.Floor(c.loyalty)), go = open });
             if (canStrike(c) && s.units.Any((u) => !Y(strikeBlock(s, c, u)))) list.Add(new Note { text = T.match.note.strike(c.name), go = show, blocking = true, need = T.match.need.strike });
             if (c.hitTurn >= s.turn - 1 && c.hitTurn >= 0 && s.units.Any((e) => hostile(s, e.owner, ME) && !isCivilian(e) && dist(s, c.x, c.y, e.x, e.y) <= 3))
                 list.Add(new Note { text = T.match.note.attacked(c.name), go = show });
@@ -443,7 +449,8 @@ public partial class MatchScreen : Control
         foreach (var u in s.units)
             if (u.owner == ME && promoChoices(s, u).Count > 0)
                 list.Add(new Note { text = T.match.note.promo(unitDef(s, u).name), go = () => { closeOverlay(); centre(u.x, u.y); select(Sel.Unit(u.id)); }, blocking = true, need = T.match.need.promo });
-        if (p.policies.Count < POLICIES.Count && p.culture >= policyCost(p.policies.Count)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(), blocking = true, need = T.match.need.policy });
+        foreach (string k in p.@short) { int n = s.units.Count((u) => u.owner == ME && unitShort(s, u).Contains(k)); if (n > 0) list.Add(new Note { text = T.match.note.@short(RESOURCE_NAME[k], n), go = () => openRealm() }); }
+        if (policiesLeft(s, ME).Count > 0 && p.culture >= policyCost(p.policies.Count)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(), blocking = true, need = T.match.need.policy });
         if (!Y(p.government) && age(s) >= GOVERNMENT_AGE) list.Add(new Note { text = T.match.note.government, go = () => openRealm(), blocking = true, need = T.match.need.government });
         {
             var inc = income(s, ME);
@@ -658,7 +665,7 @@ public partial class MatchScreen : Control
     {
         Map.Refresh();
         var hid = hidden;
-        moves = null; unitTargets = new HashSet<int>(); cityTargets = new HashSet<int>(); spots = null; worked = null;
+        moves = null; unitTargets = new HashSet<int>(); cityTargets = new HashSet<int>(); spots = null; spotsKind = null; worked = null;
         if (sel?.kind == "unit")
         {
             var u = unitById(s, sel.id);
@@ -683,7 +690,7 @@ public partial class MatchScreen : Control
         if (placing != null)
         {
             var c = cityById(s, placing.Value.city);
-            if (c != null) { spots = new Dictionary<int, double>(); foreach (int i in quarterSpots(s, c, placing.Value.type)) spots[i] = adjacency(s, c, placing.Value.type, i); }
+            if (c != null) { spots = new Dictionary<int, double>(); foreach (int i in quarterSpots(s, c, placing.Value.type)) { var qp = quarterPreview(s, c, placing.Value.type, i); spots[i] = qp.n; spotsKind = qp.key; } }
         }
         if (casting != null && placing == null)
         {
@@ -694,7 +701,7 @@ public partial class MatchScreen : Control
         if (pendingUnit != null && !unitTargets.Contains(pendingUnit.Value)) clearPending();
         if (pendingCity != null && !cityTargets.Contains(pendingCity.Value)) clearPending();
         var v = Map.View;
-        v.selected = selTile(); v.moves = moves; v.unitTargets = unitTargets; v.cityTargets = cityTargets; v.spots = spots; v.worked = worked;
+        v.selected = selTile(); v.moves = moves; v.unitTargets = unitTargets; v.cityTargets = cityTargets; v.spots = spots; v.spotsKind = spotsKind; v.worked = worked;
         v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
         Map.Repaint();
         refreshBars();
@@ -712,6 +719,17 @@ public partial class MatchScreen : Control
         line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         return Ui.Tipped(line, per != null ? T.match.tip.stat(label, value, per.Value) : T.match.tip.statFame(label, value));
     }
+    /// A stock of the top bar: how much is held, then what comes in and what is drawn each turn; red when it is running down or out.
+    Control stockStat(string k, Player p, double inc, double draw)
+    {
+        double have = p.stock.Get(k, 0), left = stockTurnsLeft(have, inc, draw);
+        bool empty = p.@short.Contains(k), down = inc * SUPPLY_EVERY < draw;
+        var line = Ui.Row(5, new IconView(k, 17, empty ? Ui.Warn : Ui.Ink2, true), Ui.Text(N(have), 15.5, empty ? Ui.Warn : Ui.Ink, 700, false, false));
+        var pt = Ui.Text(T.match.stockPer(inc, draw / SUPPLY_EVERY), 12, down ? Ui.Warn : Ui.Good, 600, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        line.AddChild(pt);
+        line.Name = $"stat-{k}"; line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        return Ui.Tipped(line, T.match.stockTip(RESOURCE_NAME[k], inc, draw, double.IsFinite(left) ? Math.Ceiling(left) : null) + (empty ? T.match.stockShort : ""));
+    }
     void refreshBars()
     {
         var p = s.players[ME];
@@ -719,9 +737,18 @@ public partial class MatchScreen : Control
         elTurn.Text = T.match.turn(AGES[age(s)], s.turn);
         var kids = new List<Control?> { stat("gold", T.match.gold, p.gold, inc.gold), stat("lore", T.match.lore, p.lore, inc.lore) };
         if (p.mana != 0 || inc.mana != 0 || p.race == "darkelves") kids.Add(stat("mana", T.match.mana, p.mana, inc.mana));
-        var si = stockIncome(s, ME);
-        foreach (string k in STRATEGICS) if (p.stock.Get(k, 0) != 0 || si.Get(k, 0) != 0) kids.Add(stat(k, RESOURCE_NAME[k], p.stock.Get(k, 0), si.Get(k, 0)));
+        // stocks: what is held, what comes in each turn, and what is drawn each turn
+        var si = stockIncome(s, ME); var sd = stockDraw(s, ME);
+        foreach (string k in STRATEGICS) if (p.stock.Get(k, 0) != 0 || si.Get(k, 0) != 0 || sd.Get(k, 0) != 0) kids.Add(stockStat(k, p, si.Get(k, 0), sd.Get(k, 0)));
         kids.Add(stat("fame", T.match.fame, fame(s, ME)));
+        if (inTurmoil(s, ME))
+        {
+            // the government is changing hands: how long it lasts, and in the tooltip what it costs meanwhile
+            var pill = new PanelContainer { Name = "turmoil", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            pill.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Warn, 0.16f), Ui.Warn, 12, 1, 8, 2));
+            pill.AddChild(Ui.Row(5, new IconView("turmoil", 14, Ui.Warn, true), Ui.Text(T.match.turmoilLeft(p.turmoilUntil!.Value - s.turn + 1), 12.5, Ui.Warn, 700, false, false)));
+            kids.Add(Ui.Tipped(pill, T.match.realm.turmoilNow(p.turmoilUntil.Value)));
+        }
         Ui.Fill(elStats, kids);
 
         bool needsTech = !Y(p.research) && availableTechs(s, ME).Count > 0;
@@ -839,6 +866,13 @@ public partial class MatchScreen : Control
         else if (placing != null)
         {
             kids.Add(Ui.Row(8, new IconView(Icons.ForItem("quarter", placing.Value.type), 18, Ui.Lit, true), Ui.Text(T.match.city.placing(QUARTERS[placing.Value.type].name))));
+            if (spots != null && spots.Count > 0 && spotsKind != null)
+            {
+                // what the numbers on the map count, and how far apart the best and the worst tile are
+                bool isYield = Icons.ICONS.ContainsKey(spotsKind);
+                kids.Add(Ui.Named(Ui.Row(8, new IconView(isYield ? spotsKind : "strength", 16, isYield ? null : Ui.Ink2, !isYield),
+                    Ui.Text(T.match.city.placingRange(spots.Values.Min(), spots.Values.Max(), T.match.city.placingKey[spotsKind]), 13, Ui.Ink2)), "place-preview"));
+            }
             kids.Add(SheetRow(Order("close", "cancel-place", T.match.cancel, T.match.tip.cancelPlace, () => { int id = placing!.Value.city; placing = null; openCity(id); })));
         }
         else if (sel == null)
@@ -874,7 +908,10 @@ public partial class MatchScreen : Control
                 : u.type == "settler" ? T.match.status.settler : u.type == "builder" ? T.match.status.builder : T.match.status.orders;
             if (tip != null) kids.Add(Ui.Tip(tip, canAct(u), "unit-tip"));
         }
-        if (u.owner == ME && u.hp < 100) { var hl = unitHealing(s, u); kids.Add(Ui.Note((u.resting ? $"{T.match.resting} " : "") + T.match.heals(hl.amount, T.match.healWhere[hl.where]))); }
+        var lacks = unitShort(s, u);
+        if (lacks.Count > 0)
+            kids.Add(Ui.Named(Ui.Row(7, new IconView("illsupplied", 16, Ui.Warn, true), Ui.Text(T.match.illSupplied(lacks.Select((k) => RESOURCE_NAME[k].ToLowerInvariant())), 13, Ui.Warn)), "unit-short"));
+        if (u.owner == ME && u.hp < 100 && lacks.Count == 0) { var hl = unitHealing(s, u); kids.Add(Ui.Note((u.resting ? $"{T.match.resting} " : "") + T.match.heals(hl.amount, T.match.healWhere[hl.where]))); }
         if (u.owner == ME && d.cls != "civilian")
         {
             int lvl = levelEarned(u);
@@ -1015,7 +1052,7 @@ public partial class MatchScreen : Control
         var t = s.tiles[i];
         bool concealed = hidden != null && hidden[i] != 0;
         var seenTile = concealed ? new Tile { terrain = t.terrain, hills = t.hills, feature = t.feature, river = t.river, resource = t.resource, road = t.road, pillaged = t.pillaged, city = t.city, ruin = t.ruin, lair = t.lair } : t;
-        var y = tileYield(s, ME, seenTile);
+        var y = concealed ? tileYield(s, ME, seenTile) : tileYieldAt(s, ME, i);
         string? res = t.resource != null && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
         string name = string.Join(" · ", new[] { T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature != null ? T.match.feature[t.feature] : null, res }.Where((x) => Y(x)));
         var yrow = Figures(); yrow.Name = "tile-yields";
@@ -1100,8 +1137,11 @@ public partial class MatchScreen : Control
         else if (kind == "city") { var c = s.cities.FirstOrDefault((x) => x.owner == ME && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == ME); if (c != null) { centre(c.x, c.y); select(Sel.City(c.id)); } }
         else select(null);
     }
+    public void SelectCity(int id) { var c = cityById(s, id); if (c != null) { centre(c.x, c.y); select(Sel.City(id)); } }
     public void SelectUnit(int id) { var u = unitById(s, id); if (u != null) { centre(u.x, u.y); select(Sel.Unit(id)); } }
     public Sel? Selected => sel;
+    /// What the bell lists just now (a blocking one is marked): for tests.
+    public IEnumerable<string> NoteTexts() => notes().Select((n) => (n.blocking ? "[blocks] " : "") + n.text);
     public IReadOnlyDictionary<int, double>? Moves => moves;
     public IReadOnlyCollection<int> UnitTargets => unitTargets;
     public IReadOnlyCollection<int> CityTargets => cityTargets;

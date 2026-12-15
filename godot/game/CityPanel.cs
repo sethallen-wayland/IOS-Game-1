@@ -90,6 +90,21 @@ public partial class MatchScreen
         }
         meters.AddChild(Ui.Meter("culture", T.match.city.culture(c.culture, cultureNeeded(c), Math.Max(1, Math.Ceiling((cultureNeeded(c) - c.culture) / Math.Max(1, y.total.Get("culture", 0))))), c.culture / Math.Max(1, cultureNeeded(c)), Ui.C(Icons.ICONS["culture"].color)));
         kids.Add(Ui.Margin(meters, 0, 4, 0, 0));
+        {
+            // loyalty: where it stands, what moves it, and what follows
+            var ly = loyaltyLines(s, c);
+            bool leaving = !c.capital && c.loyalty < LOYALTY_BRINK;
+            Color tone = y.restless ? Ui.Warn : ly.total < 0 ? Ui.Todo : Ui.Good;
+            var head = Ui.Row(7, y.restless ? Ui.Named(Ui.Tag(T.match.restlessTag, Ui.C("#c2452f"), Colors.White), "restless-tag") : null,
+                Ui.Text(T.match.city.loyalty(Math.Floor(c.loyalty), ly.total), 12.5, y.restless ? Ui.Warn : Ui.Ink));
+            string src = ly.lines.Count > 0 ? lineList(ly.lines) : T.match.city.loyaltySteady;
+            string after = ly.total < 0 ? $" · {(c.capital ? T.match.city.capitalStays : T.match.city.breaksAt)}" : "";
+            var col = Ui.Col(3, head, new Bar(c.loyalty / 100, tone, 0, 5), Ui.Text(src + after, 12, Ui.Ink2),
+                leaving || y.restless ? Ui.Text(leaving ? $"{T.match.city.leaving} · {T.match.city.restless}" : T.match.city.restless, 12.5, Ui.Warn, 600) : null);
+            col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            var icon = new IconView(y.restless ? "restless" : "loyalty", 18, y.restless ? Ui.Warn : Ui.Ink2, true) { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+            kids.Add(Ui.Named(Ui.Margin(Ui.Row(9, icon, col), 0, 6, 0, 0), "city-loyalty"));
+        }
         // focus
         kids.Add(Ui.H4(T.match.city.focus, 14, "people"));
         var seg = Ui.Row(6); seg.Name = "focus";

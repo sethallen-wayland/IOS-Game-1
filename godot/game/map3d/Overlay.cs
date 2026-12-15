@@ -67,7 +67,7 @@ public partial class Map3DView
                     {
                         var shown = t;
                         if (veiled) shown = new Tile { terrain = t.terrain, hills = t.hills, feature = t.feature, river = t.river, resource = t.resource, road = t.road, pillaged = t.pillaged, city = t.city, ruin = t.ruin, lair = t.lair };
-                        var y = tileYield(s, v.player, shown);
+                        var y = veiled ? tileYield(s, v.player, shown) : tileYieldAt(s, v.player, i);
                         at(sp, k * 1.05);
                         yields4[0] = ("food", y.Get("food", 0)); yields4[1] = ("production", y.Get("production", 0)); yields4[2] = ("gold", y.Get("gold", 0)); yields4[3] = ("mana", y.Get("mana", 0));
                         Icons.drawYields(ctx2, yields4, 0, 0);
@@ -80,10 +80,7 @@ public partial class Map3DView
             if (n < 0) continue;
             var sp = Project(LitAt(i));
             at(sp, k);
-            ctx2.font = "700 20px Georgia, serif"; ctx2.textAlign = "center"; ctx2.textBaseline = "middle";
-            ctx2.lineWidth = 4; ctx2.strokeStyle = "rgba(255,246,214,0.9)"; ctx2.fillStyle = MapRender.INK;
-            string bonus = "+" + Js.Str(n);
-            ctx2.strokeText(bonus, 0, 0); ctx2.fillText(bonus, 0, 0);
+            MapRender.spotNumber(ctx2, n, v.spotsKind, 0, 0, true);
         }
 
         // units: health, a promotion waiting, sleep

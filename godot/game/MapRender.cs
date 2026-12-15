@@ -30,6 +30,8 @@ public sealed class View
     public Pending? pending;
     /// Quarter placement: tile to the adjacency bonus it would earn.
     public Dictionary<int, double>? spots;
+    /// What the numbers on the spots count: a yield (its icon is drawn beside the number), "strength", or null.
+    public string? spotsKind;
     public HashSet<int>? worked;
     public Lens lens = new();
     public List<Effect> effects = new();
@@ -439,6 +441,17 @@ public static class MapRender
         ctx.restore();
         cityBanner(ctx, s, c, px, py, making);
     }
+    /// The number on a tile a quarter could stand on: what it would give there, with the yield's icon where it is a yield.
+    public static void spotNumber(Canvas2D ctx, double n, string? kind, double x, double y, bool halo)
+    {
+        string text = "+" + Js.Str(n);
+        bool icon = kind != null && Icons.ICONS.ContainsKey(kind);
+        ctx.font = "700 20px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        double w = ctx.measureText(text).width, tx = icon ? x - 9 : x;
+        if (halo) { ctx.lineWidth = 4; ctx.strokeStyle = "rgba(255,246,214,0.9)"; ctx.strokeText(text, tx, y); }
+        ctx.fillStyle = INK; ctx.fillText(text, tx, y);
+        if (icon) Icons.drawIcon(ctx, kind!, tx + w / 2 + 10, y, 17);
+    }
     /// The name plate under a city, with its size, health and capital star.
     public static void cityBanner(Canvas2D ctx, State s, City c, double px, double py, Making? making = null, bool star = true)
     {
@@ -477,6 +490,14 @@ public static class MapRender
             ctx.fillStyle = making.idle ? "#2a2110" : "#cfd8cf";
             ctx.fillText(making.text, px + TILE / 2, my + 7);
             ctx.lineWidth = 1.8;
+        }
+        if (cityRestless(c))
+        {
+            // a restless city: a red mark at the end of its plate
+            ctx.fillStyle = "#c2452f"; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.arc(lx + w - 1, ly + 1, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#fff"; ctx.font = "700 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText("!", lx + w - 1, ly + 1.5);
         }
         if (c.capital && star)
         {
@@ -653,7 +674,7 @@ public static class MapRender
             {
                 var shown = t;
                 if (veiledAt(i)) shown = new Tile { terrain = t.terrain, hills = t.hills, feature = t.feature, river = t.river, resource = t.resource, road = t.road, pillaged = t.pillaged, city = t.city, ruin = t.ruin, lair = t.lair };
-                var y = tileYield(s, v.player, shown);
+                var y = veiledAt(i) ? tileYield(s, v.player, shown) : tileYieldAt(s, v.player, i);
                 drawYields(ctx, new[] { ("food", y.Get("food", 0)), ("production", y.Get("production", 0)), ("gold", y.Get("gold", 0)), ("mana", y.Get("mana", 0)) }, px + TILE / 2, py + TILE - 14);
             });
             if (o == null || !v.lens.borders) return;
@@ -699,7 +720,7 @@ public static class MapRender
             ctx.fillStyle = "rgba(240,199,94,0.55)"; hexagon(ctx, px, py, 4); ctx.fill();
             ctx.strokeStyle = INK; ctx.lineWidth = 2; hexagon(ctx, px, py, 4); ctx.stroke();
             ctx.fillStyle = INK; ctx.font = "700 20px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            if (n >= 0) up(py, () => ctx.fillText($"+{Js.Str(n)}", px + TILE / 2, py + TILE / 2));
+            if (n >= 0) up(py, () => spotNumber(ctx, n, v.spotsKind, px + TILE / 2, py + TILE / 2, false));
         });
         // units
         var mil = new Dictionary<int, Unit>(); var civ = new Dictionary<int, Unit>();

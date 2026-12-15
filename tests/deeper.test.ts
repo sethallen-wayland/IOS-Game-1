@@ -191,9 +191,10 @@ describe('resources are consumed', () => {
     applyAction(s, { type: 'deal', player: 0, accept: true });
     expect(s.players[1].stock.iron).toBe(5);
     expect(s.players[1].short).toEqual([]);
-    // computer players do not deal in crystal while nothing draws on it
+    // computer players deal in crystal now that the higher spells draw on it
     s.players[1].ai = true; s.players[0].stock.crystal = 10; s.current = 0; s.turn += 3;
-    expect(canDo(s, { type: 'trade', player: 1, give: { kind: 'crystal', n: 5 }, get: { kind: 'gold', n: 1 } })).toMatch(/decline/);
+    expect(canDo(s, { type: 'trade', player: 1, give: { kind: 'crystal', n: 5 }, get: { kind: 'gold', n: 1 } })).toBeNull();
+    expect(canDo(s, { type: 'trade', player: 1, give: { kind: 'crystal', n: 5 }, get: { kind: 'gold', n: 300 } })).toMatch(/decline/);
   });
 });
 

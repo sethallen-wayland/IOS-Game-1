@@ -241,8 +241,6 @@ export const MAGOCRACY_DREAD = 1.5;
 
 // ---------- dread ----------
 export const DREAD_MAX = 100;
-/** Dread rises by 1 every this many turns. */
-export const DREAD_EVERY = 4;
 export const DREAD_CAPTURE = 3;
 export const DREAD_RUIN = 2;
 /** Soldiers lost in wars between players for each point of dread. */
@@ -569,9 +567,10 @@ export function buildingDefFor(race: RaceId | null, id: BuildingId): BuildingDef
   return { ...base, ...rest, id };
 }
 
-export const MAP_SIZES: Record<MapSize, { w: number; h: number; players: number; towns: number; turns: number; name: string }> = {
-  duel: { w: 40, h: 26, players: 2, towns: 4, turns: 120, name: 'Duel' },
-  small: { w: 56, h: 36, players: 4, towns: 7, turns: 160, name: 'Small' },
-  standard: { w: 72, h: 46, players: 6, towns: 10, turns: 200, name: 'Standard' },
-  large: { w: 88, h: 56, players: 8, towns: 14, turns: 250, name: 'Large' },
+/** `dreadEvery`: dread rises by 1 on its own every this many turns. */
+export const MAP_SIZES: Record<MapSize, { w: number; h: number; players: number; towns: number; turns: number; dreadEvery: number; name: string }> = {
+  duel: { w: 40, h: 26, players: 2, towns: 4, turns: 120, dreadEvery: 2, name: 'Duel' },
+  small: { w: 56, h: 36, players: 4, towns: 7, turns: 160, dreadEvery: 3, name: 'Small' },
+  standard: { w: 72, h: 46, players: 6, towns: 10, turns: 200, dreadEvery: 3, name: 'Standard' },
+  large: { w: 88, h: 56, players: 8, towns: 14, turns: 250, dreadEvery: 4, name: 'Large' },
 };

@@ -19,6 +19,8 @@ namespace Meridian.Game;
 ///   turns:N (end N turns, giving any orders the turn needs through `endany`)
 ///   unitrow:0|1 (select a unit on an even or odd row)   nbr:k[,corner,fraction] (real click on the selected unit's k-th neighbour)
 ///   pick (every tile is picked at its centre and corners)   blob (the lit tiles are the rules' reach)   centre:x,y   zoom:F
+///   test-only states of the deeper rules: loyal:N[,capital]   gov:<id>   turmoil:N   stock:iron=3,horses=0   short:<resource>
+///   adopt:<policy>[,..]   culture:N   learn:<tech>[,..]   log:N (the last lines of the log)   notes (what the bell lists)
 ///   clickspot (a real click on the last highlighted spot)   lay:x,y (rivers and roads around a tile, to look at)   dump:/abs/state.json
 /// Steps that also work on the menu pages (`--do` without the straight-to-a-match arguments starts at the menu):
 ///   press:<id> (new-game, continue, daily, civs, settings, quit, back, pick-<race>, opt-<size|difficulty>, start, buy-<race>, buy-bundle,
@@ -648,6 +650,44 @@ public partial class TestDriver : Node
                     result = $"terrain sampler at {x0},{y0}";
                     break;
                 }
+                // ---- test-only: put the match into a state of the deeper rules, to look at how it is shown ----
+                case "loyal":
+                {
+                    // loyal:N (the first city that is not the capital, else the capital) or loyal:N,capital
+                    var q = arg.Split(',');
+                    var c = (q.Length > 1 ? null : s.cities.FirstOrDefault((x) => x.owner == me && !x.capital)) ?? s.cities.First((x) => x.owner == me);
+                    c.loyalty = double.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture);
+                    screen.SelectCity(c.id);
+                    result = $"{c.name} at {c.x},{c.y} (id {c.id}) loyalty {c.loyalty}, restless {Engine.cityRestless(c)}";
+                    break;
+                }
+                case "gov": { Engine.setGovernment(s, me, arg); s.players[me].govTurn = -99; screen.refresh(); result = $"government {s.players[me].government}, age {Engine.age(s)}, turmoil until {s.players[me].turmoilUntil?.ToString() ?? "none"}"; break; }
+                case "turmoil": { s.players[me].turmoilUntil = s.turn + int.Parse(arg) - 1; screen.refresh(); result = $"in turmoil {Engine.inTurmoil(s, me)} through turn {s.players[me].turmoilUntil}"; break; }
+                case "stock": { foreach (string kv in arg.Split(',')) { var q = kv.Split('='); s.players[me].stock[q[0]] = double.Parse(q[1]); } Engine.refreshSupply(s, me); screen.refresh(); result = string.Join(", ", Engine.STRATEGICS.Select((k) => $"{k} {s.players[me].stock[k]}")); break; }
+                case "short":
+                {
+                    // short:<resource>: the stock is emptied and a unit that draws on it stands by the capital
+                    var p = s.players[me];
+                    string? type = Engine.UNITS.Keys.FirstOrDefault((t) => Engine.raceCanTrain(p.race, t) && (Engine.unitDefFor(p.race, t).needs?.Get(arg, 0) ?? 0) > 0);
+                    var cap = s.cities.First((x) => x.owner == me);
+                    Unit? u = s.units.FirstOrDefault((x) => x.owner == me && (Engine.unitDef(s, x).needs?.Get(arg, 0) ?? 0) > 0);
+                    if (u == null && type != null)
+                    {
+                        int at = Engine.neighbors(s, Engine.idx(s, cap.x, cap.y)).First((i) => Engine.isOpenLand(s.tiles[i]) && !s.units.Any((x) => Engine.idx(s, x.x, x.y) == i) && !s.cities.Any((x) => Engine.idx(s, x.x, x.y) == i));
+                        u = Engine.makeUnit(s, me, type, at % s.w, at / s.w); u.hp = 60;
+                    }
+                    p.stock[arg] = 0; Engine.refreshSupply(s, me);
+                    if (u != null) screen.SelectUnit(u.id); else screen.refresh();
+                    result = $"short of [{string.Join(",", p.@short)}], unit {(u == null ? "none" : $"{Engine.unitDef(s, u).name} {u.id}")}";
+                    break;
+                }
+                case "adopt": { foreach (string id in arg.Split(',')) s.players[me].policies.Add(id); screen.refresh(); result = $"policies {string.Join(",", s.players[me].policies)}"; break; }
+                case "culture": s.players[me].culture = double.Parse(arg); screen.refresh(); break;
+                case "learn": { foreach (string id in arg.Split(',')) if (!s.players[me].techs.Contains(id)) s.players[me].techs.Add(id); screen.refresh(); break; }
+                case "log": // the last N lines of the person's log: which are alerts and which have a place
+                    result = "\n" + string.Join("\n", s.log.Where((l) => l.player == me).TakeLast(int.Parse(arg)).Select((l) => $"  t{l.turn}{(l.alert ? " ALERT" : "")}{(l.x != null ? $" @{l.x},{l.y}" : "")}: {l.text}"));
+                    break;
+                case "notes": result = "\n" + string.Join("\n", screen.NoteTexts().Select((t) => "  " + t)); break;
                 case "centre": { var q = arg.Split(','); screen.Map.CenterOn(int.Parse(q[0]), int.Parse(q[1])); break; }
                 case "zoom": screen.Map.SetZoom(double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)); result = $"zoom {screen.Map.View.cam.zoom:F3}"; break;
                 case "list":

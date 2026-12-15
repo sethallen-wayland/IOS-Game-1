@@ -102,10 +102,14 @@ public partial class MatchScreen
 
     /// button.option: a name, a line in gold (its price, or in red why not), and a quiet line of detail.
     /// (`icon`: a picture at its left; `cost`: shown in place of `tag`, as pictures with numbers.)
-    static Tap Option(string id, string name, string? tag, string? sub, bool off, Action press, string? icon = null, Control? cost = null)
+    /// (`price`: a last line in red, what choosing it costs; `lit`: framed in the accent, chosen or waiting for a second press;
+    /// `struck`: its name is struck through, closed for good.)
+    static Tap Option(string id, string name, string? tag, string? sub, bool off, Action press, string? icon = null, Control? cost = null, string? price = null, bool lit = false, bool struck = false)
     {
-        var t = new Tap(Ui.Face, Ui.Edge, 8, 9, 7) { Name = id, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(56)) };
-        var words = Ui.Col(1, Ui.Text(name, 13.5, Ui.Ink, 700), cost ?? (Y(tag) ? Ui.Text(tag!, 12, off ? Ui.Warn : Ui.Gold, 600) : null), Y(sub) ? Ui.Text(sub!, 12, Ui.Ink2) : null);
+        var t = new Tap(Ui.Face, lit ? Ui.Lit : Ui.Edge, 8, 9, 7, lit ? 2 : 1) { Name = id, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(56)) };
+        var title = Ui.Text(name, 13.5, Ui.Ink, 700);
+        if (struck) Ui.Strike(title);
+        var words = Ui.Col(1, title, cost ?? (Y(tag) ? Ui.Text(tag!, 12, off ? Ui.Warn : Ui.Gold, 600) : null), Y(sub) ? Ui.Text(sub!, 12, Ui.Ink2) : null, Y(price) ? Ui.Text(price!, 12, Ui.Warn) : null);
         words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         if (icon != null) t.AddChild(Ui.Row(10, IconTile(icon), words)); else t.AddChild(words);
         Ui.Off(t, off);

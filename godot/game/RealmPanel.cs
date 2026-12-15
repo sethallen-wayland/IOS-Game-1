@@ -40,7 +40,6 @@ public partial class MatchScreen
         var p = s.players[ME];
         bool mine = myTurn();
         void go(Act a) { if (!mine) return; if (act(a)) { refresh(); if (!s.over) openRealm(true); } }
-        Tap opt(string id, string name, string tag, string desc, string? why, Act a, string icon) => Option(id, name, tag, desc, Y(why), () => { if (Y(why)) { toast(why!); return; } go(a); }, icon);
         Control offBtn(string id, string label, string? why, Action press, string kind = "act") => Ui.Off(Ui.Btn(label, kind, () => { if (Y(why)) { toast(why!); return; } press(); }, id), Y(why));
         var sh = MakeShell("realm", T.match.realm.title, CloseBtn("close-realm", () => { closeOverlay(); refresh(); }), 640);
         var kids = new List<Control?>();
@@ -63,19 +62,70 @@ public partial class MatchScreen
         // government
         kids.Add(Ui.H4($"{T.match.realm.government} · {(Y(p.government) ? GOVERNMENTS.First((g) => g.id == p.government).name : T.match.realm.noGovernment)}", 14, "government"));
         if (age(s) < GOVERNMENT_AGE) kids.Add(Ui.Muted(T.match.realm.governLater, 13.5));
-        else kids.Add(Ui.Grid(2, GOVERNMENTS.Select((g) =>
+        else
         {
-            string? why = governBlock(s, ME, g.id);
-            bool current = p.government == g.id;
-            return (Control?)opt($"gov-{g.id}", g.name, current ? T.match.realm.current : why ?? "", g.desc, current ? T.match.realm.current : why, new Act { type = "govern", government = g.id }, "government");
-        }).ToArray()));
+            if (!keep) armedGov = null;
+            // each government shows what it gives and what it costs; a change of government warns of turmoil and asks twice
+            if (inTurmoil(s, ME)) kids.Add(Ui.Named(Ui.Row(7, new IconView("turmoil", 16, Ui.Warn, true), Ui.Text(T.match.realm.turmoilNow(p.turmoilUntil!.Value), 13.5, Ui.Warn)), "turmoil-now"));
+            else if (Y(p.government)) kids.Add(Ui.Named(Ui.Muted(T.match.realm.turmoilWarn(TURMOIL_TURNS), 13.5), "turmoil-warn"));
+            kids.Add(Ui.Grid(2, GOVERNMENTS.Select((g) =>
+            {
+                bool current = p.government == g.id;
+                string? why = current ? T.match.realm.current : governBlock(s, ME, g.id);
+                bool armed = armedGov == g.id && !Y(why);
+                return (Control?)Option($"gov-{g.id}", g.name, armed ? T.match.realm.turmoilConfirm : why ?? "", g.desc, Y(why) && !current, () =>
+                {
+                    if (Y(why)) { toast(why!); return; }
+                    if (!mine) return;
+                    if (bringsTurmoil(s, ME, g.id) && !armed) { armedGov = g.id; Sfx.tap(); toast(T.match.realm.turmoilWarn(TURMOIL_TURNS)); openRealm(true); return; }
+                    armedGov = null; go(new Act { type = "govern", government = g.id });
+                }, armed ? "turmoil" : "government", null, T.match.realm.cost(g.cost), current || armed);
+            }).ToArray()));
+        }
 
-        // policies
-        var left = POLICIES.Where((x) => !p.policies.Contains(x.id)).ToList();
+        // stockpiles: what is held, what comes in and what draws on it, and how long it will last
+        {
+            var inc = stockIncome(s, ME); var draw = stockDraw(s, ME);
+            var held = STRATEGICS.Where((k) => p.stock.Get(k, 0) != 0 || inc.Get(k, 0) != 0 || draw.Get(k, 0) != 0).ToList();
+            if (held.Count > 0)
+            {
+                kids.Add(Ui.H4(T.match.realm.stockpiles, 14, "supply"));
+                var list = Ui.Col(3); list.Name = "stockpiles";
+                foreach (string k in held)
+                {
+                    double runs = stockTurnsLeft(p.stock.Get(k, 0), inc.Get(k, 0), draw.Get(k, 0));
+                    bool empty = p.@short.Contains(k), down = inc.Get(k, 0) * SUPPLY_EVERY < draw.Get(k, 0);
+                    string tip = T.match.stockTip(RESOURCE_NAME[k], inc.Get(k, 0), draw.Get(k, 0), double.IsFinite(runs) ? Math.Ceiling(runs) : null) + (empty ? T.match.stockShort : "");
+                    list.AddChild(Ui.Named(Ui.Row(9, new IconView(empty ? "illsupplied" : k, 16, empty || down ? Ui.Warn : Ui.Ink2, true),
+                        Ui.Text(N(p.stock.Get(k, 0)), 14, empty ? Ui.Warn : Ui.Ink, 700, false, false), Ui.Text(tip, 13, empty || down ? Ui.Warn : Ui.Ink2)), $"stock-{k}"));
+                }
+                kids.Add(list);
+            }
+        }
+
+        // policies: opposed pairs side by side; the one closed by a choice stays in view, struck out
+        var left = policiesLeft(s, ME);
         kids.Add(Ui.H4(T.match.realm.policies, 14, "policy"));
         kids.Add(Ui.Muted(left.Count > 0 ? T.match.realm.culture(Math.Floor(p.culture), policyCost(p.policies.Count), income(s, ME).culture) : T.match.realm.allPolicies, 13.5));
-        if (p.policies.Count > 0) kids.Add(Ui.Muted($"{T.match.realm.adopted}: {string.Join(", ", p.policies.Select((id) => POLICIES.First((x) => x.id == id).name))}", 13.5));
-        if (left.Count > 0) kids.Add(Ui.Grid(2, left.Select((x) => { string? why = adoptBlock(s, ME, x.id); return (Control?)opt($"policy-{x.id}", x.name, Y(why) ? "" : T.match.realm.ready, x.desc, why, new Act { type = "adopt", policy = x.id }, "policy"); }).ToArray()));
+        kids.Add(Ui.Muted(T.match.realm.pairs, 13.5));
+        var pairs = Ui.Col(6); pairs.Name = "policies";
+        Control policy(PolicyDef x, PolicyDef opp)
+        {
+            bool has = p.policies.Contains(x.id), closed = p.policies.Contains(opp.id);
+            string? why = has ? T.match.realm.adopted : closed ? T.match.realm.closedBy(opp.name) : adoptBlock(s, ME, x.id);
+            var b = Option($"policy-{x.id}", x.name, has ? T.match.realm.adopted : closed ? T.match.realm.closedBy(opp.name) : Y(why) ? "" : T.match.realm.ready, x.desc, closed || (Y(why) && !has),
+                () => { if (Y(why)) { toast(why!); return; } go(new Act { type = "adopt", policy = x.id }); }, has ? "check" : closed ? "closed" : "policy", null,
+                has || closed ? null : T.match.realm.closes(opp.name), has, closed);
+            b.SizeFlagsVertical = SizeFlags.Fill;
+            return b;
+        }
+        foreach (var (a, b) in POLICY_PAIRS)
+        {
+            var pa = POLICIES.First((x) => x.id == a); var pb = POLICIES.First((x) => x.id == b);
+            var or = Ui.Text(T.match.realm.versus, 12, Ui.Ink2, 600, false, false); or.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            pairs.AddChild(Ui.Row(7, policy(pa, pb), or, policy(pb, pa)));
+        }
+        kids.Add(pairs);
 
         // rivals
         kids.Add(Ui.H4(T.match.realm.rivals, 14, "attack"));
@@ -118,6 +168,16 @@ public partial class MatchScreen
                 else
                 {
                     var btns = new List<Control?>();
+                    // what each side holds, earns and draws, so a trade can be judged
+                    {
+                        var od = stockDraw(s, o.id); var oi = stockIncome(s, o.id); var md = stockDraw(s, ME); var mi = stockIncome(s, ME);
+                        var dealt = STRATEGICS.Where((r) => tradeQuote(s, ME, o.id, "buy", r) != null).ToList();
+                        List<string> part(Player who, JsMap<double> inc, JsMap<double> draw) => dealt.Where((r) => who.stock.Get(r, 0) != 0 || inc.Get(r, 0) != 0 || draw.Get(r, 0) != 0)
+                            .Select((r) => T.match.realm.trade.stock(RESOURCE_NAME[r], who.stock.Get(r, 0), inc.Get(r, 0), draw.Get(r, 0) / SUPPLY_EVERY)).ToList();
+                        var mineParts = part(p, mi, md); var theirParts = part(o, oi, od);
+                        if (mineParts.Count > 0 || theirParts.Count > 0)
+                            block.Add(Ui.Named(Ui.Muted(string.Join(" — ", new[] { mineParts.Count > 0 ? T.match.realm.trade.stocks(T.match.realm.trade.you, mineParts) : "", theirParts.Count > 0 ? T.match.realm.trade.stocks(T.match.realm.trade.they, theirParts) : "" }.Where((x) => x != "")), 13), $"stocks-{o.id}"));
+                    }
                     foreach (string r in STRATEGICS)
                     {
                         void offerBtn(string id, Act a, string label) => btns.Add(offBtn(id, label, canDo(s, a), () => go(a)));

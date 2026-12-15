@@ -22,9 +22,11 @@ describe('ruins and lairs', () => {
     const before = s.log.length;
     applyAction(s, { type: 'move', unit: w.id, x: 9, y: 9 });
     expect(tile(s, 9, 9).ruin).toBeUndefined();
-    expect(s.log.length).toBe(before + 1);
+    // the find, and a word on the taint that plundering a ruin brings
+    expect(s.log.length).toBe(before + 2);
     applyAction(s, { type: 'move', unit: pf.id, x: 12, y: 9 });
-    expect(s.log.length).toBe(before + 3);
+    expect(s.log.length).toBe(before + 4);
+    expect([s.dark.dread, s.players[0].taint]).toEqual([4, 4]);
   });
   it('rewards the soldier who clears a lair, and sends raiders out to pillage', () => {
     const s = world(); const c = city(s, 0, 5, 5); city(s, 1, 18, 15);
@@ -89,8 +91,9 @@ describe('spells', () => {
     const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
     const w = unit(s, 0, 'warrior', 6, 6); w.hp = 40;
     const cast = { type: 'cast' as const, spell: 'mend' as const, x: 6, y: 6 };
-    expect(canDo(s, cast)).toMatch(/Rites/);
-    tech(s, 0, 'rites');
+    expect(canDo(s, cast)).toMatch(/Not studied/);
+    expect(canDo(s, { type: 'study', spell: 'mend' })).toMatch(/Rites/);
+    tech(s, 0, 'rites'); s.players[0].spells.push('mend');
     expect(canDo(s, cast)).toMatch(/15 mana/);
     s.players[0].mana = 100;
     expect(canDo(s, { ...cast, x: 12, y: 12 })).toMatch(/reach/);
@@ -103,7 +106,7 @@ describe('spells', () => {
   });
   it('burn enemies, bless harvests, banish roamers, and cost a Sage less', () => {
     const s = world(); const c = city(s, 0, 5, 5, 3); city(s, 1, 18, 15);
-    tech(s, 0, 'rites', 'enchanting', 'arcana'); s.players[0].mana = 500;
+    tech(s, 0, 'rites', 'enchanting', 'arcana'); s.players[0].mana = 500; s.players[0].spells.push('firebolt', 'harvest', 'banish');
     const e = unit(s, 1, 'warrior', 7, 7); e.hp = 25;
     applyAction(s, { type: 'cast', spell: 'firebolt', x: 7, y: 7 });
     expect(s.units.includes(e)).toBe(false);
@@ -125,9 +128,11 @@ describe('spells', () => {
 describe('the dark power', () => {
   it('warns, raises its Citadel, taxes Fame, sends thralls, and can be thrown down', () => {
     const s = world(['humans', 'elves'], 30, 24); const c = city(s, 0, 5, 5, 4); city(s, 1, 22, 18);
-    s.dark.arrives = 10; s.turn = 1;
+    s.dark.dread = 49; s.turn = 1;
     while (s.turn < 2) pass(s);
-    expect(s.log.some((l) => /shadow gathers/.test(l.text))).toBe(true);
+    // dread creeps up by 1 every 2 turns on a map this size: at 50 everyone is warned, and the Citadel rises as the next round turns
+    expect(s.log.some((l) => /Dread has reached 50/.test(l.text) && l.alert)).toBe(true);
+    expect(s.cities.some((x) => x.dark)).toBe(false);
     const before = fame(s, 0);
     while (s.turn < 10) pass(s);
     const cit = s.cities.find((x) => x.dark)!;
@@ -144,7 +149,7 @@ describe('the dark power', () => {
     const f = s.players[0].bonusFame;
     applyAction(s, { type: 'attackCity', unit: h.id, city: cit.id });
     expect(s.cities.includes(cit)).toBe(false);
-    expect(s.dark).toMatchObject({ fallen: true });
+    expect(s.dark).toMatchObject({ fallen: true, dread: 0, band: 0 });
     expect(s.players[0].bonusFame).toBe(f + 60);
     expect(s.units.some((u) => u.roams === 'thrall')).toBe(false);
     expect(h.items?.length).toBe(1);
@@ -197,7 +202,7 @@ describe('review fixes', () => {
   });
   it('mends the wounded unit on a shared tile', () => {
     const s = world(); city(s, 0, 5, 5); city(s, 1, 18, 15);
-    tech(s, 0, 'rites'); s.players[0].mana = 100;
+    tech(s, 0, 'rites'); s.players[0].mana = 100; s.players[0].spells.push('mend');
     unit(s, 0, 'warrior', 6, 5);
     const b = unit(s, 0, 'builder', 6, 5); b.hp = 50;
     expect(canDo(s, { type: 'cast', spell: 'mend', x: 6, y: 5 })).toBeNull();

@@ -2,7 +2,7 @@
 import { foundCity, makeUnit, removeUnit } from './city';
 import { fightCity, fightUnit, fought, enter } from './combat';
 import { age, cityAtI, cityMaxHp, hasWonder, isCivilian, isOpenLand, isWater, pushLog, tileOwner, unitDef } from './core';
-import { ARTIFACTS, CITADEL_FAME, DREAD_EVERY, DREAD_LAIR, DREAD_RUIN, HERO_RETURN_TURNS, HERO_TYPES, MAP_SIZES, MAX_ITEMS, RACES, TAINT_PULL, UNITS } from './data';
+import { ARTIFACTS, CITADEL_FAME, DREAD_LAIR, DREAD_RUIN, HERO_RETURN_TURNS, HERO_TYPES, MAP_SIZES, MAX_ITEMS, RACES, TAINT_PULL, UNITS } from './data';
 import { addDread, mostTainted, settleDread, thrallTide } from './dread';
 import { THRALL_BY_AGE } from './magic';
 import { dist, idx, neighbors, within } from './grid';
@@ -264,7 +264,7 @@ export function neutralRound(s: State): void {
   if (!s.dark.fallen) {
     // dread: it creeps up on its own, the Citadel rises once it has reached 50, and thresholds it has fallen back under let go
     if (s.dark.band >= 2 && s.dark.city === undefined) raiseCitadel(s);
-    if (!s.dark.fallen && s.turn % DREAD_EVERY === 0) addDread(s, 1);
+    if (!s.dark.fallen && s.turn % MAP_SIZES[s.size].dreadEvery === 0) addDread(s, 1);
     settleDread(s);
     const c = s.dark.city === undefined ? undefined : s.cities.find((k) => k.id === s.dark.city);
     if (c) {
