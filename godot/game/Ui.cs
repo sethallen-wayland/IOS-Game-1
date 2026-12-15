@@ -8,22 +8,58 @@ namespace Meridian.Game;
 
 public static class Ui
 {
-    // ---- the palette (style.css :root) ----
-    // (the first two lines take a tint from the world's mood, see ApplyMood; controls read them when they are built)
-    public static Color Paper = C("#1b2627"), Paper2 = C("#141d1e"), Card = C("#26363a"), Card2 = C("#31464a"), Ink = C("#f2ead6"), Ink2 = C("#a3ada2"),
-        Line = C("#3a4d50"), Edge = C("#0b1213"), Trim = C("#8f7a4c"), Lit = C("#e8bd58"), Accent = C("#c2452f"), Gold = C("#e2b24c");
-    public static readonly Color LitInk = C("#2a1f08"), AccentInk = C("#fff3e0"), Good = C("#8cc46a"), Warn = C("#f08a6e"), Todo = C("#e2b64a"), Light = C("#e9e0c8"), LightInk = C("#1b2627");
-    /// The face of an ordinary button: the middle of the page's gradient.
-    public static Color Face = C("#2c3d40"), FaceHover = C("#35494c"), FaceDown = C("#223033"), PanelBg = C("#1d2a2b"), BarBg = C("#1c2827");
-    /// The glow at the top of the menu pages, and the primary (red) button.
-    public static Color Glow = C("#24393b"), Primary = C("#b9442d"), PrimaryHover = C("#cf5239"), PrimaryDown = C("#9a3220"), PrimaryEdge = C("#6b1f12");
-    /// The interface's share of the world's mood: a slight tint of its dark grounds, its brass and its red. Text colours keep their contrast.
-    public static void ApplyMood(Mood m)
+    // ---- the palette ----
+    // Worked out by Apply() from the theme in use (Theme.cs) and the world's mood; controls read these when they are built.
+    public static Color Paper, Paper2, Card, Card2, Ink, Ink2, Line, Edge, Trim, Lit, Accent, Gold;
+    public static Color LitInk, AccentInk, Good, Warn, Todo, Light, LightInk;
+    /// The face of an ordinary button, the ground of panels and of the top bar.
+    public static Color Face, FaceHover, FaceDown, PanelBg, BarBg;
+    /// The glow at the top of the menu pages, and the primary button.
+    public static Color Glow, Primary, PrimaryHover, PrimaryDown, PrimaryEdge;
+    /// A ground a little darker than the panel: wells, tracks of bars, tooltips.
+    public static Color Well;
+    /// The theme in use: the race's while its match is on screen, the neutral one on the menus.
+    public static UiTheme Cur { get; private set; } = UiTheme.Neutral;
+    static Ui() { Apply(); }
+    /// Wears the theme of a race (null: the neutral one). Controls built afterwards have its colours and shapes.
+    public static void UseTheme(string? race) { var t = UiTheme.For(race); if (t == Cur) return; Cur = t; Apply(); }
+    /// The interface's share of the world's mood: a slight shade over the theme's grounds. Text keeps its contrast.
+    public static void ApplyMood(Mood m) => Apply();
+    static void Apply()
     {
-        Paper = m.UiPaper; Paper2 = m.UiPaper2; Card = m.UiCard; Card2 = m.UiCard2; Ink = m.UiInk; Ink2 = m.UiInk2; Line = m.UiLine; Edge = m.UiEdge;
-        Trim = m.UiTrim; Lit = m.UiLit; Accent = m.UiAccent; Gold = m.UiGold;
-        Face = m.UiFace; FaceHover = m.UiFaceHover; FaceDown = m.UiFaceDown; PanelBg = m.UiPanelBg; BarBg = m.UiBarBg;
-        Glow = m.UiGlow; Primary = m.UiPrimary; PrimaryHover = m.UiPrimaryHover; PrimaryDown = m.UiPrimaryDown; PrimaryEdge = m.UiPrimaryEdge;
+        var t = Cur; var m = Mood.Cur;
+        Color shade(Color c, float k = 1)
+        {
+            if (m.UiShadeAmount <= 0) return c;
+            float g = c.R * 0.3f + c.G * 0.59f + c.B * 0.11f, q = m.UiGrey * k;
+            return new Color(c.R + (g - c.R) * q, c.G + (g - c.G) * q, c.B + (g - c.B) * q).Lerp(m.UiShade, m.UiShadeAmount * k);
+        }
+        Color lift(Color c, float by) => UiTheme.Lifted(c, by * t.Lift);
+        var b = shade(t.Base);
+        Paper2 = b; Paper = lift(b, 0.03f); BarBg = lift(b, 0.035f); PanelBg = lift(b, 0.045f); Well = b.Darkened(0.25f);
+        Card = lift(b, 0.085f); Face = lift(b, 0.115f); Card2 = lift(b, 0.15f); FaceHover = lift(b, 0.17f); FaceDown = lift(b, 0.06f);
+        Line = lift(b, 0.21f); Edge = b.Darkened(0.6f); Glow = lift(b, 0.13f);
+        Ink = UiTheme.Legible(t.Ink, 7, Card2, FaceHover);
+        Ink2 = UiTheme.Legible(t.Ink.Lerp(b, 0.34f), 4.6, Card2, FaceHover);
+        Lit = UiTheme.Legible(shade(t.Accent, 0.5f), 4.6, Card2, FaceHover); Gold = Lit;
+        LitInk = UiTheme.Legible(b.Darkened(0.35f), 5, Lit, Lit.Lightened(0.12f).Darkened(0.02f));
+        Trim = UiTheme.Legible(shade(t.Trim, 0.5f), 4.6, PanelBg, Card);
+        Primary = shade(t.Primary, 0.5f);
+        AccentInk = UiTheme.Legible(new Color("#fff6e8"), 4.6, Primary, Primary.Lightened(0.1f));
+        // (if white cannot stand on the primary colour's lighter hover, the hover is the one to give way)
+        PrimaryHover = Primary.Lightened(UiTheme.Contrast(AccentInk, Primary.Lightened(0.1f)) >= 4.5 ? 0.1f : 0.04f);
+        PrimaryDown = Primary.Darkened(0.18f); PrimaryEdge = Primary.Darkened(0.5f);
+        Accent = UiTheme.Legible(Primary.Lightened(0.25f), 4.6, Paper, PanelBg);
+        Good = UiTheme.Legible(new Color("#8cc46a"), 4.6, Card2, FaceHover);
+        Warn = UiTheme.Legible(new Color("#f08a6e"), 4.6, Card2, FaceHover);
+        Todo = UiTheme.Legible(new Color("#e2b64a"), 4.6, Card2, FaceHover);
+        Light = t.Ink; LightInk = UiTheme.Legible(b, 7, Light, Light.Darkened(0.12f));
+    }
+    /// How the theme in use reads: the contrast of each kind of text against the lightest ground it is written on. For tests.
+    public static string ContrastReport()
+    {
+        double c(Color a, Color g) => Math.Round(UiTheme.Contrast(a, g), 2);
+        return $"{Cur.Id}/{Mood.Cur.Id}: ink {c(Ink, Card2)} on card, {c(Ink, FaceHover)} on hover; quiet {c(Ink2, Card2)} / {c(Ink2, FaceHover)}; heading {c(Trim, Card)}; title {c(Lit, Card2)}; on-accent {c(LitInk, Lit)}; on-primary {c(AccentInk, Primary)} / {c(AccentInk, PrimaryHover)}; good {c(Good, Card2)}; warn {c(Warn, Card2)}; todo {c(Todo, Card2)}; light {c(LightInk, Light)}";
     }
 
     public static Color C(string css) => Canvas2D.ParseColor(css);
@@ -38,11 +74,18 @@ public static class Ui
     public static StyleBoxFlat Box(Color bg, Color? border = null, int radius = 10, int borderWidth = 1, int padX = 14, int padY = 8)
     {
         var b = new StyleBoxFlat { BgColor = bg, AntiAliasing = true };
-        b.SetCornerRadiusAll(Px(radius));
+        Round(b, radius);
         if (border != null) { b.BorderColor = border.Value; b.SetBorderWidthAll(borderWidth); }
         b.ContentMarginLeft = b.ContentMarginRight = Px(padX);
         b.ContentMarginTop = b.ContentMarginBottom = Px(padY);
         return b;
+    }
+    /// A corner radius of the page in the shape of the theme in use: scaled, and cut straight where the theme says so.
+    public static int Rad(double css) => Cur.Radius <= 0 ? 0 : Math.Max(1, (int)Math.Round(css * K * Cur.Radius));
+    public static void Round(StyleBoxFlat b, double css)
+    {
+        b.SetCornerRadiusAll(Rad(css));
+        if (Cur.Chamfer) b.CornerDetail = 1;
     }
     public static StyleBoxEmpty Pad(int x, int y)
     {
@@ -57,15 +100,15 @@ public static class Ui
         var t = new Theme { DefaultFont = Font(), DefaultFontSize = Px(15) };
         t.SetColor("font_color", "Label", Ink);
         t.SetConstant("line_spacing", "Label", 2);
-        var tip = Box(C("#0d1415"), Trim, 8, 1, 10, 6);
+        var tip = Box(Well, Trim, 8, 1, 10, 6);
         t.SetStylebox("panel", "TooltipPanel", tip);
         t.SetColor("font_color", "TooltipLabel", Ink);
         t.SetFontSize("font_size", "TooltipLabel", Px(13));
         t.SetFont("font", "TooltipLabel", Font());
         // thin scroll bars
         var track = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0.18f) }; track.SetCornerRadiusAll(4); track.ContentMarginLeft = track.ContentMarginRight = 4;
-        var grab = new StyleBoxFlat { BgColor = C("#4a6165") }; grab.SetCornerRadiusAll(4);
-        var grabHi = new StyleBoxFlat { BgColor = C("#6d8a8e") }; grabHi.SetCornerRadiusAll(4);
+        var grab = new StyleBoxFlat { BgColor = Line.Lightened(0.08f) }; grab.SetCornerRadiusAll(4);
+        var grabHi = new StyleBoxFlat { BgColor = Line.Lightened(0.3f) }; grabHi.SetCornerRadiusAll(4);
         foreach (string bar in new[] { "VScrollBar", "HScrollBar" })
         {
             t.SetStylebox("scroll", bar, track); t.SetStylebox("scroll_focus", bar, track);
@@ -103,12 +146,12 @@ public static class Ui
     /// .note: small, quiet, italic on the page (the system fonts here have no italic, so colour alone sets it apart).
     public static Label Note(string text) => Text(text, 13, Ink2);
     /// h4: a small spaced heading in brass.
-    public static Control H4(string text, int top = 14)
+    public static Control H4(string text, int top = 14, string? icon = null)
     {
         var l = Text(text.ToUpperInvariant(), 12, Trim, 600, false, true);
         var m = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         m.AddThemeConstantOverride("margin_top", Px(top)); m.AddThemeConstantOverride("margin_bottom", Px(2));
-        m.AddChild(l);
+        m.AddChild(icon != null ? Row(6, new IconView(icon, 14, Trim, true), l) : l);
         return m;
     }
     /// .tip: what the selected thing needs, with a bar down its left side (bright when it is waiting on the player).
@@ -132,6 +175,45 @@ public static class Ui
         return p;
     }
 
+    /// An icon with a figure beside it, with what it is as its tooltip: the top bar's readouts, a unit's health and moves.
+    public static HBoxContainer Chip(string icon, string text, string? tip = null, Color? ink = null, double size = 14, double iconSize = 16, bool mono = false)
+    {
+        var row = Row(4, new IconView(icon, iconSize, mono ? ink ?? Ink2 : null, mono), Text(text, size, ink ?? Ink, 600, false, false));
+        if (tip != null) Tipped(row, tip);
+        return row;
+    }
+    /// A picture button (see IconButton). `tip` is required: the picture alone must never be the only explanation.
+    public static IconButton Icon(string glyph, string name, string tip, Action? onPress = null, string? label = null, string shape = "round", string tone = "plain")
+    {
+        var b = new IconButton(glyph, label, shape, tone) { Name = name, TooltipText = tip };
+        if (onPress != null) b.Pressed += onPress;
+        return b;
+    }
+    /// A picture button that must be pressed twice (see Confirm): armed, its label asks again.
+    public static IconButton ConfirmIcon(string glyph, string name, string tip, string label, string armed, Action act)
+    {
+        bool on = false; ulong token = 0;
+        IconButton b = null!;
+        b = Icon(glyph, name, tip, () =>
+        {
+            if (on) { act(); return; }
+            on = true; b.Set(glyph, armed, "armed");
+            ulong mine = ++token;
+            var timer = b.GetTree().CreateTimer(2.5);
+            timer.Timeout += () => { if (!GodotObject.IsInstanceValid(b) || mine != token) return; on = false; b.Set(glyph, label, "plain"); };
+        }, label, "tile");
+        return b;
+    }
+    /// A line with an icon, what it measures, and a bar: growth, housing, production.
+    public static Control Meter(string icon, string text, double frac, Color fill, Color? ink = null, string? tip = null)
+    {
+        var col = Col(3, Text(text, 12.5, ink ?? Ink), new Bar(frac, fill, 0, 5));
+        col.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var row = Row(9, new IconView(icon, 18, Ink2, !Icons.ICONS.ContainsKey(icon)), col);
+        if (tip != null) Tipped(row, tip);
+        return row;
+    }
+
     // ---- buttons ----
     /// A plain button. kind: act | primary | danger | armed | mini | wide | wide-primary | lens | lens-on | realm | spell | bar | bar-primary | light | dark | bare.
     public static Button Btn(string text, string kind = "act", Action? onPress = null, string? name = null, string? tip = null)
@@ -150,9 +232,9 @@ public static class Ui
         switch (kind)
         {
             case "primary": case "danger": case "wide-primary": case "bar-primary": bg = Primary; hover = PrimaryHover; down = PrimaryDown; ink = AccentInk; border = PrimaryEdge; break;
-            case "armed": bg = C("#e4b854"); hover = C("#efc866"); down = C("#d2a440"); ink = LitInk; break;
-            case "light": case "lens-on": bg = Light; hover = C("#f5eedb"); down = C("#d6cbae"); ink = LightInk; break;
-            case "realm": bg = C("#916220"); hover = C("#a8752c"); down = C("#7a4f16"); ink = C("#fff6e4"); break;
+            case "armed": bg = Lit; hover = Lit.Lightened(0.12f); down = Lit.Darkened(0.1f); ink = LitInk; break;
+            case "light": case "lens-on": bg = Light; hover = Light.Lightened(0.3f); down = Light.Darkened(0.12f); ink = LightInk; break;
+            case "realm": bg = Lit.Darkened(0.4f); hover = Lit.Darkened(0.3f); down = Lit.Darkened(0.5f); ink = C("#fff6e4"); break;
             case "spell": bg = C("#6b40a2"); hover = C("#7d4fb5"); down = C("#5a3190"); ink = C("#f6effb"); break;
             case "dark": bg = Paper; hover = Card; down = Paper2; break;
             case "lens": bg = new Color(Paper, 0.9f); hover = Face; down = Paper2; break;
@@ -305,19 +387,145 @@ public partial class Tap : PanelContainer
     }
 }
 
-/// A yield icon (food, production, gold, lore, culture, mana, fame) as a control: the page's icon().
+/// A picture from Icons as a control: a yield in its own colour, or a glyph in one ink (the page's icon()).
 public partial class IconView : Control
 {
-    readonly string kind; readonly float size;
-    public IconView(string kind, double cssSize = 15)
+    readonly string kind; readonly float size; readonly Color? ink; readonly bool mono;
+    public IconView(string kind, double cssSize = 15, Color? ink = null, bool mono = false)
     {
-        this.kind = kind; size = Ui.Px(cssSize);
+        this.kind = kind; size = Ui.Px(cssSize); this.ink = ink; this.mono = mono;
         CustomMinimumSize = new Vector2(size, size);
         MouseFilter = MouseFilterEnum.Ignore;
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
     }
     public IconView() : this("gold") { }
-    public override void _Draw() => Icons.DrawIcon(this, kind, Size / 2, size);
+    public override void _Draw() => Icons.Draw(this, kind, Size / 2, size, ink ?? Ui.Ink, mono);
+}
+
+/// A button that is a picture: alone in a round face (shape "round" and the smaller "mini"), or over a short label ("tile").
+/// Tones: plain | primary | on | armed | quiet. Every one of these is given a tooltip and a name by whoever makes it.
+public partial class IconButton : Button
+{
+    public string Glyph; public string? Label; public string Shape; public string Tone;
+    /// A small count at the corner (things waiting, casts left).
+    public string? Badge;
+    Color ink;
+    public IconButton(string glyph, string? label, string shape = "round", string tone = "plain")
+    {
+        Glyph = glyph; Label = label; Shape = shape; Tone = tone;
+        FocusMode = FocusModeEnum.None; MouseDefaultCursorShape = CursorShape.PointingHand;
+        Restyle();
+    }
+    public IconButton() : this("close", null) { }
+    float IconSize => Ui.Px(Shape == "mini" ? 15 : Shape == "bar" ? 18 : Shape == "tile" ? 21 : Shape == "big" ? 24 : 20);
+    static Font LabelFont => Ui.Font(600);
+    static int LabelSize => Ui.Px(10.5);
+    public void Set(string glyph, string? label, string tone) { Glyph = glyph; Label = label; Tone = tone; Restyle(); }
+    public void Restyle()
+    {
+        Color bg = Ui.Face, hover = Ui.FaceHover, down = Ui.FaceDown, border = Ui.Edge; ink = Ui.Ink;
+        switch (Tone)
+        {
+            case "primary": bg = Ui.Primary; hover = Ui.PrimaryHover; down = Ui.PrimaryDown; border = Ui.PrimaryEdge; ink = Ui.AccentInk; break;
+            case "on": case "armed": bg = Ui.Lit; hover = Ui.Lit.Lightened(0.12f); down = Ui.Lit.Darkened(0.1f); ink = Ui.LitInk; break;
+            case "quiet": bg = new Color(Ui.PanelBg, 0.92f); hover = Ui.Face; down = Ui.Paper2; border = Ui.Line; break;
+            case "bare": bg = new Color(0, 0, 0, 0); hover = new Color(Ui.Ink, 0.1f); down = new Color(0, 0, 0, 0.25f); border = new Color(0, 0, 0, 0); break;
+        }
+        float side = Ui.Px(Shape == "mini" ? 30 : Shape == "bar" ? 36 : Shape == "big" ? 46 : 40);
+        int radius = Shape == "tile" ? 9 : Shape == "mini" ? 15 : 23;
+        Vector2 min = new(side, side);
+        if (Shape == "tile")
+        {
+            float w = Label != null ? LabelFont.GetStringSize(Label, HorizontalAlignment.Left, -1, LabelSize).X : 0;
+            min = new Vector2(Math.Max(Ui.Px(58), Mathf.Ceil(w) + Ui.Px(14)), Ui.Px(54));
+        }
+        foreach (var (st, c) in new[] { ("normal", bg), ("hover", hover), ("pressed", down) }) AddThemeStyleboxOverride(st, Ui.Box(c, border, radius, 1, 0, 0));
+        AddThemeStyleboxOverride("disabled", Ui.Box(new Color(bg, bg.A * 0.45f), new Color(border, 0.45f), radius, 1, 0, 0));
+        AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        CustomMinimumSize = min;
+        QueueRedraw();
+    }
+    public override void _Draw()
+    {
+        var c = Disabled ? new Color(ink, 0.4f) : ink;
+        float s = IconSize;
+        if (Shape == "tile" && Label != null)
+        {
+            Icons.Draw(this, Glyph, new Vector2(Size.X / 2, Ui.Px(8) + s / 2), s, c, true);
+            float w = LabelFont.GetStringSize(Label, HorizontalAlignment.Left, -1, LabelSize).X;
+            DrawString(LabelFont, new Vector2(Mathf.Round((Size.X - w) / 2), Size.Y - Ui.Px(9)), Label, HorizontalAlignment.Left, -1, LabelSize, c);
+        }
+        else Icons.Draw(this, Glyph, Size / 2, s, c, true);
+        if (!string.IsNullOrEmpty(Badge))
+        {
+            var f = Ui.Font(700); int fs = Ui.Px(10.5);
+            float w = f.GetStringSize(Badge, HorizontalAlignment.Left, -1, fs).X, r = Ui.Px(8.5f);
+            var at = new Vector2(Size.X - r * 0.75f, r * 0.75f);
+            bool lit = Tone is "on" or "armed";
+            DrawCircle(at, r, Ui.Edge, true, -1, true);
+            DrawCircle(at, r - 1.5f, lit ? Ui.LitInk : Ui.Lit, true, -1, true);
+            DrawString(f, new Vector2(Mathf.Round(at.X - w / 2), at.Y + fs * 0.36f), Badge, HorizontalAlignment.Left, -1, fs, lit ? Ui.Lit : Ui.LitInk);
+        }
+    }
+}
+
+/// A bar filled part of the way: health, growth, what a city has built so far.
+public partial class Bar : Control
+{
+    readonly double frac; readonly Color fill;
+    public Bar(double frac, Color fill, double cssWidth = 0, double cssHeight = 6)
+    {
+        this.frac = double.IsFinite(frac) ? Math.Clamp(frac, 0, 1) : 0; this.fill = fill;
+        CustomMinimumSize = new Vector2(Ui.Px(Math.Max(cssWidth, 8)), Ui.Px(cssHeight));
+        MouseFilter = MouseFilterEnum.Ignore; SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        if (cssWidth <= 0) SizeFlagsHorizontal = SizeFlags.ExpandFill;
+    }
+    public Bar() : this(0.5, Colors.White) { }
+    public override void _Draw()
+    {
+        var track = new StyleBoxFlat { BgColor = Ui.Well, AntiAliasing = true, BorderColor = new Color(Ui.Line, 0.8f) };
+        track.SetBorderWidthAll(1); Ui.Round(track, 4);
+        DrawStyleBox(track, new Rect2(Vector2.Zero, Size));
+        float w = (float)((Size.X - 2) * frac);
+        if (w < 1) return;
+        var bar = new StyleBoxFlat { BgColor = fill, AntiAliasing = true };
+        Ui.Round(bar, 3);
+        DrawStyleBox(bar, new Rect2(1, 1, Math.Max(w, Math.Min(Size.Y - 2, Size.X - 2)), Size.Y - 2));
+    }
+}
+
+/// The picture of the selected thing: its glyph on its realm's colour, in a frame of the theme's shape.
+public partial class Portrait : Control
+{
+    readonly string glyph; readonly Color bg, ink; readonly float size;
+    public Portrait(string glyph, Color bg, Color ink, double cssSize = 52)
+    {
+        this.glyph = glyph; this.bg = bg; this.ink = ink; size = Ui.Px(cssSize);
+        CustomMinimumSize = new Vector2(size, size);
+        MouseFilter = MouseFilterEnum.Ignore; SizeFlagsVertical = SizeFlags.ShrinkBegin;
+    }
+    public Portrait() : this("warrior", Colors.Gray, Colors.White) { }
+    public override void _Draw()
+    {
+        var box = new StyleBoxFlat { BgColor = bg, AntiAliasing = true, BorderColor = Ui.Trim };
+        box.SetBorderWidthAll(Math.Max(2, Ui.Cur.Frame)); Ui.Round(box, size / Ui.K / 2);
+        box.ShadowColor = new Color(0, 0, 0, 0.35f); box.ShadowSize = 3; box.ShadowOffset = new Vector2(0, 1);
+        DrawStyleBox(box, new Rect2(Vector2.Zero, Size));
+        Icons.Draw(this, glyph, Size / 2, size * 0.58f, ink, true);
+    }
+}
+
+/// A rule under a heading with the theme's emblem let into its left end.
+public partial class Ornament : Control
+{
+    public Ornament() { CustomMinimumSize = new Vector2(0, Ui.Px(12)); MouseFilter = MouseFilterEnum.Ignore; SizeFlagsHorizontal = SizeFlags.ExpandFill; }
+    public override void _Draw()
+    {
+        float y = Mathf.Round(Size.Y / 2) + 0.5f, s = Ui.Px(12);
+        Icons.Draw(this, Ui.Cur.Emblem, new Vector2(s / 2, Size.Y / 2), s, Ui.Trim, true);
+        DrawLine(new Vector2(s + Ui.Px(6), y), new Vector2(Size.X, y), new Color(Ui.Trim, 0.75f), Ui.Cur.Frame);
+        if (Ui.Cur.Frame > 1) DrawLine(new Vector2(s + Ui.Px(6), y + 3), new Vector2(Size.X * 0.4f, y + 3), new Color(Ui.Trim, 0.4f), 1);
+    }
 }
 
 /// A map badge as a small picture, for the key to the map.

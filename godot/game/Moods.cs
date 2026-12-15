@@ -47,10 +47,7 @@ public static class Moods
         DeadTrees = 0.3f, Jagged = 0.3f, SnowCaps = 0.8f, StandingStones = 0.035f, Gibbets = 0.012f, Crows = 0.05f, Wisps = 0.5f,
         Wisp = new Color(0.8f, 0.85f, 0.86f, 0.15f),
         // iron and aged parchment
-        UiPaper = H("#1d2223"), UiPaper2 = H("#151a1b"), UiCard = H("#2a3133"), UiCard2 = H("#374043"), UiInk = H("#ebe3cf"), UiInk2 = H("#a2a69c"),
-        UiLine = H("#40494b"), UiEdge = H("#0b0e0f"), UiTrim = H("#857a5c"), UiLit = H("#d8b765"), UiAccent = H("#a8402e"), UiGold = H("#d4ae58"),
-        UiFace = H("#2f383a"), UiFaceHover = H("#3a4446"), UiFaceDown = H("#252c2e"), UiPanelBg = H("#1f2526"), UiBarBg = H("#1d2324"),
-        UiGlow = H("#2d3639"), UiPrimary = H("#8f3a2a"), UiPrimaryHover = H("#a54634"), UiPrimaryDown = H("#752c1f"), UiPrimaryEdge = H("#4c1a11"),
+        UiShade = H("#191b1c"), UiShadeAmount = 0.2f, UiGrey = 0.35f,
     };
 
     /// The ember hour: a low orange sun against blue-violet shade, long shadows, windows and torches lit, the forge glowing,
@@ -91,10 +88,7 @@ public static class Moods
         Cloud = H("#1c1d40"), CloudTop = H("#34365e"), CloudTop2 = H("#2a2b50"),
         DeadTrees = 0.06f, SnowCaps = 0.9f, Crows = 0.03f, Wisps = 0,
         // warm brass on plum-dark iron
-        UiPaper = H("#211f2b"), UiPaper2 = H("#171620"), UiCard = H("#2f2c3d"), UiCard2 = H("#3d394e"), UiInk = H("#f4e8d2"), UiInk2 = H("#aaa3ac"),
-        UiLine = H("#45405a"), UiEdge = H("#0c0b12"), UiTrim = H("#9a7c4a"), UiLit = H("#f0b858"), UiAccent = H("#c8502c"), UiGold = H("#e8b04a"),
-        UiFace = H("#353144"), UiFaceHover = H("#403c52"), UiFaceDown = H("#292636"), UiPanelBg = H("#23212e"), UiBarBg = H("#211f2b"),
-        UiGlow = H("#4a3040"), UiPrimary = H("#b84a26"), UiPrimaryHover = H("#cf5a32"), UiPrimaryDown = H("#983a1c"), UiPrimaryEdge = H("#66220e"),
+        UiShade = H("#2a1a2e"), UiShadeAmount = 0.14f, UiGrey = 0.1f,
     };
 
     /// The withering: a land gone wrong. Bile-green grass with pale dead patches, black splintered peaks without snow, crooked and
@@ -137,9 +131,6 @@ public static class Moods
         DeadTrees = 0.45f, Gnarled = true, Jagged = 1, SnowCaps = 0, StandingStones = 0.03f, Gibbets = 0.03f, Crows = 0.08f, Wisps = 0.6f,
         Wisp = new Color(0.62f, 0.95f, 0.7f, 0.2f),
         // bruised iron, bone ink, dried blood
-        UiPaper = H("#1f1c27"), UiPaper2 = H("#16131d"), UiCard = H("#2b2737"), UiCard2 = H("#393447"), UiInk = H("#e9e4d2"), UiInk2 = H("#a09fa6"),
-        UiLine = H("#423c52"), UiEdge = H("#0b0910"), UiTrim = H("#7f8a5c"), UiLit = H("#cfc86a"), UiAccent = H("#a0324a"), UiGold = H("#cdbb5a"),
-        UiFace = H("#302c3d"), UiFaceHover = H("#3b364a"), UiFaceDown = H("#252230"), UiPanelBg = H("#211e2a"), UiBarBg = H("#1f1c27"),
-        UiGlow = H("#33264a"), UiPrimary = H("#8c2c40"), UiPrimaryHover = H("#a3384e"), UiPrimaryDown = H("#722132"), UiPrimaryEdge = H("#4a1220"),
+        UiShade = H("#1a1426"), UiShadeAmount = 0.16f, UiGrey = 0.2f,
     };
 }

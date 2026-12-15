@@ -95,10 +95,10 @@ public partial class MatchScreen : Control
     public int Faults { get; private set; }
 
     // ---- controls ----
-    PanelContainer topBar = null!, bottom = null!, elHint = null!, elBanner = null!, elToast = null!;
+    PanelContainer topBar = null!, bottom = null!, elHint = null!, elBanner = null!, elToast = null!, lensTray = null!;
+    IconButton btnNotes = null!, btnMenu = null!;
     Label elTurn = null!, toastLabel = null!, bannerLabel = null!, hintLabel = null!;
     HBoxContainer elStats = null!, elLens = null!, bottomBar = null!;
-    Button btnNotes = null!, btnMenu = null!;
     AutoScroll sheetScroll = null!;
     ColorRect overlay = null!;
 
@@ -107,6 +107,8 @@ public partial class MatchScreen : Control
         s = state; this.host = host; ME = Math.Clamp(me, 0, state.players.Count - 1);
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
+        // the interface wears the theme of the race the person plays (Theme.cs); the menus put the neutral one back on
+        Ui.UseTheme(s.players[ME].race);
         Theme = Ui.MakeTheme();
         seenLog = s.log.Count > 0 ? s.log[^1] : null;
     }
@@ -132,33 +134,35 @@ public partial class MatchScreen : Control
     {
         MakeMap(host.Map3D);
 
-        // the top bar: age and turn, what the realm has, the bell and the menu
+        // the top bar: whose realm this is, what it has, the age and turn, the bell and the menu
         topBar = new PanelContainer { Name = "topbar" };
-        var barBox = new StyleBoxFlat { BgColor = Ui.BarBg, BorderColor = Ui.Trim, BorderWidthBottom = 1, ShadowColor = new Color(0, 0, 0, 0.45f), ShadowSize = Ui.Px(8), ShadowOffset = new Vector2(0, 3) };
-        barBox.ContentMarginLeft = Ui.Px(14); barBox.ContentMarginRight = Ui.Px(10); barBox.ContentMarginTop = barBox.ContentMarginBottom = Ui.Px(6);
+        var barBox = new StyleBoxFlat { BgColor = Ui.BarBg, BorderColor = Ui.Trim, BorderWidthBottom = Ui.Cur.Frame, ShadowColor = new Color(0, 0, 0, 0.4f), ShadowSize = Ui.Px(6), ShadowOffset = new Vector2(0, 2) };
+        barBox.ContentMarginLeft = Ui.Px(12); barBox.ContentMarginRight = Ui.Px(10); barBox.ContentMarginTop = barBox.ContentMarginBottom = Ui.Px(5);
         topBar.AddThemeStyleboxOverride("panel", barBox);
-        elTurn = Ui.Text("", 15, Ui.Lit, 600, true, false); elTurn.Name = "turn"; elTurn.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        elStats = Ui.Row(18); elStats.Name = "statrow"; elStats.Alignment = BoxContainer.AlignmentMode.End; elStats.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        btnNotes = Ui.Btn("", "mini", () => openNotes(), "notes", T.match.notes);
-        btnMenu = Ui.Btn("", "mini", () => openMenu(), "menu", T.match.menuLabel);
-        btnMenu.CustomMinimumSize = new Vector2(Ui.Px(44), Ui.Px(38));
-        btnMenu.Draw += () =>
-        {
-            float w = Ui.Px(18), cx = btnMenu.Size.X / 2, cy = btnMenu.Size.Y / 2;
-            for (int k = -1; k <= 1; k++) btnMenu.DrawLine(new Vector2(cx - w / 2, cy + k * Ui.Px(6)), new Vector2(cx + w / 2, cy + k * Ui.Px(6)), Ui.Ink, 2, true);
-        };
-        topBar.AddChild(Ui.Row(12, elTurn, elStats, Ui.Spacer(false, 4), btnNotes, btnMenu));
+        var myRace = RACES[s.players[ME].race];
+        var emblem = Ui.Tipped(new Portrait(Ui.Cur.Emblem, Ui.C(myRace.color), Ui.C(myRace.ink), 32) { Name = "emblem", SizeFlagsVertical = SizeFlags.ShrinkCenter }, myRace.name);
+        elTurn = Ui.Text("", 14.5, Ui.Lit, 600, true, false); elTurn.Name = "turn"; elTurn.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var turnBox = Ui.Tipped(Ui.Row(6, new IconView("hourglass", 14, Ui.Trim, true), elTurn), T.match.tip.turn);
+        elStats = Ui.Row(20); elStats.Name = "statrow"; elStats.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        btnNotes = Ui.Icon("bell", "notes", T.match.notes, () => openNotes(), null, "bar");
+        btnMenu = Ui.Icon("menu", "menu", T.match.menuLabel, () => openMenu(), null, "bar");
+        topBar.AddChild(Ui.Row(14, emblem, elStats, turnBox, Ui.Spacer(false, 2), btnNotes, btnMenu));
         AddChild(topBar);
 
-        elLens = Ui.Row(5); elLens.Name = "lenses";
-        AddChild(elLens);
+        // the map's lenses and the realm: a row of picture buttons at the right, under the bar
+        lensTray = new PanelContainer { Name = "lenstray" };
+        lensTray.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(new Color(Ui.PanelBg, 0.88f), new Color(Ui.Trim, 0.7f), 26, 1, 6, 5), 5));
+        elLens = Ui.Row(6); elLens.Name = "lenses";
+        lensTray.AddChild(elLens);
+        AddChild(lensTray);
 
         // the hint of the first match
         elHint = new PanelContainer { Name = "hint", Visible = false };
-        elHint.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.C("#2c3d33"), Ui.Trim, 10, 1, 12, 6), 6));
+        elHint.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.Card, Ui.Trim, 10, 1, 12, 5), 6));
         hintLabel = Ui.Text("", 13.5);
         hintLabel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        elHint.AddChild(Ui.Row(8, hintLabel, Ui.Btn("×", "bare", () => { host.Tutorial = TUTORIAL_DONE; host.SaveProfile(); refreshBars(); }, "hint-close", T.match.dismiss)));
+        var hintIcon = new IconView("compass", 18, Ui.Lit, true);
+        elHint.AddChild(Ui.Row(10, hintIcon, hintLabel, Ui.Icon("close", "hint-close", T.match.dismiss, () => { host.Tutorial = TUTORIAL_DONE; host.SaveProfile(); refreshBars(); }, null, "mini", "bare")));
         AddChild(elHint);
 
         // whose turn it is while the computer players move
@@ -171,14 +175,21 @@ public partial class MatchScreen : Control
 
         // the sheet for what is selected, above Research and End Turn
         bottom = new PanelContainer { Name = "bottom" };
-        bottom.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.C("#1a2526"), Ui.Trim, 12, 1, 0, 0), 14));
-        sheetScroll = new AutoScroll(3) { Name = "sheet", MaxHeight = () => Size.Y * 0.46f };
-        bottomBar = Ui.Row(6); bottomBar.Name = "bottombar";
-        bottom.AddChild(Ui.Col(0, Ui.Margin(sheetScroll, 12, 9, 2, 4), Ui.Margin(bottomBar, 8, 6, 8, 8)));
+        bottom.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.PanelBg, Ui.Trim, 12, Ui.Cur.Frame, 0, 0), 14));
+        sheetScroll = new AutoScroll(5) { Name = "sheet", MaxHeight = () => Size.Y * 0.46f };
+        bottomBar = Ui.Row(8); bottomBar.Name = "bottombar";
+        var barWell = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        var wellBox = new StyleBoxFlat { BgColor = Ui.Paper2, BorderColor = Ui.Line, BorderWidthTop = 1 };
+        wellBox.ContentMarginLeft = wellBox.ContentMarginRight = Ui.Px(10); wellBox.ContentMarginTop = wellBox.ContentMarginBottom = Ui.Px(8);
+        barWell.AddThemeStyleboxOverride("panel", wellBox);
+        barWell.AddChild(bottomBar);
+        // (the frame's own width is kept clear, so the well under the buttons meets it without covering it)
+        bottom.AddChild(Ui.Margin(Ui.Col(0, Ui.Margin(sheetScroll, 13, 11, 3, 9), barWell), 0, 0, 0, 0));
+        { var bb = (StyleBoxFlat)bottom.GetThemeStylebox("panel"); bb.ContentMarginLeft = bb.ContentMarginRight = bb.ContentMarginTop = bb.ContentMarginBottom = Ui.Cur.Frame; }
         AddChild(bottom);
 
         elToast = new PanelContainer { Name = "toast", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
-        elToast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(10 / 255f, 16 / 255f, 17 / 255f, 0.94f), Ui.Trim, 18, 1, 14, 8));
+        elToast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Well, 0.95f), Ui.Trim, 18, 1, 14, 8));
         toastLabel = Ui.Text("", 13.5, Ui.Ink, 400, false, false); toastLabel.HorizontalAlignment = HorizontalAlignment.Center;
         elToast.AddChild(toastLabel);
 
@@ -203,13 +214,13 @@ public partial class MatchScreen : Control
         if (W <= 0 || H <= 0) return;
         float topH = topBar.GetCombinedMinimumSize().Y;
         topBar.Position = Vector2.Zero; topBar.Size = new Vector2(W, topH);
-        var ls = elLens.GetCombinedMinimumSize();
-        elLens.Size = ls; elLens.Position = new Vector2(W - ls.X - Ui.Px(10), topH + Ui.Px(8));
+        var ls = lensTray.GetCombinedMinimumSize();
+        lensTray.Size = ls; lensTray.Position = new Vector2(W - ls.X - m, topH + Ui.Px(10));
         if (elHint.Visible)
         {
             float hw = Math.Min(Ui.Px(560), W - ls.X - 3 * m);
             elHint.Size = new Vector2(hw, 0); elHint.Size = new Vector2(hw, elHint.GetCombinedMinimumSize().Y);
-            elHint.Position = new Vector2(m, topH + Ui.Px(8));
+            elHint.Position = new Vector2(m, topH + Ui.Px(10));
         }
         if (elBanner.Visible)
         {
@@ -221,7 +232,7 @@ public partial class MatchScreen : Control
             var ts = elToast.GetCombinedMinimumSize();
             elToast.Size = ts; elToast.Position = new Vector2((float)Math.Round((W - ts.X) / 2), topH + Ui.Px(elBanner.Visible ? 58 : 14));
         }
-        float bw = Math.Min(Ui.Px(450), W - 2 * m);
+        float bw = Math.Min(Ui.Px(470), W - 2 * m);
         bottom.Size = new Vector2(bw, 0);
         float bh = bottom.GetCombinedMinimumSize().Y;
         bottom.Size = new Vector2(bw, bh); bottom.Position = new Vector2(W - bw - m, H - bh - m);
@@ -367,7 +378,9 @@ public partial class MatchScreen : Control
         var all = stack(i.Value);
         int at = all.FindIndex((o) => o.Same(sel));
         if (at < 0 || all.Count < 2) return null;
-        return Ui.Btn(T.match.swap(all.Count - 1), "act", () => { Sfx.tap(); select(all[(at + 1) % all.Count]); }, "swap", T.match.tip.swap);
+        var b = Order("swap", "swap", T.match.act.swap, T.match.tip.swapMore(all.Count - 1), () => { Sfx.tap(); select(all[(at + 1) % all.Count]); });
+        b.Badge = (all.Count - 1).ToString();
+        return b;
     }
     /// What a city is producing and how long it will take.
     (bool idle, string? name, int? turns) making(City c)
@@ -689,16 +702,15 @@ public partial class MatchScreen : Control
         if (panelCity != null && overlay.Visible) renderCity();
     }
 
+    /// One readout of the top bar: a picture, how much there is, and what a turn adds. Its name is in its tooltip.
     Control stat(string id, string label, double value, double? per = null)
     {
-        bool ico = Icons.ICONS.ContainsKey(id);
-        Color ink = id switch { "gold" => Ui.C("#f6d877"), "lore" => Ui.C("#9ed4f5"), "mana" => Ui.C("#cfa8f3"), _ => Ui.Ink };
-        var head = Ui.Text(label.ToUpperInvariant(), 9.5, Ui.Ink2, 500, false, false); head.HorizontalAlignment = HorizontalAlignment.Right;
-        var line = Ui.Row(ico ? 3 : 5, ico ? new IconView(id, 15) : new Dot(Ui.Ink2) { CustomMinimumSize = new Vector2(Ui.Px(9), Ui.Px(9)) }, Ui.Text(N(value), 16, ink, 700, false, false));
-        if (per != null) { var pt = Ui.Text(T.signed(per.Value), 11, per < 0 ? Ui.Warn : Ui.Good, 400, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkEnd; line.AddChild(pt); }
-        line.Alignment = BoxContainer.AlignmentMode.End;
-        var box = Ui.Col(-2, head, line); box.Name = $"stat-{id}";
-        return box;
+        bool yield = Icons.ICONS.ContainsKey(id);
+        var line = Ui.Row(5, new IconView(id, 17, yield ? null : Ui.Ink2, !yield), Ui.Text(N(value), 15.5, Ui.Ink, 700, false, false));
+        if (per != null) { var pt = Ui.Text(T.signed(per.Value), 12, per < 0 ? Ui.Warn : Ui.Good, 600, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkCenter; line.AddChild(pt); }
+        line.Name = $"stat-{id}";
+        line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        return Ui.Tipped(line, per != null ? T.match.tip.stat(label, value, per.Value) : T.match.tip.statFame(label, value));
     }
     void refreshBars()
     {
@@ -716,43 +728,51 @@ public partial class MatchScreen : Control
         double perTurn = Math.Max(1, inc.lore);
         string techText = Y(p.research) ? $"{TECHS[p.research!].name} · {T.match.turns(Math.Max(1, Math.Ceiling((techCost(p.research!) - p.lore) / perTurn)))}" : needsTech ? T.match.chooseTech : T.match.techNone;
         bool nudge = needsTech && myTurn();
-        var btnTech = new Tap(nudge ? Ui.C("#e4b854") : Ui.Face, Ui.Edge, 10, 6, 4) { Name = "tech", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.3f, CustomMinimumSize = new Vector2(0, Ui.Px(46)) };
-        var tl = Ui.Text(T.match.tech.ToUpperInvariant(), 9.5, nudge ? Ui.C("#5a4718") : new Color(Ui.Ink, 0.7f), 500, false, false); tl.HorizontalAlignment = HorizontalAlignment.Center;
-        var tb = Ui.Clip(techText, 12.5, nudge ? Ui.LitInk : Ui.Ink, 700); tb.HorizontalAlignment = HorizontalAlignment.Center;
-        var tcol = Ui.Col(0, tl, tb); tcol.Alignment = BoxContainer.AlignmentMode.Center;
-        btnTech.AddChild(tcol);
+        var btnTech = new Tap(nudge ? Ui.Lit : Ui.Face, Ui.Edge, 10, 9, 4) { Name = "tech", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.35f, CustomMinimumSize = new Vector2(0, Ui.Px(48)), TooltipText = T.match.tip.tech };
+        Color techInk = nudge ? Ui.LitInk : Ui.Ink;
+        var tl = Ui.Text(T.match.tech.ToUpperInvariant(), 10, nudge ? Ui.LitInk : Ui.Ink2, 600, false, false);
+        var tb = Ui.Clip(techText, 13, techInk, 700);
+        var tcol = Ui.Col(0, tl, tb); tcol.Alignment = BoxContainer.AlignmentMode.Center; tcol.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        if (Y(p.research)) tcol.AddChild(Ui.Margin(new Bar(p.lore / Math.Max(1, techCost(p.research!)), Ui.C(Icons.ICONS["lore"].color), 0, 4), 0, 2, 0, 0));
+        btnTech.AddChild(Ui.Row(9, new IconView(Y(p.research) && Icons.TECH_ICON.TryGetValue(p.research!, out var ti) ? ti : "flask", 22, techInk, true), tcol));
         btnTech.Pressed += openTech;
         Ui.Off(btnTech, busy);
 
         var list = myTurn() ? notes() : new List<Note>();
-        btnNotes.Text = list.Count > 0 ? list.Count.ToString() : "·";
-        Ui.Style(btnNotes, list.Any((n) => n.blocking) ? "armed" : "mini");
-        btnNotes.CustomMinimumSize = new Vector2(Ui.Px(36), Ui.Px(36));
-        foreach (string st in new[] { "normal", "hover", "pressed", "disabled" }) if (btnNotes.GetThemeStylebox(st) is StyleBoxFlat sb) { sb.SetCornerRadiusAll(Ui.Px(18)); sb.ContentMarginLeft = sb.ContentMarginRight = 0; }
+        btnNotes.Badge = list.Count > 0 ? list.Count.ToString() : null;
+        btnNotes.Set("bell", null, list.Any((n) => n.blocking) ? "armed" : "plain");
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);
-        btnEnd.CustomMinimumSize = new Vector2(0, Ui.Px(46)); btnEnd.AddThemeFontSizeOverride("font_size", Ui.Px(13.5));
+        btnEnd.CustomMinimumSize = new Vector2(0, Ui.Px(48)); btnEnd.AddThemeFontSizeOverride("font_size", Ui.Px(14));
         btnEnd.SizeFlagsHorizontal = SizeFlags.ExpandFill; btnEnd.SizeFlagsStretchRatio = 1.25f; btnEnd.ClipText = true; btnEnd.Disabled = busy;
         Button? btnNext = null;
         if (need != null)
         {
-            btnNext = Ui.Btn(T.match.endAnyway, "bar", () => endTurn(true), "end-anyway", T.match.tip.endAnyway);
-            btnNext.SizeFlagsHorizontal = SizeFlags.ExpandFill; btnNext.ClipText = true; btnNext.Disabled = busy;
+            btnNext = Ui.Icon("skip", "end-anyway", T.match.tip.endAnyway, () => endTurn(true), T.match.endAnyway, "tile");
+            btnNext.CustomMinimumSize = new Vector2(btnNext.CustomMinimumSize.X, Ui.Px(48)); btnNext.Disabled = busy;
         }
         Ui.Fill(bottomBar, new Control?[] { btnTech, btnNext, btnEnd });
 
-        var lensKids = new List<Control?> { Ui.Btn(T.match.realm.button, "realm", () => openRealm(), "realm") };
-        if (knownSpells(s, ME).Count > 0) lensKids.Add(Ui.Btn(T.match.spells(Math.Max(0, castsAllowed(s, ME) - p.casts)), "spell", openSpells, "spells"));
+        // the realm (and spells, once any is known), a divider, then the three lenses of the map
+        var lensKids = new List<Control?> { Ui.Icon("realm", "realm", T.match.lensTip.realm, () => openRealm(), null, "round", "quiet") };
+        if (knownSpells(s, ME).Count > 0)
+        {
+            double left = Math.Max(0, castsAllowed(s, ME) - p.casts);
+            var sp = Ui.Icon("spells", "spells", T.match.lensTip.spells(left), openSpells, null, "round", "quiet");
+            sp.Badge = N(left);
+            lensKids.Add(sp);
+        }
         foreach (var b in lensKids) ((Button)b!).Disabled = busy;
+        lensKids.Add(new ColorRect { Color = new Color(Ui.Trim, 0.6f), CustomMinimumSize = new Vector2(1, Ui.Px(24)), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
         foreach (var (k, label) in T.match.lens)
         {
             bool on = k == "yields" ? lens.yields : k == "borders" ? lens.borders : lens.resources;
-            lensKids.Add(Ui.Btn(label, on ? "lens-on" : "lens", () =>
+            lensKids.Add(Ui.Icon($"lens-{k}", $"lens-{k}", T.match.lensTip.lens(label, T.match.lensTip.what[k], on), () =>
             {
                 if (k == "yields") lens.yields = !lens.yields; else if (k == "borders") lens.borders = !lens.borders; else lens.resources = !lens.resources;
-                refreshBars(); Map.Repaint();
-            }, $"lens-{k}"));
+                Sfx.tap(); refreshBars(); Map.Repaint();
+            }, null, "round", on ? "on" : "quiet"));
         }
         Ui.Fill(elLens, lensKids);
 
@@ -765,16 +785,44 @@ public partial class MatchScreen : Control
     IEnumerable<Control> previewBox(Preview pv, string targetName, Action go, string label)
     {
         string head = $"{targetName}: {T.match.preview(pv.toDefender, pv.toAttacker)}{(pv.kills ? $" · {(label == T.match.attack && pendingCity != null ? T.match.captures : T.match.kills)}" : "")}{(pv.dies ? $" · {T.match.dies}" : "")}";
-        yield return Ui.Text(head, 15, Ui.Warn, 600);
+        yield return Ui.Row(8, new IconView("attack", 18, Ui.Warn, true), Ui.Text(head, 15, Ui.Warn, 600));
         yield return Ui.Note($"{T.match.versus(pv.attStr, pv.defStr)} — {strengthText(pv.attLines)} / {strengthText(pv.defLines)}");
-        yield return SheetRow(Ui.Btn(label, "danger", go, "confirm-attack"), Ui.Btn(T.match.cancel, "act", () => { clearPending(); refresh(); }, "cancel-attack"));
+        yield return SheetRow(Ui.Icon(label == T.match.strike ? "strike" : "attack", "confirm-attack", T.match.tip.confirmAttack, go, label, "tile", "primary"),
+            Ui.Icon("close", "cancel-attack", T.match.tip.cancelAttack, () => { clearPending(); refresh(); }, T.match.cancel, "tile"));
     }
-    static Control SheetRow(params Control?[] kids) => Ui.Margin(Ui.Flow(kids), 0, 5, 0, 2);
-    static Control Head(string title, Control? tag)
+    static Control SheetRow(params Control?[] kids) => Ui.Margin(Ui.Flow(kids), 0, 5, 0, 0);
+    /// The head of the sheet: the picture of what is selected, its name and whose it is, and its figures in a row.
+    static Control Head(string title, Control? tag, Portrait? picture = null, Control? figures = null)
     {
-        var h3 = Ui.Text(title, 18, Ui.Ink, 700, true);
-        return Ui.Row(8, h3, tag);
+        var h3 = Ui.Clip(title, 18, Ui.Ink, 700); h3.AddThemeFontOverride("font", Ui.Font(700, true)); h3.TooltipText = title;
+        if (tag != null) tag.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var col = Ui.Col(6, Ui.Row(8, h3, tag), figures);
+        col.SizeFlagsHorizontal = SizeFlags.ExpandFill; col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        return Ui.Margin(Ui.Row(12, picture, col), 0, 0, 9, 2);
     }
+    /// A figure of the selected thing: a picture, a number, and what they mean as a tooltip.
+    static Control Fig(string icon, string text, string tip, Color? ink = null) => Ui.Chip(icon, text, tip, ink, 14, 15, !Icons.ICONS.ContainsKey(icon));
+    /// Health or defences: a picture, a bar and the number.
+    static Control Health(string icon, double have, double max, string tip)
+    {
+        double f = max > 0 ? have / max : 0;
+        Color c = f > 0.6 ? Ui.Good : f > 0.3 ? Ui.Todo : Ui.Warn;
+        return Ui.Tipped(Ui.Row(5, new IconView(icon, 15, c, true), new Bar(f, c, 62, 7), Ui.Text(N(have), 14, Ui.Ink, 600, false, false)), tip);
+    }
+    static HFlowContainer Figures(params Control?[] kids)
+    {
+        var f = Ui.Flow(kids);
+        f.AddThemeConstantOverride("h_separation", Ui.Px(14)); f.AddThemeConstantOverride("v_separation", Ui.Px(4));
+        return f;
+    }
+    (Color bg, Color ink) teamColours(int owner, string? neutral = null)
+    {
+        if (owner == NEUTRAL) return (Ui.C(neutral ?? "#8a8170"), Colors.White);
+        var r = RACES[s.players[owner].race];
+        return (Ui.C(r.color), Ui.C(r.ink));
+    }
+    /// An order for the selected thing: a picture over a word, with a tooltip that says what it does.
+    static IconButton Order(string glyph, string name, string label, string tip, Action press, string tone = "plain") => Ui.Icon(glyph, name, tip, press, label, "tile", tone);
 
     /// The sheet at the bottom: what is selected, what it can do.
     void renderSheet()
@@ -785,13 +833,13 @@ public partial class MatchScreen : Control
         if (casting != null)
         {
             var d = SPELL_BY_ID[casting];
-            kids.Add(Ui.Text(T.match.castHint(d.name))); kids.Add(Ui.Note(d.desc));
-            kids.Add(SheetRow(Ui.Btn(T.match.cancel, "act", () => { casting = null; refresh(); }, "cancel-cast")));
+            kids.Add(Ui.Row(8, new IconView("spells", 18, Ui.Lit, true), Ui.Text(T.match.castHint(d.name)))); kids.Add(Ui.Note(d.desc));
+            kids.Add(SheetRow(Order("close", "cancel-cast", T.match.cancel, T.match.tip.cancelCast, () => { casting = null; refresh(); })));
         }
         else if (placing != null)
         {
-            kids.Add(Ui.Text(T.match.city.placing(QUARTERS[placing.Value.type].name)));
-            kids.Add(SheetRow(Ui.Btn(T.match.cancel, "act", () => { int id = placing!.Value.city; placing = null; openCity(id); }, "cancel-place")));
+            kids.Add(Ui.Row(8, new IconView(Icons.ForItem("quarter", placing.Value.type), 18, Ui.Lit, true), Ui.Text(T.match.city.placing(QUARTERS[placing.Value.type].name))));
+            kids.Add(SheetRow(Order("close", "cancel-place", T.match.cancel, T.match.tip.cancelPlace, () => { int id = placing!.Value.city; placing = null; openCity(id); })));
         }
         else if (sel == null)
         {
@@ -808,14 +856,18 @@ public partial class MatchScreen : Control
     void unitSheet(List<Control?> kids, Unit u, Player p, bool mine)
     {
         var d = unitDef(s, u);
-        string str = d.ranged > 0 ? $"{N(d.strength)} ({T.match.ranged(d.ranged, unitRange(s, u))})" : N(d.strength);
-        kids.Add(Head(d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), u.roams == "thrall" ? "#2a1838" : u.roams != null || s.tiles[idx(s, u.x, u.y)].lair ? "#6e3b22" : "#8a8170") : raceTag(u.owner)));
-        var bits = new List<string> { $"{T.match.hp} {N(u.hp)}" };
-        if (d.cls != "civilian") bits.Add($"{T.match.strength} {str}");
-        if (u.owner == ME) bits.Add($"{T.match.moves} {N(u.moves)}/{N(u.embarked ? 3 : d.move + promoSum(u, "move"))}");
-        if (u.embarked) bits.Add(T.match.embarked);
-        if (u.fortified != 0 && d.cls != "civilian") bits.Add(T.match.fortified(u.fortified * 3));
-        kids.Add(Ui.Stats(string.Join(" · ", bits)));
+        string neutralColour = u.roams == "thrall" ? "#2a1838" : u.roams != null || s.tiles[idx(s, u.x, u.y)].lair ? "#6e3b22" : "#8a8170";
+        var (tc, ti) = teamColours(u.owner, neutralColour);
+        var figs = Figures(Health("heart", u.hp, 100, $"{T.match.hp} {N(u.hp)}/100"));
+        if (d.cls != "civilian")
+        {
+            figs.AddChild(Fig("strength", N(d.strength), $"{T.match.strength} {N(d.strength)}"));
+            if (d.ranged > 0) figs.AddChild(Fig("ranged", N(d.ranged), T.match.tip.rangedFig(d.ranged, unitRange(s, u))));
+        }
+        if (u.owner == ME) figs.AddChild(Fig("moves", $"{N(u.moves)}/{N(u.embarked ? 3 : d.move + promoSum(u, "move"))}", T.match.moves, u.moves > 0 ? null : Ui.Ink2));
+        if (u.fortified != 0 && d.cls != "civilian") figs.AddChild(Fig("fortify", $"+{N(u.fortified * 3)}", T.match.fortified(u.fortified * 3), Ui.Good));
+        if (u.embarked) figs.AddChild(Fig("boats", T.match.embarked, T.match.embarked, Ui.Ink2));
+        kids.Add(Head(d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs));
         if (u.owner == ME && mine)
         {
             string? tip = u.resting ? null : u.asleep ? (u.guard ? T.match.status.guarding : T.match.status.asleep) : u.exploring ? T.match.exploring : u.moves <= 0 ? T.match.status.spent : skipped.Contains(u.id) ? T.match.status.skipped
@@ -826,10 +878,10 @@ public partial class MatchScreen : Control
         if (u.owner == ME && d.cls != "civilian")
         {
             int lvl = levelEarned(u);
-            kids.Add(Ui.Stats(T.match.xp(u.xp, lvl, lvl < XP_LEVELS.Count ? XP_LEVELS[lvl] : null) + (u.promos.Count > 0 ? $" · {string.Join(", ", u.promos.Select((id) => PROMO_BY_ID[id].name))}" : "")));
+            kids.Add(Ui.Row(6, new IconView("star", 13, Ui.Ink2, true), Ui.Stats(T.match.xp(u.xp, lvl, lvl < XP_LEVELS.Count ? XP_LEVELS[lvl] : null) + (u.promos.Count > 0 ? $" · {string.Join(", ", u.promos.Select((id) => PROMO_BY_ID[id].name))}" : ""), Ui.Ink2)));
         }
-        if (u.type == "builder" && u.owner == ME) kids.Add(Ui.Stats(T.match.charges(u.charges ?? 0)));
-        if (d.hero && u.owner == ME) kids.Add(Ui.Stats(u.items != null && u.items.Count > 0 ? T.match.carries(u.items.Select((id) => $"{ARTIFACT_BY_ID[id].name} ({ARTIFACT_BY_ID[id].desc.ToLowerInvariant()})")) : T.match.noItems));
+        if (u.type == "builder" && u.owner == ME) kids.Add(Ui.Row(6, new IconView("builder", 13, Ui.Ink2, true), Ui.Stats(T.match.charges(u.charges ?? 0), Ui.Ink2)));
+        if (d.hero && u.owner == ME) kids.Add(Ui.Stats(u.items != null && u.items.Count > 0 ? T.match.carries(u.items.Select((id) => $"{ARTIFACT_BY_ID[id].name} ({ARTIFACT_BY_ID[id].desc.ToLowerInvariant()})")) : T.match.noItems, Ui.Ink2));
         if (Y(d.note)) kids.Add(Ui.Note(d.note!));
         if (u.owner != ME && u.owner != NEUTRAL && !atWar(s, ME, u.owner)) kids.Add(Ui.Note(T.match.realm.atPeaceNote));
         if (!(u.owner == ME && mine)) return;
@@ -852,59 +904,78 @@ public partial class MatchScreen : Control
             var strip = Ui.Flow();
             foreach (var c in choices)
             {
-                var chip = new Tap(Ui.Face, Ui.Edge, 10, 10, 4) { Name = $"promo-{c.id}" }.With(Ui.Text(c.name, 13.5, Ui.Ink, 700, false, false), Ui.Text(c.desc, 11, Ui.Ink2, 400, false, false));
+                var chip = new Tap(Ui.Face, Ui.Lit, 10, 10, 5) { Name = $"promo-{c.id}" };
+                chip.AddChild(Ui.Row(8, new IconView("promote", 18, Ui.Lit, true), Ui.Col(0, Ui.Text(c.name, 13.5, Ui.Ink, 700, false, false), Ui.Text(c.desc, 11.5, Ui.Ink2, 400, false, false))));
                 chip.Pressed += () => { if (act(new Act { type = "promote", unit = u.id, promo = c.id })) refresh(); };
                 strip.AddChild(chip);
             }
-            kids.Add(Ui.Margin(Ui.Col(4, Ui.Text(T.match.promote.ToUpperInvariant(), 10.5, Ui.Ink2, 600), strip), 0, 4, 0, 2));
+            kids.Add(Ui.Margin(Ui.Col(4, Ui.Text(T.match.promote.ToUpperInvariant(), 11, Ui.Trim, 600), strip), 0, 4, 0, 2));
         }
         var row = new List<Control?>();
         if (u.type == "settler")
         {
             string? prob = u.moves <= 0 ? T.match.noMoves : foundBlock(s, ME, u.x, u.y);
-            row.Add(Ui.Off(Ui.Btn(T.match.found, "primary", () =>
+            row.Add(Ui.Off(Order("found", "found-city", T.match.found, Y(prob) ? prob! : T.match.tip.found, () =>
             {
                 if (Y(prob)) { toast(prob!); return; }
                 int at = idx(s, u.x, u.y);
                 if (act(new Act { type = "found", unit = u.id })) { var c2 = s.cities.FirstOrDefault((c) => idx(s, c.x, c.y) == at); sel = c2 != null ? Sel.City(c2.id) : null; refresh(); }
-            }, "found-city"), Y(prob)));
+            }, "primary"), Y(prob)));
         }
         if (u.type == "builder")
         {
             var jobs = u.moves > 0 ? jobsHere(s, u) : new List<string>();
             foreach (string j in jobs)
-                row.Add(Ui.Btn(T.match.job.TryGetValue(j, out var jn) ? jn : IMPROVEMENTS[j].name, "act", () => { if (act(new Act { type = "work", unit = u.id, job = j })) { if (unitById(s, u.id) == null) sel = null; refresh(); } }, $"job-{j}"));
+            {
+                string jn = T.match.job.TryGetValue(j, out var jt) ? jt : IMPROVEMENTS[j].name;
+                string jtip = IMPROVEMENTS.TryGetValue(j, out var imp) ? T.match.tip.improve(imp.name, YIELDS.Where((k) => imp.yields.Get(k, 0) != 0).Select((k) => $"+{N(imp.yields[k])} {T.match.yieldName[k].ToLowerInvariant()}")) : T.match.tip.jobs[j];
+                row.Add(Order(j == "clear" ? "clear" : Icons.Has(j) ? j : "builder", $"job-{j}", jn, jtip, () => { if (act(new Act { type = "work", unit = u.id, job = j })) { if (unitById(s, u.id) == null) sel = null; refresh(); } }, "primary"));
+            }
             if (jobs.Count == 0 && u.moves > 0) kids.Add(Ui.Note(T.match.builderHint));
         }
-        if (!Y(pillageBlock(s, u))) row.Add(Ui.Btn(T.match.pillage, "act", () => { if (act(new Act { type = "pillage", unit = u.id })) refresh(); }, "pillage"));
+        if (!Y(pillageBlock(s, u))) row.Add(Order("pillage", "pillage", T.match.pillage, T.match.tip.pillage, () => { if (act(new Act { type = "pillage", unit = u.id })) refresh(); }));
         var next = d.upgradesTo != null && !isCivilian(u) ? unitDefFor(p.race, d.upgradesTo) : null;
         string? up = next != null ? upgradeBlock(s, u) : null;
         if (d.upgradesTo != null && next != null && (!Y(next.tech) || p.techs.Contains(next.tech!)))
-            row.Add(Ui.Off(Ui.Btn(T.match.upgrade(next.name, upgradeCost(s, u) ?? 0), "act", () => { if (Y(up)) { toast(up!); return; } if (act(new Act { type = "upgrade", unit = u.id })) refresh(); }, "upgrade"), Y(up)));
+            row.Add(Ui.Off(Order("upgrade", "upgrade", T.match.act.upgrade, T.match.upgrade(next.name, upgradeCost(s, u) ?? 0) + (Y(up) ? $" — {up}" : ""), () => { if (Y(up)) { toast(up!); return; } if (act(new Act { type = "upgrade", unit = u.id })) refresh(); }), Y(up)));
         if (!isCivilian(u))
-            row.Add(Ui.Btn(u.exploring ? T.match.stopExplore : T.match.explore, u.exploring ? "armed" : "act", () =>
+            row.Add(Order(u.exploring ? "stop" : "explore", "explore", u.exploring ? T.match.act.stopExplore : T.match.explore, u.exploring ? T.match.stopExplore : T.match.tip.explore, () =>
             {
                 if (!act(new Act { type = "explore", unit = u.id, on = !u.exploring })) return;
                 if (u.exploring) { runExplorers(); selectNext(true); } else refresh();
-            }, "explore", T.match.tip.explore));
-        if (u.hp < 100 && !u.resting) row.Add(Ui.Btn(T.match.rest(unitHealing(s, u).amount), "act", () => { if (act(new Act { type = "rest", unit = u.id })) selectNext(true); }, "rest", T.match.tip.rest));
-        if (u.asleep) row.Add(Ui.Btn(T.match.wake, "act", () => { if (act(new Act { type = "wake", unit = u.id })) refresh(); }, "wake", T.match.tip.wake));
-        else if (!isCivilian(u)) row.Add(Ui.Btn(T.match.fortify, "act", () => sleepUnit(u, true), "fortify", T.match.tip.fortify));
-        if (!u.asleep) row.Add(Ui.Btn(T.match.sleep, "act", () => sleepUnit(u), "sleep", T.match.tip.sleep));
-        if (canAct(u)) row.Add(Ui.Btn(T.match.skipUnit, "act", () => { hold(u); selectNext(true); }, "skip-unit", T.match.tip.skip));
+            }, u.exploring ? "armed" : "plain"));
+        if (u.hp < 100 && !u.resting) row.Add(Order("rest", "rest", T.match.rest(unitHealing(s, u).amount), T.match.tip.rest, () => { if (act(new Act { type = "rest", unit = u.id })) selectNext(true); }));
+        if (u.asleep) row.Add(Order("wake", "wake", T.match.wake, T.match.tip.wake, () => { if (act(new Act { type = "wake", unit = u.id })) refresh(); }));
+        else if (!isCivilian(u)) row.Add(Order("fortify", "fortify", T.match.fortify, T.match.tip.fortify, () => sleepUnit(u, true)));
+        if (!u.asleep) row.Add(Order("sleep", "sleep", T.match.sleep, T.match.tip.sleep, () => sleepUnit(u)));
+        if (canAct(u)) row.Add(Order("skip", "skip-unit", T.match.act.skip, T.match.tip.skip, () => { hold(u); selectNext(true); }));
         row.Add(swapButton());
-        row.Add(Ui.Confirm("act", T.match.disband, T.match.disbandConfirm, () => { if (act(new Act { type = "disband", unit = u.id })) { sel = null; refresh(); } }, "disband"));
+        row.Add(Ui.ConfirmIcon("disband", "disband", T.match.tip.disband, T.match.disband, T.match.act.confirm, () => { if (act(new Act { type = "disband", unit = u.id })) { sel = null; refresh(); } }));
         kids.Add(SheetRow(row.ToArray()));
     }
 
     string defences(City c) => T.match.cityHealth(c.hp, cityMaxHp(c)) + (c.owner == ME && c.hp < cityMaxHp(c) ? $" ({(underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c)))})" : "");
+    /// The picture of what a city is making, with how far along it is.
+    Control makingRow(City c)
+    {
+        var item = c.queue[0];
+        double cost = itemCost(s, c, item), have = c.progress.Get(itemKey(item), 0);
+        var mk = making(c);
+        return Ui.Named(Ui.Meter(Icons.ForItem(item.kind, item.id), T.match.status.cityMaking(mk.name!, mk.turns == null ? T.match.city.waiting : T.match.turns(mk.turns.Value)), have / Math.Max(1, cost), Ui.C(Icons.ICONS["production"].color), null, T.match.city.progress(have, cost)), "city-tip");
+    }
 
     void citySheet(List<Control?> kids, City c, bool mine)
     {
         bool seen = c.owner == ME || vis[idx(s, c.x, c.y)] != 0;
-        kids.Add(Head(c.name, c.dark ? sideTag(T.match.shadow, "#2a1838") : raceTag(c.owner, seen ? $" · {T.match.size} {c.size}" : "")));
+        var (tc, ti) = c.dark ? (Ui.C("#2a1838"), Colors.White) : teamColours(c.owner);
         double str = cityStrength(s, c).Sum((l) => l.Item2);
-        if (seen) kids.Add(Ui.Stats($"{defences(c)} · {T.match.cityStrength(str)}{(c.capital ? $" · {T.match.capital}" : "")}"));
+        HFlowContainer? figs = null;
+        if (seen)
+        {
+            figs = Figures(Health("shield", c.hp, cityMaxHp(c), defences(c)), Fig("strength", N(str), T.match.cityStrength(str)), Fig("people", N(c.size), $"{T.match.size} {c.size}"));
+            if (c.capital) figs.AddChild(Fig("star", T.match.capital, T.match.capital, Ui.Lit));
+        }
+        kids.Add(Head(c.name, c.dark ? sideTag(T.match.shadow, "#2a1838") : raceTag(c.owner), new Portrait("city", tc, ti), figs));
         if (c.dark) kids.Add(Ui.Note(T.match.citadelNote));
         if (c.state != null && c.owner == NEUTRAL)
         {
@@ -914,7 +985,7 @@ public partial class MatchScreen : Control
             {
                 string? why = giftBlock(s, ME, c);
                 kids.Add(Ui.Stats($"{T.match.realm.influence(c.state.influence[ME])} · {T.match.realm.standing[standing(s, c, ME)]}"));
-                kids.Add(SheetRow(Ui.Off(Ui.Btn(T.match.realm.gift(giftCost(age(s)), giftInfluence(s, ME)), "act", () => { if (!mine) return; if (Y(why)) { toast(why!); return; } if (act(new Act { type = "gift", city = c.id })) refresh(); }, "gift"), Y(why))));
+                kids.Add(SheetRow(Ui.Off(Order("gift", "gift", T.match.realm.gift(giftCost(age(s)), giftInfluence(s, ME)), Y(why) ? why! : T.match.tip.gift, () => { if (!mine) return; if (Y(why)) { toast(why!); return; } if (act(new Act { type = "gift", city = c.id })) refresh(); }), Y(why))));
             }
             else kids.Add(Ui.Muted(T.match.realm.notMet));
         }
@@ -923,20 +994,19 @@ public partial class MatchScreen : Control
         if (c.owner != ME) return;
 
         var y = cityYields(s, c).total;
-        var yrow = Ui.Row(12);
-        foreach (string k in YIELDS.Where((q) => y.Get(q, 0) != 0))
-            yrow.AddChild(Ui.Tipped(Ui.Row(4, new IconView(k, 15), Ui.Text(N(y[k]), 13.5, Ui.Ink, 600, false, false)), T.match.yieldName[k]));
-        kids.Add(yrow);
+        var yrow = Figures(); yrow.Name = "city-yields";
+        foreach (string k in YIELDS.Where((q) => y.Get(q, 0) != 0)) yrow.AddChild(Fig(k, N(y[k]), T.match.yieldName[k]));
+        kids.Add(Ui.Margin(yrow, 0, 2, 0, 2));
         if (pendingStrike && pendingUnit != null)
         {
             var t = unitById(s, pendingUnit.Value)!;
             kids.AddRange(previewBox(previewStrike(s, c, t), unitDef(s, t).name, () => doAttack(new Act { type = "strike", city = c.id, target = t.id }), T.match.strike));
             return;
         }
-        var mk = making(c);
-        kids.Add(Ui.Tip(mk.idle ? T.match.status.cityIdle : T.match.status.cityMaking(mk.name!, mk.turns == null ? T.match.city.waiting : T.match.turns(mk.turns.Value)), mk.idle, "city-tip"));
+        if (c.queue.Count == 0) kids.Add(Ui.Tip(T.match.status.cityIdle, true, "city-tip"));
+        else kids.Add(makingRow(c));
         if (unitTargets.Count > 0) kids.Add(Ui.Tip(T.match.status.cityStrike, true));
-        kids.Add(SheetRow(Ui.Btn(T.match.manage, "primary", () => openCity(c.id), "open-city"), swapButton()));
+        kids.Add(SheetRow(Order("city", "open-city", T.match.manage, T.match.tip.manage, () => openCity(c.id), "primary"), swapButton()));
     }
 
     void tileSheet(List<Control?> kids, int i, Player p, bool mine)
@@ -948,8 +1018,11 @@ public partial class MatchScreen : Control
         var y = tileYield(s, ME, seenTile);
         string? res = t.resource != null && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
         string name = string.Join(" · ", new[] { T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature != null ? T.match.feature[t.feature] : null, res }.Where((x) => Y(x)));
-        kids.Add(Head(name, null));
-        if (res != null && t.resource != null) kids.Add(Ui.Note(T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name)));
+        var yrow = Figures(); yrow.Name = "tile-yields";
+        foreach (string k in YIELDS.Where((q) => y.Get(q, 0) != 0)) yrow.AddChild(Fig(k, N(y[k]), T.match.yieldName[k]));
+        if (yrow.GetChildCount() == 0) yrow.AddChild(Ui.Text(T.match.tileYield(Array.Empty<string>()), 13, Ui.Ink2, 400, false, false));
+        kids.Add(Head(name, null, null, yrow));
+        if (res != null && t.resource != null) kids.Add(Ui.Row(8, new BadgeView(t.resource, MapRender.RES_COLOR[RESOURCE_KIND[t.resource]]), Ui.Note(T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name))));
         if (t.ruin) kids.Add(Ui.Note(T.match.ruinNote));
         if (t.lair) kids.Add(Ui.Note(T.match.lairNote));
         int? o = concealed ? null : tileOwner(s, t);
@@ -960,7 +1033,7 @@ public partial class MatchScreen : Control
             t.quarter != null && !concealed ? $"{QUARTERS[t.quarter].name}{(t.pillaged ? $" ({T.match.pillaged})" : "")}" : null,
             o == null ? T.match.unowned : T.match.owner(raceName(o.Value)),
         }.Where((x) => Y(x));
-        kids.Add(Ui.Stats($"{T.match.tileYield(YIELDS.Where((k) => y.Get(k, 0) != 0).Select((k) => $"{N(y[k])} {T.match.yieldName[k].ToLowerInvariant()}"))} · {string.Join(" · ", extra)}"));
+        kids.Add(Ui.Stats(string.Join(" · ", extra), Ui.Ink2));
         if (mine && t.city == null)
         {
             int x = i % s.w, ty = i / s.w;
@@ -969,7 +1042,7 @@ public partial class MatchScreen : Control
             {
                 var buy = new Act { type = "buyTile", city = buyer.id, x = x, y = ty };
                 string? why = canDo(s, buy);
-                kids.Add(SheetRow(Ui.Off(Ui.Btn(T.match.buyTile(tilePrice(s, buyer, i)), "act", () => { if (Y(why)) { toast(why!); return; } if (act(buy)) refresh(); }, "buy-tile"), Y(why))));
+                kids.Add(SheetRow(Ui.Off(Order("buytile", "buy-tile", T.match.buyTile(tilePrice(s, buyer, i)), Y(why) ? why! : T.match.tip.buyTile(buyer.name), () => { if (Y(why)) { toast(why!); return; } if (act(buy)) refresh(); }), Y(why))));
             }
         }
     }

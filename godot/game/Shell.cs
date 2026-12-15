@@ -61,7 +61,7 @@ public partial class Shell : Control
         toastLabel = Ui.Text("", 13.5, Ui.Paper, 400, false, false);
         toastLabel.AddThemeColorOverride("font_color", Ui.Ink);
         toast = new PanelContainer { Name = "flash", Visible = false, MouseFilter = MouseFilterEnum.Ignore, ZIndex = 5 };
-        toast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(10 / 255f, 16 / 255f, 17 / 255f, 0.94f), Ui.Trim, 18, 1, 16, 8));
+        toast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Well, 0.95f), Ui.Trim, 18, 1, 16, 8));
         toast.AddChild(toastLabel);
         AddChild(toast);
     }
@@ -72,14 +72,21 @@ public partial class Shell : Control
         toast.Size = ts; toast.Position = new Vector2((float)Math.Round((Size.X - ts.X) / 2), Size.Y - ts.Y - Ui.Px(60));
     }
 
-    /// The world's mood changed: the background, the theme and the page on screen are made again in its tint.
-    public void Restyle()
+    /// Puts on the theme a page is to be built in (null: the neutral one of the menus) and repaints what outlives the pages.
+    void wear(string? race)
+    {
+        var before = Ui.Cur;
+        Ui.UseTheme(race);
+        if (Ui.Cur != before || Theme == null) Restyle(false);
+    }
+    /// The world's mood or the theme changed: the background and the theme are made again, and (for a mood) the page on screen.
+    public void Restyle(bool rebuild = true)
     {
         if (bg?.Texture is GradientTexture2D g) g.Gradient = new Gradient { Offsets = new[] { 0f, 0.72f }, Colors = new[] { Ui.Glow, Ui.Paper2 } };
         Theme = Ui.MakeTheme();
-        toast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(10 / 255f, 16 / 255f, 17 / 255f, 0.94f), Ui.Trim, 18, 1, 16, 8));
+        toast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Well, 0.95f), Ui.Trim, 18, 1, 16, 8));
         toastLabel.AddThemeColorOverride("font_color", Ui.Ink);
-        if (!Visible) return;
+        if (!Visible || !rebuild) return;
         switch (Screen) { case "settings": settings(); break; case "title": home(); break; }
     }
     /// Drops the page on screen (a match is about to cover it).
@@ -450,6 +457,26 @@ public partial class Shell : Control
                 reset),
             Ui.Margin(mid(T.settings.keys, 12, Ui.Ink2), 0, 22),
             Ui.Margin(mid(T.settings.about, 12, Ui.Ink2), 0, 6));
+    }
+
+    // ---------- for looking at the pictures and the themes (`--screen=icons`, `--screen=themes`) ----------
+    /// Every picture the interface can draw, at the sizes it is used, under its name.
+    public void iconSheet(string? race = null)
+    {
+        wear(race);
+        var grid = Ui.Grid(15);
+        grid.AddThemeConstantOverride("h_separation", Ui.Px(4)); grid.AddThemeConstantOverride("v_separation", Ui.Px(8));
+        foreach (string k in Icons.AllKeys())
+        {
+            var big = new IconView(k, 26, Ui.Ink, !Icons.ICONS.ContainsKey(k)) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+            var small = new IconView(k, 15, Ui.Ink, !Icons.ICONS.ContainsKey(k)) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+            var name = mid(k, 9.5, Ui.Ink2); name.AutowrapMode = TextServer.AutowrapMode.Off; name.ClipText = true;
+            var cell = Ui.Col(2, Ui.Row(6, big, small), name);
+            ((HBoxContainer)cell.GetChild(0)).Alignment = BoxContainer.AlignmentMode.Center;
+            cell.CustomMinimumSize = new Vector2(Ui.Px(86), 0);
+            grid.AddChild(cell);
+        }
+        page("icons", 1400, false, home, null, grid);
     }
 
     // ---------- match and result ----------

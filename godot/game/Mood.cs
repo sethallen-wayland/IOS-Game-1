@@ -120,11 +120,9 @@ public sealed class Mood
     public Color Wisp = new Color(0.85f, 0.9f, 0.9f, 0.2f), Crow = H("#15151a");
 
     // ---------- the interface ----------
-    public Color UiPaper = H("#1b2627"), UiPaper2 = H("#141d1e"), UiCard = H("#26363a"), UiCard2 = H("#31464a"), UiInk = H("#f2ead6"), UiInk2 = H("#a3ada2"),
-        UiLine = H("#3a4d50"), UiEdge = H("#0b1213"), UiTrim = H("#8f7a4c"), UiLit = H("#e8bd58"), UiAccent = H("#c2452f"), UiGold = H("#e2b24c"),
-        UiFace = H("#2c3d40"), UiFaceHover = H("#35494c"), UiFaceDown = H("#223033"), UiPanelBg = H("#1d2a2b"), UiBarBg = H("#1c2827");
-    /// The glow at the top of the menu pages, and the primary (red) button's face, hover, pressed and border.
-    public Color UiGlow = H("#24393b"), UiPrimary = H("#b9442d"), UiPrimaryHover = H("#cf5239"), UiPrimaryDown = H("#9a3220"), UiPrimaryEdge = H("#6b1f12");
+    /// The interface wears the theme of the race being played (Theme.cs). A mood only lays a slight shade over that theme's grounds
+    /// and accents: `UiShadeAmount` of the way toward `UiShade`, after taking `UiGrey` of their colour out. Text is not shaded.
+    public Color UiShade = Colors.Black; public float UiShadeAmount, UiGrey;
 
     // ---------- the general treatment ----------
     public bool Grades => Saturation != 1 || ToneAmount != 0 || Tint != Colors.White;

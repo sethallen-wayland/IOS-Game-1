@@ -97,6 +97,43 @@ public static class T
             public const string skip = "Do nothing this turn only.", rest = "Stay put and heal each turn until back to full health.";
             public const string explore = "Explore unknown land by itself each turn.", swap = "Pick the next unit or the city on this tile.";
             public const string end = "End your turn.", endNeed = "Go to the next thing that needs you.", endAnyway = "End the turn and leave the rest as they are.";
+            // the picture buttons of the redesigned bars: what each one does
+            public const string turn = "The age of the world and the turn.", tech = "Open the research tree (R).";
+            public static string stat(string name, double have, double per) => $"{name}: {N(have)} · {signed(per)} a turn";
+            public static string statFame(string name, double have) => $"{name}: {N(have)}";
+            public static string swapMore(double n) => $"Pick the next unit or the city on this tile ({N(n)} more).";
+            public static string rangedFig(double n, double reach) => $"Ranged strength {N(n)}, reach {N(reach)}";
+            public const string found = "Found a city on this tile. The settler becomes its first people.";
+            public const string pillage = "Wreck the improvement or quarter on this tile.";
+            public const string disband = "Dismiss this unit for good.";
+            public const string manage = "Open the city: its yields, growth and what it builds.";
+            public const string gift = "Give gold to win influence with this city-state.";
+            public static string buyTile(string city) => $"Buy this tile for {city}.";
+            public const string confirmAttack = "Go ahead with the attack.", cancelAttack = "Call the attack off.";
+            public const string cancelCast = "Put the spell away.", cancelPlace = "Go back to the city without placing the quarter.";
+            public static string improve(string name, IEnumerable<string> yields) { var l = yields.ToList(); return l.Count > 0 ? $"Build a {name.ToLowerInvariant()}: {string.Join(", ", l)}." : $"Build a {name.ToLowerInvariant()}."; }
+            public static readonly Dictionary<string, string> jobs = new()
+            {
+                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest or marsh from this tile.", ["repair"] = "Repair what was pillaged here.",
+            };
+            public const string close = "Close (Esc)";
+            public const string queueUp = "Build this sooner.", queueDown = "Build this later.", queueRemove = "Take this out of the queue.";
+        }
+        /// Short words under the picture buttons (the full wording is in their tooltips).
+        public static class act
+        {
+            public const string upgrade = "Upgrade", stopExplore = "Stop", skip = "Skip", swap = "Swap", confirm = "Confirm?";
+        }
+        /// The tooltips of the row of picture buttons at the top right.
+        public static class lensTip
+        {
+            public const string realm = "Your realm: ways to win, government, policies, rivals and trade.";
+            public static string spells(double left) => $"Spells · {N(left)} cast{S(left)} left this turn";
+            public static string lens(string name, string what, bool on) => $"{name}: {what} ({(on ? "shown" : "hidden")})";
+            public static readonly Dictionary<string, string> what = new()
+            {
+                ["yields"] = "what every tile gives", ["borders"] = "the edges of each realm's land", ["resources"] = "the badges of resources",
+            };
         }
         public static string techReplaces(string @base, string desc) => $"replaces the {@base}: {desc}";
         public static string techOwn(string race) => $"marks what only the {race} get.";
