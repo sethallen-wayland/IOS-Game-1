@@ -7,3 +7,4 @@ godot/**/bin
 godot/**/obj
 godot/game/.godot
 godot/build
+.claude/worktrees
