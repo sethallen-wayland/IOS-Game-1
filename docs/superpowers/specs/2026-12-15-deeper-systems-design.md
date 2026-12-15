@@ -150,3 +150,106 @@ rather than add things to learn. Each part below names what it leans on.
 
 Exact numbers; which existing helper each line hooks into; the wording of log lines;
 how the computer player weighs each new thing, so long as it uses all of them.
+
+## Results: parts 1, 3, 4, 5
+
+Built in the web rules, the computer player, the tests and the web interface. `STATE_VERSION`
+is 7. Parts 6 and 7 and the spell tree are not built.
+
+### Numbers that differ from the design
+- **Range bonus is +½, not +1**, for each adjacent range tile (Academy, Forge). At +1 dwarves
+  ran away with the balance run. Deep wood stays +½.
+- **Idle orcs lose 1 loyalty a turn, not 2** (still +2 while fresh from battle). At -2 orcs
+  fell under the balance bar.
+- **Distance** loses 1 loyalty for each started 5 tiles beyond 8 (9..13 tiles: -1, 14..18: -2).
+- A city that **joins a rival** by breaking away arrives with loyalty 50 (the design gave no
+  number); a city that becomes a city-state gets one warrior as garrison.
+- Republic's "soldiers cost more" is 10%. Turmoil is 3 turns, -2 contentment, -2 loyalty.
+
+### Rule shapes changed, and why
+- **Plaza: +1 culture for each wonder in an adjacent city centre.** Wonders are held by the
+  city, not placed on tiles, so "adjacent wonder" has no tile to touch.
+- **Crystal is a stock, but nothing draws it yet** and computer players neither offer nor ask
+  for it in trade until the spells that draw it exist.
+- **Ill-supply is worked out at the start of a player's turn and after a trade**, and kept
+  in the state (`Player.short`), rather than recomputed on every look.
+- **The draw is kept as fifths owed** (`Player.owed`): each unit adds 1 a turn, and every 5
+  owed takes 1 from the stock, so the stock itself stays a whole number.
+- **Breaking away happens at the start of the owner's turn** in which loyalty reaches 0.
+  The "rival pressing hardest" is the one whose cities within 6 tiles out-culture the city
+  by most; with none, it becomes a city-state.
+- Orc cities take no contentment line at all (they never had contentment); the old orc
+  penalty line is now labelled "Idle: no battle in 15 turns" so "restless" means only loyalty.
+- Republic's contentment cost applies while the realm is in any war it declared (-1 in
+  every city), not per war.
+
+### Deferred
+- **+1 loyalty for a governor hero**: heroes cannot be stationed in a city yet.
+- **Magocracy: spells add half again as much dread**: dread does not exist yet.
+- **Crystal drawn by the higher spells**: with the spell tree.
+- **Sway**: the hook is `addLoyalty(s, city, n)` in `src/engine/loyalty.ts`.
+
+### Notifications
+Each is one notice per event per turn (several cities or units are batched into one), with
+map coordinates where there is a place. "Alert" marks the must-see ones.
+
+Added with the new rules:
+- A city turns restless (alert); several are batched: "3 cities are restless ...".
+- A city is loyal again.
+- A city is about to break away, loyalty under 10 (alert).
+- A city has broken away to a city-state or to a rival (alert to the old owner), and a city
+  has joined you (alert to the new owner).
+- Units are ill-supplied (alert; once per resource, naming how many units), and supplied again.
+- A stock is running out: more drawn than comes in and under 5 turns left.
+- A Foundry runs at half for lack of iron, and at full again.
+- Government chosen; turmoil begins; turmoil has passed.
+- A policy closes its opposite.
+
+Added for events that had none:
+- A rival's border (by culture or by purchase) takes land beside one of your cities.
+- A city has eaten its stores and cannot feed itself (batched).
+- A city has no room left to grow: housing full (batched; once when it fills).
+- A unit has earned a promotion (counted into one notice a turn).
+
+Already there, left as they were: a trade route ending (lost or cut by war); a wonder
+finished elsewhere while you were building it (with the gold returned); a city with nothing
+to build; research finished and "Choose what to research"; a policy ready to adopt; war,
+peace, city captured, age awards, the Citadel.
+
+### How the computer player uses it
+- Places quarters by the same preview the player sees (ranges, deep wood, Garrison on high
+  ground, Forge beside mines, Garrison beside pastures) and sends builders to tiles whose
+  improvement gains from its neighbours.
+- Trains or upgrades a unit that needs a resource only if income covers the draw or the
+  stock lasts 20 turns; buys a resource it is short of.
+- Scores each government by bonus less cost for its own realm (far cities under Monarchy,
+  wars under Republic, lore under Warhost, production under Magocracy) and changes only in
+  peace, with every city steady, for a clear gain.
+- Scores each policy against its opposite before closing one.
+- Garrisons wavering cities first, weighs a Plaza and culture buildings higher where loyalty
+  is slipping, settles nearer the capital, prefers restless rival cities as targets and
+  holds back from far ones it could not keep.
+
+### Balance
+`BALANCE=1 N=120 SIZE=small npx vitest run tests/balance.test.ts`, wins out of 60 seats:
+
+| Race | Before | After |
+| --- | --- | --- |
+| Humans | 10 | 10 |
+| Elves | 14 | 13 |
+| Dwarves | 13 | 15 |
+| Orcs | 14 | 11 |
+| Dark Elves | 20 | 23 |
+| Lizardfolk | 13 | 10 |
+| Halflings | 22 | 15 |
+| Drakkull | 14 | 23 |
+
+All eight are between 8 and 30. Matches reaching the turn cap (won on Fame): 69 of 120
+before, 56 after. Victories after: Fame 56, Wonders 53, League 11.
+
+The run is sensitive: one small change to how the computer player weighs a policy moved a
+race by as much as 9 wins. Three earlier full runs each put one race under the bar (orcs 2,
+orcs 7, lizardfolk 7). The opposed policy pairs are the largest single cause of change:
+they halve what culture buys, and the races that used to adopt everything feel it most.
+Loyalty rarely bites between computer players (under 1% of city-turns restless); it is felt
+mostly by captured and far-flung cities.

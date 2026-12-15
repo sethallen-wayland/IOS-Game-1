@@ -44,6 +44,21 @@ export function pushLog(s: State, text: string, x?: number, y?: number, player?:
   if (s.log.length > 240) s.log.splice(0, s.log.length - 240);
 }
 
+/** One notice for one or several places: "X is restless", or "3 cities are restless: X, Y, Z". Points at the first. */
+export function pushGroup(s: State, pid: number, places: { name: string; x: number; y: number }[], one: (name: string) => string, many: (n: number, names: string) => string, alert = false): void {
+  if (!places.length || pid === NEUTRAL) return;
+  const text = places.length === 1 ? one(places[0].name) : many(places.length, places.map((p) => p.name).join(', '));
+  pushLog(s, text, places[0].x, places[0].y, pid, alert);
+}
+/** A notice that counts up when it happens again in the same turn, rather than repeating: `one` the first time, `many(n)` after. */
+export function pushCounted(s: State, pid: number, key: RegExp, one: string, many: (n: number) => string, x?: number, y?: number): void {
+  if (pid === NEUTRAL) return;
+  const e = s.log.find((l) => l.turn === s.turn && l.player === pid && key.test(l.text));
+  if (!e) { pushLog(s, one, x, y, pid); return; }
+  const n = Number(/^(\d+)/.exec(e.text)?.[1] ?? 1) + 1;
+  e.text = many(n);
+}
+
 // ---------- promotions ----------
 export const levelEarned = (u: Unit) => XP_LEVELS.filter((x) => u.xp >= x).length;
 export const promoOwed = (u: Unit) => u.promos.length < levelEarned(u);

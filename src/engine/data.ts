@@ -234,6 +234,8 @@ export const LOYALTY_JOINED = 50;
 /** Below this a city is restless and loses RESTLESS_PENALTY percent of every yield. */
 export const RESTLESS_AT = 30;
 export const RESTLESS_PENALTY = 25;
+/** Below this a city that is not the capital is about to break away, and its owner is warned. */
+export const LOYALTY_BRINK = 10;
 /** Distance from the capital that costs nothing, and the tiles beyond it that each cost 1 loyalty a turn. */
 export const LOYAL_REACH = 8;
 export const LOYAL_STEP = 5;
@@ -241,6 +243,7 @@ export const LOYAL_STEP = 5;
 export const PRESSURE_RANGE = 6;
 /** Orcs: loyalty gained while a unit has fought lately, and lost otherwise. */
 export const ORC_LOYALTY = 2;
+export const ORC_IDLE = 1;
 export const policyCost = (n: number) => 5 * n * n + 25 * n + 30;
 export const POLICY_FAME = 4;
 
@@ -311,14 +314,17 @@ export const PROMO_BY_ID: Record<string, PromoDef> = Object.fromEntries(Object.v
 // ---------- quarters and buildings ----------
 export interface QuarterDef { id: QuarterType; name: string; cost: number; tech: TechId; base: Partial<Yields>; yieldKey: YieldKey | null; adjacency: string }
 export const QUARTERS: Record<QuarterType, QuarterDef> = {
-  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 2 }, yieldKey: 'lore', adjacency: '+1 per mountain (+2 in a range), +½ per forest (+1 in deep wood)' },
+  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 2 }, yieldKey: 'lore', adjacency: '+1 per mountain (+1½ in a range), +½ per forest (+1 in deep wood)' },
   market: { id: 'market', name: 'Market', cost: 60, tech: 'trade', base: { gold: 1 }, yieldKey: 'gold', adjacency: '+1 per river tile and Harbour, +½ per other quarter' },
-  forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+1 per mine, quarry and range mountain, +½ per hills' },
+  forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+1 per mine and quarry, +½ per hills and range mountain' },
   sanctum: { id: 'sanctum', name: 'Sanctum', cost: 60, tech: 'rites', base: { mana: 1 }, yieldKey: 'mana', adjacency: '+1 per marsh and crystal, +½ per forest (+1 in deep wood)' },
   plaza: { id: 'plaza', name: 'Plaza', cost: 60, tech: 'storytelling', base: { culture: 1 }, yieldKey: 'culture', adjacency: '+1 per quarter and the city centre, +1 per wonder in a city centre beside it' },
   garrison: { id: 'garrison', name: 'Garrison', cost: 60, tech: 'drill', base: {}, yieldKey: null, adjacency: '+2 city strength per hills or mountain' },
   harbour: { id: 'harbour', name: 'Harbour', cost: 60, tech: 'shipbuilding', base: { gold: 1, food: 1 }, yieldKey: 'gold', adjacency: '+1 per fish, pearls and the city centre' },
 };
+/** What an Academy or Forge gains for each adjacent mountain that is part of a range, and an Academy or Sanctum for each adjacent deep-wood tile, on top of the plain bonus. */
+export const RANGE_BONUS = 0.5;
+export const DEEP_WOOD_BONUS = 0.5;
 export const QUARTER_LIST: QuarterType[] = ['academy', 'market', 'forge', 'sanctum', 'plaza', 'garrison', 'harbour'];
 
 export interface BuildingDef {

@@ -1,10 +1,10 @@
 import {
   ALLY_AT, ALLY_FAME, FRIEND_AT, POLICY_FAME, WONDER_BY_ID, WONDER_FAME,
-  buildingDefFor, IMPROVEMENTS, QUARTERS, CITADEL_TAX, RESOURCE_IMPROVEMENT, RESOURCE_KIND, STRATEGICS, unitDefFor, zeroYields,
-  RESTLESS_AT, RESTLESS_PENALTY, SUPPLY_EVERY, TURMOIL_CONTENT,
+  buildingDefFor, IMPROVEMENTS, QUARTERS, CITADEL_TAX, RESOURCE_IMPROVEMENT, RESOURCE_KIND, RESOURCE_NAME, STRATEGICS, unitDefFor, zeroYields,
+  DEEP_WOOD_BONUS, RANGE_BONUS, RESTLESS_AT, RESTLESS_PENALTY, SUPPLY_EVERY, TURMOIL_CONTENT,
   type Yields,
 } from './data';
-import { cityById, hasGov, hasPolicy, hostile, hasTech, isMilitary, isWater, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
+import { cityById, hasGov, hasPolicy, hostile, hasTech, isMilitary, isWater, pushGroup, pushLog, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
 import { dist, idx, neighbors, within } from './grid';
 import { NEUTRAL, type Route, type City, type CityQuarter, type Resource, type State, type Strategic, type Tile, type Unit, type YieldKey } from './types';
 
@@ -76,10 +76,10 @@ export function adjacency(s: State, c: City, type: CityQuarter['type'], i: numbe
     const t = s.tiles[ni];
     const q = t.quarter && cityQuarterAt(s, ni) ? t.quarter : undefined;
     switch (type) {
-      case 'academy': if (t.terrain === 'mountain') n += isRange(s, ni) ? 2 : 1; else if (t.feature === 'forest') n += isDeepWood(s, ni) ? 1 : 0.5; break;
+      case 'academy': if (t.terrain === 'mountain') n += 1 + (isRange(s, ni) ? RANGE_BONUS : 0); else if (t.feature === 'forest') n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
       case 'market': if (t.river) n += 1; if (q === 'harbour') n += 1; else if (q) n += 0.5; break;
-      case 'forge': if (t.improvement === 'mine' || t.improvement === 'quarry') n += 1; else if (t.hills) n += 0.5; if (isRange(s, ni)) n += 1; break;
-      case 'sanctum': if (t.feature === 'marsh' || t.resource === 'crystal') n += 1; else if (t.feature === 'forest') n += isDeepWood(s, ni) ? 1 : 0.5; break;
+      case 'forge': if (t.improvement === 'mine' || t.improvement === 'quarry') n += 1; else if (t.hills) n += 0.5; if (isRange(s, ni)) n += RANGE_BONUS; break;
+      case 'sanctum': if (t.feature === 'marsh' || t.resource === 'crystal') n += 1; else if (t.feature === 'forest') n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
       case 'plaza': {
         // wonders stand in the city centre: a Plaza beside it gains from each
         const o = ni === centre ? c : s.cities.find((k) => idx(s, k.x, k.y) === ni);
@@ -437,7 +437,29 @@ export function stockDraw(s: State, pid: number): Record<Strategic, number> {
 export function refreshSupply(s: State, pid: number): void {
   const p = s.players[pid];
   const inc = stockIncome(s, pid), draw = stockDraw(s, pid);
+  const was = p.short;
   p.short = STRATEGICS.filter((k) => draw[k] > 0 && p.stock[k] <= 0 && inc[k] * SUPPLY_EVERY < draw[k]);
+  // news, once for each resource as it runs out or comes back
+  for (const k of STRATEGICS) {
+    const now = p.short.includes(k);
+    if (now === was.includes(k)) continue;
+    const name = RESOURCE_NAME[k];
+    const units = s.units.filter((u) => u.owner === pid && (unitDef(s, u).needs?.[k] ?? 0) > 0);
+    const works = k === 'iron' ? s.cities.filter((c) => c.owner === pid && c.buildings.includes('foundry') && activeQuarter(c, 'forge')) : [];
+    const fname = buildingDefFor(p.race, 'foundry').name;
+    if (now) {
+      if (units.length) pushLog(s, `No ${name.toLowerCase()} left: ${units.length === 1 ? `your ${unitDef(s, units[0]).name} is` : `${units.length} units are`} ill-supplied, a quarter weaker and unable to heal`, units[0].x, units[0].y, pid, true);
+      pushGroup(s, pid, works, (c) => `The ${fname} in ${c} works at half for lack of iron`, (n, list) => `${n} cities' ${fname} works at half for lack of iron: ${list}`);
+    } else {
+      if (units.length) pushLog(s, `${name} is flowing again: ${units.length === 1 ? `your ${unitDef(s, units[0]).name} is` : `${units.length} units are`} supplied`, units[0].x, units[0].y, pid);
+      pushGroup(s, pid, works, (c) => `The ${fname} in ${c} is back at full work`, (n, list) => `${n} cities' ${fname} is back at full work: ${list}`);
+    }
+  }
+}
+/** Turns until a stock runs dry at the present income and draw, or Infinity when it is holding or growing. */
+export function stockTurnsLeft(stock: number, inc: number, draw: number): number {
+  const loss = draw - inc * SUPPLY_EVERY;
+  return loss > 0 ? (stock * SUPPLY_EVERY) / loss : Infinity;
 }
 /** The resources a unit needs that its realm has run out of. Such a unit fights at three quarters strength and does not heal. */
 export function unitShort(s: State, u: { owner: number; type: Unit['type'] }): Strategic[] {

@@ -283,3 +283,12 @@ button.tech.current em, button.tech.current em strong { color: #4a3a12; }
 .keyrow div { display: flex; flex-direction: column; } .keyrow b { font-size: 13px; } .keyrow span { font-size: 12px; color: var(--ink2); }
 .hero p.kind { font-weight: 700; letter-spacing: .04em; margin-top: 4px; }
 p.explain { margin: 8px 4px 12px; text-align: center; }
+
+/* deeper systems: what a government or policy costs, closed policies, restless cities, short stocks */
+button.option span.cost { color: #f08a6e; }
+button.option.armed { outline: 2px solid var(--accent); } button.option.armed i, button.option.armed span.cost { color: #8a2a14; }
+button.option.closed b { text-decoration: line-through; } button.option.closed { opacity: .6; }
+button.option.has { outline: 1px solid var(--gold); }
+.options.pairs { grid-template-columns: 1fr 1fr; }
+b.restless { color: #f08a6e; }
+.stat.short b { color: #f08a6e; }

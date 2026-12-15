@@ -1,7 +1,7 @@
 import { captureCity, checkEliminated, removeUnit } from './city';
-import { hostile, isCivilian, pushLog, unitDef } from './core';
+import { hostile, isCivilian, levelEarned, pushCounted, pushLog, unitDef } from './core';
 import { cityAttacked, roamerSlain } from './realm';
-import type { UnitDef } from './data';
+import { PROMOS, type UnitDef } from './data';
 import { idx } from './grid';
 import { embarksOn, markExplored, previewAttack, previewCityAttack, unitSight } from './rules';
 import { NEUTRAL, type City, type State, type Unit } from './types';
@@ -9,7 +9,10 @@ import { arrive, citadelFalls } from './world';
 
 export function gainXp(s: State, u: Unit, n: number): void {
   if (u.owner === NEUTRAL) return;
+  const before = levelEarned(u);
   u.xp += u.drilled ? Math.ceil(n * 1.25) : n;
+  if (levelEarned(u) > before && PROMOS[unitDef(s, u).cls])
+    pushCounted(s, u.owner, /earned a promotion$|have earned promotions$/, `${unitDef(s, u).name} has earned a promotion`, (k) => `${k} units have earned promotions`, u.x, u.y);
 }
 export function fought(s: State, ...owners: number[]): void {
   for (const o of owners) if (o !== NEUTRAL) s.players[o].foughtTurn = s.turn;

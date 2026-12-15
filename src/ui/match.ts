@@ -4,10 +4,11 @@ import {
   cityById, cityMaxHp, claimBlock, cityStrength, cityYields, cultureNeeded, detailHidden, dist, fame, foundBlock, growthNeeded, housing, idx, IMPROVEMENTS, income,
   isCivilian, itemBlock, itemCost, itemKey, itemName, jobsHere, levelEarned, NEUTRAL, pillageBlock, previewAttack, previewCityAttack,
   previewStrike, PROMO_BY_ID, promoChoices, QUARTER_LIST, quarterLimit, QUARTERS, quarterSpots, raceCanTrain, RACES, reachable, RESOURCE_NAME,
-  resourceVisible, rushCost, stockIncome, STRATEGICS, strikeBlock, TECH_LIST, techCost, techPath, TECHS, tileOwner, tilePrice, tileYield,
+  resourceVisible, rushCost, stockIncome, STRATEGICS, strikeBlock, TECH_LIST, techCost, techPath, TECHS, tileOwner, tilePrice, tileYield, tileYieldAt,
   unitById, unitDef, unitDefFor, UNITS, unitRange, upgradeBlock, upgradeCost, visibleTiles, waitBlock, XP_LEVELS, ruleOf, promoSum,
   adoptBlock, ALLY_AT, armyStrength, atWar, cityStates, declareBlock, FRIEND_AT, giftBlock, giftCost, giftInfluence, governBlock, GOVERNMENT_AGE, GOVERNMENTS,
   hasMet, hostile, offerFrom, peaceBlock, POLICIES, policyCost, routeCapacity, routeFrom, routesOf, routeTargets, routeYield, standing, STATE_KINDS,
+  bringsTurmoil, cityRestless, inTurmoil, LOYALTY_BRINK, loyaltyLines, policiesLeft, policyOpposite, quarterPreview, stockDraw, stockTurnsLeft, SUPPLY_EVERY, TURMOIL_TURNS, unitShort,
   truceUntil, warOf, unitHealing, cityRepair, underAttack, WONDER_FAME, wonderCity, WONDERS, GREAT_WORK, WONDER_BY_ID, EARLY_VICTORIES, victoryProgress,
   type Action, type Bundle, type City, type LogEntry, type Focus, type Preview, type QuarterType, type QueueItem, type SpellId, type State, type Unit, type UnitType, type YieldKey,
 } from '../engine';
@@ -255,12 +256,15 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const open = () => { centre(c.x, c.y); openCity(c.id); };
       if (!c.queue.length) out.push({ text: T.match.note.queue(c.name), go: open, blocking: true, need: T.match.need.queue });
       if (cityYields(s, c).unrest) out.push({ text: T.match.note.unrest(c.name), go: open, blocking: false });
+      if (!c.capital && c.loyalty < LOYALTY_BRINK) out.push({ text: T.match.note.leaving(c.name, Math.floor(c.loyalty)), go: open, blocking: false });
+      else if (cityRestless(c)) out.push({ text: T.match.note.restless(c.name, Math.floor(c.loyalty)), go: open, blocking: false });
       if (canStrike(c) && s.units.some((u) => !strikeBlock(s, c, u))) out.push({ text: T.match.note.strike(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: true, need: T.match.need.strike });
       if (c.hitTurn >= s.turn - 1 && c.hitTurn >= 0 && s.units.some((e) => hostile(s, e.owner, ME) && !isCivilian(e) && dist(s, c.x, c.y, e.x, e.y) <= 3)) out.push({ text: T.match.note.attacked(c.name), go: () => { closeOverlay(); centre(c.x, c.y); select({ kind: 'city', id: c.id }); }, blocking: false });
     }
     for (const u of s.units) if (u.owner === ME && promoChoices(s, u).length)
       out.push({ text: T.match.note.promo(unitDef(s, u).name), go: () => { closeOverlay(); centre(u.x, u.y); select({ kind: 'unit', id: u.id }); }, blocking: true, need: T.match.need.promo });
-    if (p.policies.length < POLICIES.length && p.culture >= policyCost(p.policies.length)) out.push({ text: T.match.note.policy, go: () => openRealm(), blocking: true, need: T.match.need.policy });
+    for (const k of p.short) { const n = s.units.filter((u) => u.owner === ME && unitShort(s, u).includes(k)).length; if (n) out.push({ text: T.match.note.short(RESOURCE_NAME[k], n), go: () => openRealm(), blocking: false }); }
+    if (policiesLeft(s, ME).length && p.culture >= policyCost(p.policies.length)) out.push({ text: T.match.note.policy, go: () => openRealm(), blocking: true, need: T.match.need.policy });
     if (!p.government && age(s) >= GOVERNMENT_AGE) out.push({ text: T.match.note.government, go: () => openRealm(), blocking: true, need: T.match.need.government });
     { const inc = income(s, ME);
       for (const k of ['gold', 'mana'] as const) if (p[k] + inc[k] < 0 && inc[k] < 0) out.push({ text: T.match.note.broke(T.match[k].toLowerCase(), p[k], inc[k]), go: () => closeOverlay(), blocking: false }); }
@@ -450,7 +454,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     }
     if (placing) {
       const c = cityById(s, placing.city);
-      if (c) { spots = new Map(); for (const i of quarterSpots(s, c, placing.type)) spots.set(i, adjacency(s, c, placing.type, i)); }
+      if (c) { spots = new Map(); for (const i of quarterSpots(s, c, placing.type)) spots.set(i, quarterPreview(s, c, placing.type, i).n); }
     }
     if (casting && !placing) {
       spots = new Map();
@@ -472,8 +476,16 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       h('div.stat', { id: `stat-${id}`, class: id in ICONS ? 'ico' : '' }, h('span', null, label), h('div', null, id in ICONS ? icon(id as IconKind, 15) : null, h('b', null, String(value)), per === undefined ? null : h('i', { class: per < 0 ? 'neg' : '' }, signed(per))));
     const kids = [stat('gold', T.match.gold, p.gold, inc.gold), stat('lore', T.match.lore, p.lore, inc.lore)];
     if (p.mana || inc.mana || p.race === 'darkelves') kids.push(stat('mana', T.match.mana, p.mana, inc.mana));
-    const si = stockIncome(s, ME);
-    for (const k of STRATEGICS) if (p.stock[k] || si[k]) kids.push(stat(k, RESOURCE_NAME[k], p.stock[k], si[k]));
+    // stocks: what is held, what comes in each turn, and what is drawn each turn
+    const si = stockIncome(s, ME), sd = stockDraw(s, ME);
+    for (const k of STRATEGICS) if (p.stock[k] || si[k] || sd[k]) {
+      const left = stockTurnsLeft(p.stock[k], si[k], sd[k]);
+      const el = stat(k, RESOURCE_NAME[k], p.stock[k]);
+      el.title = T.match.stockTip(RESOURCE_NAME[k], si[k], sd[k], Number.isFinite(left) ? Math.ceil(left) : null);
+      el.lastElementChild!.append(h('i', { class: si[k] * SUPPLY_EVERY < sd[k] ? 'neg' : '' }, T.match.stockPer(si[k], sd[k] / SUPPLY_EVERY)));
+      if (p.short.includes(k)) el.classList.add('short');
+      kids.push(el);
+    }
     kids.push(stat('fame', T.match.fame, fame(s, ME)));
     elStats.replaceChildren(...kids);
     const needsTech = !p.research && availableTechs(s, ME).length > 0;
@@ -543,7 +555,9 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
           : u.type === 'settler' ? st.settler : u.type === 'builder' ? st.builder : st.orders;
         if (tip) kids.push(h('p.tip', { id: 'unit-tip', class: canAct(u) ? 'todo' : '' }, tip));
       }
-      if (u.owner === ME && u.hp < 100) { const hl = unitHealing(s, u); kids.push(h('p.note', null, (u.resting ? `${T.match.resting} ` : '') + T.match.heals(hl.amount, T.match.healWhere[hl.where]))); }
+      const lacks = unitShort(s, u);
+      if (lacks.length) kids.push(h('p.note.warn', { id: 'unit-short' }, T.match.illSupplied(lacks.map((k) => RESOURCE_NAME[k].toLowerCase()))));
+      if (u.owner === ME && u.hp < 100 && !lacks.length) { const hl = unitHealing(s, u); kids.push(h('p.note', null, (u.resting ? `${T.match.resting} ` : '') + T.match.heals(hl.amount, T.match.healWhere[hl.where]))); }
       if (u.owner === ME && d.cls !== 'civilian') {
         const lvl = levelEarned(u);
         kids.push(h('p.stats', null, T.match.xp(u.xp, lvl, XP_LEVELS[lvl] ?? null) + (u.promos.length ? ` · ${u.promos.map((id) => PROMO_BY_ID[id].name).join(', ')}` : '')));
@@ -634,7 +648,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       else {
         const t = s.tiles[i];
         const concealed = !!(hidden && hidden[i]);
-        const y = tileYield(s, ME, concealed ? { ...t, improvement: undefined, quarter: undefined } : t);
+        const y = concealed ? tileYield(s, ME, { ...t, improvement: undefined, quarter: undefined }) : tileYieldAt(s, ME, i);
         const res = t.resource && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
         const name = [T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature ? T.match.feature[t.feature] : null, res].filter(Boolean).join(' · ');
         kids.push(h('div.head', null, h('h3', null, name)));
@@ -662,6 +676,7 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
   }
 
   // ---------- overlays ----------
+  let armedGov: string | null = null;
   function closeOverlay() { overlay.classList.add('hidden'); overlay.classList.remove('side'); overlay.replaceChildren(); panelCity = null; }
   function show(panel: HTMLElement, side = false) { overlay.replaceChildren(panel); overlay.classList.toggle('side', side); overlay.classList.remove('hidden'); }
 
@@ -707,6 +722,14 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       const cn = y.content;
       const src = cn.lines.length ? ` (${cn.lines.map((l) => `${l[0]} ${signed(l[1])}`).join(', ')})` : '';
       kids.push(h('p.stats', { class: cn.balance < 0 ? 'warn' : '' }, `${T.match.city.content(cn.need, cn.supply)}${src}` + (y.unrest ? ` — ${T.match.city.unrest}` : cn.balance < 0 ? ` — ${T.match.city.percent(y.percent)}` : '')));
+    }
+    {
+      // loyalty: where it stands, what moves it, and what follows
+      const ly = loyaltyLines(s, c);
+      const src = ly.lines.length ? ly.lines.map((l) => `${l[0]} ${signed(l[1])}`).join(', ') : T.match.city.loyaltySteady;
+      const state = !c.capital && c.loyalty < LOYALTY_BRINK ? T.match.city.leaving : y.restless ? T.match.city.restless : '';
+      kids.push(h('p.stats', { id: 'city-loyalty', class: y.restless ? 'warn' : '' }, y.restless ? h('b.restless', null, `${T.match.restlessTag} · `) : null,
+        `${T.match.city.loyalty(Math.floor(c.loyalty), ly.total)} (${src})${state ? ` — ${state}` : ''}${ly.total < 0 ? ` · ${c.capital ? T.match.city.capitalStays : T.match.city.breaksAt}` : ''}`));
     }
     kids.push(h('p.stats', null, T.match.city.culture(c.culture, cultureNeeded(c), Math.max(1, Math.ceil((cultureNeeded(c) - c.culture) / Math.max(1, y.total.culture))))));
     // focus
@@ -903,12 +926,34 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
     // government
     kids.push(h('h4', null, `${R.government} · ${p.government ? GOVERNMENTS.find((g) => g.id === p.government)!.name : R.noGovernment}`));
     if (age(s) < GOVERNMENT_AGE) kids.push(h('p.muted', null, R.governLater));
-    else kids.push(h('div.options', null, GOVERNMENTS.map((g) => { const why = governBlock(s, ME, g.id); return opt(`gov-${g.id}`, g.name, p.government === g.id ? R.current : why ?? '', g.desc, p.government === g.id ? R.current : why, { type: 'govern', government: g.id }); })));
-    // policies
-    const left = POLICIES.filter((x) => !p.policies.includes(x.id));
+    else {
+      if (!keep) armedGov = null;
+      // each government shows what it gives and what it costs; a change of government warns of turmoil and asks twice
+      if (inTurmoil(s, ME)) kids.push(h('p.warn', { id: 'turmoil-now' }, R.turmoilNow(p.turmoilUntil!)));
+      else if (p.government) kids.push(h('p.muted', { id: 'turmoil-warn' }, R.turmoilWarn(TURMOIL_TURNS)));
+      kids.push(h('div.options', null, GOVERNMENTS.map((g) => {
+        const now = p.government === g.id;
+        const why = now ? R.current : governBlock(s, ME, g.id);
+        const armed = armedGov === g.id && !why;
+        return h('button.option', { id: `gov-${g.id}`, class: why ? 'off' : armed ? 'armed' : '', onclick: () => {
+          if (why) return toast(why);
+          if (!mine) return;
+          if (bringsTurmoil(s, ME, g.id) && !armed) { armedGov = g.id; toast(R.turmoilWarn(TURMOIL_TURNS)); openRealm(true); return; }
+          armedGov = null; go({ type: 'govern', government: g.id });
+        } }, h('b', null, g.name), h('i', null, armed ? R.turmoilConfirm : why ?? ''), h('span', null, g.desc), h('span.cost', null, R.cost(g.cost)));
+      })));
+    }
+    // policies: opposed pairs side by side; the one closed by a choice stays in view, struck out
+    const left = policiesLeft(s, ME);
     kids.push(h('h4', null, R.policies), h('p.muted', null, left.length ? R.culture(Math.floor(p.culture), policyCost(p.policies.length), income(s, ME).culture) : R.allPolicies));
-    if (p.policies.length) kids.push(h('p.muted', null, `${R.adopted}: ${p.policies.map((id) => POLICIES.find((x) => x.id === id)!.name).join(', ')}`));
-    if (left.length) kids.push(h('div.options', null, left.map((x) => { const why = adoptBlock(s, ME, x.id); return opt(`policy-${x.id}`, x.name, why ? '' : R.ready, x.desc, why, { type: 'adopt', policy: x.id }); })));
+    kids.push(h('p.muted', null, R.pairs));
+    kids.push(h('div.options.pairs', { id: 'policies' }, POLICIES.map((x) => {
+      const opp = POLICIES.find((o) => o.id === policyOpposite(x.id))!;
+      const has = p.policies.includes(x.id), closed = p.policies.includes(opp.id);
+      const why = has ? R.adopted : closed ? R.closedBy(opp.name) : adoptBlock(s, ME, x.id);
+      return h('button.option', { id: `policy-${x.id}`, class: has ? 'has' : closed ? 'off closed' : why ? 'off' : '', onclick: () => { if (why) return toast(why); go({ type: 'adopt', policy: x.id }); } },
+        h('b', null, x.name), h('i', null, has ? R.adopted : closed ? R.closedBy(opp.name) : why ? '' : R.ready), h('span', null, x.desc), has || closed ? null : h('span.cost', null, R.closes(opp.name)));
+    })));
     // rivals
     kids.push(h('h4', null, R.rivals));
     const others = s.players.filter((o) => o.id !== ME && o.alive);
@@ -933,7 +978,13 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
       }
       if (!p.techs.includes('trade')) { kids.push(h('p.muted', null, X.needTrade)); continue; }
       const btns: Node[] = [];
-      for (const r of STRATEGICS) {
+      // what each side holds, earns and draws, so a trade can be judged
+      const od = stockDraw(s, o.id), oi = stockIncome(s, o.id), md = stockDraw(s, ME), mi = stockIncome(s, ME);
+      const dealt = STRATEGICS.filter((r) => tradeQuote(s, ME, o.id, 'buy', r) !== null);
+      const part = (who: typeof p, inc: Record<string, number>, draw: Record<string, number>) => dealt.filter((r) => who.stock[r] || inc[r] || draw[r]).map((r) => X.stock(RESOURCE_NAME[r], who.stock[r], inc[r], draw[r] / SUPPLY_EVERY));
+      const mineParts = part(p, mi, md), theirParts = part(o, oi, od);
+      if (mineParts.length || theirParts.length) kids.push(h('p.muted', { id: `stocks-${o.id}` }, [mineParts.length ? X.stocks(X.you, mineParts) : '', theirParts.length ? X.stocks(X.they, theirParts) : ''].filter(Boolean).join(' — ')));
+      for (const r of dealt) {
         const lot: Bundle = { kind: r, n: TRADE_LOT };
         const offerBtn = (id: string, a: Action, label: string) => { const why = canDo(s, a); btns.push(h('button.act', { id, class: why ? 'off' : '', onclick: () => { if (why) return toast(why); go(a); } }, label)); };
         if (o.stock[r] >= TRADE_LOT) { const g = tradeQuote(s, ME, o.id, 'buy', r)!; offerBtn(`buy-${r}-${o.id}`, { type: 'trade', player: o.id, give: { kind: 'gold', n: g }, get: lot }, X.buy(TRADE_LOT, RESOURCE_NAME[r], g)); }

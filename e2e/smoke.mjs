@@ -88,6 +88,10 @@ try {
   assert.equal(await page.locator('#victories p').count(), 4);
   await page.click('#policy-tradition');
   assert.deepEqual(await game(() => window.__meridian.state.players[0].policies), ['tradition']);
+  // Tradition closes Frontier, which stays in view, struck out
+  assert.ok(await page.locator('#policy-frontier.closed').count(), 'the opposed policy is shown closed');
+  assert.match(await page.locator('#policy-frontier').innerText(), /Closed by Tradition/);
+  assert.match(await page.locator('#policy-commerce').innerText(), /Closes Learning/);
   const giftId = await game(() => window.__courted);
   await page.click(`#gift-${giftId}`);
   assert.ok(await game(() => window.__meridian.state.cities.find((x) => x.id === window.__courted).state.influence[0]) >= 15);
@@ -103,6 +107,48 @@ try {
   await page.click('#close-city');
   await game(() => { const { state: s, refresh } = window.__meridian; s.wars = []; s.cities = s.cities.filter((x) => x.id !== 99999); refresh(); });
   step('realm: policy, gift, war, wonder and trade route');
+
+  // deeper systems: loyalty in the city panel, what a government costs and the turmoil warning, an ill-supplied unit and its stock
+  await page.click('#open-city');
+  assert.match(await page.locator('#city-loyalty').innerText(), /Loyalty 100\/100/);
+  await page.click('#close-city');
+  await game(() => { const { state: s, refresh } = window.__meridian; s.cities.find((x) => x.owner === 0).loyalty = 20; refresh(); });
+  await page.click('#open-city');
+  assert.match(await page.locator('#city-loyalty').innerText(), /Restless · Loyalty 20\/100/);
+  await page.click('#close-city');
+  await game(() => { const { state: s, refresh } = window.__meridian; s.cities.find((x) => x.owner === 0).loyalty = 100; window.__turn = s.turn; s.turn = 40; refresh(); });
+  await page.click('#realm');
+  assert.match(await page.locator('#gov-monarchy').innerText(), /Cost: −1 loyalty/);
+  await page.click('#gov-monarchy');
+  assert.equal(await game(() => window.__meridian.state.players[0].government), 'monarchy');
+  assert.equal(await game(() => window.__meridian.state.players[0].turmoilUntil), undefined);
+  await game(() => { window.__meridian.state.players[0].govTurn = -100; });
+  await page.click('#close-realm'); await page.click('#realm');
+  assert.ok(await page.locator('#turmoil-warn').count(), 'the turmoil warning is shown before a change');
+  await page.click('#gov-republic');
+  assert.equal(await game(() => window.__meridian.state.players[0].government), 'monarchy');
+  assert.ok(await page.locator('#gov-republic.armed').count(), 'a change of government asks twice');
+  await page.click('#gov-republic');
+  assert.equal(await game(() => window.__meridian.state.players[0].government), 'republic');
+  assert.equal(await game(() => window.__meridian.state.players[0].turmoilUntil), 43);
+  assert.ok(await page.locator('#turmoil-now').count(), 'turmoil is shown while it lasts');
+  await page.click('#close-realm');
+  await game(() => {
+    const { state: s, refresh, tap } = window.__meridian; const p = s.players[0];
+    p.government = null; delete p.turmoilUntil; p.govTurn = 0; s.turn = window.__turn;
+    const w = s.units.find((x) => x.owner === 0 && x.type === 'warrior'), c = s.cities.find((x) => x.owner === 0);
+    const x = (c.x + 2) % s.w, y = c.y;
+    s.units = s.units.filter((o) => o.x !== x || o.y !== y);
+    s.units.push({ ...JSON.parse(JSON.stringify(w)), id: 99998, type: 'horseman', x, y, hp: 60 });
+    p.short = ['horses'];
+    refresh(); tap(x, y);
+    if (!document.querySelector('#unit-short')) tap(x, y);
+  });
+  assert.match(await page.locator('#unit-short').innerText(), /Ill-supplied: no horses left/);
+  assert.ok(await page.locator('#stat-horses.short').count(), 'the short stock is marked');
+  assert.match(await page.locator('#stat-horses').innerText(), /\+0 −0\.2/);
+  await game(() => { const { state: s, refresh } = window.__meridian; s.units = s.units.filter((o) => o.id !== 99998); s.players[0].short = []; refresh(); });
+  step('deeper systems: loyalty, government cost and turmoil, ill-supply');
 
   // move the warrior by tapping a highlighted tile on the canvas itself
   await page.keyboard.press('Escape');

@@ -1,6 +1,7 @@
 import {
-  canSeeUnit, cityMaxHp, idx, isCivilian, NEUTRAL, RACES, UNITS, unitDef, QUARTERS, RESOURCE_KIND, RESOURCE_NAME, resourceVisible, tileYield,
+  canSeeUnit, cityMaxHp, idx, isCivilian, NEUTRAL, RACES, UNITS, unitDef, QUARTERS, RESOURCE_KIND, RESOURCE_NAME, resourceVisible, tileYield, tileYieldAt,
   type City, type Resource, type State, type Tile, type Unit, type UnitType,
+  cityRestless,
 } from '../engine';
 import { drawGlyph, drawIcon, drawYields, QUARTER_ICON } from './icons';
 
@@ -423,6 +424,13 @@ export function cityBanner(ctx: CanvasRenderingContext2D, s: State, c: City, px:
     ctx.fillText(making.text, px + TILE / 2, my + 7);
     ctx.lineWidth = 1.8;
   }
+  if (cityRestless(c)) {
+    // a restless city: a red mark at the end of its plate
+    ctx.fillStyle = '#c2452f'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(lx + w - 1, ly + 1, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '700 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('!', lx + w - 1, ly + 1.5);
+  }
   if (c.capital) {
     ctx.fillStyle = '#d9a514'; ctx.lineWidth = 1;
     ctx.beginPath();
@@ -570,7 +578,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
       }
     });
     if (v.lens.yields && detail && v.vis[i]) up(py, () => {
-      const y = tileYield(s, v.player, v.hidden && v.hidden[i] ? { ...t, improvement: undefined, quarter: undefined } : t);
+      const y = v.hidden && v.hidden[i] ? tileYield(s, v.player, { ...t, improvement: undefined, quarter: undefined }) : tileYieldAt(s, v.player, i);
       drawYields(ctx, [['food', y.food], ['production', y.production], ['gold', y.gold], ['mana', y.mana]], px + TILE / 2, py + TILE - 14);
     });
     if (o === undefined || !v.lens.borders) return;

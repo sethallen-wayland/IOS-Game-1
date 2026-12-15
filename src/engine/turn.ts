@@ -1,13 +1,13 @@
 import { policyCost, EMBARKED_MOVE, RESOURCE_NAME, STOCK_CAP, STRATEGICS, SUPPLY_EVERY, TECH_COST, TECHS, TURN_CAP } from './data';
-import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushLog, tileOwner, unitDef } from './core';
+import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushGroup, pushLog, tileOwner, unitDef } from './core';
 import { checkEliminated, produce, removeUnit } from './city';
 import { neutralRound, returnHeroes } from './world';
 import { policiesLeft, realmRound } from './realm';
 import { loyaltyRound } from './loyalty';
 import {
-  armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, illSupplied, nextClaim, refreshSupply, stockDraw, stockIncome, upkeep,
+  armyStrength, cityYields, contentment, cultureNeeded, fame, growthNeeded, housing, illSupplied, nextClaim, refreshSupply, stockDraw, stockIncome, stockTurnsLeft, upkeep,
 } from './economy';
-import { dist, idx } from './grid';
+import { dist, idx, neighbors } from './grid';
 import { markExplored, unitSight } from './rules';
 import { NEUTRAL, type City, type State, type TechId, type Unit } from './types';
 
@@ -62,8 +62,22 @@ export function cityRepair(s: State, c: City): number {
 }
 /** True while a city was attacked too recently to repair. */
 export const underAttack = (s: State, c: City) => c.hitTurn >= s.turn - 1;
+/** A stock with fewer turns than this left before it runs dry is worth a warning. */
+export const LOW_STOCK_TURNS = 5;
+/** Tells each rival whose city could have claimed tile i that city c has taken it. One notice a rival. */
+export function landTaken(s: State, c: City, tiles: number[]): void {
+  const told = new Set<number>();
+  for (const i of tiles) for (const o of s.cities) {
+    if (o.owner === c.owner || o.owner === NEUTRAL || told.has(o.owner)) continue;
+    const x = i % s.w, y = Math.floor(i / s.w);
+    if (dist(s, o.x, o.y, x, y) > 3 || !neighbors(s, i).some((n) => s.tiles[n].city === o.id)) continue;
+    told.add(o.owner);
+    pushLog(s, `The borders of ${c.name} have taken land beside ${o.name}`, x, y, o.owner);
+  }
+}
 export function startTurn(s: State, pid: number): void {
   const p = s.players[pid];
+  if (p.turmoilUntil !== undefined && s.turn > p.turmoilUntil) { delete p.turmoilUntil; pushLog(s, 'The turmoil has passed: your government stands', undefined, undefined, pid); }
   // units rest, then get their moves back
   for (const u of s.units) {
     if (u.owner !== pid) continue;
@@ -86,6 +100,7 @@ export function startTurn(s: State, pid: number): void {
   loyaltyRound(s, pid);
   const cm = contentment(s, pid);
   let gold = 0, lore = 0, mana = 0, culture = 0;
+  const starving: City[] = [], full: City[] = [];
   for (const c of s.cities.slice()) {
     if (c.owner !== pid) continue;
     const y = cityYields(s, c, cm);
@@ -99,21 +114,27 @@ export function startTurn(s: State, pid: number): void {
         if (c.size >= cap) surplus = 0;
         else if (c.size >= cap - 1) surplus = Math.floor(surplus / 2);
       }
+      if (surplus < 0 && c.food > 0 && c.food + surplus <= 0) starving.push(c);
       c.food = Math.max(0, c.food + surplus);
       if (c.size < cap && c.food >= growthNeeded(c)) {
         c.food -= growthNeeded(c); c.size++;
+        if (c.size >= cap) full.push(c);
       }
       produce(s, c, y.total.production);
     } else pushLog(s, `${c.name} is in unrest: nothing grows or is built`, c.x, c.y, pid);
     c.culture += y.total.culture; culture += y.total.culture;
+    const claimed: number[] = [];
     for (let guard = 0; guard < 3 && c.culture >= cultureNeeded(c); guard++) {
       const i = nextClaim(s, c);
       if (i < 0) break;
       c.culture -= cultureNeeded(c);
-      s.tiles[i].city = c.id; c.claimed++;
+      s.tiles[i].city = c.id; c.claimed++; claimed.push(i);
     }
+    if (claimed.length) landTaken(s, c, claimed);
     if (!c.queue.length) pushLog(s, `${c.name} needs a build order`, c.x, c.y, pid);
   }
+  pushGroup(s, pid, starving, (n) => `${n} has eaten its stores: it works too little food to feed itself`, (n, list) => `${n} cities have eaten their stores and cannot feed themselves: ${list}`);
+  pushGroup(s, pid, full, (n) => `${n} has no room left to grow: it needs more housing`, (n, list) => `${n} cities have no room left to grow: ${list}`);
   const up = upkeep(s, pid);
   for (const u of s.units) if (u.owner === pid) mana += unitDef(s, u).manaGift ?? 0;
   p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
@@ -123,15 +144,16 @@ export function startTurn(s: State, pid: number): void {
   returnHeroes(s, pid);
   // stocks: income comes in, and everything that needs a resource draws 1 of it every 5 turns
   const inc = stockIncome(s, pid), draw = stockDraw(s, pid);
-  const wasShort = p.short;
   for (const k of STRATEGICS) {
+    const low = (n: number) => n > 0 && stockTurnsLeft(n, inc[k], draw[k]) < LOW_STOCK_TURNS;
+    const before = p.stock[k];
     p.owed[k] += draw[k];
     const take = Math.floor(p.owed[k] / SUPPLY_EVERY);
     p.owed[k] -= take * SUPPLY_EVERY;
     p.stock[k] = Math.max(0, Math.min(STOCK_CAP, p.stock[k] + inc[k] - take));
+    if (low(p.stock[k]) && !low(before)) pushLog(s, `${RESOURCE_NAME[k]} is running out: ${p.stock[k]} left, and more is drawn than comes in`, undefined, undefined, pid);
   }
   refreshSupply(s, pid);
-  for (const k of p.short) if (!wasShort.includes(k)) pushLog(s, `No ${RESOURCE_NAME[k].toLowerCase()} left: what needs it is ill-supplied`, undefined, undefined, pid, true);
   // unpaid upkeep: units desert until the books balance
   for (const key of ['gold', 'mana'] as const) {
     if (p[key] >= 0) continue;

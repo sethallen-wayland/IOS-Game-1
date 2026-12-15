@@ -39,8 +39,9 @@ describe('profile and shop', () => {
     const kv = createStorage(null); const s = game();
     saveMatch(kv, s);
     expect(JSON.stringify(loadMatch(kv))).toBe(JSON.stringify(s));
-    // version 5 was the square-grid map: it must not load as a hex map
-    for (const bad of ['{', JSON.stringify({ ...s, version: 1 }), JSON.stringify({ ...s, version: 5 }), JSON.stringify({ ...s, tiles: [] }), JSON.stringify({ ...s, over: true })]) {
+    // version 5 was the square-grid map: it must not load as a hex map;
+    // version 6 had no loyalty, upkeep stocks or turmoil
+    for (const bad of ['{', JSON.stringify({ ...s, version: 1 }), JSON.stringify({ ...s, version: 5 }), JSON.stringify({ ...s, version: 6 }), JSON.stringify({ ...s, tiles: [] }), JSON.stringify({ ...s, over: true })]) {
       kv.set('meridian2.match', bad);
       expect(loadMatch(kv)).toBeNull(); expect(kv.get('meridian2.match')).toBeNull();
     }

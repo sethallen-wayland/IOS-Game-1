@@ -697,12 +697,12 @@ function govScore(s: State, pid: number, g: string): number {
   const n = mine.length;
   const cap = capitalOf(s, pid);
   const warlike = s.wars.some((w) => w.a === pid) || p.race === 'orcs' || p.race === 'drakkull';
-  let v = GOV_OF[p.race] === g ? 12 : 0;
+  let v = GOV_OF[p.race] === g ? 6 : 0;
   switch (g) {
     case 'monarchy': {
       // the capital's gain, less the loyalty lost in every far city
       const far = cap ? mine.filter((c) => dist(s, cap.x, cap.y, c.x, c.y) > LOYAL_REACH) : [];
-      v += 31 - far.reduce((k, c) => k + (c.loyalty < 60 ? 9 : 5), 0);
+      v += 24 - far.reduce((k, c) => k + (c.loyalty < 60 ? 9 : 5), 0);
       break;
     }
     case 'republic':
@@ -728,11 +728,11 @@ function policyScore(s: State, pid: number, id: string): number {
   let v = lean >= 0 ? 3 - lean * 0.5 : 0;
   switch (id) {
     case 'tradition': v += 9; break;
-    case 'frontier': v += age(s) < 2 ? 2.5 * Math.max(0, cityTarget(s) - n) : 0; break;
+    case 'frontier': v += age(s) < 2 ? 1 * Math.max(0, cityTarget(s) - n) : 0; break;
     case 'commerce': v += 2 + 5 * mine.filter((c) => activeQuarter(c, 'market')).length + (income(s, pid).gold < 3 ? 8 : 0); break;
     case 'learning': v += 2 + 7 * mine.filter((c) => activeQuarter(c, 'academy')).length; break;
     case 'discipline': v += 6 + (s.wars.some((w) => w.a === pid || w.b === pid) ? 4 : 0); break;
-    case 'masons': v += 7 + 2 * mine.reduce((k, c) => k + (c.wonders?.length ?? 0), 0); break;
+    case 'masons': v += 8 + 2 * mine.reduce((k, c) => k + (c.wonders?.length ?? 0), 0); break;
     case 'patronage': v += 3 + 3 * cityStates(s).filter((c) => standing(s, c, pid) !== 'none').length; break;
     case 'caravans': v += 4 + 2.5 * (routesOf(s, pid).length + 1); break;
     default: break;

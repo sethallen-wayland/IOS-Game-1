@@ -1,8 +1,8 @@
 // Loyalty: how firmly each city holds to its realm, what moves it each turn, and what happens when it runs out.
 import { makeUnit, removeUnit } from './city';
-import { cityAtI, hasGov, isCivilian, isOpenLand, pushLog, ruleOf } from './core';
+import { cityAtI, hasGov, isCivilian, isOpenLand, pushGroup, pushLog, ruleOf } from './core';
 import {
-  LOYAL_REACH, LOYAL_STEP, LOYALTY_JOINED, LOYALTY_MAX, ORC_LOYALTY, PRESSURE_RANGE, RACES, RESTLESS_AT, TURMOIL_LOYALTY,
+  LOYAL_REACH, LOYAL_STEP, LOYALTY_BRINK, LOYALTY_JOINED, LOYALTY_MAX, ORC_IDLE, ORC_LOYALTY, PRESSURE_RANGE, RACES, RESTLESS_AT, TURMOIL_LOYALTY,
 } from './data';
 import { activeQuarter, cityYields, contentment, inTurmoil, isRestless, type Content } from './economy';
 import { dist, idx, within } from './grid';
@@ -45,7 +45,7 @@ export function loyaltyLines(s: State, c: City, cache: LoyaltyCache = loyaltyCac
   const add = (label: string, n: number) => { if (n) lines.push([label, n]); };
   if (ruleOf(s, pid) === 'restless') {
     // orc cities ignore contentment: they are kept loyal by war
-    if (isRestless(s, pid)) add('No battle in 15 turns', -ORC_LOYALTY); else add('Fresh from battle', ORC_LOYALTY);
+    if (isRestless(s, pid)) add('No battle in 15 turns', -ORC_IDLE); else add('Fresh from battle', ORC_LOYALTY);
   } else {
     let cm = cache.content.get(pid);
     if (!cm) { cm = contentment(s, pid); cache.content.set(pid, cm); }
@@ -120,13 +120,19 @@ export function breakAway(s: State, c: City, to: number): void {
 export function loyaltyRound(s: State, pid: number): void {
   const cache = loyaltyCache();
   const due: [City, number][] = [];
+  const restless: City[] = [], calm: City[] = [], brink: City[] = [];
   for (const c of s.cities) {
     if (c.owner !== pid) continue;
     const l = loyaltyLines(s, c, cache);
     const before = c.loyalty;
     addLoyalty(s, c, l.total);
-    if (c.loyalty <= 0 && !c.capital) due.push([c, hardestPresser(s, l.pressure)]);
-    else if (before >= RESTLESS_AT && c.loyalty < RESTLESS_AT) pushLog(s, `${c.name} grows restless: its loyalty is failing`, c.x, c.y, pid);
+    if (c.loyalty <= 0 && !c.capital) { due.push([c, hardestPresser(s, l.pressure)]); continue; }
+    if (!c.capital && before >= LOYALTY_BRINK && c.loyalty < LOYALTY_BRINK) brink.push(c);
+    else if (before >= RESTLESS_AT && c.loyalty < RESTLESS_AT) restless.push(c);
+    else if (before < RESTLESS_AT && c.loyalty >= RESTLESS_AT) calm.push(c);
   }
+  pushGroup(s, pid, brink, (n) => `${n} is about to break away: its loyalty is almost gone`, (n, list) => `${n} cities are about to break away: ${list}`, true);
+  pushGroup(s, pid, restless, (n) => `${n} is restless: a quarter of its yields are lost`, (n, list) => `${n} cities are restless and lose a quarter of their yields: ${list}`, true);
+  pushGroup(s, pid, calm, (n) => `${n} is loyal again`, (n, list) => `${n} cities are loyal again: ${list}`);
   for (const [c, to] of due) breakAway(s, c, to);
 }

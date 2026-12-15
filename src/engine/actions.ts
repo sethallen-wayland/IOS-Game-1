@@ -12,12 +12,12 @@ import { castBlock, castSpell } from './world';
 import {
   roamerSlain, setGovernment, adoptBlock, answerDeal, dealBlock, proposeTrade, tradeBlock, declareBlock, declareWar, gift, giftBlock, governBlock, makePeace, offerFrom, offerPeace, openRoute, peaceBlock, routeBlock, routeFrom,
 } from './realm';
-import { POLICY_BY_ID, policyCost } from './data';
+import { POLICY_BY_ID, policyCost, policyOpposite } from './data';
 import { dist, idx, neighbors } from './grid';
 import {
   attackBlock, cityAttackBlock, embarksOn, markExplored, previewAttack, previewCityAttack, previewStrike, reachable, strikeBlock, unitSight,
 } from './rules';
-import { endTurn, techPath } from './turn';
+import { endTurn, landTaken, techPath } from './turn';
 import { checkVictory } from './victory';
 import { NEUTRAL, type Action, type BuilderJob, type City, type Improvement, type State, type Strategic, type Tile, type Unit } from './types';
 
@@ -347,6 +347,7 @@ export function applyAction(s: State, a: Action): State {
       const i = idx(s, a.x, a.y);
       p.gold -= tilePrice(s, c, i);
       s.tiles[i].city = c.id;
+      landTaken(s, c, [i]);
       break;
     }
     case 'trade': proposeTrade(s, s.current, a.player, a.give, a.get); break;
@@ -365,6 +366,7 @@ export function applyAction(s: State, a: Action): State {
       p.culture -= policyCost(p.policies.length);
       p.policies.push(a.policy);
       pushLog(s, `Policy adopted: ${POLICY_BY_ID[a.policy].name}`, undefined, undefined, s.current);
+      { const opp = policyOpposite(a.policy); if (opp) pushLog(s, `${POLICY_BY_ID[opp].name} is now closed to your realm`, undefined, undefined, s.current); }
       break;
     case 'govern': setGovernment(s, s.current, a.government); break;
     case 'route': openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;

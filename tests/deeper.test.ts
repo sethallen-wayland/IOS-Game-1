@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import {
   addLoyalty, adjacency, applyAction, breakAway, canDo, cityRestless, cityStrength, cityYields, contentment, distanceLoss, garrisonAdjacency, hardestPresser,
   idx, illSupplied, improvementBonus, inTurmoil, isDeepWood, isRange, itemCost, loyaltyLines, loyaltyRound, neighbors, NEUTRAL, policiesLeft, previewAttack,
-  quarterPreview, refreshSupply, startTurn, stockDraw, stockIncome, tileYield, tileYieldAt, unitHealing, bringsTurmoil, captureCity, standing,
-  type City, type QuarterType, type State,
+  quarterPreview, refreshSupply, startTurn, gainXp, stockDraw, stockIncome, tileYield, tileYieldAt, unitHealing, bringsTurmoil, captureCity, standing,
+  createGame, POLICY_PAIRS, type City, type QuarterType, type RaceId, type State,
 } from '../src/engine';
+import { aiNextAction, resetAiMemo } from '../src/ai/ai';
 import { city, snap, tech, tile, unit, world } from './helpers';
 
 const peaceful = (): State => { const s = world(); s.wars = []; return s; };
+/** A world wide enough that the wrap of the map does not shorten the distances tested. */
+const wide = (): State => { const s = world(['humans', 'elves'], 40, 20); s.wars = []; return s; };
 const at = (s: State, i: number) => ({ x: i % s.w, y: Math.floor(i / s.w) });
 /** Puts a finished quarter on tile i of city c. */
 function quarter(s: State, c: City, type: QuarterType, i: number): void {
@@ -33,8 +36,15 @@ describe('the land matters', () => {
     expect(adjacency(s, c, 'forge', q)).toBe(0);
     for (const n of awayFrom(s, m, q)) s.tiles[n].terrain = 'mountain';
     expect(isRange(s, m)).toBe(true);
-    expect(adjacency(s, c, 'academy', q)).toBe(2);
+    // a range mountain is worth half as much again to an Academy, and a half to a Forge: two of them make a whole
+    expect(adjacency(s, c, 'academy', q)).toBe(1);
+    expect(adjacency(s, c, 'forge', q)).toBe(0);
+    const m2 = neighbors(s, q)[1];
+    s.tiles[m2].terrain = 'mountain';
+    expect(isRange(s, m2)).toBe(true);
+    expect(adjacency(s, c, 'academy', q)).toBe(3);
     expect(adjacency(s, c, 'forge', q)).toBe(1);
+    s.tiles[m2].terrain = 'grassland'; s.tiles[m].terrain = 'grassland';
     const f = neighbors(s, q)[3];
     s.tiles[f].feature = 'forest';
     expect(isDeepWood(s, f)).toBe(false);
@@ -42,7 +52,7 @@ describe('the land matters', () => {
     for (const n of awayFrom(s, f, q)) s.tiles[n].feature = 'forest';
     expect(isDeepWood(s, f)).toBe(true);
     expect(adjacency(s, c, 'sanctum', q)).toBe(1);
-    expect(adjacency(s, c, 'academy', q)).toBe(3);
+    expect(adjacency(s, c, 'academy', q)).toBe(1);
   });
   it('gives a Plaza beside the city centre +1 culture for each wonder standing there', () => {
     const s = world(); const c = city(s, 0, 5, 5);
@@ -134,7 +144,7 @@ describe('resources are consumed', () => {
     const hp = u.hp;
     const weak = previewAttack(s, u, foe);
     expect(line(weak.attLines, 'Ill-supplied')).toBe(-9);
-    expect(weak.attStr).toBe(full.attStr - 9 - (weak.attLines.find((l) => l[0] === 'Wounded')![1] - full.attLines.find((l) => l[0] === 'Wounded')![1]));
+    expect(weak.attStr).toBe(full.attStr - 9 + (weak.attLines.find((l) => l[0] === 'Wounded')![1] - full.attLines.find((l) => l[0] === 'Wounded')![1]));
     expect(line(previewAttack(s, foe, u).defLines, 'Ill-supplied')).toBe(-9);
     expect(unitHealing(s, u).amount).toBe(0);
     startTurn(s, 1);
@@ -182,7 +192,7 @@ describe('resources are consumed', () => {
     expect(s.players[1].stock.iron).toBe(5);
     expect(s.players[1].short).toEqual([]);
     // computer players do not deal in crystal while nothing draws on it
-    s.players[1].ai = true; s.players[0].stock.crystal = 10; s.current = 0;
+    s.players[1].ai = true; s.players[0].stock.crystal = 10; s.current = 0; s.turn += 3;
     expect(canDo(s, { type: 'trade', player: 1, give: { kind: 'crystal', n: 5 }, get: { kind: 'gold', n: 1 } })).toMatch(/decline/);
   });
 });
@@ -263,7 +273,7 @@ describe('loyalty', () => {
     expect(c.loyalty).toBe(40);
   });
   it('moves each turn by contentment, a garrison, the capital, a Plaza, distance and turmoil', () => {
-    const s = peaceful(); const cap = city(s, 0, 2, 5); const far = city(s, 0, 16, 5); city(s, 1, 12, 16);
+    const s = wide(); const cap = city(s, 0, 2, 5); const far = city(s, 0, 16, 5); city(s, 1, 12, 16);
     expect(loyaltyLines(s, cap).lines).toEqual([['Capital', 1]]);
     // 14 tiles out: 6 beyond the 8 that cost nothing, so 2
     expect(distanceLoss(8)).toBe(0); expect(distanceLoss(9)).toBe(1); expect(distanceLoss(13)).toBe(1); expect(distanceLoss(14)).toBe(2);
@@ -284,7 +294,7 @@ describe('loyalty', () => {
     expect(cap.loyalty).toBe(100);
   });
   it('is pressed by rival cities within 6 tiles whose culture is higher: 1, or 2 if double', () => {
-    const s = peaceful(); city(s, 0, 2, 5); const c = city(s, 0, 8, 5); const rival = city(s, 1, 13, 5); city(s, 1, 20, 15);
+    const s = peaceful(); city(s, 0, 2, 5); const c = city(s, 0, 8, 5); city(s, 1, 20, 15); const rival = city(s, 1, 13, 5);
     expect(cityYields(s, c).total.culture).toBe(1);
     expect(loyaltyLines(s, c).pressure).toEqual({});
     rival.buildings.push('monument');
@@ -294,14 +304,14 @@ describe('loyalty', () => {
     expect(l.pressure).toEqual({ 1: 2 });
     c.buildings.push('monument');
     expect(loyaltyLines(s, c).pressure).toEqual({});
-    rival.wonders = ['heroeshall'];
+    rival.wonders = ['cloudforge'];
     expect(loyaltyLines(s, c).pressure).toEqual({ 1: 1 });
     // out of range, no pressure
     const away = city(s, 0, 2, 12);
     expect(loyaltyLines(s, away).pressure).toEqual({});
   });
   it('makes a city restless below 30: a quarter of every yield is lost', () => {
-    const s = peaceful(); city(s, 0, 2, 5); const c = city(s, 0, 8, 5, 4); city(s, 1, 20, 15);
+    const s = peaceful(); city(s, 0, 2, 5); const c = city(s, 0, 8, 5, 2); city(s, 1, 20, 15);
     const before = cityYields(s, c);
     c.loyalty = 29;
     const y = cityYields(s, c);
@@ -313,15 +323,16 @@ describe('loyalty', () => {
     expect(cityYields(s, c).restless).toBe(false);
   });
   it('breaks away at 0 to the rival pressing hardest, putting its units outside', () => {
-    const s = peaceful(); city(s, 0, 2, 5); const c = city(s, 0, 8, 5); const rival = city(s, 1, 13, 5); city(s, 1, 20, 15);
+    const s = peaceful(); city(s, 0, 2, 5); const c = city(s, 0, 8, 5); city(s, 1, 20, 15); const rival = city(s, 1, 13, 5);
     rival.buildings.push('monument');
     const g = unit(s, 0, 'warrior', 8, 5), b = unit(s, 0, 'builder', 8, 5);
     c.queue.push({ kind: 'unit', id: 'warrior' });
+    c.loyalty = 12;
+    // -2 for the rival's culture, +1 for the garrison: a warning under 10, and away at 0
+    for (let k = 0; k < 3; k++) startTurn(s, 0);
+    expect(c.loyalty).toBe(9);
+    expect(s.log.filter((l) => l.player === 0 && l.alert && /about to break away/.test(l.text)).length).toBe(1);
     c.loyalty = 1;
-    // -2 for the rival's culture, +1 for the garrison
-    startTurn(s, 0);
-    expect(c.loyalty).toBe(0);
-    expect(c.owner).toBe(0);
     startTurn(s, 0);
     expect(c.owner).toBe(1);
     expect(c.loyalty).toBe(50);
@@ -338,14 +349,14 @@ describe('loyalty', () => {
     expect(hardestPresser(s, {})).toBe(NEUTRAL);
   });
   it('becomes a city-state when no rival presses on it, and a capital never breaks away', () => {
-    const s = peaceful(); const cap = city(s, 0, 2, 5); const c = city(s, 0, 16, 5); city(s, 1, 12, 16);
+    const s = wide(); const cap = city(s, 0, 2, 5); const c = city(s, 0, 16, 5); city(s, 1, 12, 16);
     s.players[1].explored[idx(s, 16, 5)] = 1;
     c.loyalty = 2; cap.loyalty = 0; cap.size = 14;
     startTurn(s, 0);
     expect(cap.owner).toBe(0); expect(cap.loyalty).toBe(0);
     expect(c.owner).toBe(NEUTRAL);
     expect(c.state).toBeTruthy();
-    expect(c.state!.met).toEqual([1]);
+    expect(c.state!.met).toEqual([0, 1]);
     expect(standing(s, c, 1)).toBe('none');
     expect(s.units.some((u) => u.owner === NEUTRAL && u.x === 16 && u.y === 5)).toBe(true);
     expect(loyaltyLines(s, c)).toEqual({ total: 0, lines: [], pressure: {} });
@@ -358,12 +369,117 @@ describe('loyalty', () => {
     s.turn = 10;
     expect(loyaltyLines(s, c).lines).toEqual([['Fresh from battle', 2]]);
     s.turn = 20;
-    expect(loyaltyLines(s, c).lines).toEqual([['No battle in 15 turns', -2]]);
+    expect(loyaltyLines(s, c).lines).toEqual([['No battle in 15 turns', -1]]);
   });
   it('lets a later spell sway a city through addLoyalty, kept between 0 and 100', () => {
     const s = peaceful(); const c = city(s, 0, 5, 5);
     addLoyalty(s, c, -15); expect(c.loyalty).toBe(85);
     addLoyalty(s, c, -200); expect(c.loyalty).toBe(0);
     addLoyalty(s, c, 500); expect(c.loyalty).toBe(100);
+  });
+});
+
+describe('notifications for the new rules', () => {
+  const told = (s: State, pid: number, re: RegExp) => s.log.filter((l) => l.player === pid && re.test(l.text));
+  it('tells of restless cities in one notice, with a place, and of their recovery', () => {
+    const s = wide(); city(s, 0, 2, 5); const a = city(s, 0, 8, 5), b = city(s, 0, 8, 12); city(s, 1, 30, 15);
+    a.size = 14; b.size = 14; a.loyalty = 31; b.loyalty = 32;
+    loyaltyRound(s, 0);
+    const n = told(s, 0, /restless/);
+    expect(n.length).toBe(1);
+    expect(n[0].text).toBe(`2 cities are restless and lose a quarter of their yields: ${a.name}, ${b.name}`);
+    expect(n[0].alert).toBe(true); expect([n[0].x, n[0].y]).toEqual([8, 5]);
+    loyaltyRound(s, 0);
+    expect(told(s, 0, /restless/).length).toBe(1);
+    a.size = 1; b.size = 1; a.loyalty = 29; b.loyalty = 10;
+    unit(s, 0, 'warrior', 8, 5);
+    loyaltyRound(s, 0);
+    expect(told(s, 0, /loyal again/).map((l) => l.text)).toEqual([`${a.name} is loyal again`]);
+  });
+  it('tells when turmoil begins and ends, and when a policy closes its opposite', () => {
+    const s = peaceful(); city(s, 0, 5, 5); city(s, 1, 18, 15); s.turn = 30;
+    s.players[0].government = 'monarchy'; s.players[0].govTurn = 0; s.players[0].culture = 100;
+    applyAction(s, { type: 'govern', government: 'republic' });
+    expect(told(s, 0, /3 turns of turmoil/).length).toBe(1);
+    applyAction(s, { type: 'adopt', policy: 'masons' });
+    expect(told(s, 0, /Discipline is now closed to your realm/).length).toBe(1);
+    for (let k = 0; k < 8; k++) applyAction(s, { type: 'endTurn' });
+    expect(s.turn).toBe(34);
+    expect(told(s, 0, /turmoil has passed/).length).toBe(1);
+    expect(s.players[0].turmoilUntil).toBeUndefined();
+  });
+  it('warns that a stock is running out, names how many units are ill-supplied, and tells of a Foundry at half', () => {
+    const s = peaceful(); city(s, 0, 5, 5); const c = city(s, 1, 18, 15);
+    quarter(s, c, 'forge', idx(s, 20, 15)); c.buildings.push('workshop', 'foundry');
+    for (let k = 0; k < 4; k++) unit(s, 1, 'swordsman', 14 + k, 10);
+    // five draws a turn-in-five: 1 a turn. With 4 in stock it lasts 4 turns
+    s.players[1].stock.iron = 6;
+    startTurn(s, 1);
+    expect(told(s, 1, /running out/).length).toBe(0);
+    startTurn(s, 1);
+    expect(told(s, 1, /Iron is running out: 4 left/).length).toBe(1);
+    for (let k = 0; k < 4; k++) startTurn(s, 1);
+    expect(told(s, 1, /running out/).length).toBe(1);
+    const ill = told(s, 1, /ill-supplied/);
+    expect(ill.length).toBe(1);
+    expect(ill[0].text).toMatch(/^No iron left: 4 units are ill-supplied/); expect(ill[0].alert).toBe(true); expect(ill[0].x).toBe(14);
+    expect(told(s, 1, /works at half for lack of iron/).length).toBe(1);
+    startTurn(s, 1);
+    expect(told(s, 1, /ill-supplied/).length).toBe(1);
+    s.players[1].stock.iron = 5; refreshSupply(s, 1);
+    expect(told(s, 1, /Iron is flowing again: 4 units are supplied/).length).toBe(1);
+    expect(told(s, 1, /back at full work/).length).toBe(1);
+  });
+  it('tells a rival when a border takes land its city could have had, and counts promotions in one notice', () => {
+    const s = world(); const a = city(s, 0, 5, 5); const b = city(s, 1, 9, 5);
+    s.players[0].gold = 500;
+    applyAction(s, { type: 'buyTile', city: a.id, x: 7, y: 5 });
+    const n = told(s, 1, /taken land beside/);
+    expect(n.map((l) => l.text)).toEqual([`The borders of ${a.name} have taken land beside ${b.name}`]);
+    expect([n[0].x, n[0].y]).toEqual([7, 5]);
+    const u = unit(s, 0, 'warrior', 3, 3), v = unit(s, 0, 'archer', 3, 4);
+    gainXp(s, u, 15);
+    expect(told(s, 0, /promotion/).map((l) => l.text)).toEqual(['Warrior has earned a promotion']);
+    gainXp(s, v, 15); gainXp(s, u, 1);
+    expect(told(s, 0, /promotion/).map((l) => l.text)).toEqual(['2 units have earned promotions']);
+  });
+  it('tells when a city eats its last stores, and when it fills its housing', () => {
+    const s = peaceful(); const c = city(s, 0, 5, 5, 6); city(s, 1, 18, 15);
+    for (const t of s.tiles) if (t.city === c.id) t.terrain = 'desert';
+    tile(s, 5, 5).terrain = 'desert';
+    c.food = 1;
+    startTurn(s, 0);
+    expect(told(s, 0, /eaten its stores/).length).toBe(1);
+    startTurn(s, 0);
+    expect(told(s, 0, /eaten its stores/).length).toBe(1);
+    const d = city(s, 0, 12, 12, 1); d.food = 100;
+    for (let k = 0; k < 6; k++) { d.food = 100; startTurn(s, 0); }
+    expect(told(s, 0, /no room left to grow/).length).toBe(1);
+  });
+});
+
+describe('the computer player lives with the new rules', () => {
+  it('rules under a government, never holds both of an opposed pair, keeps its cities loyal and its armies supplied', () => {
+    resetAiMemo();
+    const s = createGame({ seed: 4242, size: 'small', players: ['humans', 'orcs', 'darkelves', 'dwarves'].map((race) => ({ race: race as RaceId, ai: true, difficulty: 'normal' as const })) });
+    let turns = 0, short = 0, cityTurns = 0, restless = 0;
+    while (!s.over && s.turn <= 110) {
+      const me = s.current, a = aiNextAction(s);
+      applyAction(s, a);
+      if (a.type !== 'endTurn') continue;
+      turns++; if (s.players[me].short.length) short++;
+      for (const c of s.cities) if (c.owner === me) { cityTurns++; if (cityRestless(c)) restless++; }
+    }
+    for (const p of s.players) {
+      if (!p.alive) continue;
+      expect(p.government).not.toBeNull();
+      for (const [a, b] of POLICY_PAIRS) expect(p.policies.includes(a) && p.policies.includes(b)).toBe(false);
+      expect(p.policies.length).toBeGreaterThan(0);
+    }
+    // it does not train more than its stocks can feed, nor let its cities slide
+    expect(short / turns).toBeLessThan(0.15);
+    expect(restless / cityTurns).toBeLessThan(0.1);
+    // and it places quarters where the land pays: some quarter earns an adjacency bonus
+    expect(s.cities.some((c) => c.owner !== NEUTRAL && c.quarters.some((q) => adjacency(s, c, q.type, idx(s, q.x, q.y)) > 0))).toBe(true);
   });
 });

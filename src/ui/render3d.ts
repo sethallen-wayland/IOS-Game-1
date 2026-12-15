@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  canSeeUnit, cityMaxHp, idx, isCivilian, NEUTRAL, RACES, UNITS, QUARTERS, RESOURCE_KIND, resourceVisible, tileYield,
+  canSeeUnit, cityMaxHp, idx, isCivilian, NEUTRAL, RACES, UNITS, QUARTERS, RESOURCE_KIND, resourceVisible, tileYield, tileYieldAt,
   type City, type State, type Tile, type Unit,
 } from '../engine';
 import {
@@ -336,7 +336,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
         if (t.improvement && !concealed) at(cx - 0.2, h, cz - 0.22, () => { badge(ctx, 0, 0, t.improvement!, t.pillaged ? '#b7ab95' : '#fffaf0', INK, true); if (t.pillaged) slash(ctx, 0, 0); });
       }
       if (v.lens.yields && detail && v.vis[i]) at(cx, h, cz + 0.3, () => {
-        const y = tileYield(s, v.player, concealed ? { ...t, improvement: undefined, quarter: undefined } : t);
+        const y = concealed ? tileYield(s, v.player, { ...t, improvement: undefined, quarter: undefined }) : tileYieldAt(s, v.player, i);
         drawYields(ctx, [['food', y.food], ['production', y.production], ['gold', y.gold], ['mana', y.mana]], 0, 0);
       });
       if (i === v.selected) {
