@@ -180,12 +180,28 @@ public class SpellDef
 {
     public string id = "";
     public string name = "";
+    /// The technology that opens this spell's tier to study.
     public string tech = "";
+    /// Mana to cast.
     public double cost;
-    /// ownUnit | enemyUnit | roamer | ownCity | tile.
+    /// ownUnit | enemyUnit | roamer | ownCity | rivalCity | rivalSeen | tile | ownTile | enemyTile | realm.
     public string target = "";
     public string desc = "";
+    /// life | flame | sight | shadow.
+    public string school = "";
+    /// 1 to 4. The fifth spell of a school is its mastery, studied and cast as tier 4.
+    public int tier;
+    public bool mastery;
+    /// Crystal to cast: 1 at tier 3, 2 at tier 4 and for a mastery.
+    public int crystal;
+    /// Dread added to the world, and taint to the caster, by each cast.
+    public double dread;
+    /// Turns before it may be cast again; 0 for none.
+    public int cooldown;
 }
+public class SchoolDef { public string id = ""; public string name = ""; public string desc = ""; }
+/// One of dread's thresholds: what it is called and what it does while in force.
+public class DreadStep { public int at; public string name = ""; public string effect = ""; public string rises = ""; public string falls = ""; }
 
 public class GovernmentDef { public string id = ""; public string name = ""; public string desc = ""; public string cost = ""; }
 public class PolicyDef { public string id = ""; public string name = ""; public string desc = ""; }
@@ -270,7 +286,8 @@ public class RaceDef
     public List<string> cities = new();
 }
 
-public class MapSizeDef { public int w; public int h; public int players; public int towns; public int turns; public string name = ""; }
+/// `dreadEvery`: dread rises by 1 on its own every this many turns. `ruinDread`: dread from each ruin plundered (bigger maps hold more ruins).
+public class MapSizeDef { public int w; public int h; public int players; public int towns; public int turns; public string name = ""; public int dreadEvery = 4; public double ruinDread = 2; }
 
 public static partial class Engine
 {
@@ -306,7 +323,7 @@ public static partial class Engine
         t("sailing", "Sailing", 1, new string[] { }, "Fishing boats; units may embark"),
         t("runes", "Runes", 1, new string[] { }, "Academy quarter"),
         t("woodcraft", "Woodcraft", 1, new string[] { }, "Lumber camps; clearing forest and marsh"),
-        t("rites", "Rites", 1, new string[] { }, "Sanctum quarter; reveals crystal; crystal wells"),
+        t("rites", "Rites", 1, new string[] { }, "Sanctum quarter; reveals crystal; crystal wells; spell study, tiers 1 and 2"),
         t("bronze", "Bronze", 2, new[] { "mining" }, "Spearman; Forge quarter; reveals iron"),
         t("archery", "Archery", 2, new[] { "foraging" }, "Archer"),
         t("masonry", "Masonry", 2, new[] { "mining" }, "Walls"),
@@ -319,7 +336,7 @@ public static partial class Engine
         t("engineering", "Engineering", 3, new[] { "masonry" }, "Catapult; Aqueduct; roads"),
         t("guilds", "Guilds", 3, new[] { "trade" }, "Bazaar; Workshop"),
         t("scholarship", "Scholarship", 3, new[] { "runes" }, "Library"),
-        t("enchanting", "Enchanting", 3, new[] { "rites" }, "Mage; Shrine"),
+        t("enchanting", "Enchanting", 3, new[] { "rites" }, "Mage; Shrine; tier 3 spells"),
         t("drill", "Drill", 3, new[] { "bronze" }, "Garrison quarter; Barracks"),
         t("cartography", "Cartography", 3, new[] { "shipbuilding" }, "Ocean travel; Lighthouse"),
         t("brewing", "Brewing", 3, new[] { "irrigation" }, "Tavern"),
@@ -332,7 +349,7 @@ public static partial class Engine
         t("navigation", "Navigation", 4, new[] { "cartography" }, "Warship"),
         t("theatre", "Theatre", 4, new[] { "storytelling", "brewing" }, "Theatre"),
         t("plate", "Plate", 5, new[] { "steel", "starmetal" }, "Champion"),
-        t("arcana", "Arcana", 5, new[] { "academies", "enchanting" }, "Archmage; Spire"),
+        t("arcana", "Arcana", 5, new[] { "academies", "enchanting" }, "Archmage; Spire; tier 4 spells and masteries"),
         t("foundries", "Foundries", 5, new[] { "steel", "banking" }, "Foundry"),
         t("greathalls", "Great Halls", 5, new[] { "theatre" }, "Great hall"),
         t("ballistics", "Ballistics", 5, new[] { "siegecraft" }, "Stronger city strikes"),
@@ -437,16 +454,115 @@ public static partial class Engine
     };
     public static readonly JsMap<PromoDef> ARTIFACT_BY_ID = dataById(ARTIFACTS, a => a.id);
 
+    /// The technology that opens each tier to study.
+    public static readonly SortedDictionary<int, string> TIER_TECH = new() { [1] = "rites", [2] = "rites", [3] = "enchanting", [4] = "arcana" };
+    /// Study needed for a spell, by tier.
+    public static readonly SortedDictionary<int, double> STUDY_COST = new() { [1] = 20, [2] = 50, [3] = 110, [4] = 200 };
+    static SpellDef sp(string id, string name, string school, int tier, double cost, string target, string desc, Action<SpellDef>? extra = null)
+    {
+        var d = new SpellDef { id = id, name = name, school = school, tier = tier, cost = cost, crystal = tier == 3 ? 1 : tier == 4 ? 2 : 0, target = target, desc = desc, tech = TIER_TECH[tier] };
+        extra?.Invoke(d);
+        return d;
+    }
+    /// Each school's spells in the order they are studied: every spell needs the one before it.
     public static readonly List<SpellDef> SPELLS = new()
     {
-        new() { id = "mend", name = "Mend", tech = "rites", cost = 15, target = "ownUnit", desc = "Heal one of your units by 40" },
-        new() { id = "farsight", name = "Farsight", tech = "rites", cost = 10, target = "tile", desc = "Map everything within 4 tiles of a spot" },
-        new() { id = "firebolt", name = "Firebolt", tech = "enchanting", cost = 25, target = "enemyUnit", desc = "30 damage to an enemy unit outside a city" },
-        new() { id = "harvest", name = "Harvest blessing", tech = "enchanting", cost = 30, target = "ownCity", desc = "+50% food in a city for 8 turns" },
-        new() { id = "haste", name = "Haste", tech = "arcana", cost = 20, target = "ownUnit", desc = "+2 moves for one of your units this turn" },
-        new() { id = "banish", name = "Banish", tech = "arcana", cost = 35, target = "roamer", desc = "Destroy a raider or thrall outright" },
+        sp("mend", "Mend", "life", 1, 15, "ownUnit", "Heal one of your units by 40"),
+        sp("harvest", "Harvest blessing", "life", 2, 30, "ownCity", "+50% food in a city for 8 turns"),
+        sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
+        sp("sanctuary", "Sanctuary", "life", 4, 50, "ownCity", "For 8 turns a city cannot lose loyalty and heals your units in and beside it by 20 a turn"),
+        sp("hallow", "Hallow", "life", 4, 60, "realm", "Dread falls by 10 and your taint by 15", d => { d.mastery = true; d.cooldown = 20; }),
+        sp("firebolt", "Firebolt", "flame", 1, 25, "enemyUnit", "30 damage to an enemy unit outside a city"),
+        sp("haste", "Haste", "flame", 2, 20, "ownUnit", "+2 moves for one of your units this turn"),
+        sp("flamewall", "Flame wall", "flame", 3, 35, "tile", "A line of 3 tiles burns for 5 turns: enemy soldiers who step onto it take 20"),
+        sp("meteor", "Meteor", "flame", 4, 60, "tile", "40 damage to enemy units on a tile and 15 to those beside it; an enemy city there loses as much from its defences"),
+        sp("warcall", "Warcall", "flame", 4, 70, "realm", "All your units fight at +5 strength for 3 turns", d => { d.mastery = true; d.cooldown = 10; }),
+        sp("farsight", "Farsight", "sight", 1, 10, "tile", "Map everything within 4 tiles of a spot"),
+        sp("veil", "Veil", "sight", 2, 20, "tile", "Your units within 2 tiles of a spot go unseen for 3 turns, except from the next tile"),
+        sp("scry", "Scry", "sight", 3, 30, "rivalSeen", "Choose a rival city you have found: for 10 turns you see that realm’s stocks, study and opinions"),
+        sp("sway", "Sway", "sight", 4, 50, "rivalCity", "A rival city in reach loses 15 loyalty", d => { d.cooldown = 5; }),
+        sp("foresight", "Foresight", "sight", 4, 60, "realm", "For 10 turns you see what every rival is building and studying and every hidden unit, and your units defend at +3", d => { d.mastery = true; d.cooldown = 10; }),
+        sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land; +1 dread", d => { d.dread = 1; }),
+        sp("banish", "Banish", "shadow", 2, 35, "roamer", "Destroy a raider or thrall outright"),
+        sp("raisethrall", "Raise thrall", "shadow", 3, 40, "tile", "A thrall rises on open ground and fights for you for 10 turns; +3 dread", d => { d.dread = 3; }),
+        sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns; +5 dread", d => { d.dread = 5; }),
+        sp("dominion", "Dominion", "shadow", 4, 80, "tile", "Up to 3 thralls within 3 tiles of a spot fight for you for 5 turns, then crumble; +8 dread", d => { d.mastery = true; d.dread = 8; d.cooldown = 15; }),
     };
     public static readonly JsMap<SpellDef> SPELL_BY_ID = dataById(SPELLS, x => x.id);
+    public static readonly List<SchoolDef> SCHOOLS = new()
+    {
+        new() { id = "life", name = "Life", desc = "Healing, harvest and the keeping of what is yours" },
+        new() { id = "flame", name = "Flame", desc = "Fire and speed for the field of battle" },
+        new() { id = "sight", name = "Sight", desc = "Seeing far, going unseen, and turning minds" },
+        new() { id = "shadow", name = "Shadow", desc = "Ruin and thralls, paid for in dread" },
+    };
+    public static readonly JsMap<SchoolDef> SCHOOL_BY_ID = dataById(SCHOOLS, x => x.id);
+    /// The school each race studies at a quarter less.
+    public static readonly JsMap<string> AFFINITY = dataStrings(("elves", "life"), ("lizardfolk", "life"), ("drakkull", "flame"), ("dwarves", "flame"), ("orcs", "flame"), ("humans", "sight"), ("halflings", "sight"), ("darkelves", "shadow"));
+    public const double AFFINITY_CUT = 25;
+    /// Magocracy: its spells add half again as much dread.
+    public const double MAGOCRACY_DREAD = 1.5;
+
+    // ---------- dread ----------
+    public const double DREAD_MAX = 100;
+    public const double DREAD_CAPTURE = 3;
+    /// Soldiers lost in wars between players for each point of dread.
+    public const int DREAD_LOSSES = 3;
+    public const double DREAD_THRALL = 1;
+    public const double DREAD_LAIR = 4;
+    /// Omens, the Citadel, thralls twice as often, thralls in fury.
+    public static readonly int[] DREAD_AT = { 25, 50, 75, 100 };
+    /// The fury of the thralls lasts until dread falls below this.
+    public const double DREAD_FURY_ENDS = 90;
+    public const double OMEN_STRENGTH = 5;
+    public const double FURY_STRENGTH = 10;
+    /// Thralls count the cities of the most tainted player as this many tiles nearer.
+    public const int TAINT_PULL = 6;
+    /// What each threshold is called, what it does while in force, and how its coming and going are told.
+    public static readonly List<DreadStep> DREAD_STEPS = new()
+    {
+        new() { at = 25, name = "Omens", effect = "Raiders fight at +5 strength",
+            rises = "Dread has reached 25: omens darken the wild, and raiders fight at +5 strength", falls = "Dread has fallen below 25: the omens fade, and raiders lose their edge" },
+        new() { at = 50, name = "The Citadel", effect = "The Ashen Citadel rises and sends out thralls; while it stands all Fame is cut by a tenth, and the least tainted realm gains +1 contentment in every city",
+            rises = "Dread has reached 50: the Ashen Citadel will rise in the wild lands as the round turns", falls = "Dread has fallen below 50: the shadow thins, though what has risen stays" },
+        new() { at = 75, name = "The tide", effect = "Thralls march from the Citadel twice as often, and two more may roam",
+            rises = "Dread has reached 75: thralls march from the Citadel twice as often", falls = "Dread has fallen below 75: thralls march at their old pace" },
+        new() { at = 100, name = "Fury", effect = "Every thrall fights at +10 strength until dread falls below 90",
+            rises = "Dread has reached 100: every thrall fights at +10 strength until dread falls below 90", falls = "Dread has fallen below 90: the thralls lose their fury" },
+    };
+
+    // ---------- opinion ----------
+    public const double OPINION_WAR = -40;
+    public const double OPINION_BROKE = -60;
+    public const double OPINION_FAITH = -20;
+    public const double OPINION_TOOK = -30;
+    public const double OPINION_SETTLED = -10;
+    public const int SETTLE_RANGE = 4;
+    public const double OPINION_TRADE = 5;
+    public const double OPINION_TRADE_CAP = 20;
+    /// Gold for each point of opinion a gift buys.
+    public const int GIFT_GOLD_PER = 10;
+    public const int GIFT_GOLD_MAX = 500;
+    public const double OPINION_GIFT_CAP = 25;
+    public const double OPINION_ENEMY = 15;
+    public const double OPINION_ALLY = -10;
+    public const double OPINION_SWAY = -10;
+    public const double OPINION_BLIGHT = -15;
+    public const double OPINION_FEAR = -25;
+    /// A realm is feared when its Fame is this many times the next highest (and at least FEAR_FAME).
+    public const double FEAR_LEAD = 1.5;
+    public const double FEAR_FAME = 80;
+    public const double PACT_AT = 30;
+    public const int PACT_TURNS = 30;
+    /// Opinion at or above this is friendly; at or below the negative of it, hostile.
+    public const double MOOD_AT = 30;
+    /// Below this opinion a computer player will not trade.
+    public const double TRADE_OPINION = -20;
+    /// How each kind of memory reads in the list of what makes up an opinion, in the order the lines are shown.
+    public static readonly JsMap<string> MEMORY_LABEL = dataStrings(("war", "Declared war"), ("broke", "Broke a pact"), ("faith", "Known to break pacts"), ("took", "Took a city"), ("settled", "Settled by the border"),
+        ("ally", "Won over a city-state"), ("sway", "Swayed a city"), ("blight", "Blighted a city"), ("trade", "Trade"), ("gift", "Gifts of gold"));
+    public const string OPINION_ENEMY_LABEL = "At war with a common enemy";
+    public const string OPINION_FEAR_LABEL = "Feared as the leader";
     public const int SPELL_RANGE = 4;
     public const double CITADEL_FAME = 60;
     public const double CITADEL_TAX = 0.1;
@@ -457,7 +573,7 @@ public static partial class Engine
         new() { id = "monarchy", name = "Monarchy", desc = "+3 food, production, gold and culture in the capital", cost = "−1 loyalty a turn in every city more than 8 tiles from the capital" },
         new() { id = "republic", name = "Republic", desc = "+1 gold and +1 lore in every city", cost = "Soldiers cost 10% more to train; −1 contentment in every city while in a war you declared" },
         new() { id = "warhost", name = "Warhost", desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city", cost = "−1 lore in every city" },
-        new() { id = "magocracy", name = "Magocracy", desc = "+1 mana and +1 lore in every city, +1 spell cast a turn", cost = "−1 production in every city" },
+        new() { id = "magocracy", name = "Magocracy", desc = "+1 mana and +1 lore in every city, +1 spell cast a turn", cost = "−1 production in every city; your spells add half again as much dread" },
     };
     /// A changed government brings this many turns of turmoil: no culture or lore, less contentment and loyalty.
     public const int TURMOIL_TURNS = 3;
@@ -801,9 +917,9 @@ public static partial class Engine
 
     public static readonly JsMap<MapSizeDef> MAP_SIZES = new()
     {
-        ["duel"] = new() { w = 40, h = 26, players = 2, towns = 4, turns = 120, name = "Duel" },
-        ["small"] = new() { w = 56, h = 36, players = 4, towns = 7, turns = 160, name = "Small" },
-        ["standard"] = new() { w = 72, h = 46, players = 6, towns = 10, turns = 200, name = "Standard" },
-        ["large"] = new() { w = 88, h = 56, players = 8, towns = 14, turns = 250, name = "Large" },
+        ["duel"] = new() { w = 40, h = 26, players = 2, towns = 4, turns = 120, name = "Duel", dreadEvery = 2, ruinDread = 2 },
+        ["small"] = new() { w = 56, h = 36, players = 4, towns = 7, turns = 160, name = "Small", dreadEvery = 3, ruinDread = 2 },
+        ["standard"] = new() { w = 72, h = 46, players = 6, towns = 10, turns = 200, name = "Standard", dreadEvery = 3, ruinDread = 1 },
+        ["large"] = new() { w = 88, h = 56, players = 8, towns = 14, turns = 250, name = "Large", dreadEvery = 4, ruinDread = 1 },
     };
 }

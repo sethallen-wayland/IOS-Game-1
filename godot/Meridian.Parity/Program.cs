@@ -20,6 +20,8 @@ string? tracesArg = null;
     }
     args = rest.ToArray();
 }
+if (args.Length > 0 && args[0] == "balance") return Balance.Run(args);
+if (args.Length > 0 && args[0] == "check") return Checks.Run(args);
 string? tracesEnv = Environment.GetEnvironmentVariable("TRACES");
 string dir = !string.IsNullOrEmpty(tracesArg) ? tracesArg : !string.IsNullOrEmpty(tracesEnv) ? tracesEnv : FindTraces();
 if (!Directory.Exists(dir)) { Console.WriteLine("No such traces folder: " + dir); return 2; }

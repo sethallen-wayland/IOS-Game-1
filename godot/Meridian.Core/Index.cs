@@ -13,7 +13,7 @@ public static partial class Engine
         {
             version = STATE_VERSION, seed = seed, rng = seed, size = config.size, w = cfg.w, h = cfg.h, maxTurns = cfg.turns,
             tiles = new List<Tile>(), units = new List<Unit>(), cities = new List<City>(), players = new List<Player>(), current = 0, turn = 1, nextId = 1, over = false, winner = null, log = new List<LogEntry>(),
-            dark = new Dark { arrives = Js.RoundI(cfg.turns * 0.4) }, found = new List<string>(), wars = new List<War>(), truces = new List<Truce>(), offers = new List<Offer>(), routes = new List<Route>(), warned = new List<string>(),
+            dark = new Dark { dread = 0, band = 0, losses = 0 }, found = new List<string>(), wars = new List<War>(), truces = new List<Truce>(), offers = new List<Offer>(), routes = new List<Route>(), warned = new List<string>(),
         };
         if (config.tag != null) s.tag = config.tag;
         if (config.endless) s.endless = true;
@@ -27,6 +27,7 @@ public static partial class Engine
             {
                 id = id, race = p.race, ai = p.ai, difficulty = p.difficulty, gold = 50, lore = 0, mana = 0, research = null, path = new List<string>(), techs = new List<string>(),
                 stock = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, owed = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, @short = new List<string>(), alive = true, bonusFame = 0, explored = blank(), citiesFounded = 0, foughtTurn = 0, fallen = new List<FallenHero>(), casts = 0, culture = 0, policies = new List<string>(), government = null, govTurn = 0,
+                spells = new List<string>(), study = null, studyPts = 0, cooldown = new JsMap<int>(), taint = 0, mood = config.players.Select((_) => 0).ToList(),
             });
         }
         for (int id = 0; id < starts.Count; id++)

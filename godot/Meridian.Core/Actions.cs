@@ -244,6 +244,14 @@ public static partial class Engine
             case "peace": return peaceBlock(s, s.current, a.player);
             case "answer": return offerFrom(s, a.player, s.current) != null && a.player >= 0 && a.player < s.players.Count && s.players[a.player].alive && atWar(s, a.player, s.current) ? null : "No offer from them";
             case "gift": return giftBlock(s, s.current, cityById(s, a.city));
+            case "study":
+            {
+                var no = studyBlock(s, s.current, a.spell ?? "");
+                return no ?? (p.study == a.spell ? "Already being studied" : null);
+            }
+            case "giftGold": return giftGoldBlock(s, s.current, a.player, a.gold);
+            case "pact": return pactBlock(s, s.current, a.player);
+            case "pactAnswer": return pactAnswerBlock(s, a.player, s.current);
             case "adopt": return adoptBlock(s, s.current, a.policy ?? "");
             case "govern": return governBlock(s, s.current, a.government ?? "");
             case "route": return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
@@ -280,7 +288,7 @@ public static partial class Engine
                 c.struck = true;
                 fought(s, c.owner, t.owner);
                 t.hp -= pv.toDefender;
-                if (t.hp <= 0) { removeUnit(s, t); if (!string.IsNullOrEmpty(t.roams)) roamerSlain(s, c.owner, t.x, t.y); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
+                if (t.hp <= 0) { removeUnit(s, t); unitSlain(s, t, c.owner); checkEliminated(s, t.owner); } else gainXp(s, t, 2);
                 break;
             }
             case "found":
@@ -289,6 +297,15 @@ public static partial class Engine
                 removeUnit(s, u);
                 var c = foundCity(s, u.owner, u.x, u.y);
                 pushLog(s, $"{c.name} founded", c.x, c.y, u.owner);
+                // a city raised within 4 tiles of another realm's land is not forgotten
+                var near = new SortedSet<int>();
+                foreach (int i in within(s, c.x, c.y, SETTLE_RANGE)) { int? o = tileOwner(s, s.tiles[i]); if (o != null && o != NEUTRAL && o != u.owner) near.Add(o.Value); }
+                foreach (int o in near)
+                {
+                    if (!s.players[o].alive) continue;
+                    remember(s, o, u.owner, "settled", OPINION_SETTLED);
+                    pushLog(s, $"The {RACES[s.players[u.owner].race].name} have founded {c.name} close to your border", c.x, c.y, o);
+                }
                 break;
             }
             case "work":
@@ -416,6 +433,11 @@ public static partial class Engine
                 }
                 break;
             case "gift": gift(s, s.current, cityById(s, a.city)!); break;
+            // study saved toward one spell carries over to the next
+            case "study": p.study = a.spell; break;
+            case "giftGold": giftGold(s, s.current, a.player, a.gold); break;
+            case "pact": offerPact(s, s.current, a.player); break;
+            case "pactAnswer": answerPact(s, a.player, s.current, a.accept); break;
             case "adopt":
                 p.culture -= policyCost(p.policies.Count);
                 p.policies.Add(a.policy!);

@@ -60,6 +60,7 @@ public static partial class Engine
         if (t.feature == "marsh") { y["food"] = 1; y["production"] = 0; if (rule == "amphibious") { y["food"] += 1; y["production"] += 1; } }
         if (t.hills) y["production"] += 1;
         if (t.river) y["gold"] += 1;
+        if ((t.regrown ?? 0) >= s.turn) y["food"] += 1;
         if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged)
         {
             var imp = IMPROVEMENTS[t.improvement].yields;
@@ -256,6 +257,8 @@ public static partial class Engine
         var res = new Dictionary<int, Content>();
         var cities = s.cities.Where((c) => c.owner == pid).ToList();
         var race = raceOf(s, pid);
+        // once the Citadel stands, the least tainted realm is the calmer for it
+        bool untainted = s.dark.city != null && leastTainted(s, pid);
         foreach (var c in cities)
         {
             int need = (int)Math.Floor(Math.Max(0, c.size - 2) / 2.0);
@@ -267,6 +270,7 @@ public static partial class Engine
             }
             if (hasGov(s, pid, "republic") && s.wars.Any((w) => w.a == pid)) lines.Add(new Line("Republic: a war you declared", -1));
             if (inTurmoil(s, pid)) lines.Add(new Line("Turmoil", -TURMOIL_CONTENT));
+            if (untainted) lines.Add(new Line("Untainted by dread", 1));
             double supply = lines.Aggregate(0.0, (n, l) => n + l.n);
             res[c.id] = new Content { need = need, supply = supply, balance = supply - need, lines = lines };
         }
@@ -433,6 +437,7 @@ public static partial class Engine
         {
             double v = lines[k].Aggregate(0.0, (n, l) => n + l.n);
             if (k == "food" && (c.blessedUntil ?? 0) >= s.turn) { double extra = Math.Floor(v * 0.5); add("food", "Harvest blessing", extra); v += extra; }
+            if (k == "food" && (c.blightedUntil ?? 0) >= s.turn) { double lost = Math.Floor(v * 0.5); add("food", "Blight", -lost); v -= lost; }
             if (k == "lore" && hasTech(s, c.owner, "loreofages")) { double extra = Math.Floor(v * 0.1); add("lore", "Lore of Ages", extra); v += extra; }
             if (turmoil && (k == "lore" || k == "culture")) { add(k, "Turmoil", -v); v = 0; }
             total[k] = Math.Max(0, Math.Floor((v * (100 + percent)) / 100));
@@ -464,7 +469,7 @@ public static partial class Engine
     public static Upkeep upkeep(State s, int pid)
     {
         double gold = 0, mana = 0;
-        foreach (var u in s.units) if (u.owner == pid) { var d = unitDef(s, u); gold += d.upkeep; mana += d.manaUpkeep ?? 0; }
+        foreach (var u in s.units) if (u.owner == pid && u.bound == null) { var d = unitDef(s, u); gold += d.upkeep; mana += d.manaUpkeep ?? 0; }
         var race = raceOf(s, pid);
         foreach (var c in s.cities) if (c.owner == pid) foreach (var id in c.buildings) gold += buildingDefFor(race, id).upkeep;
         if (ruleOf(s, pid) == "manaUpkeep") { mana += Math.Ceiling(gold / 2); gold = 0; }
@@ -512,7 +517,7 @@ public static partial class Engine
         if (pid == NEUTRAL) return res;
         foreach (var u in s.units)
         {
-            if (u.owner != pid) continue;
+            if (u.owner != pid || u.bound != null) continue;
             var needs = unitDef(s, u).needs;
             if (needs != null) foreach (var kv in needs) if (kv.Value > 0) res[kv.Key]++;
         }
@@ -532,7 +537,7 @@ public static partial class Engine
             bool now = p.@short.Contains(k);
             if (now == was.Contains(k)) continue;
             string name = RESOURCE_NAME[k];
-            var units = s.units.Where((u) => u.owner == pid && (unitDef(s, u).needs?.Get(k, 0) ?? 0) > 0).ToList();
+            var units = s.units.Where((u) => u.owner == pid && u.bound == null && (unitDef(s, u).needs?.Get(k, 0) ?? 0) > 0).ToList();
             var works = k == "iron" ? s.cities.Where((c) => c.owner == pid && c.buildings.Contains("foundry") && activeQuarter(c, "forge")).ToList() : new List<City>();
             string fname = buildingDefFor(p.race, "foundry").name;
             if (now)
@@ -562,7 +567,7 @@ public static partial class Engine
         var needs = unitDefFor(s.players[owner].race, type).needs;
         return needs != null ? sh.Where((k) => needs.Get(k, 0) > 0).ToList() : new List<string>();
     }
-    public static List<string> unitShort(State s, Unit u) => unitShort(s, u.owner, u.type);
+    public static List<string> unitShort(State s, Unit u) => u.bound != null ? new List<string>() : unitShort(s, u.owner, u.type);
     public static bool illSupplied(State s, Unit u) => unitShort(s, u).Count > 0;
 
     public static double armyStrength(State s, int pid)

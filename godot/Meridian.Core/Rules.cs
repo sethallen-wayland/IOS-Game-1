@@ -191,8 +191,10 @@ public static partial class Engine
         if (u.owner == pid) return true;
         int i = idx(s, u.x, u.y);
         if (!tileVisibleTo(s, pid, i)) return false;
+        // Foresight sees through every veil and hiding place
+        if (pid != NEUTRAL && (s.players[pid].foresightUntil ?? 0) >= s.turn) return true;
         var d = unitDef(s, u);
-        if (d.hidden == "always" || (d.hidden == "forest" && s.tiles[i].feature == "forest")) return presenceNear(s, pid, i, 1);
+        if ((u.veiled ?? 0) >= s.turn || d.hidden == "always" || (d.hidden == "forest" && s.tiles[i].feature == "forest")) return presenceNear(s, pid, i, 1);
         return true;
     }
     /// Halfling cities, quarters and improvements are seen only from within 2 tiles.
@@ -224,6 +226,10 @@ public static partial class Engine
     /// A hero's own level, and a Warlord standing beside a soldier.
     static void heroLines(State s, Unit u, UnitDef d, Action<string, double> push)
     {
+        // dread: raiders under dark omens, thralls in fury; and a realm's Warcall
+        if (u.roams == "raider" && omens(s)) push("Dark omens", OMEN_STRENGTH);
+        if (u.roams == "thrall" && thrallFury(s)) push("Fury of dread", FURY_STRENGTH);
+        if (u.owner != NEUTRAL && (s.players[u.owner].warcallUntil ?? 0) >= s.turn) push("Warcall", WARCALL_STRENGTH);
         if (d.hero) push("Hero level", HERO_LEVEL_STRENGTH * levelEarned(u));
         double aura = 0;
         foreach (var o in s.units) if (o != u && o.owner == u.owner && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.Max(aura, unitDef(s, o).aura ?? 0);
@@ -267,6 +273,7 @@ public static partial class Engine
         if (aDef?.cls != "arcane" && (!string.IsNullOrEmpty(t.feature) || t.hills)) push("Rough ground", 3);
         if (!aRanged && aFromI != null && t.river && !s.tiles[aFromI.Value].river) push("Behind a river", 5);
         push("Fortified", d.fortified * 3);
+        if (d.owner != NEUTRAL && (s.players[d.owner].foresightUntil ?? 0) >= s.turn) push("Foresight", FORESIGHT_DEFENCE);
         push("Promotions", promoSum(d, "defend") + (aRanged ? promoSum(d, "vsRanged") : 0));
         if ((dd.defendBonus ?? 0) != 0) push(dd.name, dd.defendBonus!.Value);
         if ((dd.forestBonus ?? 0) != 0 && t.feature == "forest") push("In forest", dd.forestBonus!.Value);

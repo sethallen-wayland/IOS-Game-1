@@ -4,6 +4,8 @@ namespace Meridian.Core;
 public static partial class Engine
 {
     static readonly System.Text.RegularExpressions.Regex PROMOTION_NOTICE = new("earned a promotion$|have earned promotions$");
+    static readonly System.Text.RegularExpressions.Regex FLAME_LOST_NOTICE = new("lost to a wall of flame$|lost to walls of flame$");
+    static readonly System.Text.RegularExpressions.Regex FLAME_BURN_NOTICE = new("burned by a wall of flame$|burned by walls of flame$");
     public static void gainXp(State s, Unit u, double n)
     {
         if (u.owner == NEUTRAL) return;
@@ -28,6 +30,24 @@ public static partial class Engine
         u.x = i % s.w; u.y = i / s.w;
         u.embarked = embarksOn(s, u, unitDef(s, u), s.tiles[i]);
         if (u.owner != NEUTRAL) markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
+        // a Flame wall burns enemy soldiers who step onto it
+        if (!isCivilian(u))
+        {
+            var f = s.fires.FirstOrDefault((k) => k.until >= s.turn && k.tiles.Contains(i) && hostile(s, k.owner, u.owner));
+            if (f != null)
+            {
+                u.hp -= FLAMEWALL_DAMAGE;
+                fought(s, f.owner, u.owner);
+                if (u.hp <= 0)
+                {
+                    removeUnit(s, u); unitSlain(s, u, f.owner);
+                    pushCounted(s, u.owner, FLAME_LOST_NOTICE, $"{unitDef(s, u).name} was lost to a wall of flame", (k) => $"{k} units were lost to walls of flame", u.x, u.y);
+                    checkEliminated(s, u.owner);
+                    return;
+                }
+                pushCounted(s, u.owner, FLAME_BURN_NOTICE, $"{unitDef(s, u).name} was burned by a wall of flame", (k) => $"{k} units were burned by walls of flame", u.x, u.y);
+            }
+        }
         foreach (var o in s.units.ToList())
         {
             if (o != u && o.x == u.x && o.y == u.y && hostile(s, o.owner, u.owner) && isCivilian(o) && !isCivilian(u))
@@ -53,7 +73,7 @@ public static partial class Engine
         {
             removeUnit(s, t);
             gainXp(s, u, 10);
-            if (!string.IsNullOrEmpty(t.roams)) roamerSlain(s, u.owner, t.x, t.y);
+            unitSlain(s, t, u.owner);
             if ((ud.killHeal ?? 0) != 0) u.hp = Math.Min(100, u.hp + ud.killHeal!.Value);
             if (!pv.ranged) { u.moved = true; enter(s, u, ti); }
             checkEliminated(s, t.owner);
@@ -62,7 +82,7 @@ public static partial class Engine
         {
             gainXp(s, u, 5); gainXp(s, t, 3);
             u.hp -= pv.toAttacker;
-            if (u.hp <= 0) { removeUnit(s, u); gainXp(s, t, 5); }
+            if (u.hp <= 0) { removeUnit(s, u); unitSlain(s, u, t.owner); gainXp(s, t, 5); }
         }
     }
     /// A unit attacks a city. The caller has checked that the attack is legal.
@@ -77,7 +97,7 @@ public static partial class Engine
         c.hp = Math.Max(0, c.hp - pv.toDefender);
         gainXp(s, u, 5);
         u.hp -= pv.toAttacker;
-        if (u.hp <= 0) { removeUnit(s, u); return; }
+        if (u.hp <= 0) { removeUnit(s, u); unitSlain(s, u, c.owner); return; }
         if (pv.ranged || c.hp > 0) return;
         u.moved = true;
         gainXp(s, u, 10);
