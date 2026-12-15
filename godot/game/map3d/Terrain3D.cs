@@ -216,9 +216,10 @@ public sealed partial class TileBuilder
     /// The axis (0 NW–SE, 1 NE–SW, 2 W–E) a mountain's ridge runs along: the one with the longest unbroken run of mountains through it; -1 if it stands alone.
     int RidgeAxis(int i)
     {
-        int best = -1, len = 0;
-        foreach (int a in new[] { 2, 0, 1 }) { int l = Run(i, a) + Run(i, Opp[a]); if (l > len) { len = l; best = a; } }
-        return best;
+        // any axis with a mountain on it may be chosen, the longer runs more often: ranges wander and fork rather than run straight
+        float best = 0; int pick = -1;
+        for (int a = 0; a < 3; a++) { int l = Run(i, a) + Run(i, Opp[a]); if (l == 0) continue; float w = (0.6f + 0.2f * l) * (0.25f + MB.Hash(i, a, 91)); if (w > best) { best = w; pick = a; } }
+        return pick;
     }
 
     /// Mountains next to mountains join into a range, and woods next to woods into one wood: a lower peak, or a stand of trees,
@@ -239,10 +240,29 @@ public sealed partial class TileBuilder
                 bool cold = t.terrain == "tundra" || o.terrain == "tundra";
                 foreach (int q in neighbors(s, i)) if (s.tiles[q].terrain == "tundra") cold = true;
                 var bc = cold ? Pal.PeakFootCold : Pal.PeakFoot;
-                // a crest strung along the line from one summit to the next: lowest at the saddle on the edge
-                Peak(mid + along * g.R(-0.06f, 0.06f) + V(0, -0.02f, 0), 0.5f, g.R(0.9f, 1.1f), cold || g.F() < 0.3f, bc);
-                Peak(mid - Mid[e] * 0.48f + along * g.R(-0.06f, 0.06f) + V(0, -0.02f, 0), 0.5f, g.R(1.15f, 1.4f), cold || g.F() < 0.5f, bc);
-                Peak(mid + Mid[e] * 0.48f + along * g.R(-0.06f, 0.06f) + V(0, -0.02f, 0), 0.5f, g.R(1.15f, 1.4f), cold || g.F() < 0.5f, bc);
+                var low = V(0, -0.02f, 0); float bend = g.R(-0.3f, 0.3f);
+                switch ((int)(MB.Hash(i, e, 92) * 4))
+                {
+                    case 0: // a crest of three, bowed to one side
+                        Peak(mid + along * bend + low, 0.5f, g.R(0.85f, 1.1f), cold || g.F() < 0.3f, bc);
+                        Peak(mid - Mid[e] * 0.48f + along * bend * 0.5f + low, 0.5f, g.R(1.1f, 1.4f), cold || g.F() < 0.5f, bc);
+                        Peak(mid + Mid[e] * 0.48f + along * bend * 0.5f + low, 0.5f, g.R(1.1f, 1.4f), cold || g.F() < 0.5f, bc);
+                        break;
+                    case 1: // one broad shoulder
+                        Peak(mid + along * bend + low, 0.8f, g.R(1.0f, 1.3f), cold || g.F() < 0.4f, bc);
+                        break;
+                    case 2: // a pair of teeth, off the line
+                        Peak(mid + along * (bend + 0.3f) - Mid[e] * 0.2f + low, 0.42f, g.R(1.2f, 1.6f), cold || g.F() < 0.5f, bc);
+                        Peak(mid + along * (bend - 0.3f) + Mid[e] * 0.25f + low, 0.5f, g.R(0.8f, 1.1f), cold, bc);
+                        break;
+                    default: // a low wall of tumbled rock
+                        for (int q = -1; q <= 1; q++)
+                        {
+                            float sz = g.R(0.32f, 0.46f);
+                            k.S.Blob(mid + Mid[e] * (0.42f * q) + along * (bend + g.R(-0.15f, 0.15f)) + V(0, sz * 0.5f, 0), V(sz, sz * g.R(0.9f, 1.4f), sz * 0.9f), Pal.Rock.Lerp(Pal.RockD, g.F() * 0.7f), 6, 3, 0.3f, g.I(9999));
+                        }
+                        break;
+                }
             }
             else if (forest && o.feature == "forest" && !mountain && o.terrain != "mountain")
             {
@@ -272,9 +292,38 @@ public sealed partial class TileBuilder
         {
             bool cold = false; foreach (int n in neighbors(s, i)) if (s.tiles[n].terrain == "tundra") cold = true;
             var bc = cold ? Pal.PeakFootCold : Pal.PeakFoot;
-            Peak(pt + V(g.R(-0.1f, 0.1f), -0.02f, -0.12f), 0.72f, g.R(1.35f, 1.8f), true, bc);
-            Peak(pt + V(-0.48f, -0.02f, 0.36f), 0.42f, g.R(0.7f, 1.0f), cold || g.F() < 0.4f, bc);
-            Peak(pt + V(0.5f, -0.02f, 0.3f), 0.4f, g.R(0.6f, 0.9f), cold, bc);
+            var low = V(0, -0.02f, 0);
+            switch ((int)(MB.Hash(i, 4, 93) * 5))
+            {
+                case 0: // one great peak with two spurs
+                    Peak(pt + V(g.R(-0.1f, 0.1f), -0.02f, -0.12f), 0.72f, g.R(1.35f, 1.8f), true, bc);
+                    Peak(pt + V(-0.48f, -0.02f, 0.36f), 0.42f, g.R(0.7f, 1.0f), cold || g.F() < 0.4f, bc);
+                    Peak(pt + V(0.5f, -0.02f, 0.3f), 0.4f, g.R(0.6f, 0.9f), cold, bc);
+                    break;
+                case 1: // twin summits
+                {
+                    float a = g.R(-0.5f, 0.5f); var d = V(Mathf.Cos(a), 0, Mathf.Sin(a)) * 0.36f;
+                    Peak(pt - d + V(0, 0, -0.08f) + low, 0.58f, g.R(1.3f, 1.65f), true, bc);
+                    Peak(pt + d + V(0, 0, -0.08f) + low, 0.55f, g.R(1.05f, 1.4f), cold || g.F() < 0.6f, bc);
+                    Peak(pt + V(g.R(-0.3f, 0.3f), -0.02f, 0.5f), 0.34f, g.R(0.5f, 0.75f), cold, bc);
+                    break;
+                }
+                case 2: // a broad massif
+                    Peak(pt + V(g.R(-0.08f, 0.08f), -0.02f, -0.05f), 0.92f, g.R(1.05f, 1.3f), cold || g.F() < 0.5f, bc);
+                    for (int q = 0; q < 3; q++) { float a = q * 2.1f + g.R(0, 1.2f); Peak(pt + V(Mathf.Cos(a) * 0.6f, -0.02f, Mathf.Sin(a) * 0.55f), 0.34f, g.R(0.6f, 0.95f), cold, bc); }
+                    break;
+                case 3: // a lone spire over scree
+                    Peak(pt + V(g.R(-0.15f, 0.15f), -0.02f, -0.1f), 0.5f, g.R(1.9f, 2.3f), true, bc);
+                    Peak(pt + V(g.R(-0.1f, 0.1f), -0.02f, 0.05f), 0.8f, g.R(0.55f, 0.75f), cold, bc);
+                    for (int q = 0; q < 3; q++) { float sz = g.R(0.16f, 0.26f); m.Blob(pt + V(g.R(-0.65f, 0.65f), sz * 0.4f, g.R(0.25f, 0.65f)), V(sz, sz * 0.8f, sz), Pal.Rock.Lerp(Pal.RockD, g.F()), 5, 3, 0.3f, g.I(9999)); }
+                    break;
+                default: // a row of teeth
+                {
+                    float a = g.R(-0.9f, 0.9f); var d = V(Mathf.Cos(a), 0, Mathf.Sin(a));
+                    for (int q = -1; q <= 1; q++) Peak(pt + d * (0.46f * q) + V(g.R(-0.08f, 0.08f), -0.02f, g.R(-0.14f, 0.02f)), q == 0 ? 0.5f : 0.42f, q == 0 ? g.R(1.3f, 1.7f) : g.R(0.9f, 1.25f), q == 0 || cold || g.F() < 0.4f, bc);
+                    break;
+                }
+            }
             for (int q = 0; q < 2; q++) AddProp(Prop.Rock, pt + V(g.R(-0.7f, 0.7f), 0, g.R(0.55f, 0.8f)), g.R(0.08f, 0.15f));
             return;
         }
