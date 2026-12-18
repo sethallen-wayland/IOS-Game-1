@@ -19,6 +19,15 @@ public static partial class Engine
             if (!isOpenLand(t)) return "Roads need open land";
             return t.road ? "Already a road" : null;
         }
+        if (job == "blight")
+        {
+            // the Barrowed sour their own land, and work it the better for it
+            if (ruleOf(s, pid) != "undying") return "Only the Barrowed sour the land";
+            if (!isOpenLand(t)) return "Choose open land";
+            if (t.feature == "blightmoor") return "Already blightmoor";
+            if (!string.IsNullOrEmpty(t.improvement)) return "Blightmoor smothers anything built here";
+            return null;
+        }
         if (job == "clear")
         {
             if (string.IsNullOrEmpty(t.feature)) return "Nothing to clear";
@@ -59,7 +68,7 @@ public static partial class Engine
             default: return $"Needs {string.Join(" or ", RESOURCE_IMPROVEMENT.Where((kv) => kv.Value == job).Select((kv) => kv.Key))}";
         }
     }
-    public static readonly string[] BUILDER_JOBS = { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear", "repair" };
+    public static readonly string[] BUILDER_JOBS = { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear", "blight", "repair" };
     public static List<string> jobsHere(State s, Unit u) => BUILDER_JOBS.Where((j) => jobBlock(s, u.owner, idx(s, u.x, u.y), j) == null).ToList();
 
     // ---------- other queries ----------
@@ -338,6 +347,7 @@ public static partial class Engine
                 u.moves = 0; u.moved = true;
                 if (a.job == "repair") { t.pillaged = false; break; }
                 if (a.job == "road") t.road = true;
+                else if (a.job == "blight") t.feature = "blightmoor";
                 else if (a.job == "clear")
                 {
                     if (isWoods(t))

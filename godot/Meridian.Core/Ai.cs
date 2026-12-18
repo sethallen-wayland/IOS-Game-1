@@ -166,6 +166,11 @@ public static partial class Ai
             if (magic && (id == "rites" || id == "enchanting" || id == "arcana")) w += 2;
             if (p.race == "drakkull" && (id == "herding" || id == "riding")) w += 2.5;
             if (p.race == "orcs" && (id == "bronze" || id == "ironworking" || id == "riding")) w += 1;
+            // the later races lean to what their own units and rules ask for
+            if (p.race == "seaelves" && (id == "shipbuilding" || id == "cartography" || id == "navigation")) w += 1.5;
+            if (p.race == "ashari" && (id == "trade" || id == "guilds")) w += 1.5;
+            if (p.race == "rimeborn" && (id == "bronze" || id == "masonry")) w += 1.5;
+            if (p.race == "barrowed" && (id == "rites" || id == "enchanting")) w += 1.5;
             // a realm on the sea learns to sail and build ships, and better ships once it has a harbour to build them in
             if (seaShare > 0)
             {
@@ -485,6 +490,12 @@ public static partial class Ai
             return (0, null);
         }
         if (!Tr(jobBlock(s, pid, i, "farm"))) return (3 + synergy(s, pid, i, "farm"), "farm");
+        // the Barrowed sour poor ground: blightmoor gives them 1 food, 1 production and 1 mana
+        if (!Tr(jobBlock(s, pid, i, "blight")))
+        {
+            var y = tileYield(s, pid, t);
+            if (y["food"] + y["production"] + y["gold"] + y["mana"] < 3) return (2.5, "blight");
+        }
         if (!Tr(jobBlock(s, pid, i, "mine"))) return (3 + synergy(s, pid, i, "mine"), "mine");
         if (!Tr(jobBlock(s, pid, i, "lumbercamp"))) return (2 + synergy(s, pid, i, "lumbercamp"), "lumbercamp");
         return (0, null);
@@ -609,6 +620,8 @@ public static partial class Ai
         }
         var t = s.tiles[i];
         if (t.river || neighbors(s, i).Any((n) => s.tiles[n].river || s.tiles[n].feature == "oasis")) v += 5;
+        // the Sea Elves go hungry away from the shore
+        if (ruleOf(s, pid) == "tidal" && !neighbors(s, i).Any((n) => isWater(s.tiles[n]))) v -= 6;
         else if (neighbors(s, i).Any((n) => isWater(s.tiles[n]))) v += 1.5;
         if (ruleOf(s, pid) == "flight" && within(s, x, y, 2).Any((k) => s.tiles[k].terrain == "mountain")) v += 6;
         // a city far from the capital is hard to keep loyal, harder still under a king
@@ -995,8 +1008,11 @@ public static partial class Ai
     {
         { "orcs", new[] { "tradition", "frontier", "discipline", "commerce" } }, { "drakkull", new[] { "tradition", "frontier", "learning", "discipline" } },
         { "darkelves", new[] { "tradition", "learning", "masons", "commerce" } }, { "halflings", new[] { "commerce", "caravans", "tradition", "patronage" } },
+        { "seaelves", new[] { "commerce", "learning", "tradition", "frontier" } }, { "ashari", new[] { "commerce", "caravans", "frontier", "tradition" } },
+        { "rimeborn", new[] { "discipline", "tradition", "frontier", "learning" } }, { "barrowed", new[] { "tradition", "discipline", "learning", "frontier" } },
     };
-    static readonly Dictionary<string, string> GOV_OF = new() { { "orcs", "warhost" }, { "drakkull", "warhost" }, { "darkelves", "magocracy" }, { "dwarves", "monarchy" }, { "elves", "monarchy" } };
+    static readonly Dictionary<string, string> GOV_OF = new() { { "orcs", "warhost" }, { "drakkull", "warhost" }, { "darkelves", "magocracy" }, { "dwarves", "monarchy" }, { "elves", "monarchy" },
+        { "seaelves", "monarchy" }, { "ashari", "republic" }, { "rimeborn", "monarchy" }, { "barrowed", "magocracy" } };
     /// Government, policies, war and peace, gifts and trade routes.
     /// What a government is worth to this player: its bonus less its cost, with a lean to the race's old habit.
     static double govScore(State s, int pid, string g)

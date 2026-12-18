@@ -101,6 +101,12 @@ public class UnitDef
     /// Hero: draws twice from a ruin.
     public bool delver;
     public bool canPillage;
+    /// Defends at this much more on a tile beside water (the Sea Elves' Reefguard).
+    public double? shoreDefence;
+    /// Attacks a city at this much more (the Rimeborn's Stonehurler).
+    public double? cityBonus;
+    /// When an enemy soldier dies beside it, a Risen rises there, once a turn (the Barrowed's Bonecaller).
+    public bool raises;
     /// A ship: how many land units it can carry.
     public int capacity;
     public string? note;
@@ -143,6 +149,11 @@ public class UnitOverride
     public bool? cheapSpells;
     public bool? delver;
     public bool? canPillage;
+    public double? shoreDefence;
+    public double? cityBonus;
+    public bool? raises;
+    /// The tech that opens the unit, in place of the base unit's.
+    public string? tech;
 }
 
 public class PromoDef
@@ -284,7 +295,7 @@ public class RaceDef
     public string color = "";
     public string ink = "";
     public bool free;
-    /// RaceRule: quarters | forest | mountains | restless | manaUpkeep | amphibious | hidden | flight.
+    /// RaceRule: quarters | forest | mountains | restless | manaUpkeep | amphibious | hidden | flight | tidal | caravan | giants | undying.
     public string rule = "";
     public string ruleText = "";
     public JsMap<UnitOverride> units = new();
@@ -504,7 +515,7 @@ public static partial class Engine
     };
     public static readonly JsMap<SchoolDef> SCHOOL_BY_ID = dataById(SCHOOLS, x => x.id);
     /// The school each race studies at a quarter less.
-    public static readonly JsMap<string> AFFINITY = dataStrings(("elves", "life"), ("lizardfolk", "life"), ("drakkull", "flame"), ("dwarves", "flame"), ("orcs", "flame"), ("humans", "sight"), ("halflings", "sight"), ("darkelves", "shadow"));
+    public static readonly JsMap<string> AFFINITY = dataStrings(("elves", "life"), ("lizardfolk", "life"), ("drakkull", "flame"), ("dwarves", "flame"), ("orcs", "flame"), ("humans", "sight"), ("halflings", "sight"), ("darkelves", "shadow"), ("seaelves", "sight"), ("ashari", "shadow"), ("rimeborn", "life"), ("barrowed", "shadow"));
     public const double AFFINITY_CUT = 25;
     /// Magocracy: its spells add half again as much dread.
     public const double MAGOCRACY_DREAD = 1.5;
@@ -868,8 +879,72 @@ public static partial class Engine
             building = new() { replaces = "barracks", name = "Eyrie", desc = "+1 mana, +3 production; raises the Drake rider limit by one", yields = dataNums(("mana", 1), ("production", 3)) },
             cities = new() { "Drakkmar", "Skyreach", "Vyrnhold", "Ashwing", "Talonspire", "Cindergard", "Wyrmrest", "Karthuun", "Emberclaw", "Stormeyrie", "Scalehaven", "Fyrnok" },
         },
+        new()
+        {
+            id = "seaelves", name = "Sea Elves", adjective = "Sea Elven", color = "#2a5fa8", ink = "#eef6ff", free = false, rule = "tidal",
+            ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production. Sailing is known from the start. Cities not on the coast make 1 less food.",
+            units = new()
+            {
+                ["galley"] = new() { name = "Wavecutter", strength = 34, move = 5, sight = 3, note = "Galley with strength 34, 5 moves and sight 3" },
+                ["spearman"] = new() { name = "Reefguard", shoreDefence = 6, wetHeal = 10, note = "Spearman: +6 defending beside water, heals 10 more on the coast" },
+            },
+            building = new() { replaces = "lighthouse", name = "Tidehall", desc = "+1 food on coast tiles, +2 food, +2 gold, +1 mana, +1 housing", yields = dataNums(("food", 2), ("gold", 2), ("mana", 1)) },
+            cities = new() { "Nerethis", "Coralhythe", "Saltmere", "Ithalassa", "Pearlwatch", "Varennor", "Tidesong", "Shellhaven", "Aelmara", "Driftholm", "Wavecrest", "Lirion" },
+        },
+        new()
+        {
+            id = "ashari", name = "Ashari", adjective = "Ashari", color = "#b0447a", ink = "#fff0f6", free = false, rule = "caravan",
+            ruleText = "Trade routes pay a quarter more gold and reach 3 tiles farther. Cities work desert for +1 food and +1 gold, and an oasis for +1 more gold. Walls cost half again as much.",
+            units = new()
+            {
+                ["horseman"] = new() { name = "Dune strider", strength = 32, needs = dataNums(), note = "Horseman with strength 32 that needs no horses" },
+                ["archer"] = new() { name = "Mirage archer", hidden = "desert", note = "Archer unseen in desert and oasis unless adjacent" },
+            },
+            building = new() { replaces = "bazaar", name = "Caravanserai", desc = "+3 gold, +1 housing", yields = dataNums(("gold", 3)), housing = 1 },
+            cities = new() { "Qasirah", "Sunhollow", "Zarim", "Tal Sereth", "Dunefast", "Ombar", "Kesh Alun", "Glasswell", "Saffra", "Ishmeru", "Veyl Qadir", "Emberdune" },
+        },
+        new()
+        {
+            id = "rimeborn", name = "Rimeborn", adjective = "Rimeborn", color = "#9fc4dc", ink = "#12324a", free = false, rule = "giants",
+            ruleText = "Melee and spear soldiers have +6 strength but cost a fifth more. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier.",
+            units = new()
+            {
+                ["warrior"] = new() { name = "Rimehand", strength = 24, note = "Warrior with strength 24 (30 with the giants' +6)" },
+                ["catapult"] = new() { name = "Stonehurler", strength = 28, tech = "bronze", cityBonus = 10, note = "Catapult from Bronze working, strength 28, +10 against cities" },
+            },
+            building = new() { replaces = "walls", name = "Frostwall", desc = "+100 city health and a ranged strike; enemy units beside the city have 1 less move" },
+            cities = new() { "Hrimvald", "Coldhearth", "Ysmark", "Glacierwatch", "Skarrfell", "Whitecairn", "Brynhald", "Eisholm", "Tundrin", "Snowmantle", "Grimfrost", "Holtvarn" },
+        },
+        new()
+        {
+            id = "barrowed", name = "Barrowed", adjective = "Barrowed", color = "#3d3d4a", ink = "#b8e0c0", free = false, rule = "undying",
+            ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on blightmoor or beside a Mage. Cities grow on a quarter less food. Builders may sour land to blightmoor, which their cities work for 1 food, 1 production and 1 mana, and which never harms their units.",
+            units = new()
+            {
+                ["warrior"] = new() { name = "Risen", cost = 25, upkeep = 0, note = "Warrior costing 25 with no upkeep" },
+                ["mage"] = new() { name = "Bonecaller", raises = true, note = "Mage: when an enemy soldier dies beside it, a Risen rises there (once a turn)" },
+            },
+            building = new() { replaces = "monument", name = "Ossuary", desc = "+2 culture, +2 mana", yields = dataNums(("culture", 2), ("mana", 2)) },
+            cities = new() { "Cairnmoor", "Lastlight", "Mourne", "Ossaline", "Hushfold", "Graveholt", "Sorrowmere", "Pallidum", "Wanewatch", "Dirgeham", "Stillwater", "Cendre" },
+        },
     }, x => x.id);
-    public static readonly List<string> RACE_LIST = new() { "humans", "elves", "dwarves", "orcs", "darkelves", "lizardfolk", "halflings", "drakkull" };
+    public static readonly List<string> RACE_LIST = new() { "humans", "elves", "dwarves", "orcs", "darkelves", "lizardfolk", "halflings", "drakkull", "seaelves", "ashari", "rimeborn", "barrowed" };
+
+    // ---------- the four later races ----------
+    /// Sea Elves: extra moves for their units at sea.
+    public const int TIDAL_SEA_MOVE = 1;
+    /// Ashari: trade routes pay this many times the gold and reach this much farther, and walls cost this many times as much.
+    public const double CARAVAN_ROUTE_GOLD = 1.25;
+    public const int CARAVAN_ROUTE_REACH = 3;
+    public const double CARAVAN_WALL_COST = 1.5;
+    /// Rimeborn: melee and spear soldiers' extra strength and cost.
+    public const double GIANT_STRENGTH = 6;
+    public const double GIANT_COST = 1.2;
+    /// Barrowed: a fallen soldier gives its nearest city this share of its cost in production; an enemy dying beside one
+    /// of theirs gives this share of its cost in mana; their cities need this share of the usual food to grow.
+    public const double UNDYING_REFUND = 1.0 / 3;
+    public const double UNDYING_MANA = 0.1;
+    public const double UNDYING_GROWTH = 0.75;
     public static readonly List<string> FREE_TOWN_NAMES = new() { "Ashford", "Tolmar", "Brindle", "Kessa", "Oru", "Vantis", "Duneholt", "Marrow", "Sel", "Ibra", "Quay", "Thorne", "Pell", "Harrow", "Dunmoor", "Wend" };
 
     /// A unit's stats for a given race (null for free towns).
@@ -878,7 +953,7 @@ public static partial class Engine
         var @base = UNITS[type];
         UnitOverride? over = null;
         if (!string.IsNullOrEmpty(race)) RACES[race].units.TryGetValue(type, out over);
-        if (over == null) return @base;
+        if (over == null) return giantsOf(race, @base);
         // { ...base, ...rest, type, note }
         var d = @base.Copy();
         d.name = over.name;
@@ -910,9 +985,22 @@ public static partial class Engine
         if (over.cheapSpells != null) d.cheapSpells = over.cheapSpells.Value;
         if (over.delver != null) d.delver = over.delver.Value;
         if (over.canPillage != null) d.canPillage = over.canPillage.Value;
+        if (over.shoreDefence != null) d.shoreDefence = over.shoreDefence;
+        if (over.cityBonus != null) d.cityBonus = over.cityBonus;
+        if (over.raises != null) d.raises = over.raises.Value;
+        if (over.tech != null) d.tech = over.tech;
         d.type = type;
         d.note = over.note;
-        return d;
+        return giantsOf(race, d);
+    }
+    /// The Rimeborn are giants: their melee and spear soldiers are stronger and dearer (heroes excepted).
+    static UnitDef giantsOf(string? race, UnitDef d)
+    {
+        if (string.IsNullOrEmpty(race) || RACES[race].rule != "giants" || d.hero || (d.cls != "melee" && d.cls != "anticav")) return d;
+        var g = d.Copy();
+        g.strength += GIANT_STRENGTH;
+        g.cost = Js.Round(g.cost * GIANT_COST);
+        return g;
     }
     /// Whether a race may ever train this unit type.
     public static bool raceCanTrain(string race, string type) => type != "drakerider" || race == "drakkull";
@@ -921,6 +1009,11 @@ public static partial class Engine
     public static BuildingDef buildingDefFor(string? race, string id)
     {
         var @base = BUILDINGS[id];
+        if (!string.IsNullOrEmpty(race) && RACES[race].rule == "caravan" && id == "walls")
+        {
+            // the Ashari trust in the open road, not in stone
+            var w = @base.Copy(); w.cost = Js.Round(w.cost * CARAVAN_WALL_COST); return w;
+        }
         if (string.IsNullOrEmpty(race) || RACES[race].building.replaces != id) return @base;
         // { ...base, ...rest, id }
         var rest = RACES[race].building;

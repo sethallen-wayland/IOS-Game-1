@@ -339,11 +339,19 @@ public static class Icons
         ["em-lizardfolk"] = new() { fill = "M12 3c3 2 4.500 4 4.500 6.500a4.500 4.500 0 0 1-9 0C7.500 7 9 5 12 3z M6.500 12c3 2 4.500 4 4.500 6.500a4.500 4.500 0 0 1-9 0c0-2.500 1.500-4.500 4.500-6.500z M17.500 12c3 2 4.500 4 4.500 6.500a4.500 4.500 0 0 1-9 0c0-2.500 1.500-4.500 4.500-6.500z" },
         ["em-halflings"] = new() { fill = "M5 9c0-3.500 3-5.500 7-5.500s7 2 7 5.500v1.500H5z M6.500 12h11c0 5-2.500 8.500-5.500 10-3-1.500-5.500-5-5.500-10z", line = "M12 3.500v-2" },
         ["em-drakkull"] = new() { fill = WINGS },
+        // two waves, one over the other
+        ["em-seaelves"] = new() { fill = "M2 10c3-3.500 5.500-3.500 7.500 0s4.500 3.500 6.500 0 4-3.500 6 0v3.200c-2-3.500-4-3.500-6 0s-4.500 3.500-6.500 0S5 9.700 2 13.200z M2 16.500c3-3.500 5.500-3.500 7.500 0s4.500 3.500 6.500 0 4-3.500 6 0v3.200c-2-3.500-4-3.500-6 0s-4.500 3.500-6.500 0S5 16.200 2 19.700z" },
+        // a sun over the dunes
+        ["em-ashari"] = new() { fill = "M12 3.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9z M2 21c3.500-5.500 7.500-6 11-2.500 3-3 6.500-2.500 9 2.500z" },
+        // a crystal of ice
+        ["em-rimeborn"] = new() { fill = "M12 8.500l3 1.750v3.500L12 15.500l-3-1.750v-3.500z", line = "M12 2v20 M3.300 7l17.400 10 M3.300 17L20.700 7" },
+        // a skull
+        ["em-barrowed"] = new() { fill = "M12 3c4.400 0 8 3 8 7.500 0 2.500-1 4-2.500 5V19h-11v-3.500C5 14.500 4 13 4 10.500 4 6 7.600 3 12 3z", cut = "M8.300 9.200h2.800v3H8.300z M12.900 9.200h2.800v3h-2.800z M10.500 16h1v3h-1z M12.500 16h1v3h-1z" },
     };
     /// Glyphs that stand for another: the same picture under a second name.
     static readonly Dictionary<string, string> ALIAS = new()
     {
-        ["fame"] = "star", ["strike"] = "ranged", ["cancel"] = "close", ["clear"] = "lumbercamp", ["manage"] = "city", ["rush"] = "bolt", ["research"] = "flask",
+        ["fame"] = "star", ["strike"] = "ranged", ["cancel"] = "close", ["clear"] = "lumbercamp", ["blight"] = "dread", ["manage"] = "city", ["rush"] = "bolt", ["research"] = "flask",
         ["turns"] = "hourglass", ["settings"] = "gearwheel", ["size"] = "people", ["housing"] = "house", ["contentment"] = "smile", ["growth"] = "sprout",
         ["balanced"] = "scales", ["study"] = "sage", ["wonder"] = "greatwork", ["policy"] = "records", ["government"] = "realm", ["state"] = "city", ["defence"] = "shield",
     };

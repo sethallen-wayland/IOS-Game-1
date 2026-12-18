@@ -86,6 +86,7 @@ public static partial class Engine
     /// a slain thrall lowers dread, and a soldier lost between players feeds it.
     public static void unitSlain(State s, Unit t, int by)
     {
+        undyingDeath(s, t);
         if (!string.IsNullOrEmpty(t.roams))
         {
             roamerSlain(s, by, t.x, t.y);

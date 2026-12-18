@@ -146,13 +146,21 @@ public static partial class Cities
         "lizardfolk" => new Look { stone = Hex("#d9c08a"), wall = Hex("#cfb47c"), roof2 = Hex("#c9a35a"), ground = Hex("#8fae7a"), yard = Hex("#b9a878") },
         "halflings" => new Look { stone = Hex("#c9b48a"), wall = Hex("#e9dcb8"), roof2 = Hex("#7ab04e"), ground = Hex("#8fc862"), yard = Hex("#a3d06e") },
         "drakkull" => new Look { stone = Hex("#5c545c"), wall = Hex("#6a6068"), roof2 = Hex("#b8402a"), ground = Hex("#8d8790"), yard = Hex("#9a949c") },
+        // the later races: their own colours on a borrowed way of building (see Arch)
+        "seaelves" => new Look { stone = Hex("#eef3f4"), wall = Hex("#f4f7f6"), roof2 = Hex("#3c7fc0"), ground = Hex("#d8cc9e"), yard = Hex("#e2d8b0") },
+        "ashari" => new Look { stone = Hex("#d9b48a"), wall = Hex("#e6c59a"), roof2 = Hex("#b0447a"), ground = Hex("#d9bf8a"), yard = Hex("#e3cc9a") },
+        "rimeborn" => new Look { stone = Hex("#b8c2c8"), wall = Hex("#c9d2d8"), roof2 = Hex("#6fa3c4"), ground = Hex("#d9e2e6"), yard = Hex("#e4ebee") },
+        "barrowed" => new Look { stone = Hex("#8a867a"), wall = Hex("#a19c8e"), roof2 = Hex("#3d3d4a"), ground = Hex("#6e6a62"), yard = Hex("#7a766c") },
         _ => new Look { stone = Pal.Stone, wall = Pal.Wall, roof2 = Pal.RoofT, ground = tier == 0 ? Hex("#b9a276") : Hex("#cdbb94"), yard = Hex("#cdbb94") },
     };
 
+    /// The way of building a later race borrows: the shapes of an older people's houses, keeps and walls, in its own colours.
+    static string Arch(string race) => race switch { "seaelves" => "elves", "ashari" => "lizardfolk", "rimeborn" => "dwarves", "barrowed" => "darkelves", _ => race };
     static void Town(Kit k, string race, Color team, int tier, HashSet<string> has, bool capital, int variant)
     {
         var m = k.S; var g = new Rng(tier * 7 + variant, 11); bool free = race == "free";
         var L = LookOf(race, tier); Color teamD = Pal.Dk(team, 0.85f);
+        race = Arch(race);
         bool walls = has.Contains("walls");
         m.Disc(V(0, 0.012f, 0), tier == 0 ? 0.76f : 0.88f, 6, L.ground, Mathf.Pi / 6);
         if (tier >= 1) m.Disc(V(0.05f, 0.016f, 0.2f), 0.4f, 8, L.yard);

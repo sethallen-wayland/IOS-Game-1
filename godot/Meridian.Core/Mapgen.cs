@@ -254,7 +254,9 @@ public static partial class Engine
         {
             var t = s.tiles[k];
             if (isWater(t)) continue;
-            if (t.terrain == "mountain" || t.terrain == "desert" || t.terrain == "tundra" || t.terrain == "glacier") { t.terrain = rand(s) < 0.5 ? "grassland" : "plains"; t.volcano = false; }
+            // (the Ashari keep their desert and the Rimeborn their tundra: it is good land to them)
+            bool home = (race == "ashari" && t.terrain == "desert") || (race == "rimeborn" && t.terrain == "tundra");
+            if (!home && (t.terrain == "mountain" || t.terrain == "desert" || t.terrain == "tundra" || t.terrain == "glacier")) { t.terrain = rand(s) < 0.5 ? "grassland" : "plains"; t.volcano = false; }
             if (t.feature == "marsh" || t.feature == "ashfield" || t.feature == "oasis") t.feature = null;
         }
         List<int> freeLand() => near.Where((k) => { var t = s.tiles[k]; return isOpenLand(t) && string.IsNullOrEmpty(t.resource); }).ToList();
@@ -293,6 +295,46 @@ public static partial class Engine
         if (race == "lizardfolk" && !near.Any((k) => s.tiles[k].terrain == "coast" || s.tiles[k].feature == "marsh"))
         {
             foreach (int k in Js.Slice(outer, 0, 2)) { var t = s.tiles[k]; if (t.terrain == "mountain") continue; t.hills = false; t.terrain = "grassland"; t.feature = "marsh"; }
+        }
+        if (race == "seaelves" && !ring1.Any((k) => isWater(s.tiles[k])))
+        {
+            // the Sea Elves start on the shore, with a reef off it
+            var spots = ring1.Where((k) => isOpenLand(s.tiles[k]) && string.IsNullOrEmpty(s.tiles[k].resource)).ToList();
+            if (spots.Count > 0)
+            {
+                var t = s.tiles[pick(s, spots)];
+                t.terrain = "coast"; t.hills = false; t.feature = "reef"; t.river = false; t.improvement = null;
+            }
+        }
+        else if (race == "seaelves" && !near.Any((k) => s.tiles[k].feature == "reef"))
+        {
+            var coast = near.Where((k) => s.tiles[k].terrain == "coast" && string.IsNullOrEmpty(s.tiles[k].feature)).ToList();
+            if (coast.Count > 0) s.tiles[pick(s, coast)].feature = "reef";
+        }
+        if (race == "ashari")
+        {
+            // three desert tiles and an oasis within reach
+            var spots = outer.Where((k) => string.IsNullOrEmpty(s.tiles[k].resource) && s.tiles[k].terrain != "mountain").ToList();
+            while (count((t) => t.terrain == "desert") < 3 && spots.Count != 0)
+            {
+                var t = s.tiles[Js.Splice(spots, randInt(s, spots.Count), 1)[0]];
+                t.terrain = "desert"; t.feature = null; t.hills = false;
+            }
+            if (!near.Any((k) => s.tiles[k].feature == "oasis"))
+            {
+                var dry = near.Where((k) => s.tiles[k].terrain == "desert" && string.IsNullOrEmpty(s.tiles[k].resource)).ToList();
+                if (dry.Count > 0) { var t = s.tiles[pick(s, dry)]; t.feature = "oasis"; t.hills = false; }
+            }
+        }
+        if (race == "rimeborn")
+        {
+            // three tundra tiles within reach
+            var spots = outer.Where((k) => string.IsNullOrEmpty(s.tiles[k].resource) && s.tiles[k].terrain != "mountain" && s.tiles[k].terrain != "tundra").ToList();
+            while (count((t) => t.terrain == "tundra") < 3 && spots.Count != 0)
+            {
+                var t = s.tiles[Js.Splice(spots, randInt(s, spots.Count), 1)[0]];
+                t.terrain = "tundra"; if (t.feature != "forest") t.feature = null;
+            }
         }
         if (race == "elves")
         {

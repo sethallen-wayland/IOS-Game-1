@@ -61,8 +61,8 @@ public static partial class Engine
         var t = s.tiles[idx(s, u.x, u.y)];
         double harm = 0;
         var rule = ruleOf(s, u.owner);
-        // Orcs shrug off both; Elves and Lizardfolk are at home in jungle
-        if (rule == "restless") return 0;
+        // Orcs shrug off both, the Barrowed are at home on blightmoor, and Elves and Lizardfolk in jungle
+        if (rule == "restless" || rule == "undying" && t.feature == "blightmoor") return 0;
         if (t.feature == "jungle" && tileOwner(s, t) != u.owner && rule != "forest" && rule != "amphibious") harm += JUNGLE_FEVER;
         if (t.feature == "blightmoor") harm += BLIGHT_HARM;
         return Math.Min(harm, u.hp - 1);

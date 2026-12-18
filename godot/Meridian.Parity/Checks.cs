@@ -104,7 +104,7 @@ public static partial class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Biomes(); Promises();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Biomes(); NewRaces(); Promises();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }
@@ -556,7 +556,8 @@ public static partial class Checks
         });
         Test("spell tree: each race studies one school at a quarter less", () =>
         {
-            var want = new Dictionary<string, string> { ["elves"] = "life", ["lizardfolk"] = "life", ["drakkull"] = "flame", ["dwarves"] = "flame", ["orcs"] = "flame", ["humans"] = "sight", ["halflings"] = "sight", ["darkelves"] = "shadow" };
+            var want = new Dictionary<string, string> { ["elves"] = "life", ["lizardfolk"] = "life", ["drakkull"] = "flame", ["dwarves"] = "flame", ["orcs"] = "flame", ["humans"] = "sight", ["halflings"] = "sight", ["darkelves"] = "shadow",
+                ["seaelves"] = "sight", ["ashari"] = "shadow", ["rimeborn"] = "life", ["barrowed"] = "shadow" };
             foreach (var race in RACE_LIST)
             {
                 Eq(AFFINITY[race], want[race], $"{race} lean to");

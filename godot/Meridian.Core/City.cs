@@ -384,11 +384,7 @@ public static partial class Engine
         var alive = s.players.Where((x) => x.alive).ToList();
         if (alive.Count <= 1) { s.over = true; s.winner = alive.Count != 0 ? alive[0].id : null; s.victory = "last"; }
     }
-    static string raceLabel(string r) => r switch
-    {
-        "elves" => "Wood Elves", "dwarves" => "Dwarves", "orcs" => "Orcs", "darkelves" => "Dark Elves",
-        "lizardfolk" => "Lizardfolk", "halflings" => "Halflings", "drakkull" => "Drakkull", _ => r,
-    };
+    static string raceLabel(string r) => RACES.TryGetValue(r, out var d) ? d.name : r;
 
     public static void captureCity(State s, City c, Unit by)
     {

@@ -232,7 +232,8 @@ public static partial class Engine
         if (routesOf(s, pid).Count >= routeCapacity(s, pid)) return "No free trade route: build Markets for more";
         if (s.players[pid].explored[idx(s, to.x, to.y)] == 0) return "You have not found that city";
         if (to.owner != pid && to.owner != NEUTRAL && atWar(s, pid, to.owner)) return "You are at war with them";
-        if (dist(s, from.x, from.y, to.x, to.y) > ROUTE_RANGE) return $"Too far: routes reach {Js.Str(ROUTE_RANGE)} tiles";
+        int reach = ROUTE_RANGE + (ruleOf(s, pid) == "caravan" ? CARAVAN_ROUTE_REACH : 0);
+        if (dist(s, from.x, from.y, to.x, to.y) > reach) return $"Too far: routes reach {Js.Str(reach)} tiles";
         return null;
     }
     public static List<City> routeTargets(State s, int pid, City from) => s.cities.Where((c) => string.IsNullOrEmpty(routeBlock(s, pid, from, c))).ToList();

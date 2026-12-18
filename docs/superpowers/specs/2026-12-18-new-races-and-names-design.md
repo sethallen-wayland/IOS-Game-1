@@ -169,3 +169,39 @@ All four are paid races (`free: false`), sold like the other five paid ones.
 | Tests | Rules tests per new rule; run `BALANCE=1 N=200 SIZE=small npx vitest run tests/balance.test.ts` and tune the numbers above until no race wins far more or less than the rest. |
 
 The numbers in this document are starting points for that balance pass, not final values.
+
+---
+
+## As built (Godot game)
+
+Built on 2026-12-18 in `godot/Meridian.Core` (rules), `godot/game` (looks) and `godot/Meridian.Parity/ChecksRaces.cs`
+(14 rule checks). The renames in Part 1 are not applied. Where the build differs from Part 2, this list wins:
+
+- **Sea Elves:** as designed. The Tidehall replaces the Lighthouse, so it keeps the Lighthouse's +1 food on coast
+  tiles. They start knowing Sailing (not Shipbuilding). All their ships ignore reefs and pack ice, not only the
+  Wavecutter. The Harbour reef bonus from the race review is in.
+- **Ashari:** routes pay **1.25×** gold (not 1.5×) and reach 3 tiles farther; the Caravanserai gives **no extra
+  route**. Both were cut after balance tests: at 1.5× plus an extra route, Ashari routes earned 2.6 times anyone
+  else's and they won 42% of their seats. The Dune strider is strength 32 and needs no horses.
+- **Rimeborn:** the Frostwall keeps normal wall health and instead takes a move from every hostile unit beside the
+  city at the start of its turn. Glacier is walkable for them at 2 moves and worked for 1 food and 2 production.
+- **Barrowed:** **no contentment penalty** and the Risen is a normal-strength warrior (20) at 25 cost with no upkeep.
+  With −1 contentment per city, their small cities ran at a permanent −15% on every yield, and they won 3% of
+  their seats. Their builders can sour land to blightmoor (the race review's suggestion). A Bonecaller raises a
+  Risen on a free tile next to where the enemy fell, once a turn.
+- **Looks:** each race borrows an older people's buildings, gear shapes and mounts in its own colours (Sea Elves:
+  Elves; Ashari: Lizardfolk; Rimeborn: Dwarves; Barrowed: Dark Elves), with its own emblem, interface theme and
+  figure proportions.
+
+**Balance**, 720 computer matches on small maps, 240 seats per race, fair share 60 wins:
+
+| Race | Wins | | Race | Wins |
+|---|---|---|---|---|
+| Dark Elves | 77 | | Barrowed | 56 |
+| Ashari | 77 | | Orcs | 55 |
+| Sea Elves | 73 | | Rimeborn | 53 |
+| Drakkull | 66 | | Humans | 51 |
+| Dwarves | 61 | | Lizardfolk | 46 |
+| Wood Elves | 60 | | Halflings | 45 |
+
+Every race is inside the project's tolerance. The Ashari and Sea Elves sit at the top with the Dark Elves.

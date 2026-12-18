@@ -132,7 +132,7 @@ public static class T
             public static string improve(string name, IEnumerable<string> yields) { var l = yields.ToList(); return l.Count > 0 ? $"Build a {name.ToLowerInvariant()}: {string.Join(", ", l)}." : $"Build a {name.ToLowerInvariant()}."; }
             public static readonly Dictionary<string, string> jobs = new()
             {
-                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest, jungle or marsh from this tile.", ["repair"] = "Repair what was pillaged here.",
+                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest, jungle or marsh from this tile.", ["blight"] = "Sour this land to blightmoor: your cities work it for 1 food, 1 production and 1 mana.", ["repair"] = "Repair what was pillaged here.",
             };
             public const string close = "Close (Esc)";
             public const string queueUp = "Build this sooner.", queueDown = "Build this later.", queueRemove = "Take this out of the queue.";
@@ -217,7 +217,7 @@ public static class T
         public static string upgrade(string name, double cost) => $"Upgrade to {name} · {N(cost)} gold";
         public const string promote = "Choose a promotion";
         public const string builderHint = "Move onto a tile inside your borders to improve it.";
-        public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["repair"] = "Repair" };
+        public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["blight"] = "Sour the land", ["repair"] = "Repair" };
         public const string attack = "Attack", strike = "Strike", cancel = "Cancel";
         public static string preview(double deal, double take) => $"You deal {N(deal)}{(take != 0 ? $", take {N(take)}" : ", take none")}";
         public static string versus(double mine, double theirs) => $"Strength {N(mine)} against {N(theirs)}";

@@ -54,9 +54,23 @@ public static partial class Engine
         double amount = where == "garrison" ? 30 : where == "city" ? 20 : where == "home" ? 15 : 10;
         amount += promoSum(u, "heal");
         if ((d.wetHeal ?? 0) != 0 && (t.feature == "marsh" || t.terrain == "coast")) amount += d.wetHeal!.Value;
+        // the Barrowed mend only at home, on blightmoor or beside a Mage
+        if (ruleOf(s, u.owner) == "undying" && where == "field" && t.feature != "blightmoor"
+            && !s.units.Any((o) => o.owner == u.owner && o != u && unitDef(s, o).cls == "arcane" && dist(s, o.x, o.y, u.x, u.y) <= 1)) amount = 0;
         // an ill-supplied unit does not heal
         if (illSupplied(s, u)) amount = 0;
         return (amount, where);
+    }
+    /// True when a unit stands beside a city whose owner it is at war with and that has a Rimeborn Frostwall.
+    public static bool frostbound(State s, Unit u)
+    {
+        if (u.owner == NEUTRAL) return false;
+        foreach (var c in s.cities)
+        {
+            if (c.owner == u.owner || c.owner == NEUTRAL || ruleOf(s, c.owner) != "giants" || !c.buildings.Contains("walls")) continue;
+            if (dist(s, c.x, c.y, u.x, u.y) == 1 && hostile(s, u.owner, c.owner)) return true;
+        }
+        return false;
     }
     /// What a city repairs each turn it is not under attack: more behind Walls and with soldiers inside.
     public static double cityRepair(State s, City c)
@@ -118,7 +132,9 @@ public static partial class Engine
             u.moved = false; u.attacked = false;
             if (u.asleep && u.guard && s.units.Any((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { u.asleep = false; u.guard = false; u.resting = false; }
             u.attacksLeft = d.attacks ?? 1;
-            u.moves = u.embarked ? EMBARKED_MOVE : d.move + promoSum(u, "move");
+            u.moves = u.embarked ? EMBARKED_MOVE + (ruleOf(s, pid) == "tidal" ? TIDAL_SEA_MOVE : 0) : d.move + promoSum(u, "move");
+            // a Frostwall chills the enemies at its foot
+            if (frostbound(s, u)) u.moves = Math.Max(0, u.moves - 1);
             markExplored(s, pid, u.x, u.y, unitSight(s, u));
         }
         // cities: loyalty first, since a city that breaks away takes no further part in this turn
@@ -144,9 +160,9 @@ public static partial class Engine
                 }
                 if (surplus < 0 && c.food > 0 && c.food + surplus <= 0) starving.Add(c);
                 c.food = Math.Max(0, c.food + surplus);
-                if (c.size < cap && c.food >= growthNeeded(c))
+                if (c.size < cap && c.food >= growthNeeded(s, c))
                 {
-                    c.food -= growthNeeded(c); c.size++;
+                    c.food -= growthNeeded(s, c); c.size++;
                     if (c.size >= cap) full.Add(c);
                 }
                 produce(s, c, y.total["production"]);

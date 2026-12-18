@@ -36,6 +36,8 @@ public class Unit
     public bool moved;
     public bool attacked;
     public bool embarked;
+    /// A Bonecaller: the last turn it raised a Risen.
+    public int? raised;
     /// Id of the ship this unit is aboard, or null. Cargo keeps the ship's tile as its own x,y. Added with state version 9.
     public int? carrier;
     public double xp;

@@ -71,21 +71,24 @@ public static partial class Engine
         {
             if (!isWater(t)) return null;
             if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return null;
-            if (t.terrain == "packice" && !hasTech(s, u.owner, "admiralty")) return null;
+            if (t.terrain == "packice" && !hasTech(s, u.owner, "admiralty") && ruleOf(s, u.owner) != "tidal") return null;
             return new StepCost(1, reefStops(s, u, t));
         }
         var rule = ruleOf(s, u.owner);
         bool wasAfloat = embarksOn(s, u, d, f);
+        bool tidal = rule == "tidal";
         if (isWater(t))
         {
-            if (!embarksOn(s, u, d, t)) return new StepCost(1, wasAfloat);
+            if (!embarksOn(s, u, d, t)) return new StepCost(1, wasAfloat && !tidal);
             // the ocean is crossed only aboard a ship
             if (t.terrain == "ocean" || t.terrain == "packice") return null;
             if (!hasTech(s, u.owner, "sailing")) return null;
-            return new StepCost(1, !wasAfloat || reefStops(s, u, t));
+            // the Sea Elves step aboard without stopping
+            return new StepCost(1, (!wasAfloat && !tidal) || reefStops(s, u, t));
         }
-        if (t.terrain == "mountain") return rule == "mountains" ? new StepCost(3, wasAfloat) : null;
-        if (t.terrain == "glacier") return null;
+        if (t.terrain == "mountain") return rule == "mountains" ? new StepCost(3, wasAfloat && !tidal) : null;
+        // only the Rimeborn walk on glacier
+        if (t.terrain == "glacier") return rule == "giants" ? new StepCost(2, wasAfloat && !tidal) : null;
         double cost = 1;
         bool scout = d.cls == "scout";
         if (isWoods(t) && !scout) cost = 2;
@@ -94,11 +97,11 @@ public static partial class Engine
         if (t.feature == "blightmoor") cost = 2;
         if (t.road && f.road) cost = 0.5;
         bool river = t.river && !f.river && !t.road;
-        return new StepCost(cost, wasAfloat || river);
+        return new StepCost(cost, (wasAfloat && !tidal) || river);
     }
 
     /// A reef ends the move of a boat that enters it, until its owner knows Navigation.
-    static bool reefStops(State s, Unit u, Tile t) => t.feature == "reef" && !hasTech(s, u.owner, "navigation");
+    static bool reefStops(State s, Unit u, Tile t) => t.feature == "reef" && !hasTech(s, u.owner, "navigation") && ruleOf(s, u.owner) != "tidal";
 
     /// Tiles a unit can end its move on this turn, with the move points it would have left.
     public static Dictionary<int, double> reachable(State s, Unit u, Occupancy? occ = null)
@@ -265,7 +268,7 @@ public static partial class Engine
         // Foresight sees through every veil and hiding place
         if (pid != NEUTRAL && (s.players[pid].foresightUntil ?? 0) >= s.turn) return true;
         var d = unitDef(s, u);
-        if ((u.veiled ?? 0) >= s.turn || d.hidden == "always" || (d.hidden == "forest" && isWoods(s.tiles[i]))) return presenceNear(s, pid, i, 1);
+        if ((u.veiled ?? 0) >= s.turn || d.hidden == "always" || (d.hidden == "forest" && isWoods(s.tiles[i])) || (d.hidden == "desert" && (s.tiles[i].terrain == "desert" || s.tiles[i].feature == "oasis"))) return presenceNear(s, pid, i, 1);
         return true;
     }
     /// Halfling cities, quarters and improvements are seen only from within 2 tiles.
@@ -323,6 +326,7 @@ public static partial class Engine
         if (targetDef != null && ad.cls == "anticav" && targetDef.cls == "cavalry") push("Against cavalry", 10);
         if (targetUnit != null && ad.cls == "siege") push("Siege engine against a unit", -17);
         if (targetCity != null && ad.ranged > 0 && ad.cls != "siege") push("Ranged against a city", -17);
+        if (targetCity != null && (ad.cityBonus ?? 0) != 0) push("Against a city", ad.cityBonus!.Value);
         double flank = 0;
         foreach (int n in neighbors(s, targetI))
             foreach (var o in s.units) if (o != a && o.owner == a.owner && !isCivilian(o) && o.carrier == null && idx(s, o.x, o.y) == n) flank += 2;
@@ -350,6 +354,7 @@ public static partial class Engine
         if ((dd.defendBonus ?? 0) != 0) push(dd.name, dd.defendBonus!.Value);
         if ((dd.forestBonus ?? 0) != 0 && isWoods(t)) push("In forest", dd.forestBonus!.Value);
         if (dd.cls == "naval" && t.feature == "reef") push("Behind the reef", REEF_DEFENCE);
+        if ((dd.shoreDefence ?? 0) != 0 && (isWater(t) || neighbors(s, i).Any((n) => isWater(s.tiles[n])))) push("Holding the shore", dd.shoreDefence!.Value);
         if (dd.cls == "anticav" && aDef?.cls == "cavalry") push("Against cavalry", 10);
         return l;
     }

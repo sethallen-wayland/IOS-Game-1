@@ -50,9 +50,11 @@ public static partial class Engine
         {
             case "grassland": y["food"] = 2; break;
             case "plains": y["food"] = 1; y["production"] = 1; break;
-            case "tundra": y["food"] = 1; break;
-            case "coast": y["food"] = 1; y["gold"] = 1; break;
-            case "ocean": y["food"] = 1; break;
+            case "tundra": y["food"] = 1; if (rule == "giants") { y["food"] += 1; y["production"] += 1; } break;
+            case "coast": y["food"] = 1; y["gold"] = 1; if (rule == "tidal") y["production"] += 1; break;
+            case "ocean": y["food"] = 1; if (rule == "tidal") y["production"] += 1; break;
+            case "desert": if (rule == "caravan") { y["food"] = 1; y["gold"] += 1; } break;
+            case "glacier": if (rule == "giants") { y["food"] = 1; y["production"] = 2; } break;
             case "mountain":
                 if (t.volcano) y["production"] = rule == "mountains" ? 4 : 3;
                 else if (rule == "mountains") y["production"] = 2;
@@ -64,10 +66,10 @@ public static partial class Engine
             case "forest": y["food"] = 1; y["production"] = 1; break;
             case "marsh": y["food"] = 1; y["production"] = 0; if (rule == "amphibious") { y["food"] += 1; y["production"] += 1; } break;
             case "jungle": y["food"] = 2; y["production"] = rule == "amphibious" ? 1 : 0; break;
-            case "oasis": y["food"] = 3; y["production"] = 0; y["gold"] += 1; break;
+            case "oasis": y["food"] = 3; y["production"] = 0; y["gold"] += 1; break; // (the Ashari already took +1 gold for the desert)
             case "ashfield": y["food"] = 0; y["production"] = 2; break;
             case "reef": y["production"] += 1; if (rule == "amphibious") y["food"] += 1; break;
-            case "blightmoor": y["food"] = 0; y["production"] = 0; y["mana"] += 1; break;
+            case "blightmoor": y["food"] = rule == "undying" ? 1 : 0; y["production"] = rule == "undying" ? 1 : 0; y["mana"] += 1; break;
             default: break;
         }
         if (t.hills) y["production"] += 1;
@@ -157,7 +159,10 @@ public static partial class Engine
                         if (o != null) n += (o.wonders ?? new List<string>()).Count;
                         break;
                     }
-                case "harbour": if (t.resource == "fish" || t.resource == "pearls" || t.feature == "reef" || ni == centre) n += 1; break;
+                case "harbour":
+                    if (t.resource == "fish" || t.resource == "pearls" || t.feature == "reef" || ni == centre) n += 1;
+                    if (t.feature == "reef" && ruleOf(s, c.owner) == "tidal") n += 1;
+                    break;
                 default: break;
             }
         }
@@ -254,6 +259,7 @@ public static partial class Engine
         bool foreign = to.owner != r.owner;
         double oasis = hasOasis(s, from) || hasOasis(s, to) ? 1 : 0;
         double gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 3.0) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, "caravans") ? 1 : 0) + oasis;
+        if (ruleOf(s, r.owner) == "caravan") gold = Math.Floor(gold * CARAVAN_ROUTE_GOLD);
         return new RouteYield { gold = gold, lore = foreign && to.owner != NEUTRAL ? 1 : 0, raided = false };
     }
     public static bool activeQuarter(City c, string type) => c.quarters.Any((q) => q.type == type && !q.pillaged);
@@ -365,6 +371,7 @@ public static partial class Engine
         }
         if (rule == "hidden") { add("food", "Kitchen gardens", 1); add("gold", "Kitchen gardens", 1); }
         if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) add("production", "Mountain roost", 1);
+        if (rule == "tidal" && !isCoastal(s, c)) add("food", "Far from the sea", -1);
         // worked tiles
         var w = WEIGHTS[c.focus];
         var cand = new List<Cand>();
@@ -477,6 +484,8 @@ public static partial class Engine
     }
 
     public static int growthNeeded(City c) => 8 + 4 * c.size;
+    /// Food a city needs to grow, for its owner: the Barrowed need a quarter less.
+    public static int growthNeeded(State s, City c) => ruleOf(s, c.owner) == "undying" ? (int)Math.Ceiling(growthNeeded(c) * UNDYING_GROWTH) : growthNeeded(c);
     public static int cultureNeeded(City c) => 10 + 6 * c.claimed;
     public static int tilePrice(State s, City c, int i) => 30 + 10 * dist(s, c.x, c.y, i % s.w, (int)Math.Floor(i / (double)s.w));
 

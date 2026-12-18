@@ -29,11 +29,16 @@ public static partial class Figures
         "lizardfolk" => g switch { "cap" or "none" or "hood" => "fin", "helm" or "kettle" => "bone", "plume" or "hat" => "feathers", "crown" => "sun", _ => g },
         "halflings" => g switch { "cap" => "feathercap", "helm" => "pot", "plume" => "potplume", "crown" => "potcrown", _ => g },
         "drakkull" => g switch { "cap" or "none" or "hat" => "band", "helm" or "kettle" => "crest", "plume" => "crestplume", "crown" => "crestcrown", _ => g },
+        "seaelves" => g switch { "cap" or "none" or "hat" => "circlet", "helm" or "kettle" => "fin", "plume" => "spireplume", "crown" => "sun", _ => g },
+        "ashari" => g switch { "cap" or "none" or "hat" => "hood", "helm" or "kettle" => "spire", "plume" => "spireplume", "crown" => "tiara", _ => g },
+        "rimeborn" => g switch { "cap" => "hornedcap", "helm" or "kettle" => "horned", "plume" => "winged", "crown" => "crownhelm", _ => g },
+        "barrowed" => g switch { "cap" or "none" or "hat" => "hood", "helm" or "kettle" => "bone", "plume" => "skull", "crown" => "spirecrown", _ => g },
         _ => g,
     };
     static string ShieldFor(RaceLook L, string g) => g == "pavise" || g == "none" ? g : L.id switch
     {
-        "elves" => "leaf", "dwarves" => "tower", "orcs" => "jagged", "darkelves" => "crescent", "lizardfolk" => "shell", "halflings" => "lid", "drakkull" => "scale", _ => g,
+        "elves" => "leaf", "dwarves" => "tower", "orcs" => "jagged", "darkelves" => "crescent", "lizardfolk" => "shell", "halflings" => "lid", "drakkull" => "scale",
+        "seaelves" => "shell", "ashari" => "crescent", "rimeborn" => "tower", "barrowed" => "jagged", _ => g,
     };
 
     /// Dispatches a unit type to its figure, in its race's dress.
@@ -51,6 +56,8 @@ public static partial class Figures
                 if (id == "orcs") { o.bare = true; o.shield = "none"; o.weapon = "club"; o.bulk = 1.14f; o.size = 1.1f; }            // the Brute
                 else if (id == "halflings") o.weapon = "pan";
                 else if (id == "lizardfolk") o.weapon = "stoneclub";
+                else if (id == "rimeborn") { o.weapon = "club"; o.shield = "none"; o.bulk = 1.16f; o.size = 1.08f; }               // the Rimehand
+                else if (id == "barrowed") { o.bare = true; o.tabard = false; o.armour = Hex("#c9c4b0"); o.bulk = 0.86f; }            // the Risen
                 break;
             case "swordsman":
                 o = new Opt { armour = L.metalD, helm = "helm", weapon = "sword", shield = "kite", pauldrons = true };

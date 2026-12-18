@@ -50,6 +50,14 @@ public sealed class UiTheme
         // warm earth, butter and baked orange: soft corners
         ["halflings"] = new() { Id = "halflings", Base = new("#2a1c12"), Accent = new("#ffbb68"), Primary = new("#c2622a"), Ink = new("#fcf1df"), Trim = new("#b58e5c"), Radius = 1.2f, Emblem = "em-halflings", Lift = 1.1f },
         // ash, bone and embers: no rounding at all
+        // deep sea and foam: rounded like the waves
+        ["seaelves"] = new() { Id = "seaelves", Base = new("#0b1a2c"), Accent = new("#8fd0f0"), Primary = new("#2a5fa8"), Ink = new("#eef6ff"), Trim = new("#6f9ac0"), Radius = 1.5f, Emblem = "em-seaelves" },
+        // night desert, rose silk and gold
+        ["ashari"] = new() { Id = "ashari", Base = new("#24121c"), Accent = new("#f0c070"), Primary = new("#b0447a"), Ink = new("#fff0f6"), Trim = new("#c28a6a"), Radius = 1.1f, Emblem = "em-ashari" },
+        // ice and slate: square and heavy
+        ["rimeborn"] = new() { Id = "rimeborn", Base = new("#101b24"), Accent = new("#bfe3f5"), Primary = new("#4f7f9f"), Ink = new("#f0f7fb"), Trim = new("#8fb0c4"), Radius = 0.3f, Chamfer = true, Frame = 2, Emblem = "em-rimeborn" },
+        // grave-stone and a cold green light
+        ["barrowed"] = new() { Id = "barrowed", Base = new("#121214"), Accent = new("#9be37a"), Primary = new("#4a4a5a"), Ink = new("#ecefe6"), Trim = new("#7a7a6e"), Radius = 0.6f, Emblem = "em-barrowed" },
         ["drakkull"] = new() { Id = "drakkull", Base = new("#1b1919"), Accent = new("#ff8558"), Primary = new("#8f1e1e"), Ink = new("#f0eae0"), Trim = new("#a69d8f"), Radius = 0, Emblem = "em-drakkull" },
     };
     public static UiTheme For(string? race) => race != null && Races.TryGetValue(race, out var t) ? t : Neutral;
