@@ -600,7 +600,13 @@ public sealed partial class TileBuilder
         return list;
     }
     /// Where a river or road passes through the middle of a tile: a little off centre, so lines wander.
-    Vector3 Hub(int i, bool river) => V((MB.Hash(i, 3, river ? 1 : 2) - 0.5f) * (river ? 0.5f : 0.3f), 0, (MB.Hash(i, 7, river ? 1 : 2) - 0.5f) * (river ? 0.5f : 0.3f));
+    Vector3 Hub(int i, bool river)
+    {
+        if (!river) return V((MB.Hash(i, 3, 2) - 0.5f) * 0.3f, 0, (MB.Hash(i, 7, 2) - 0.5f) * 0.3f);
+        // rivers swing well off centre (the same point the 2D map uses), so they wind
+        var (hx, hy) = MapRender.riverHub(i);
+        return V((float)hx * R, 0, (float)hy * R);
+    }
 
     void Links(int tx, int ty, int i, bool river, float y, int[] nb, float[] nbTop)
     {
@@ -623,7 +629,9 @@ public sealed partial class TileBuilder
             var nt = s.tiles[nb[e]];
             toSea = river && Wet(nt);
             float ey = toSea ? y : Math.Max(y, Wet(nt) ? y : nbTop[e]);
-            return V(pt.X, ey, pt.Z) + Mid[e];
+            // a river crosses the side off its middle (the same place the tile beyond, and the 2D map, put it)
+            var shift = river ? (Cnr[MapRender.EDGE[e][1]] - Cnr[MapRender.EDGE[e][0]]) * (float)MapRender.riverShift(i, nb[e]) : Vector3.Zero;
+            return V(pt.X, ey, pt.Z) + Mid[e] + shift;
         }
         if (sides.Count == 2)
         {
@@ -634,7 +642,11 @@ public sealed partial class TileBuilder
             for (int q = 0; q <= n; q++)
             {
                 float u = q / (float)n, w = 1 - u;
-                var at = a * (w * w) + hub * (2 * w * u) + b * (u * u);
+                // a river leaves each side square to it (so it runs on smoothly into the next tile) and bends between;
+                // a road cuts through the hub
+                var at = river
+                    ? a * (w * w * w) + (a - ta * 0.55f) * (3 * w * w * u) + (b - tb * 0.55f) * (3 * w * u * u) + b * (u * u * u)
+                    : a * (w * w) + hub * (2 * w * u) + b * (u * u);
                 float ramp = u < 0.3f ? 1 - u / 0.3f : u > 0.7f ? (u - 0.7f) / 0.3f : 0; ramp = ramp * ramp * (3 - 2 * ramp);
                 at.Y = Mathf.Lerp(y, u < 0.5f ? a.Y : b.Y, ramp);
                 path.Add(at);
@@ -649,10 +661,12 @@ public sealed partial class TileBuilder
                 var a = End(e, out var ta, out bool sea);
                 var path = new List<Vector3>();
                 int n = 5;
+                // (a river bends in, square to the side it crosses; a road runs straight)
+                var bend = river ? a - Mid[e] * 0.55f : hub.Lerp(a, 0.5f);
                 for (int q = 0; q <= n; q++)
                 {
-                    float u = q / (float)n;
-                    var at = hub.Lerp(a, u);
+                    float u = q / (float)n, w = 1 - u;
+                    var at = hub * (w * w) + bend * (2 * w * u) + a * (u * u);
                     float ramp = u > 0.4f ? (u - 0.4f) / 0.6f : 0; ramp = ramp * ramp * (3 - 2 * ramp);
                     at.Y = Mathf.Lerp(y, a.Y, ramp);
                     path.Add(at);
@@ -737,18 +751,36 @@ public sealed partial class TileBuilder
     // ---------- borders ----------
 
     /// A lit strip along every side that faces other land than the owner's.
+    /// A realm's border: an unbroken band along every side its land shares with land that is not its own. Each tile lays the band
+    /// on its own sides, from the very edge inward, and where the border turns off onto the next tile of the realm it fills the
+    /// corner up to the side the two share (the tile beyond fills the other half), so the band runs on without a break.
     void Border(int i, Vector3 p, float y, int[] nb, int owner, bool wet)
     {
         var col = Pal.Team(c.ColorOf(owner));
-        var lite = Pal.Lt(col, 0.25f);
+        var lite = Pal.Lt(col, 0.25f); var dark = Pal.Dk(col, 0.8f);
+        const float f1 = 0.86f, f2 = 0.8f;
+        float h = y + (wet ? 0.02f : 0.036f);
+        var up = V(0, h, 0); var o = p + V(0, y - 1, 0);
+        bool mine(int e) => c.OwnerAt(nb[e]) == owner;
+        // the corner at `at`, turning onto the side toward `toward` (a corner beside it): the glow and the dark of the band
+        void Joint(int at, int toward)
+        {
+            Vector3 v = p + Cnr[at] + up, along = Cnr[toward] - Cnr[at];
+            Vector3 a1 = p + Cnr[at] * f1 + up, a2 = p + Cnr[at] * f2 + up, q1 = v + along * (1 - f1), q2 = v + along * (1 - f2);
+            k.G.Tri(v, a1, q1, lite, o);
+            k.S.Quad(a1, a2, q2, q1, dark, o);
+        }
         for (int e = 0; e < 6; e++)
         {
-            if (c.OwnerAt(nb[e]) == owner) continue;
-            Vector3 a = Cnr[MapRender.EDGE[e][0]], b = Cnr[MapRender.EDGE[e][1]];
-            float f0 = 0.93f, f1 = 0.84f, f2 = 0.8f, h = y + (wet ? 0.02f : 0.036f);
-            var o = p + V(0, y - 1, 0);
-            k.G.Quad(p + a * f0 + V(0, h, 0), p + b * f0 + V(0, h, 0), p + b * f1 + V(0, h, 0), p + a * f1 + V(0, h, 0), lite, o);
-            k.S.Quad(p + a * f1 + V(0, h, 0), p + b * f1 + V(0, h, 0), p + b * f2 + V(0, h, 0), p + a * f2 + V(0, h, 0), Pal.Dk(col, 0.8f), o);
+            if (mine(e)) continue;
+            int ca = MapRender.EDGE[e][0], cb = MapRender.EDGE[e][1];
+            Vector3 a = Cnr[ca], b = Cnr[cb];
+            k.G.Quad(p + a + up, p + b + up, p + b * f1 + up, p + a * f1 + up, lite, o);
+            k.S.Quad(p + a * f1 + up, p + b * f1 + up, p + b * f2 + up, p + a * f2 + up, dark, o);
+            // where the border goes on beyond this tile, fill the corner
+            int before = (ca + 5) % 6, after = (cb + 1) % 6;
+            if (mine(SideOf[before])) Joint(ca, before);
+            if (mine(SideOf[cb])) Joint(cb, after);
         }
     }
 }

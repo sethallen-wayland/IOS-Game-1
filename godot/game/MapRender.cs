@@ -70,6 +70,12 @@ public static class MapRender
     /// Rivers and roads are drawn as lines between neighbouring tiles that carry them. Where three such tiles touch each
     /// other the lines would close a triangle; this says which one to leave out (the one opposite the tile with the lowest
     /// index), so a cluster is drawn as a branching line that still joins every tile.
+    /// Where a river crosses the side between tiles i and n, as a share of that side's length from its middle (from -0.28 to 0.28),
+    /// measured from the side's first corner to its second as tile i sees it. Tile n sees the same side the other way round,
+    /// so it gets the opposite share: both draw the crossing at the same place.
+    public static double riverShift(int i, int n) => (jit(Math.Min(i, n), Math.Max(i, n)) - 0.5) * 0.56 * (i < n ? 1 : -1);
+    /// Where a river passes through the middle of a tile: well off centre, so that it winds.
+    public static (double x, double y) riverHub(int i) => ((jit(i, 101) - 0.5) * 0.8, (jit(i, 103) - 0.5) * 0.8);
     public static bool spareLink(State s, int tx, int ty, int e, Func<Tile, bool> flag)
     {
         int i = idx(s, tx, ty); var (nx, ny) = hexNeighbor(tx, ty, e); int n = idx(s, nx, ny), r = Array.IndexOf(RING, e);
@@ -740,6 +746,7 @@ public static class MapRender
                 double cx = px + TILE / 2, cy = py + TILE / 2;
                 bool linked = false, mouth = false; int ends = 0;
                 for (int e = 0; e < 6; e++) { var (nx, ny) = hexNeighbor(tx, ty, e); if (flag(s.tiles[idx(s, nx, ny)])) ends++; }
+                var crossings = new List<(double x, double y, double mx, double my)>();
                 // each tile lays the half that lies on it: from its centre to the middle of the side facing the neighbour
                 for (int e = 0; e < 6; e++)
                 {
@@ -752,7 +759,23 @@ public static class MapRender
                     else if (river) mouth = true;
                     linked = true;
                     var a = HEX[EDGE[e][0]]; var b = HEX[EDGE[e][1]];
-                    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (a[0] + b[0]) / 2, cy + (a[1] + b[1]) / 2); ctx.stroke();
+                    double mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+                    if (!river) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + mx, cy + my); ctx.stroke(); continue; }
+                    // a river winds: it crosses the side off its middle, square to it, and bends toward a point off the tile's centre
+                    double sh = riverShift(i, n);
+                    crossings.Add((cx + mx + (b[0] - a[0]) * sh, cy + my + (b[1] - a[1]) * sh, mx, my));
+                }
+                if (crossings.Count == 2)
+                {
+                    // in one side and out another: an S through the tile, square to both sides
+                    var (ax, ay, amx, amy) = crossings[0]; var (bx, by, bmx, bmy) = crossings[1];
+                    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.bezierCurveTo(ax - amx * 0.55, ay - amy * 0.55, bx - bmx * 0.55, by - bmy * 0.55, bx, by); ctx.stroke();
+                }
+                else
+                {
+                    // a spring, a fork or a meeting: each arm bends in toward a point off the centre
+                    var (hx, hy) = riverHub(i);
+                    foreach (var (ex, ey, mx, my) in crossings) { ctx.beginPath(); ctx.moveTo(ex, ey); ctx.quadraticCurveTo(ex - mx * 0.55, ey - my * 0.55, cx + hx * TILE / 2, cy + hy * TILE / 2); ctx.stroke(); }
                 }
                 if (!linked) { ctx.beginPath(); ctx.moveTo(cx - 12, cy + 4); ctx.lineTo(cx + 12, cy - 4); ctx.stroke(); }
             });
@@ -794,13 +817,27 @@ public static class MapRender
             ctx.lineWidth = 3.5; ctx.lineCap = "round";
             // the sides that face a tile of another owner, or of none
             double cx = px + TILE / 2, cy = py + TILE / 2, k = 1 - 2 / (TILE / 2.0);
+            bool mine(int e) { var (nx, ny) = hexNeighbor(tx, ty, e); return ownerAt(nx, ny) == o; }
+            // the side of this tile between corner c and the next one clockwise
+            int sideAfter(int c) { for (int e = 0; e < 6; e++) if (EDGE[e][0] == c) return e; return -1; }
+            // where the border turns off onto the next tile of the realm: on to the middle of the line's step across the side the
+            // two tiles share (the tile beyond draws the other half), so the line runs on without a notch
+            void joint(int c, int toward)
+            {
+                var v = HEX[c]; var w = HEX[toward];
+                ctx.moveTo(cx + v[0] * k, cy + v[1] * k);
+                ctx.lineTo(cx + v[0] + (w[0] - v[0]) * 0.5 * (1 - k), cy + v[1] + (w[1] - v[1]) * 0.5 * (1 - k));
+            }
             ctx.beginPath();
             for (int e = 0; e < 6; e++)
             {
-                var (nx, ny) = hexNeighbor(tx, ty, e);
-                if (ownerAt(nx, ny) == o) continue;
-                var a = HEX[EDGE[e][0]]; var b = HEX[EDGE[e][1]];
+                if (mine(e)) continue;
+                int ca = EDGE[e][0], cb = EDGE[e][1];
+                var a = HEX[ca]; var b = HEX[cb];
                 ctx.moveTo(cx + a[0] * k, cy + a[1] * k); ctx.lineTo(cx + b[0] * k, cy + b[1] * k);
+                int before = (ca + 5) % 6, after = (cb + 1) % 6;
+                if (mine(sideAfter(before))) joint(ca, before);
+                if (mine(sideAfter(cb))) joint(cb, after);
             }
             ctx.stroke();
         });

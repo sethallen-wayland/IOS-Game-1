@@ -92,6 +92,12 @@ public static partial class Engine
         }
     }
 
+    /// One river is tried for each this many tiles of the map (many run into another and join it as a tributary).
+    const double RIVER_AREA = 75;
+    /// How far a river's choice of the next tile strays from the lowest: random noise up to this much elevation.
+    const double RIVER_WANDER = 0.06;
+    /// What carrying straight on costs a river, in elevation: it would rather turn.
+    const double RIVER_STRAIGHT = 0.03;
     static readonly int[][] RIVER_DIRS = { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } };
     static void terrain(State s, double landShare)
     {
@@ -122,26 +128,29 @@ public static partial class Engine
         }
         for (int i = 0; i < s.tiles.Count; i++)
             if (s.tiles[i].terrain == "ocean" && neighbors(s, i).Any((n) => !isWater(s.tiles[n]))) s.tiles[i].terrain = "coast";
-        // rivers run downhill from rough ground to the sea
-        int rivers = Js.RoundI((s.w * s.h) / 170.0);
+        // rivers run downhill from rough ground to the sea, wandering as they go: each step leans away from the way it came,
+        // so a river bends rather than running straight down a long smooth slope
+        int rivers = Js.RoundI((s.w * s.h) / RIVER_AREA);
         for (int r = 0; r < rivers; r++)
         {
             int cur = randInt(s, s.tiles.Count);
             if (!isOpenLand(s.tiles[cur]) || rough[cur] < hill) continue;
             var path = new List<int>();
-            for (int step = 0; step < 24; step++)
+            int lastDir = -1;
+            for (int step = 0; step < 28; step++)
             {
                 path.Add(cur);
-                int x = cur % s.w, y = cur / s.w;
-                int next = -1; double low = double.PositiveInfinity;
-                foreach (int n in neighbors(s, cur))
+                var around = neighbors(s, cur);
+                int next = -1, nextDir = -1; double low = double.PositiveInfinity;
+                for (int d = 0; d < around.Count; d++)
                 {
+                    int n = around[d];
                     if (path.Contains(n) || s.tiles[n].terrain == "mountain") continue;
-                    double e = isWater(s.tiles[n]) ? -1 : elev[n] + rand(s) * 0.02;
-                    if (e < low) { low = e; next = n; }
+                    double e = isWater(s.tiles[n]) ? -1 : elev[n] + rand(s) * RIVER_WANDER + (d == lastDir ? RIVER_STRAIGHT : 0);
+                    if (e < low) { low = e; next = n; nextDir = d; }
                 }
                 if (next < 0 || isWater(s.tiles[next])) break;
-                cur = next;
+                cur = next; lastDir = nextDir;
             }
             if (path.Count >= 3) foreach (int i in path) s.tiles[i].river = true;
         }
