@@ -184,7 +184,7 @@ public static partial class Checks
             C(s, 0, 8, 8, 4);
             Tech(s, 0, "woodcraft", "farming", "rites");
             var t = T(s, 9, 8); int i = idx(s, 9, 8); t.feature = "jungle";
-            Eq(jobBlock(s, 0, i, "clear"), "Wood Elves never clear jungle", "jungle is never cleared");
+            Eq(jobBlock(s, 0, i, "clear"), "The Sylvaren never clear jungle", "jungle is never cleared");
             Eq(jobBlock(s, 0, i, "farm"), null, "a farm inside the jungle");
         });
         Test("races and biomes: Lizardfolk work jungle and reefs better", () =>

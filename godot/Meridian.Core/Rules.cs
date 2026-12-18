@@ -319,7 +319,7 @@ public static partial class Engine
         if (illSupplied(s, a)) push("Ill-supplied", -Js.Round((l[0].Item2 * ILL_SUPPLIED) / 100));
         heroLines(s, a, ad, push);
         if (hasPolicy(s, a.owner, "discipline") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Discipline", 3);
-        if (ruleOf(s, a.owner) == "hidden") push("Halfling", -3);
+        if (ruleOf(s, a.owner) == "hidden") push("Hollish", -3);
         push("Promotions", promoSum(a, "attack") + (targetCity != null ? promoSum(a, "vsCity") : promoSum(a, "vsUnits"))
             + (targetUnit != null && targetUnit.hp < 100 ? promoSum(a, "vsWounded") : 0));
         if ((ad.forestBonus ?? 0) != 0 && isWoods(s.tiles[idx(s, a.x, a.y)])) push("In forest", ad.forestBonus!.Value);
@@ -345,7 +345,7 @@ public static partial class Engine
         if (illSupplied(s, d)) push("Ill-supplied", -Js.Round((dd.strength * ILL_SUPPLIED) / 100));
         heroLines(s, d, dd, push);
         if (hasPolicy(s, d.owner, "discipline") && tileOwner(s, t) == d.owner) push("Discipline", 3);
-        if (ruleOf(s, d.owner) == "hidden") push("Halfling", -3);
+        if (ruleOf(s, d.owner) == "hidden") push("Hollish", -3);
         if (aDef?.cls != "arcane" && isRough(t)) push("Rough ground", 3);
         if (!aRanged && aFromI != null && t.river && !s.tiles[aFromI.Value].river) push("Behind a river", 5);
         push("Fortified", d.fortified * 3);

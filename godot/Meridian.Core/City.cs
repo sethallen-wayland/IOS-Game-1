@@ -380,7 +380,7 @@ public static partial class Engine
         s.found = s.found.Where((id) => !lost.Contains(id)).ToList();
         p.fallen = new List<FallenHero>();
         s.units = s.units.Where((u) => u.owner != pid).ToList();
-        pushLog(s, $"The {(p.race == "humans" ? "Humans" : raceLabel(p.race))} have fallen", null, null, pid);
+        pushLog(s, $"The {raceLabel(p.race)} have fallen", null, null, pid);
         var alive = s.players.Where((x) => x.alive).ToList();
         if (alive.Count <= 1) { s.over = true; s.winner = alive.Count != 0 ? alive[0].id : null; s.victory = "last"; }
     }

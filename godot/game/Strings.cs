@@ -399,7 +399,7 @@ public static class T
             public const string full = "Housing is full: the city cannot grow", crowded = "Nearly full: growth is halved";
             public static string housing(double size, double cap) => $"Housing {N(size)}/{N(cap)}";
             public static string content(double need, double have) => $"Contentment {N(have)}/{N(need)}";
-            public const string contentOk = "Content", orcs = "Orcs ignore contentment";
+            public const string contentOk = "Content", orcs = "The Gorrakh ignore contentment";
             public static string loyalty(double n, double per) => $"Loyalty {N(n)}/100 · {signed(per)} a turn";
             public const string loyaltySteady = "nothing moves it";
             public const string restless = "Restless: a quarter of every yield is lost", leaving = "About to break away", breaksAt = "At 0 the city breaks away", capitalStays = "A capital never breaks away";

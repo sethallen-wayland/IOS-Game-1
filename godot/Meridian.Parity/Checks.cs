@@ -188,7 +188,7 @@ public static partial class Checks
             Eq(LineOf(opinionLines(s, 1, 0), "Feared as the leader"), -25.0, "the line");
             Eq(opinion(s, 2, 0), -25.0, "everyone's opinion");
             True(Log1(s, 0, "^Your realm is feared as the leader").alert, "the leader is alerted");
-            Log1(s, 1, "^The Humans are feared as the leader"); Log1(s, 2, "^The Humans are feared as the leader");
+            Log1(s, 1, "^The Ardeni are feared as the leader"); Log1(s, 2, "^The Ardeni are feared as the leader");
             s.players[0].bonusFame = 0; s.turn++;
             opinionRound(s);
             Eq(s.feared.Count, 0, "no one is feared now");
@@ -274,8 +274,8 @@ public static partial class Checks
             var s = Fond();
             applyAction(s, new Act { type = "pact", player = 1 });
             Eq(pactUntil(s, 0, 1), s.turn + 30, "holds until"); Eq(pactUntil(s, 1, 0), s.turn + 30, "either way round");
-            Log1(s, 0, "^A pact is signed with the Wood Elves: 30 turns without war$");
-            True(Log1(s, 1, "^A pact is signed with the Humans: 30 turns without war$").alert, "the other side is alerted");
+            Log1(s, 0, "^A pact is signed with the Sylvaren: 30 turns without war$");
+            True(Log1(s, 1, "^A pact is signed with the Ardeni: 30 turns without war$").alert, "the other side is alerted");
             Refused(s, new Act { type = "pact", player = 1 }, $"A pact holds until turn {s.turn + 30}");
         });
         Test("pact: a person finds the offer waiting, and may sign or refuse", () =>
@@ -283,18 +283,18 @@ public static partial class Checks
             var s = Fond(false);
             applyAction(s, new Act { type = "pact", player = 1 });
             Eq(s.pacts.Count, 0, "not signed yet"); Eq(s.pactOffers.Count, 1, "the offer waits");
-            True(Log1(s, 1, "^The Humans offer a pact, 30 turns without war: answer in Realm$").alert, "the offer is an alert");
+            True(Log1(s, 1, "^The Ardeni offer a pact, 30 turns without war: answer in Realm$").alert, "the offer is an alert");
             Refused(s, new Act { type = "pact", player = 1 }, "They have your offer already");
             Refused(s, new Act { type = "pactAnswer", player = 1, accept = true }, "No offer from them");
             var r = Js.Clone(s);
             s.current = 1;
             applyAction(s, new Act { type = "pactAnswer", player = 0, accept = true });
             Eq(pactUntil(s, 0, 1), s.turn + 30, "signed"); Eq(s.pactOffers.Count, 0, "the offer is gone");
-            Log1(s, 0, "^A pact is signed with the Wood Elves"); Log1(s, 1, "^A pact is signed with the Humans");
+            Log1(s, 0, "^A pact is signed with the Sylvaren"); Log1(s, 1, "^A pact is signed with the Ardeni");
             r.current = 1;
             applyAction(r, new Act { type = "pactAnswer", player = 0, accept = false });
             Eq(r.pacts.Count, 0, "refused");
-            Log1(r, 0, "^The Wood Elves refuse your offer of a pact$");
+            Log1(r, 0, "^The Sylvaren refuse your offer of a pact$");
             r.current = 0;
             Refused(r, new Act { type = "pact", player = 1 }, "They refused: ask again in a few turns");
             r.turn += 9; opinionRound(r); Recall(r, 1, 0, "trade", 20);
@@ -314,13 +314,13 @@ public static partial class Checks
             var s = Fond();
             Recall(s, 2, 0, "gift", 25); Recall(s, 2, 0, "trade", 10); s.players[2].ai = true;
             applyAction(s, new Act { type = "pact", player = 1 }); applyAction(s, new Act { type = "pact", player = 2 });
-            Log1(s, 0, "^A pact is signed with the Wood Elves and the Orcs: 30 turns without war$");
+            Log1(s, 0, "^A pact is signed with the Sylvaren and the Gorrakh: 30 turns without war$");
             s.turn += 29; opinionRound(s);
             Eq(s.pacts.Count, 2, "still in force on its 29th turn");
             s.turn += 1; opinionRound(s);
             Eq(s.pacts.Count, 0, "ended"); Eq(pactUntil(s, 0, 1), 0, "no pact");
-            Log1(s, 0, "^Your pacts with the Wood Elves and the Orcs have ended$");
-            Log1(s, 1, "^Your pact with the Humans has ended$");
+            Log1(s, 0, "^Your pacts with the Sylvaren and the Gorrakh have ended$");
+            Log1(s, 1, "^Your pact with the Ardeni has ended$");
         });
         Test("pact: war on a pact partner breaks it: -60 and -40 with them, -20 with every realm that knows the breaker, and all are told", () =>
         {
@@ -333,9 +333,9 @@ public static partial class Checks
             Eq(LineOf(opinionLines(s, 1, 0), "Declared war"), -40.0, "declared war");
             Eq(opinion(s, 1, 0), before - 100, "their opinion");
             Eq(LineOf(opinionLines(s, 2, 0), "Known to break pacts"), -20.0, "a witness");
-            Log1(s, 0, "^You broke your pact with the Wood Elves and declared war");
-            True(Log1(s, 1, "^The Humans have broken their pact with you and declared war$").alert, "the wronged are alerted");
-            Log1(s, 2, "^The Humans have broken a pact and gone to war");
+            Log1(s, 0, "^You broke your pact with the Sylvaren and declared war");
+            True(Log1(s, 1, "^The Ardeni have broken their pact with you and declared war$").alert, "the wronged are alerted");
+            Log1(s, 2, "^The Ardeni have broken a pact and gone to war");
             // a war on a realm with no pact costs only the war itself
             var p = Met();
             applyAction(p, new Act { type = "declareWar", player = 1 });
@@ -632,7 +632,7 @@ public static partial class Checks
             p.stock["crystal"] = 5; p.study = "hallow"; p.studyPts = 199; s.turn++;
             studyRound(s, 0, 1);
             True(Log1(s, 0, "^You have mastered the school of Life: Hallow is yours, and it can now be cast$").alert, "the mastery is an alert");
-            Log1(s, 1, "^The Humans have mastered the school of Life$"); Log1(s, 2, "^The Humans have mastered the school of Life$");
+            Log1(s, 1, "^The Ardeni have mastered the school of Life$"); Log1(s, 2, "^The Ardeni have mastered the school of Life$");
             var u = World(new[] { "humans", "elves" }, 30, 24, true); C(u, 0, 5, 5); C(u, 1, 20, 15); Tech(u, 0, "rites", "enchanting", "arcana");
             u.players[0].spells.AddRange(new[] { "mend", "harvest", "regrowth", "sanctuary" }); u.players[0].study = "hallow"; u.players[0].studyPts = 199;
             studyRound(u, 0, 1);
@@ -738,7 +738,7 @@ public static partial class Checks
             var s = Field(); Mage(s, 0, "hallow"); s.dark.dread = 40; s.dark.band = 1; s.players[0].taint = 20; s.players[1].taint = 7;
             Cast(s, "hallow");
             Eq((s.dark.dread, s.players[0].taint, s.players[1].taint), (30.0, 5.0, 7.0), "dread and taint");
-            Log1(s, 1, "^The Humans have hallowed the land: dread falls by 10$");
+            Log1(s, 1, "^The Ardeni have hallowed the land: dread falls by 10$");
             s.players[0].casts = 0;
             Refused(s, new Act { type = "cast", spell = "hallow" }, $"Ready again on turn {s.turn + 20}");
             s.turn += 20; s.players[0].casts = 0;
@@ -781,7 +781,7 @@ public static partial class Checks
             var city = s.cities.First(x => x.owner == 1); double hp = city.hp;
             Cast(s, "meteor", 20, 8);
             Eq(city.hp, hp - 40, "the city's defences");
-            Log1(s, 1, "^A meteor called by the Humans has struck");
+            Log1(s, 1, "^A meteor called by the Ardeni has struck");
             s.players[0].casts = 0;
             Refused(s, new Act { type = "cast", spell = "meteor", x = 8, y = 10 }, "Nothing of an enemy there");
             s.wars.Clear(); s.players[0].casts = 0;
@@ -837,7 +837,7 @@ public static partial class Checks
             var c = C(s, 1, 12, 8); c.loyalty = 40;
             Cast(s, "sway", 12, 8);
             Eq(c.loyalty, 25.0, "loyalty");
-            var n = Log1(s, 1, "^The Humans have swayed .*: its loyalty falls by 15, and it is now restless$");
+            var n = Log1(s, 1, "^The Ardeni have swayed .*: its loyalty falls by 15, and it is now restless$");
             Eq((n.x, n.y, n.alert), ((int?)12, (int?)8, true), "an alert at the city, since it turned restless");
             Eq(LineOf(opinionLines(s, 1, 0), "Swayed a city"), -10.0, "remembered");
             s.players[0].casts = 0;
@@ -866,7 +866,7 @@ public static partial class Checks
             var c = C(s, 1, 12, 8); var t = T(s, 11, 8); t.improvement = "farm";
             Cast(s, "wither", 11, 8);
             Eq((t.pillaged, s.dark.dread, s.players[0].taint), (true, 1.0, 1.0), "the farm, and the price");
-            var n = Log1(s, 1, "^A spell of the Humans has withered your farm$"); Eq((n.x, n.y), ((int?)11, (int?)8), "where");
+            var n = Log1(s, 1, "^A spell of the Ardeni has withered your farm$"); Eq((n.x, n.y), ((int?)11, (int?)8), "where");
             Refused(s, new Act { type = "cast", spell = "wither", x = 11, y = 8 }, "No improvement to ruin there");
             t.pillaged = false; s.wars.Clear();
             Refused(s, new Act { type = "cast", spell = "wither", x = 11, y = 8 }, "Choose land of a realm you are at war with");
@@ -899,7 +899,7 @@ public static partial class Checks
             True(y.total["food"] <= Math.Ceiling(food / 2) && y.total["food"] < food, $"about half the food is lost ({food} before, {y.total["food"]} after)");
             Eq((s.dark.dread, s.players[0].taint), (5.0, 5.0), "the price");
             Eq(LineOf(opinionLines(s, 1, 0), "Blighted a city"), -15.0, "remembered");
-            var n = Log1(s, 1, "is blighted by the Humans: half its food is lost for 6 turns$"); Eq((n.x, n.y), ((int?)12, (int?)8), "where");
+            var n = Log1(s, 1, "is blighted by the Ardeni: half its food is lost for 6 turns$"); Eq((n.x, n.y), ((int?)12, (int?)8), "where");
             s.players[0].casts = 0;
             Refused(s, new Act { type = "cast", spell = "blight", x = 12, y = 8 }, "Already blighted");
             s.turn += 7; Eq(cityYields(s, c).total["food"], food, "after 6 turns the blight lifts");
@@ -948,7 +948,7 @@ public static partial class Checks
             var s = Met();
             Recall(s, 1, 0, "war", -40); Recall(s, 2, 0, "war", -40);
             opinionRound(s);
-            var n = Log1(s, 0, "^The Wood Elves and the Orcs have each turned hostile toward you: they will be quick to war and will not trade$");
+            var n = Log1(s, 0, "^The Sylvaren and the Gorrakh have each turned hostile toward you: they will be quick to war and will not trade$");
             Eq(n.alert, true, "hostility is an alert");
             var seat = s.cities.First(c => c.owner == 1);
             Eq((n.x, n.y), ((int?)seat.x, (int?)seat.y), "it points at the first realm's seat");
@@ -957,18 +957,18 @@ public static partial class Checks
             s.turn += 9; opinionRound(s);
             Eq(Logs(s, 0, "turned hostile").Count, 1, "still hostile at -30");
             s.turn += 1; opinionRound(s);
-            Log1(s, 0, "^The Wood Elves and the Orcs no longer feel strongly about you$");
+            Log1(s, 0, "^The Sylvaren and the Gorrakh no longer feel strongly about you$");
             s.memories.Clear(); Recall(s, 1, 0, "gift", 25); Recall(s, 1, 0, "trade", 10); s.turn++;
             opinionRound(s);
-            Eq(Log1(s, 0, "^The Wood Elves now think well of you: a pact can be offered$").alert, false, "good news is not an alert");
+            Eq(Log1(s, 0, "^The Sylvaren now think well of you: a pact can be offered$").alert, false, "good news is not an alert");
             Eq(s.log.Count(l => l.player == 1 || l.player == 2), 0, "the others hear nothing of it");
         });
         Test("notice: gifts of gold received in one turn are one notice", () =>
         {
             var s = Met(); s.players[0].gold = 500; s.players[2].gold = 500;
             applyAction(s, new Act { type = "giftGold", player = 1, gold = 50 });
-            Log1(s, 1, "^The Humans have sent you a gift of 50 gold$");
-            Log1(s, 0, "^You sent the Wood Elves a gift of 50 gold$");
+            Log1(s, 1, "^The Ardeni have sent you a gift of 50 gold$");
+            Log1(s, 0, "^You sent the Sylvaren a gift of 50 gold$");
             s.current = 2;
             applyAction(s, new Act { type = "giftGold", player = 1, gold = 70 });
             Log1(s, 1, "^2 gifts of gold have reached you this turn$");
@@ -980,7 +980,7 @@ public static partial class Checks
             Recall(s, 1, 0, "gift", 25); Recall(s, 1, 0, "trade", 10); Recall(s, 1, 2, "gift", 25); Recall(s, 1, 2, "trade", 10);
             applyAction(s, new Act { type = "pact", player = 1 });
             s.current = 2; applyAction(s, new Act { type = "pact", player = 1 });
-            True(Log1(s, 1, "^The Humans and the Orcs offer a pact, 30 turns without war: answer in Realm$").alert, "one alert naming both");
+            True(Log1(s, 1, "^The Ardeni and the Gorrakh offer a pact, 30 turns without war: answer in Realm$").alert, "one alert naming both");
         });
         Test("notice: every dread threshold alerts every living realm once, saying what it now does, and points at the Citadel while it stands", () =>
         {
@@ -1033,7 +1033,7 @@ public static partial class Checks
             var all = opinionView(s, 0);
             Eq(string.Join(",", all.Select(r => r.id)), "1,2", "every other realm");
             var r = all[0];
-            Eq((r.name, r.met, r.opinion, r.mood, r.canGift, r.giftUseful, r.canPact, r.pactWhy), ("Wood Elves", true, 0.0, "neutral", true, 120, false, "They do not think well enough of you: a pact needs +30 (now 0)"), "a stranger");
+            Eq((r.name, r.met, r.opinion, r.mood, r.canGift, r.giftUseful, r.canPact, r.pactWhy), ("Sylvaren", true, 0.0, "neutral", true, 120, false, "They do not think well enough of you: a pact needs +30 (now 0)"), "a stranger");
             applyAction(s, new Act { type = "giftGold", player = 1, gold = 120 }); Recall(s, 1, 0, "trade", 20); Recall(s, 1, 0, "settled", -10);
             r = rivalView(s, 0, 1);
             Eq((r.opinion, r.mood, r.canPact, r.giftStanding, r.canGift, r.giftWhy), (22.0, "warm", false, 12.0, false, "Needs 10 gold"), "after a gift");

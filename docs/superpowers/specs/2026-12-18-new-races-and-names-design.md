@@ -175,7 +175,8 @@ The numbers in this document are starting points for that balance pass, not fina
 ## As built (Godot game)
 
 Built on 2026-12-18 in `godot/Meridian.Core` (rules), `godot/game` (looks) and `godot/Meridian.Parity/ChecksRaces.cs`
-(14 rule checks). The renames in Part 1 are not applied. Where the build differs from Part 2, this list wins:
+(14 rule checks). The renames in Part 1 are applied too (Drakkull kept): only names and adjectives shown to
+players changed; the internal ids (`humans`, `elves` and so on) did not, so saves and purchases are unaffected. Where the build differs from Part 2, this list wins:
 
 - **Sea Elves:** as designed. The Tidehall replaces the Lighthouse, so it keeps the Lighthouse's +1 food on coast
   tiles. They start knowing Sailing (not Shipbuilding). All their ships ignore reefs and pack ice, not only the

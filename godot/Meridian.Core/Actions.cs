@@ -34,7 +34,7 @@ public static partial class Engine
             if (t.feature == "blightmoor") return "Only Regrowth heals blightmoor";
             if (t.feature != "forest" && t.feature != "jungle" && t.feature != "marsh") return $"{(t.feature == "oasis" ? "An oasis" : t.feature == "reef" ? "A reef" : "Ash")} cannot be cleared";
             if (!hasTech(s, pid, "woodcraft")) return "Needs Woodcraft";
-            if (isWoods(t) && elf) return $"Wood Elves never clear {(t.feature == "jungle" ? "jungle" : "forest")}";
+            if (isWoods(t) && elf) return $"The Sylvaren never clear {(t.feature == "jungle" ? "jungle" : "forest")}";
             return null;
         }
         // IMPROVEMENTS[job]: a missing (or absent) job finds nothing
@@ -61,7 +61,7 @@ public static partial class Engine
                 if (t.hills) return "Too steep to farm";
                 return clearGround ? null : "Clear the ground first";
             case "mine":
-                if (t.terrain == "mountain") return ruleOf(s, pid) == "mountains" ? null : "Only Dwarves mine mountains";
+                if (t.terrain == "mountain") return ruleOf(s, pid) == "mountains" ? null : "Only the Durn mine mountains";
                 if (!t.hills) return "Mines need hills";
                 return clearGround ? null : "Clear the ground first";
             case "lumbercamp": return isWoods(t) ? null : "Needs forest or jungle";
@@ -233,7 +233,7 @@ public static partial class Engine
                 double? cost = rushCost(s, c);
                 if (c.queue.Count == 0) return "Nothing to rush";
                 if (cost == null) return c.queue[0].kind == "wonder" ? "The Great Work cannot be rushed" : "Settlers cannot be rushed";
-                if (a.mana && p.race != "darkelves") return "Only Dark Elves rush with mana";
+                if (a.mana && p.race != "darkelves") return "Only the Nyxari rush with mana";
                 var item = c.queue[0];
                 double extra = a.mana && item.kind == "unit" ? unitDefFor(p.race, item.id).manaCost ?? 0 : 0;
                 if ((a.mana ? p.mana : p.gold) < cost.Value + extra) return $"Needs {Js.Str(cost.Value + extra)} {(a.mana ? "mana" : "gold")}";

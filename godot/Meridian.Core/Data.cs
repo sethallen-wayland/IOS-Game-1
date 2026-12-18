@@ -785,7 +785,7 @@ public static partial class Engine
     {
         new()
         {
-            id = "humans", name = "Humans", adjective = "Human", color = "#b23a3a", ink = "#fff4e0", free = true, rule = "quarters",
+            id = "humans", name = "Ardeni", adjective = "Ardenic", color = "#b23a3a", ink = "#fff4e0", free = true, rule = "quarters",
             ruleText = "Cities hold one quarter per 2 population instead of 3.",
             units = new()
             {
@@ -797,7 +797,7 @@ public static partial class Engine
         },
         new()
         {
-            id = "elves", name = "Wood Elves", adjective = "Elven", color = "#2f7d5b", ink = "#f6f1e1", free = true, rule = "forest",
+            id = "elves", name = "Sylvaren", adjective = "Sylvaren", color = "#2f7d5b", ink = "#f6f1e1", free = true, rule = "forest",
             ruleText = "Improvements and quarters are built inside forest and jungle, keep their yield, and the woods are never cleared. Units never catch jungle fever.",
             units = new()
             {
@@ -809,7 +809,7 @@ public static partial class Engine
         },
         new()
         {
-            id = "dwarves", name = "Dwarves", adjective = "Dwarven", color = "#c9a227", ink = "#2b2110", free = true, rule = "mountains",
+            id = "dwarves", name = "Durn", adjective = "Durnish", color = "#c9a227", ink = "#2b2110", free = true, rule = "mountains",
             ruleText = "Units cross mountains, cities work them for 2 production, and mines can be dug in them.",
             units = new()
             {
@@ -821,8 +821,8 @@ public static partial class Engine
         },
         new()
         {
-            id = "orcs", name = "Orcs", adjective = "Orcish", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 25 turns. Orc units never catch jungle fever or take harm from blightmoor.",
+            id = "orcs", name = "Gorrakh", adjective = "Gorrakhi", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fever or take harm from blightmoor.",
             units = new()
             {
                 ["horseman"] = new() { name = "Raider", freePillage = true, note = "Horseman that pillages without ending its move, for 50 gold" },
@@ -833,7 +833,7 @@ public static partial class Engine
         },
         new()
         {
-            id = "darkelves", name = "Dark Elves", adjective = "Dark Elven", color = "#6b3fa0", ink = "#f6effb", free = false, rule = "manaUpkeep",
+            id = "darkelves", name = "Nyxari", adjective = "Nyxari", color = "#6b3fa0", ink = "#f6effb", free = false, rule = "manaUpkeep",
             ruleText = "Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana and +2 culture.",
             units = new()
             {
@@ -845,7 +845,7 @@ public static partial class Engine
         },
         new()
         {
-            id = "lizardfolk", name = "Lizardfolk", adjective = "Lizardfolk", color = "#1f8a8a", ink = "#f1fbfb", free = false, rule = "amphibious",
+            id = "lizardfolk", name = "Sszathi", adjective = "Sszathi", color = "#1f8a8a", ink = "#f1fbfb", free = false, rule = "amphibious",
             ruleText = "Land units cross coast and marsh freely without embarking. Cities work marsh for +1 food and +1 production, jungle for +1 production and reefs for +1 food. Units never catch jungle fever.",
             units = new()
             {
@@ -857,7 +857,7 @@ public static partial class Engine
         },
         new()
         {
-            id = "halflings", name = "Halflings", adjective = "Halfling", color = "#d27a2c", ink = "#2a1808", free = false, rule = "hidden",
+            id = "halflings", name = "Hollin", adjective = "Hollish", color = "#d27a2c", ink = "#2a1808", free = false, rule = "hidden",
             ruleText = "Enemies see your cities, quarters and improvements only from within 2 tiles. Your soldiers have −3 strength. Every city makes +1 food and +1 gold.",
             units = new()
             {

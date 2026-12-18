@@ -289,7 +289,7 @@ public static class DeepModels
         return new OpinionModel(rival, o.race, RACES[o.race].name, n, lines, mood, moodText, 0, Array.Empty<OpinionLine>(), war, lines.Any((l) => l.Label == "Feared as the leader"),
             until, signed ? until - s.turn : 0, offered, giftWhy == null, giftWhy, useful, GIFT_STEP, GIFT_MAX, (gold) => Math.Min(Math.Floor((double)gold / GIFT_STEP), room),
             pactWhy == null, pactWhy, SAMPLE_PACT_AT, SAMPLE_PACT_TURNS, signed, signed ? $"War now breaks your pact: the {RACES[o.race].name} think 100 worse of you, and every realm that knows you 20 worse" : null, kind == 2,
-            kind == 2 ? new[] { "Scry: 212 gold, 64 mana; iron 4, horses 2", "Scry: studying Flame wall, 5 turns", "Scry: they think -22 of the Orcs (Wary: will not trade)" } : Array.Empty<string>(),
+            kind == 2 ? new[] { "Scry: 212 gold, 64 mana; iron 4, horses 2", "Scry: studying Flame wall, 5 turns", "Scry: they think -22 of the Gorrakh (Wary: will not trade)" } : Array.Empty<string>(),
             (gold) => { gifts[rival] = sent + (int)Math.Min(Math.Floor((double)gold / GIFT_STEP), room); return true; },
             () => { pacts.Add(rival); return true; },
             (yes) => { answered.Add(rival); if (yes) pacts.Add(rival); return true; });
