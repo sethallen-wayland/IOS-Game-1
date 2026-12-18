@@ -40,6 +40,8 @@ public static partial class Ai
         /// Ferrying: which ship each waiting unit is to board, and the shore tile where it waits.
         public Dictionary<int, int>? riders;
         public Dictionary<int, int> pickup = new();
+        /// Soldiers sent along with a settler bound over the sea, and where to.
+        public Dictionary<int, int> escorts = new();
         /// Ships' steps to a tile (by target), and to the water off a goal's shore (by goal).
         public Dictionary<int, short[]> shipFields = new();
         public Dictionary<int, short[]> drops = new();
@@ -49,7 +51,11 @@ public static partial class Ai
     }
     static Memo? memo = null;
     static readonly Dictionary<string, int> noSite = new();
-    public static void resetAiMemo() { memo = null; noSite.Clear(); wantFerry.Clear(); }
+    /// Per settler (siteKey:unit): the site over the sea it set out for, kept until it is founded or taken.
+    static readonly Dictionary<string, int> seaSites = new();
+    /// How much better than the best site at home a site over the sea must be, for the time and risk of the crossing.
+    const double SEA_MARGIN = -4;
+    public static void resetAiMemo() { memo = null; noSite.Clear(); wantFerry.Clear(); seaSites.Clear(); }
 
     /// Truthiness of a string (or of a `string | null` reason).
     static bool Tr(string? x) => !string.IsNullOrEmpty(x);
@@ -159,6 +165,8 @@ public static partial class Ai
         var cities = citiesOf(s, p.id);
         double seaShare = cities.Count == 0 ? 0 : (double)cities.Count((c) => seaCity(s, c)) / cities.Count;
         bool harbours = cities.Any((c) => activeQuarter(c, "harbour"));
+        // on an island world, or once its settlers or soldiers have waited for a ship, the sea is the only way on
+        bool seafaring = s.map == "islands" || ferryWanted(s, p.id);
         var list = new List<(double v, string x)>();
         foreach (string id in availableTechs(s, p.id))
         {
@@ -167,7 +175,12 @@ public static partial class Ai
             if (p.race == "drakkull" && (id == "herding" || id == "riding")) w += 2.5;
             if (p.race == "orcs" && (id == "bronze" || id == "ironworking" || id == "riding")) w += 1;
             // a realm on the sea learns to sail and build ships, and better ships once it has a harbour to build them in
-            if (seaShare > 0)
+            if (seafaring)
+            {
+                if (id == "sailing" || id == "shipbuilding" || id == "cartography") w += 6;
+                if (id == "navigation") w += 2;
+            }
+            else if (seaShare > 0)
             {
                 if (id == "sailing" || id == "shipbuilding") w += 1.5 + 3 * seaShare;
                 if (harbours && (id == "cartography" || id == "navigation")) w += 1.5 + 1.5 * seaShare;
@@ -287,7 +300,8 @@ public static partial class Ai
         return best;
     }
     /// An unknown size gives undefined in the TypeScript, and every `<` against it is false: 0 behaves the same here.
-    static int cityTarget(State s) => s.size switch { "duel" => 5, "small" => 6, "standard" => 7, "large" => 8, _ => 0 };
+    /// How many cities a realm means to hold. On an island world the home island fills first and the rest lie over the sea, worth a few more.
+    static int cityTarget(State s) => (s.size switch { "duel" => 5, "small" => 6, "standard" => 7, "large" => 8, _ => 0 }) + (s.map == "islands" ? 2 : 0);
 
     /// Dread at which a computer player keeps one soldier more, before the Citadel has even risen.
     const double AI_DREAD_GUARD = 40;
@@ -343,6 +357,8 @@ public static partial class Ai
                 if (type == "garrison" && p.race == "orcs") w += 2;
                 // a city on open water wants a harbour, the first of the realm most of all
                 if (type == "harbour" && seaCity(s, c)) w += mine.Any((x) => activeQuarter(x, "harbour")) ? 2 : ferryWanted(s, pid) ? 8 : 4;
+                // on an island world the first harbour is wanted in any city that has room for one
+                else if (type == "harbour" && s.map == "islands") w += mine.Any((x) => activeQuarter(x, "harbour") || x.queue.Any((q) => q.kind == "quarter" && q.id == "harbour")) ? 1 : 8;
                 // a Plaza steadies a city whose loyalty is slipping
                 if (type == "plaza" && shaky) w += 6;
                 int bi = spots[0]; double bv = -1;
@@ -660,10 +676,23 @@ public static partial class Ai
                     if (v > bv) { bv = v; goal = i; }
                 }
             }
-            if (goal < 0 && !first)
+            if (!first)
             {
-                goal = overseasSite(s, m, u);
-                if (goal >= 0) m.overseas.Add(u.id);
+                // a site over the sea it is already bound for, while it is still free
+                string sk = siteKey(s, pid) + ":" + u.id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                int kept = seaSites.TryGetValue(sk, out var ks) ? ks : -1;
+                if (kept >= 0 && (double.IsNegativeInfinity(siteScore(s, pid, kept)) || enemiesNear(s, pid, kept % s.w, kept / s.w, 2).Count > 0)) kept = -1;
+                if (kept >= 0 && f[kept] >= 0) goal = kept;
+                else if (kept >= 0 && byShip(s, m, kept)) { goal = kept; m.overseas.Add(u.id); }
+                else
+                {
+                    seaSites.Remove(sk);
+                    // else a better site over the sea than any at home, once there is a ship to take it there, or a harbour to build one;
+                    // or any site over the sea when there is none at home
+                    bool ferry = goal < 0 || hasTransport(s, pid) || s.cities.Any((c) => c.owner == pid && activeQuarter(c, "harbour"));
+                    var (og, ov) = ferry ? overseasSite(s, m, u) : (-1, double.NegativeInfinity);
+                    if (og >= 0 && (goal < 0 || ov > bv + SEA_MARGIN)) { goal = og; m.overseas.Add(u.id); seaSites[sk] = og; }
+                }
             }
             m.goals[u.id] = goal;
             if (goal < 0 || (m.overseas.Contains(u.id) && !hasTransport(s, pid))) noSite[siteKey(s, pid)] = s.turn + 15;
@@ -758,7 +787,7 @@ public static partial class Ai
             }
             // across the sea, aboard the realm's ships
             if (double.IsPositiveInfinity(near) && a >= 1 && shipCanLand(s, m, idx(s, c.x, c.y)))
-                foreach (var o in mine) { double d = dist(s, o.x, o.y, c.x, c.y) * 1.6 + 8; if (d < near) near = d; }
+                foreach (var o in mine) { double d = dist(s, o.x, o.y, c.x, c.y) * (threat.Contains(c.owner) || s.feared.Contains(c.owner) ? 1.2 : 1.6) + (threat.Contains(c.owner) || s.feared.Contains(c.owner) ? 4 : 8); if (d < near) near = d; }
             if (double.IsPositiveInfinity(near)) continue;
             bool walls = c.buildings.Contains("walls");
             bool disliked = c.owner != NEUTRAL && regard(s, m, c.owner) < TRADE_OPINION;
@@ -847,6 +876,9 @@ public static partial class Ai
             return null;
         }
         if (post != null) return post == here ? null : stepToward(s, m, u, post.Value, occ);
+        // a guard for a settler crossing the sea
+        planFerries(s, m);
+        if (m.escorts.TryGetValue(u.id, out int eg) && m.riders!.ContainsKey(u.id)) return ferryRide(s, m, u, occ, eg);
         if (!Tr(pillageBlock(s, u)) && (d.freePillage || u.hp < 80)) return new Act { type = "pillage", unit = u.id };
         var mine = citiesOf(s, pid);
         var home = nearestCity(s, mine, u);

@@ -90,9 +90,21 @@ public static partial class Engine
     }
 
     static readonly int[][] RIVER_DIRS = { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } };
-    static void terrain(State s, double landShare)
+    static void terrain(State s, double landShare, List<(int at, double r)>? isles = null)
     {
         float[] elev = fbm(s, 10), moist = fbm(s, 8), temp = fbm(s, 14), rough = fbm(s, 5);
+        // islands: the land rises round each island's middle and falls away to sea between them, the noise only roughening the shores
+        if (isles != null)
+            for (int i = 0; i < elev.Length; i++)
+            {
+                double lift = 0;
+                foreach (var (at, r) in isles)
+                {
+                    double d = dist(s, i % s.w, i / s.w, at % s.w, at / s.w) / r;
+                    if (d < 1.6) lift = Math.Max(lift, 1 - d * d / 2.56);
+                }
+                elev[i] = (float)((double)elev[i] * 0.35 + lift);
+            }
         double sea = quantile(elev, 1 - landShare);
         bool isLandI(int i) => elev[i] > sea;
         double peak = quantile(rough, 0.91, isLandI), hill = quantile(rough, 0.74, isLandI);
@@ -234,6 +246,7 @@ public static partial class Engine
     /// Fills `s.tiles` and returns start sites (one per race given) and free-town sites.
     public static MapResult generateMap(State s, List<string> races)
     {
+        if (s.map == "islands") return generateIslands(s, races);
         var cfg = MAP_SIZES[s.size];
         for (int attempt = 0; ; attempt++)
         {
@@ -289,4 +302,105 @@ public static partial class Engine
             return new MapResult { starts = starts, towns = towns };
         }
     }
+
+    /// An island world: each player starts on a large island of its own, with smaller islands about, and open ocean between them, so
+    /// that every other people, and most of the room to grow, lies over the sea. City-states stand on the smaller islands where they can.
+    static MapResult generateIslands(State s, List<string> races)
+    {
+        var cfg = MAP_SIZES[s.size];
+        int n = races.Count, N = s.w * s.h;
+        for (int attempt = 0; ; attempt++)
+        {
+            s.rng = unchecked((uint)(s.seed + attempt * 7919L));
+            // where the islands lie: a big one for each player, as far apart as can be, then smaller ones in the gaps
+            double big = Math.Sqrt(N * 0.30 / n / Math.PI), small = big * 0.55;
+            var isles = new List<(int at, double r)>();
+            int spot(double gap)
+            {
+                int bi = -1; double bd = -1;
+                for (int k = 0; k < 80; k++)
+                {
+                    int c = randInt(s, N);
+                    double d = isles.Count == 0 ? 999 : isles.Min((o) => dist(s, c % s.w, c / s.w, o.at % s.w, o.at / s.w) - o.r);
+                    if (d > bd) { bd = d; bi = c; }
+                }
+                return bd >= gap ? bi : -1;
+            }
+            for (int k = 0; k < n; k++) { int c = spot(big + 4); if (c >= 0) isles.Add((c, big * (0.92 + 0.16 * rand(s)))); }
+            if (isles.Count < n && attempt < 30) continue;
+            int smalls = n + cfg.towns / 2;
+            for (int k = 0; k < smalls; k++) { int c = spot(small + 3); if (c >= 0) isles.Add((c, small * (0.7 + 0.5 * rand(s)))); }
+            terrain(s, 0.36, isles);
+            scatterResources(s);
+            // the starts: one on each player's island, on good open ground near its middle
+            var starts = new List<int>(); var homes = new List<HashSet<int>>(); bool ok = true;
+            int need = Js.RoundI(N * 0.30 / n * 0.55);
+            for (int k = 0; k < n && ok; k++)
+            {
+                int at = isles[k].at, bi = -1, bd = 999;
+                for (int i = 0; i < N; i++)
+                {
+                    var t = s.tiles[i];
+                    if (!isOpenLand(t) || t.hills || neighbors(s, i).Count((q) => isOpenLand(s.tiles[q])) < 5) continue;
+                    // near its middle, but with the sea within two tiles, so the capital can have a harbour
+                    int d = dist(s, i % s.w, i / s.w, at % s.w, at / s.w);
+                    int wet = 0; foreach (int q in within(s, i % s.w, i / s.w, 2)) if (isWater(s.tiles[q])) wet++;
+                    if (wet < 4 || neighbors(s, i).Any((q) => isWater(s.tiles[q]))) continue;
+                    if (d < bd) { bd = d; bi = i; }
+                }
+                if (bi < 0 || bd > big * 1.1) { ok = false; break; }
+                var home = landComponent(s, bi);
+                if (home.Count < need || homes.Any((h) => h.Contains(bi))) { ok = false; break; }
+                starts.Add(bi); homes.Add(home);
+            }
+            if (!ok && attempt < 30) continue;
+            if (!ok) return fallbackContinent(s, races);
+            for (int k = 0; k < starts.Count; k++) fitStart(s, starts[k], races[k]);
+            // no two starts may be joined by land or by coastal water a unit could wade along: between peoples there must be ocean
+            if (!seaApart(s, starts) && attempt < 30) continue;
+            if (!seaApart(s, starts)) return fallbackContinent(s, races);
+            homes = starts.Select((i) => landComponent(s, i)).ToList();
+            // and no people's island much poorer in room than another's
+            int least = homes.Min((h) => h.Count), most = homes.Max((h) => h.Count);
+            if (most > least * 1.35 && attempt < 30) continue;
+            var towns = new List<int>();
+            var sites = Enumerable.Range(0, N).Where((i) => isOpenLand(s.tiles[i]) && string.IsNullOrEmpty(s.tiles[i].resource) && neighbors(s, i).Count((q) => isOpenLand(s.tiles[q])) >= 3).ToList();
+            bool far(int i, List<int> list, int d) => list.All((o) => dist(s, i % s.w, i / s.w, o % s.w, o / s.w) >= d);
+            // city-states first on the smaller islands, then, if room is short, on the players' own islands far from their starts
+            for (int pass = 0; pass < 2 && towns.Count < cfg.towns; pass++)
+                for (int tries = 0; towns.Count < cfg.towns && tries < 4000; tries++)
+                {
+                    int i = sites[randInt(s, sites.Count)];
+                    if (pass == 0 && homes.Any((h) => h.Contains(i))) continue;
+                    if (far(i, starts, pass == 0 ? 6 : 8) && far(i, towns, 5)) towns.Add(i);
+                }
+            foreach (int i in towns) { var t = s.tiles[i]; t.feature = null; t.hills = false; if (t.terrain == "desert" || t.terrain == "tundra") t.terrain = "plains"; }
+            return new MapResult { starts = starts, towns = towns };
+        }
+    }
+    /// True when no start can reach another over land and coastal water.
+    static bool seaApart(State s, List<int> starts)
+    {
+        var seen = new int[s.w * s.h]; Array.Fill(seen, -1);
+        for (int k = 0; k < starts.Count; k++)
+        {
+            if (seen[starts[k]] >= 0) return false;
+            var q = new Queue<int>(); q.Enqueue(starts[k]); seen[starts[k]] = k;
+            while (q.Count > 0)
+            {
+                int c = q.Dequeue();
+                foreach (int nb in neighbors(s, c))
+                {
+                    var t = s.tiles[nb];
+                    if (t.terrain == "ocean" || t.terrain == "mountain") continue;
+                    if (seen[nb] == k) continue;
+                    if (seen[nb] >= 0) return false;
+                    seen[nb] = k; q.Enqueue(nb);
+                }
+            }
+        }
+        return true;
+    }
+    /// When no island world can be made from this seed, a continent instead (so a match always starts).
+    static MapResult fallbackContinent(State s, List<string> races) { s.map = "continent"; return generateMap(s, races); }
 }

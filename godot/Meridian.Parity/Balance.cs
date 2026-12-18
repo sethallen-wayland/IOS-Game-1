@@ -23,7 +23,7 @@ public static class Balance
     public static State Play(long seed, string size, List<string> races, Action<State, Act>? watch = null, int untilTurn = int.MaxValue, string difficulty = "normal")
     {
         Ai.resetAiMemo();
-        var s = Engine.createGame(new GameConfig { seed = seed, size = size, players = races.Select(r => new PlayerConfig { race = r, ai = true, difficulty = difficulty }).ToList() });
+        var s = Engine.createGame(new GameConfig { seed = seed, size = size, map = Environment.GetEnvironmentVariable("WORLD") ?? "continent", players = races.Select(r => new PlayerConfig { race = r, ai = true, difficulty = difficulty }).ToList() });
         int actions = 0;
         while (!s.over && s.turn <= untilTurn)
         {
