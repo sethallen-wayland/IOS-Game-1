@@ -4,7 +4,7 @@ Date: 2026-12-18 · Status: proposal, not built
 
 Two parts:
 
-1. Proper names for the eight races already in the game, so none of them is called by a stock fantasy label.
+1. Proper names for seven of the eight races already in the game, so none of them is called by a stock fantasy label. The Drakkull keep their name.
 2. Four new races, one of them the Sea Elves, written in the same shape as every entry in `RACES`
    (`src/engine/data.ts`): one rule, two unique units that replace base units, one unique building, a spell
    school affinity, colours and twelve city names.
@@ -25,7 +25,7 @@ text change, so saved games, owned-race records and the store's product ids keep
 | `darkelves` | Dark Elves | **The Nyxari** | Nyxari | From Nyxara; night-folk who pay their debts in mana. |
 | `lizardfolk` | Lizardfolk | **The Sszathi** | Sszathi | From Sszathra; the hiss is the name. |
 | `halflings` | Halflings | **The Hollin** | Hollish | Hill-and-hollow folk you only find when you are already among them. |
-| `drakkull` | Drakkull | **The Vyrn** | Vyrnish | From Vyrnhold; the drake-riders of the high eyries. |
+| `drakkull` | Drakkull | **Drakkull** (unchanged) | Drakkull | Already a name of its own; kept as it is. |
 
 Unique units and buildings keep their names (Man-at-arms, Moonwell, Deep forge and so on): they already read as
 the race's own.
@@ -37,7 +37,6 @@ Besides `name` / `adjective` in `RACES`, these strings name a race directly and 
 - `src/engine/actions.ts:43` — "Wood Elves never clear forest" → "The Sylvaren never clear forest"
 - `src/engine/actions.ts:62` — "Only Dwarves mine mountains" → "Only the Durn mine mountains"
 - `src/engine/actions.ts:200` — "Only Dark Elves rush with mana" → "Only the Nyxari rush with mana"
-- `src/engine/city.ts:127` — "Only the Drakkull ride drakes" → "Only the Vyrn ride drakes"
 - `src/engine/city.ts:333-337` — the hard-coded `raceLabel` map; replace it with `RACES[r].name`
 - `src/ui/strings.ts:179` — "Orcs ignore contentment" → "The Gorrakh ignore contentment"
 - Comments in `opinion.ts` and `render.ts` (cosmetic)
