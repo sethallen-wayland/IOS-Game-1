@@ -33,6 +33,8 @@ public partial class Map3DView
         public double hitAt = -1, dieAt = -1, readyT0 = -1, turnT0 = -1; public Vector3 hitDir; public float turnFrom;
         public double dieT0; public Vector3 fall; public bool puffed;
         public bool spent, shown;
+        /// For a ship: how many units it carries (drawn as a tag by the overlay; the carried units have no figures of their own).
+        public int cargo;
         public Vector3 pos;   // where it is drawn now (for the flat labels)
     }
     sealed class CityActor { public City c = null!; public string key = ""; public MeshInstance3D node = null!; public int tile; public bool dim; }
@@ -104,6 +106,7 @@ public partial class Map3DView
         var shown = new List<Unit>(); var milAt = new HashSet<int>();
         foreach (var u in s.units)
         {
+            if (u.carrier != null) continue;
             if (!(View.reveal || canSeeUnit(s, me, u))) continue;
             int i = idx(s, u.x, u.y);
             if (!c.Seen(i)) continue;
@@ -140,6 +143,7 @@ public partial class Map3DView
                 a.fortOn = u.fortified > 0; a.sleepOn = u.asleep; a.fortK = a.fortOn ? 1 : 0; a.sleepK = a.sleepOn ? 1 : 0;
             }
             a.u = u;
+            a.cargo = UNITS[u.type].capacity > 0 ? cargoCount(s, u) : 0;
             if (a.key != key)
             {
                 a.key = key; a.mesh = Figures.Get(s, u);

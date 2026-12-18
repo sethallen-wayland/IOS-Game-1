@@ -23,9 +23,49 @@ public static partial class Engine
     public static City? cityById(State s, int id) => s.cities.FirstOrDefault((c) => c.id == id);
     public static City? cityAtI(State s, int i) => s.cities.FirstOrDefault((c) => idx(s, c.x, c.y) == i);
     public static City? cityAt(State s, int x, int y) => cityAtI(s, idx(s, x, y));
-    public static List<Unit> unitsAtI(State s, int i) => s.units.Where((u) => idx(s, u.x, u.y) == i).ToList();
-    public static Unit? militaryAtI(State s, int i) => s.units.FirstOrDefault((u) => idx(s, u.x, u.y) == i && u.type != "settler" && u.type != "builder");
-    public static Unit? civilianAtI(State s, int i) => s.units.FirstOrDefault((u) => idx(s, u.x, u.y) == i && (u.type == "settler" || u.type == "builder"));
+    public static List<Unit> unitsAtI(State s, int i) => s.units.Where((u) => idx(s, u.x, u.y) == i && u.carrier == null).ToList();
+    public static Unit? militaryAtI(State s, int i) => s.units.FirstOrDefault((u) => idx(s, u.x, u.y) == i && u.carrier == null && u.type != "settler" && u.type != "builder");
+    public static Unit? civilianAtI(State s, int i) => s.units.FirstOrDefault((u) => idx(s, u.x, u.y) == i && u.carrier == null && (u.type == "settler" || u.type == "builder"));
+
+    // ---------- ships and what they carry ----------
+    /// True for a unit carried aboard a ship.
+    public static bool aboard(Unit u) => u.carrier != null;
+    /// The units aboard a ship, in the order they were made.
+    public static List<Unit> cargoOf(State s, Unit ship) { var o = new List<Unit>(); foreach (var u in s.units) if (u.carrier == ship.id) o.Add(u); return o; }
+    public static int cargoCount(State s, Unit ship) { int n = 0; foreach (var u in s.units) if (u.carrier == ship.id) n++; return n; }
+    public static int capacityOf(State s, Unit ship) => unitDef(s, ship).capacity;
+    /// The ship a unit is aboard, or null.
+    public static Unit? carrierOf(State s, Unit u) => u.carrier == null ? null : unitById(s, u.carrier.Value);
+    /// True if this land unit could go aboard this ship (leaving distance and moves aside).
+    public static bool canBoard(State s, Unit u, Unit? ship)
+    {
+        if (ship == null || ship == u || ship.owner != u.owner || u.owner == NEUTRAL || ship.carrier != null) return false;
+        var sd = unitDef(s, ship);
+        if (sd.cls != "naval" || sd.capacity <= 0) return false;
+        var d = unitDef(s, u);
+        if (d.cls == "naval" || d.flying || !string.IsNullOrEmpty(u.roams)) return false;
+        return cargoCount(s, ship) < sd.capacity;
+    }
+    /// Moves a ship's cargo to the ship's tile, where the cargo also looks around.
+    public static void carryCargo(State s, Unit ship)
+    {
+        foreach (var c in s.units)
+        {
+            if (c.carrier != ship.id) continue;
+            c.x = ship.x; c.y = ship.y; c.embarked = false;
+            if (c.owner != NEUTRAL) markExplored(s, c.owner, c.x, c.y, unitSight(s, c));
+        }
+    }
+
+    /// Brings a match saved by an older version up to this one. Returns false if it is too old to be read.
+    public static bool migrate(State s)
+    {
+        if (s.version == STATE_VERSION) return true;
+        // version 9 added ships that carry units (Unit.carrier, absent and so null in older saves). A unit left on the ocean
+        // by itself stays where it is until it moves: it may move off the ocean, not further onto it.
+        if (s.version == 8) { s.version = 9; return true; }
+        return false;
+    }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
 
     /// Player who owns the borders a tile lies in, or null.

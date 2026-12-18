@@ -367,7 +367,8 @@ public partial class MatchScreen : Control
 
     void select(Sel? next) { sel = next; clearPending(); casting = null; refresh(); }
     void clearPending() { pendingUnit = null; pendingCity = null; pendingStrike = false; }
-    bool canAct(Unit u) => u.owner == ME && !skipped.Contains(u.id) && !u.asleep && !u.exploring && u.moves > 0;
+    // (a unit aboard a ship rides along: it is landed from the ship's sheet, and does not ask for orders on its own)
+    bool canAct(Unit u) => u.owner == ME && !skipped.Contains(u.id) && !u.asleep && !u.exploring && u.moves > 0 && u.carrier == null;
     /// Skip a unit for this turn only.
     void hold(Unit u) => skipped.Add(u.id);
     /// Put a unit to sleep until it is woken, moved, or an enemy comes near.
@@ -375,7 +376,7 @@ public partial class MatchScreen : Control
     /// The player's units and city on one tile, in the order Swap steps through them.
     List<Sel> stack(int i)
     {
-        var here = s.units.Where((u) => u.owner == ME && idx(s, u.x, u.y) == i).ToList();
+        var here = s.units.Where((u) => u.owner == ME && idx(s, u.x, u.y) == i && u.carrier == null).ToList();
         var list = here.Where((u) => !isCivilian(u)).Concat(here.Where((u) => isCivilian(u))).Select((u) => Sel.Unit(u.id)).ToList();
         var c = s.cities.FirstOrDefault((x) => x.owner == ME && idx(s, x.x, x.y) == i);
         if (c != null) list.Add(Sel.City(c.id));
@@ -507,7 +508,7 @@ public partial class MatchScreen : Control
         }
         var hid = hidden;
         bool explored = s.players[ME].explored[i] != 0;
-        var here = s.units.Where((u) => idx(s, u.x, u.y) == i && canSeeUnit(s, ME, u) && !(hid != null && hid[i] != 0 && s.tiles[i].city != null && u.owner != ME && s.cities.Any((c) => c.x == u.x && c.y == u.y))).ToList();
+        var here = s.units.Where((u) => idx(s, u.x, u.y) == i && u.carrier == null && canSeeUnit(s, ME, u) && !(hid != null && hid[i] != 0 && s.tiles[i].city != null && u.owner != ME && s.cities.Any((c) => c.x == u.x && c.y == u.y))).ToList();
         var cityHere = explored && !(hid != null && hid[i] != 0) ? s.cities.FirstOrDefault((c) => idx(s, c.x, c.y) == i) : null;
         if (sel?.kind == "unit")
         {
@@ -529,6 +530,14 @@ public partial class MatchScreen : Control
                 {
                     if (act(new Act { type = "move", unit = u.id, x = tx, y = ty })) refresh();
                     return;
+                }
+                // a tap within the unit's reach that it cannot go to, for a reason worth telling (the ocean, a full ship, no Sailing):
+                // the reason, and the unit stays picked
+                if (!quick && myTurn() && u.moves > 0 && cityHere == null && here.All((e) => e.owner == ME && unitDef(s, e).capacity > 0)
+                    && distI(s, idx(s, u.x, u.y), i) <= Math.Max(1, Math.Ceiling(u.moves)) && idx(s, u.x, u.y) != i)
+                {
+                    string? why = moveBlock(s, u, i);
+                    if (Y(why) && why != "Cannot move there") { Sfx.tap(); toast(why!); return; }
                 }
             }
         }
@@ -912,13 +921,18 @@ public partial class MatchScreen : Control
         if (u.owner == ME) figs.AddChild(Fig("moves", $"{N(u.moves)}/{N(u.embarked ? 3 : d.move + promoSum(u, "move"))}", T.match.moves, u.moves > 0 ? null : Ui.Ink2));
         if (u.fortified != 0 && d.cls != "civilian") figs.AddChild(Fig("fortify", $"+{N(u.fortified * 3)}", T.match.fortified(u.fortified * 3), Ui.Good));
         if (u.embarked) figs.AddChild(Fig("boats", T.match.embarked, T.match.embarked, Ui.Ink2));
+        var carrier = carrierOf(s, u);
+        if (carrier != null) figs.AddChild(Fig("boats", T.match.ship.aboardFig, T.match.ship.aboard(unitDef(s, carrier).name), Ui.Ink2));
+        if (d.capacity > 0 && (u.owner == ME || canSeeUnit(s, ME, u))) { int n = cargoCount(s, u); figs.AddChild(Ui.Named(Fig("boats", T.match.ship.hold(n, d.capacity), T.match.ship.holdTip(n, d.capacity), n > 0 ? null : Ui.Ink2), "ship-hold")); }
         kids.Add(Head(d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs));
         if (u.owner == ME && mine)
         {
-            string? tip = u.resting ? null : u.asleep ? (u.guard ? T.match.status.guarding : T.match.status.asleep) : u.exploring ? T.match.exploring : u.moves <= 0 ? T.match.status.spent : skipped.Contains(u.id) ? T.match.status.skipped
+            string? tip = u.carrier != null ? (u.moves > 0 ? T.match.status.aboard : T.match.status.aboardSpent)
+                : u.resting ? null : u.asleep ? (u.guard ? T.match.status.guarding : T.match.status.asleep) : u.exploring ? T.match.exploring : u.moves <= 0 ? T.match.status.spent : skipped.Contains(u.id) ? T.match.status.skipped
                 : u.type == "settler" ? T.match.status.settler : u.type == "builder" ? T.match.status.builder : T.match.status.orders;
-            if (tip != null) kids.Add(Ui.Tip(tip, canAct(u), "unit-tip"));
+            if (tip != null) kids.Add(Ui.Tip(tip, canAct(u) || (u.carrier != null && u.moves > 0), "unit-tip"));
         }
+        if (d.capacity > 0 && u.owner == ME) kids.Add(cargoList(u, mine));
         var lacks = unitShort(s, u);
         if (lacks.Count > 0)
             kids.Add(Ui.Named(Ui.Row(7, new IconView("illsupplied", 16, Ui.Warn, true), Ui.Text(T.match.illSupplied(lacks.Select((k) => RESOURCE_NAME[k].ToLowerInvariant())), 13, Ui.Warn)), "unit-short"));
@@ -986,20 +1000,55 @@ public partial class MatchScreen : Control
         string? up = next != null ? upgradeBlock(s, u) : null;
         if (d.upgradesTo != null && next != null && (!Y(next.tech) || p.techs.Contains(next.tech!)))
             row.Add(Ui.Off(Order("upgrade", "upgrade", T.match.act.upgrade, T.match.upgrade(next.name, upgradeCost(s, u) ?? 0) + (Y(up) ? $" — {up}" : ""), () => { if (Y(up)) { toast(up!); return; } if (act(new Act { type = "upgrade", unit = u.id })) refresh(); }), Y(up)));
-        if (!isCivilian(u))
+        if (carrier != null) row.Add(Order("boats", "to-ship", T.match.ship.toShip, T.match.ship.toShipTip, () => { Sfx.tap(); select(Sel.Unit(carrier.id)); }));
+        if (!isCivilian(u) && carrier == null)
             row.Add(Order(u.exploring ? "stop" : "explore", "explore", u.exploring ? T.match.act.stopExplore : T.match.explore, u.exploring ? T.match.stopExplore : T.match.tip.explore, () =>
             {
                 if (!act(new Act { type = "explore", unit = u.id, on = !u.exploring })) return;
                 if (u.exploring) { runExplorers(); selectNext(true); } else refresh();
             }, u.exploring ? "armed" : "plain"));
-        if (u.hp < 100 && !u.resting) row.Add(Order("rest", "rest", T.match.rest(unitHealing(s, u).amount), T.match.tip.rest, () => { if (act(new Act { type = "rest", unit = u.id })) selectNext(true); }));
+        if (u.hp < 100 && !u.resting && carrier == null) row.Add(Order("rest", "rest", T.match.rest(unitHealing(s, u).amount), T.match.tip.rest, () => { if (act(new Act { type = "rest", unit = u.id })) selectNext(true); }));
         if (u.asleep) row.Add(Order("wake", "wake", T.match.wake, T.match.tip.wake, () => { if (act(new Act { type = "wake", unit = u.id })) refresh(); }));
-        else if (!isCivilian(u)) row.Add(Order("fortify", "fortify", T.match.fortify, T.match.tip.fortify, () => sleepUnit(u, true)));
+        else if (!isCivilian(u) && carrier == null) row.Add(Order("fortify", "fortify", T.match.fortify, T.match.tip.fortify, () => sleepUnit(u, true)));
         if (!u.asleep) row.Add(Order("sleep", "sleep", T.match.sleep, T.match.tip.sleep, () => sleepUnit(u)));
         if (canAct(u)) row.Add(Order("skip", "skip-unit", T.match.act.skip, T.match.tip.skip, () => { hold(u); selectNext(true); }));
         row.Add(swapButton());
         row.Add(Ui.ConfirmIcon("disband", "disband", T.match.tip.disband, T.match.disband, T.match.act.confirm, () => { if (act(new Act { type = "disband", unit = u.id })) { sel = null; refresh(); } }));
         kids.Add(SheetRow(row.ToArray()));
+    }
+
+    /// A ship's hold: each unit aboard, to pick it, and to land it (picked, its landing tiles light up beside the ship).
+    Control cargoList(Unit ship, bool mine)
+    {
+        var cargo = cargoOf(s, ship);
+        if (cargo.Count == 0) return Ui.Named(Ui.Note(T.match.ship.empty), "cargo-empty");
+        var col = Ui.Col(4, Ui.Text(T.match.ship.cargo.ToUpperInvariant(), 11, Ui.Trim, 600));
+        int k = 0;
+        foreach (var c in cargo)
+        {
+            var cd = unitDef(s, c);
+            var (tc, ti) = teamColours(c.owner);
+            var chip = new Tap(Ui.Face, Ui.Lit, 10, 8, 5) { Name = $"cargo-{k}", TooltipText = T.match.ship.pick };
+            var info = Ui.Col(0, Ui.Text(cd.name, 13.5, Ui.Ink, 700, false, false),
+                Ui.Text($"{T.match.hp} {N(c.hp)} · {T.match.moves} {N(c.moves)}/{N(cd.move + promoSum(c, "move"))}", 11.5, Ui.Ink2, 400, false, false));
+            info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            var line = Ui.Row(8, new Portrait(Icons.ForItem("unit", c.type), tc, ti, 30), info);
+            chip.AddChild(line);
+            var picked = c;
+            chip.Pressed += () => { Sfx.tap(); select(Sel.Unit(picked.id)); };
+            Control? land = null;
+            if (mine)
+            {
+                bool can = c.moves > 0 && reachable(s, c).Count > 0;
+                string tip = c.moves <= 0 ? T.match.ship.spentLand : can ? T.match.ship.landTip : T.match.ship.noLanding;
+                land = Ui.Off(Order("land", $"land-{k}", T.match.ship.land, tip, () => { if (!can) { toast(tip); return; } Sfx.tap(); select(Sel.Unit(picked.id)); }, "primary"), !can);
+            }
+            var row = Ui.Row(8, chip, land);
+            chip.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            col.AddChild(row);
+            k++;
+        }
+        return Ui.Named(Ui.Margin(col, 0, 4, 0, 2), "cargo-list");
     }
 
     string defences(City c) => T.match.cityHealth(c.hp, cityMaxHp(c)) + (c.owner == ME && c.hp < cityMaxHp(c) ? $" ({(underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c)))})" : "");

@@ -97,6 +97,14 @@ public partial class Map3DView
                 ctx2.fillStyle = u.hp > 60 ? "#5f9e4a" : u.hp > 30 ? "#d6a21f" : "#c2452f";
                 ctx2.fillRect(-16, 4, (32 * Math.Max(0, u.hp)) / 100, 5);
             }
+            if (a.cargo > 0)
+            {
+                // a ship's cargo: a tag beside the mast with a head for each unit aboard
+                var tag = Project(a.pos + new Vector3(0.42f * a.scale, a.mesh.height * a.scale * 0.8f, 0));
+                at(tag, us);
+                var race = MapRender.raceOfOwner(s, u.owner);
+                MapRender.cargoBadge(ctx2, 0, 0, a.cargo, race?.color ?? MapRender.NEUTRAL_COLOR);
+            }
             bool mine = u.owner == v.player;
             if (mine && (u.asleep || u.promos.Count < (u.xp >= 15 ? 1 : 0) + (u.xp >= 45 ? 1 : 0) + (u.xp >= 90 ? 1 : 0)))
             {

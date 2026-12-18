@@ -30,6 +30,8 @@ public static partial class Engine
         u.x = i % s.w; u.y = i / s.w;
         u.embarked = embarksOn(s, u, unitDef(s, u), s.tiles[i]);
         if (u.owner != NEUTRAL) markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
+        // a ship carries its cargo along
+        if (unitDef(s, u).capacity > 0) carryCargo(s, u);
         // a Flame wall burns enemy soldiers who step onto it
         if (!isCivilian(u))
         {
@@ -50,7 +52,7 @@ public static partial class Engine
         }
         foreach (var o in s.units.ToList())
         {
-            if (o != u && o.x == u.x && o.y == u.y && hostile(s, o.owner, u.owner) && isCivilian(o) && !isCivilian(u))
+            if (o != u && o.x == u.x && o.y == u.y && o.carrier == null && hostile(s, o.owner, u.owner) && isCivilian(o) && !isCivilian(u))
             {
                 int old = o.owner;
                 if (u.owner == NEUTRAL) { removeUnit(s, o); pushLog(s, $"{unitDef(s, o).name} lost to raiders", u.x, u.y, old); }

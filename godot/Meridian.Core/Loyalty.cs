@@ -56,7 +56,7 @@ public static partial class Engine
             double bal = cm.TryGetValue(c.id, out var e) ? e.balance : 0;
             add(bal < 0 ? "Discontent" : "Contentment", Math.Max(-4, Math.Min(3, bal)));
         }
-        if (s.units.Any((u) => u.owner == pid && u.x == c.x && u.y == c.y && !isCivilian(u))) add("Garrison", 1);
+        if (s.units.Any((u) => u.owner == pid && u.x == c.x && u.y == c.y && !isCivilian(u) && u.carrier == null)) add("Garrison", 1);
         if (c.capital) add("Capital", 1);
         if (activeQuarter(c, "plaza")) add("Plaza", 1);
         var cap = capitalOf(s, pid);
@@ -100,19 +100,22 @@ public static partial class Engine
     {
         int old = c.owner;
         int here = idx(s, c.x, c.y);
-        foreach (var u in s.units.Where((x) => x.x == c.x && x.y == c.y).ToList())
+        foreach (var u in s.units.Where((x) => x.x == c.x && x.y == c.y && x.carrier == null).ToList())
         {
             bool civ = isCivilian(u);
+            // a ship is put out on the water beside the city, with what it carries
+            bool ship = unitDef(s, u).cls == "naval";
             int spot = -1;
             for (int r = 1; r <= 4 && spot < 0; r++) foreach (int i in within(s, c.x, c.y, r))
             {
                 var t = s.tiles[i];
-                if (i == here || !isOpenLand(t) || t.ruin || t.lair || cityAtI(s, i) != null) continue;
-                if (s.units.Any((o) => idx(s, o.x, o.y) == i && (o.owner != u.owner || isCivilian(o) == civ))) continue;
+                if (i == here || (ship ? !isWater(t) : !isOpenLand(t)) || t.ruin || t.lair || cityAtI(s, i) != null) continue;
+                if (s.units.Any((o) => idx(s, o.x, o.y) == i && o.carrier == null && (o.owner != u.owner || isCivilian(o) == civ))) continue;
                 spot = i; break;
             }
             if (spot < 0) { removeUnit(s, u); continue; }
-            u.x = spot % s.w; u.y = (int)Math.Floor(spot / (double)s.w); u.embarked = false; u.fortified = 0;
+            u.x = spot % s.w; u.y = (int)Math.Floor(spot / (double)s.w); u.embarked = !ship && embarksOn(s, u, unitDef(s, u), s.tiles[spot]); u.fortified = 0;
+            if (ship) carryCargo(s, u);
         }
         c.capital = false; c.queue = new List<QueueItem>(); c.progress = new JsMap<double>(); c.food = 0;
         if (to == NEUTRAL)

@@ -215,6 +215,8 @@ public static class Icons
         ["wake"] = new() { fill = dot(12, 12, 4.5), line = "M12 2.500v3 M12 18.500v3 M2.500 12h3 M18.500 12h3 M5.300 5.300l2.100 2.100 M16.600 16.600l2.100 2.100 M5.300 18.700l2.100-2.100 M16.600 7.400l2.100-2.100" },
         ["explore"] = new() { fill = dot(12, 12, 9.5), cut = "M15.800 8.200l-2.300 5.300-5.300 2.300 2.300-5.300z" },
         ["stop"] = new() { fill = dot(12, 12, 9.5), cut = box(8.5, 8.5, 7, 7) },
+        // landing from a ship: a hull, and an arrow stepping off it onto the shore
+        ["land"] = new() { fill = "M1.500 15h11l-2.200 5H3.800z", line = "M7 12.500V7.500h9.500 M13.500 4.500l3 3-3 3 M16.500 7.500V20 M14 20h8" },
         ["pillage"] = new() { fill = FLAME, cut = "M12 14c1 1.200 1.800 2 1.800 3.300a1.800 1.800 0 0 1-3.600 0c0-1.300.800-2.100 1.800-3.300z" },
         ["upgrade"] = new() { line = "M6 12.500l6-6 6 6 M6 18.500l6-6 6 6" },
         ["attack"] = new() { line = "M5 4.500L16 15.500 M19 4.500L8 15.500 M13.500 18.500l5-5 M10.500 18.500l-5-5 M17 17l2.500 2.500 M7 17l-2.500 2.500" },

@@ -256,7 +256,8 @@ public static class Profiles
         try
         {
             var s = Json.Parse<State>(raw);
-            bool ok = s.version == Engine.STATE_VERSION && s.w > 0 && s.h > 0 && s.tiles != null && s.tiles.Count == s.w * s.h
+            // a match saved by an older version is brought up to this one where it can be
+            bool ok = Engine.migrate(s) && s.version == Engine.STATE_VERSION && s.w > 0 && s.h > 0 && s.tiles != null && s.tiles.Count == s.w * s.h
                 && s.players != null && s.players.Count > 0 && s.units != null && s.cities != null
                 && s.current >= 0 && s.current < s.players.Count && !s.over
                 && s.tiles.All((t) => t != null) && s.units.All((u) => u != null) && s.cities.All((c) => c != null)

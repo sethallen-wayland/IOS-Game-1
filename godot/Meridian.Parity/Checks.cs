@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using Meridian.Core;
 using static Meridian.Core.Engine;
 
-public static class Checks
+public static partial class Checks
 {
     sealed class Fail : Exception { public Fail(string m) : base(m) { } }
     static int passed, failed;
@@ -104,7 +104,7 @@ public static class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Promises();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Promises();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }
@@ -1222,17 +1222,17 @@ public static class Checks
     {
         Test($"state: version {STATE_VERSION}, with every new field written and read back", () =>
         {
-            Eq(STATE_VERSION, 8, "the state version");
+            Eq(STATE_VERSION, 9, "the state version");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
-            Eq(s.version, 8, "a new game");
+            Eq(s.version, 9, "a new game");
             Eq((s.dark.dread, s.dark.band, s.dark.losses, s.dark.rose, s.dark.city, s.dark.fallen), (0.0, 0, 0, (int?)null, (int?)null, false), "dread starts at nothing");
             var p = s.players[0];
             p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 7; p.cooldown["hallow"] = 33; p.taint = 4; p.mood[1] = -1; p.warcallUntil = 9; p.foresightUntil = 8; p.scry = new SortedDictionary<int, int> { [1] = 12 };
             s.memories.Add(new Memory { holder = 1, of = 0, kind = "war", n = -40, turn = 1 }); s.pacts.Add(new Pact { a = 0, b = 1, until = 31 }); s.pactOffers.Add(new Offer { from = 0, to = 1, turn = 1 });
             s.fires.Add(new Fire { owner = 0, tiles = new List<int> { 1, 2, 3 }, until = 5 }); s.feared.Add(1); s.dark.dread = 51; s.dark.band = 2; s.dark.losses = 2; s.dark.rose = 3;
-            s.tiles[0].regrown = 11; s.units[0].bound = 4; s.units[0].veiled = 6; s.cities.Add(new City { id = 999, owner = 0, sanctuaryUntil = 3, blightedUntil = 4 });
+            s.tiles[0].regrown = 11; s.units[0].bound = 4; s.units[0].veiled = 6; s.units[1].carrier = 77; s.cities.Add(new City { id = 999, owner = 0, sanctuaryUntil = 3, blightedUntil = 4 });
             string text = Json.Text(s);
-            foreach (var key in new[] { "\"spells\"", "\"study\"", "\"studyPts\"", "\"cooldown\"", "\"taint\"", "\"mood\"", "\"warcallUntil\"", "\"foresightUntil\"", "\"scry\"", "\"memories\"", "\"pacts\"", "\"pactOffers\"", "\"fires\"", "\"feared\"", "\"dread\"", "\"band\"", "\"losses\"", "\"rose\"", "\"regrown\"", "\"bound\"", "\"veiled\"", "\"sanctuaryUntil\"", "\"blightedUntil\"" })
+            foreach (var key in new[] { "\"spells\"", "\"study\"", "\"studyPts\"", "\"cooldown\"", "\"taint\"", "\"mood\"", "\"warcallUntil\"", "\"foresightUntil\"", "\"scry\"", "\"memories\"", "\"pacts\"", "\"pactOffers\"", "\"fires\"", "\"feared\"", "\"dread\"", "\"band\"", "\"losses\"", "\"rose\"", "\"regrown\"", "\"bound\"", "\"veiled\"", "\"sanctuaryUntil\"", "\"blightedUntil\"", "\"carrier\"" })
                 True(text.Contains(key), $"{key} is saved");
             True(!text.Contains("\"arrives\""), "the old arrival turn is gone from the save");
             var back = Json.Parse<State>(text);

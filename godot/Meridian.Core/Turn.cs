@@ -61,7 +61,7 @@ public static partial class Engine
     /// What a city repairs each turn it is not under attack: more behind Walls and with soldiers inside.
     public static double cityRepair(State s, City c)
     {
-        bool manned = c.owner != NEUTRAL && s.units.Any((u) => u.owner == c.owner && u.x == c.x && u.y == c.y && !isCivilian(u));
+        bool manned = c.owner != NEUTRAL && s.units.Any((u) => u.owner == c.owner && u.x == c.x && u.y == c.y && !isCivilian(u) && u.carrier == null);
         return 20 + (c.buildings.Contains("walls") ? 10 : 0) + (manned ? 10 : 0);
     }
     /// True while a city was attacked too recently to repair.
@@ -100,7 +100,8 @@ public static partial class Engine
             if (u.veiled != null && u.veiled < s.turn) u.veiled = null;
             var d = unitDef(s, u);
             var t = s.tiles[idx(s, u.x, u.y)];
-            if (!u.moved && !u.attacked)
+            // units aboard a ship heal as if they had moved
+            if (!u.moved && !u.attacked && u.carrier == null)
             {
                 double before = u.hp;
                 u.hp = Math.Min(100, u.hp + unitHealing(s, u).amount);

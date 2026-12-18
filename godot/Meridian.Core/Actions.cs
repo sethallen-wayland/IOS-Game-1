@@ -72,6 +72,7 @@ public static partial class Engine
         if (!string.IsNullOrEmpty(nd.tech) && !p.techs.Contains(nd.tech)) return $"Needs {TECHS[nd.tech].name}";
         if (tileOwner(s, s.tiles[idx(s, u.x, u.y)]) != u.owner) return "Only inside your borders";
         if (u.moves <= 0) return "No moves left";
+        if (u.carrier != null) return "Not while aboard a ship";
         if (u.embarked) return "Not while embarked";
         if (p.gold < upgradeCost(s, u)!.Value) return $"Needs {Js.Str(upgradeCost(s, u)!.Value)} gold";
         if (nd.needs != null)
@@ -84,6 +85,7 @@ public static partial class Engine
     {
         var d = unitDef(s, u);
         if (isCivilian(u)) return "Civilians cannot pillage";
+        if (u.carrier != null) return "Not while aboard a ship";
         if (d.cls == "scout" && !d.canPillage) return "Scouts cannot pillage";
         if (u.moves <= 0) return "No moves left";
         int i = idx(s, u.x, u.y);
@@ -142,7 +144,7 @@ public static partial class Engine
             case "move":
             {
                 var u = ownUnit(s, a.unit, out why); if (u == null) return why;
-                return reachable(s, u).ContainsKey(idx(s, a.x, a.y)) ? null : "Cannot move there";
+                return moveBlock(s, u, idx(s, a.x, a.y));
             }
             case "attack":
             {
@@ -166,6 +168,7 @@ public static partial class Engine
             {
                 var u = ownUnit(s, a.unit, out why); if (u == null) return why;
                 if (u.type != "settler") return "Only settlers found cities";
+                if (u.carrier != null) return "Land the settler first";
                 if (u.moves <= 0) return "No moves left";
                 return foundBlock(s, u.owner, u.x, u.y);
             }
@@ -173,6 +176,7 @@ public static partial class Engine
             {
                 var u = ownUnit(s, a.unit, out why); if (u == null) return why;
                 if (u.type != "builder") return "Only builders can do that";
+                if (u.carrier != null) return "Land the builder first";
                 if (u.moves <= 0) return "No moves left";
                 return jobBlock(s, u.owner, idx(s, u.x, u.y), a.job!);
             }
@@ -184,10 +188,10 @@ public static partial class Engine
                 if (!promoOwed(u)) return "No promotion earned";
                 return promoChoices(s, u).Any((x) => x.id == a.promo) ? null : "Not offered";
             }
-            case "disband": { var u = ownUnit(s, a.unit, out why); return u == null ? why : null; }
-            case "explore": { var u = ownUnit(s, a.unit, out why); return u == null ? why : isCivilian(u) ? "Settlers and builders do not explore" : null; }
-            case "rest": { var u = ownUnit(s, a.unit, out why); return u == null ? why : u.hp >= 100 ? "Already at full health" : null; }
-            case "sleep": { var u = ownUnit(s, a.unit, out why); return u == null ? why : a.guard && isCivilian(u) ? "Only soldiers fortify" : null; }
+            case "disband": { var u = ownUnit(s, a.unit, out why); return u == null ? why : cargoCount(s, u) > 0 ? "Land what it carries first" : null; }
+            case "explore": { var u = ownUnit(s, a.unit, out why); return u == null ? why : isCivilian(u) ? "Settlers and builders do not explore" : a.on && u.carrier != null ? "Not while aboard a ship" : null; }
+            case "rest": { var u = ownUnit(s, a.unit, out why); return u == null ? why : u.carrier != null ? "Units aboard a ship cannot rest" : u.hp >= 100 ? "Already at full health" : null; }
+            case "sleep": { var u = ownUnit(s, a.unit, out why); return u == null ? why : a.guard && isCivilian(u) ? "Only soldiers fortify" : a.guard && u.carrier != null ? "Units aboard a ship cannot fortify" : null; }
             case "wake": { var u = ownUnit(s, a.unit, out why); return u == null ? why : u.asleep ? null : "Already awake"; }
             case "queue":
             {
@@ -274,8 +278,21 @@ public static partial class Engine
             {
                 var u = unitById(s, a.unit)!;
                 int i = idx(s, a.x, a.y);
-                var left = reachable(s, u)[i];
+                var occ = occupancy(s);
+                var left = reachable(s, u, occ)[i];
+                occ.mil.TryGetValue(i, out Unit? ship);
+                bool landing = u.carrier != null;
                 u.moves = left; u.moved = true; u.fortified = 0; u.asleep = false; u.resting = false; u.guard = false;
+                if (canBoard(s, u, ship))
+                {
+                    // aboard: the unit keeps the ship's tile as its own and takes no room there
+                    u.carrier = ship!.id; u.exploring = false;
+                    u.x = ship.x; u.y = ship.y; u.embarked = false;
+                    markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
+                    break;
+                }
+                // landing ends the move
+                if (landing) { u.carrier = null; u.moves = 0; }
                 enter(s, u, i);
                 break;
             }

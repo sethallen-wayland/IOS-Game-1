@@ -35,10 +35,21 @@ public static partial class Ai
         public (JsMap<double> inc, JsMap<double> draw)? supply;
         public Dictionary<int, Loyalty>? loyal;
         public LoyaltyCache? loyalCache;
+        /// Settlers whose goal lies across the sea.
+        public HashSet<int> overseas = new();
+        /// Ferrying: which ship each waiting unit is to board, and the shore tile where it waits.
+        public Dictionary<int, int>? riders;
+        public Dictionary<int, int> pickup = new();
+        /// Ships' steps to a tile (by target), and to the water off a goal's shore (by goal).
+        public Dictionary<int, short[]> shipFields = new();
+        public Dictionary<int, short[]> drops = new();
+        /// Water the realm's ships can reach this turn (from its ships and its sea cities), or null when it has none.
+        public bool reachSet;
+        public bool[]? reach;
     }
     static Memo? memo = null;
     static readonly Dictionary<string, int> noSite = new();
-    public static void resetAiMemo() { memo = null; noSite.Clear(); }
+    public static void resetAiMemo() { memo = null; noSite.Clear(); wantFerry.Clear(); }
 
     /// Truthiness of a string (or of a `string | null` reason).
     static bool Tr(string? x) => !string.IsNullOrEmpty(x);
@@ -74,11 +85,11 @@ public static partial class Ai
 
     // ---------- path distance ----------
     static string walkOf(State s, int pid) => ruleOf(s, pid) == "mountains" ? "dwarf" : ruleOf(s, pid) == "amphibious" ? "lizard" : "land";
-    /// Steps from every tile to `target` over ground this race can walk; -1 where it cannot.
+    /// Steps from every tile to `target` over ground this race can walk (with `sea`, and coastal water a land unit may embark on:
+    /// never the ocean, which is crossed only aboard a ship); -1 where it cannot.
     static short[] field(State s, Memo m, int target, string walk, bool sea = false)
     {
         var key = (target, walk, sea);
-        bool deep = sea && hasTech(s, s.current, "cartography");
         if (m.fields.TryGetValue(key, out var f)) return f;
         f = new short[s.w * s.h];
         Array.Fill(f, (short)-1);
@@ -92,7 +103,7 @@ public static partial class Ai
                 if (f[n] >= 0) continue;
                 var t = s.tiles[n];
                 bool ok = isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
-                    || (sea && isWater(t) && (deep || t.terrain != "ocean"));
+                    || (sea && isWater(t) && t.terrain != "ocean");
                 if (!ok) continue;
                 f[n] = unchecked((short)(f[c] + 1)); next.Add(n);
             }
@@ -123,6 +134,7 @@ public static partial class Ai
         {
             int i = kv.Key; double left = kv.Value;
             if (!d.flying && !sea && i != goal && isWater(s.tiles[i]) && !(walkOf(s, u.owner) == "lizard" && s.tiles[i].terrain == "coast")) continue;
+            if (boards(s, occ, u, i)) continue;
             double v = score(i) - left * 0.01;
             if (v < bv - 1e-9) { bv = v; best = i; }
         }
@@ -161,6 +173,8 @@ public static partial class Ai
                 if (harbours && (id == "cartography" || id == "navigation")) w += 1.5 + 1.5 * seaShare;
                 if (harbours && id == "admiralty") w += 1 + seaShare;
             }
+            // a realm hemmed in on its shore, with land to settle or take across the sea, learns to build and sail ships
+            if (ferryWanted(s, p.id) && (id == "sailing" || id == "shipbuilding" || id == "cartography")) w += 3;
             list.Add((w / Math.Pow(techCost(id), 0.75), id));
         }
         return choose(s, m, list);
@@ -328,7 +342,7 @@ public static partial class Ai
                 if (type == "market" && inc.gold < 5) w += 5;
                 if (type == "garrison" && p.race == "orcs") w += 2;
                 // a city on open water wants a harbour, the first of the realm most of all
-                if (type == "harbour" && seaCity(s, c)) w += mine.Any((x) => activeQuarter(x, "harbour")) ? 2 : 4;
+                if (type == "harbour" && seaCity(s, c)) w += mine.Any((x) => activeQuarter(x, "harbour")) ? 2 : ferryWanted(s, pid) ? 8 : 4;
                 // a Plaza steadies a city whose loyalty is slipping
                 if (type == "plaza" && shaky) w += 6;
                 int bi = spots[0]; double bv = -1;
@@ -439,6 +453,8 @@ public static partial class Ai
             int harbourCities = mine.Count((x) => activeQuarter(x, "harbour")), seaCities = mine.Count((x) => seaCity(s, x));
             int fleet = Math.Min(8, 2 * harbourCities + Math.Max(0, seaCities - harbourCities) + (threatened ? 1 : 0) + (warring ? 2 : 0));
             if (Tr(ship) && navy < fleet) list.Add((navy == 0 ? 14 : navy < fleet / 2 ? 11 : 9, new QueueItem { kind = "unit", id = ship! }));
+            // a ship to carry settlers or soldiers across the sea, when they wait for one
+            else if (Tr(ship) && ferryWanted(s, pid) && navy < 2 + mine.Count / 3) list.Add((15, new QueueItem { kind = "unit", id = ship! }));
         }
         return choose(s, m, list);
     }
@@ -607,6 +623,20 @@ public static partial class Ai
         int here = idx(s, u.x, u.y);
         bool first = !s.cities.Any((c) => c.owner == pid);
         if (first && !Tr(foundBlock(s, pid, u.x, u.y))) return new Act { type = "found", unit = u.id };
+        int goal = settlerGoal(s, m, u);
+        if (goal < 0) return null;
+        if (goal == here) return u.moves > 0 ? new Act { type = "found", unit = u.id } : null;
+        // a site across the sea: a ship takes the settler there
+        if (m.overseas.Contains(u.id)) return ferryRide(s, m, u, occ, goal);
+        return m.moved.Contains(u.id) ? null : stepToward(s, m, u, goal, occ);
+    }
+    /// Where a settler is bound: the best site it can walk to, or reach by boat along the coast, or failing those a site across
+    /// the sea that the realm's ships can reach (then marked in `m.overseas`); -1 for none. Worked out once a turn.
+    static int settlerGoal(State s, Memo m, Unit u)
+    {
+        int pid = u.owner;
+        int here = idx(s, u.x, u.y);
+        bool first = !s.cities.Any((c) => c.owner == pid);
         int goal;
         if (!m.goals.TryGetValue(u.id, out goal))
         {
@@ -630,12 +660,15 @@ public static partial class Ai
                     if (v > bv) { bv = v; goal = i; }
                 }
             }
+            if (goal < 0 && !first)
+            {
+                goal = overseasSite(s, m, u);
+                if (goal >= 0) m.overseas.Add(u.id);
+            }
             m.goals[u.id] = goal;
-            if (goal < 0) noSite[siteKey(s, pid)] = s.turn + 15;
+            if (goal < 0 || (m.overseas.Contains(u.id) && !hasTransport(s, pid))) noSite[siteKey(s, pid)] = s.turn + 15;
         }
-        if (goal < 0) return null;
-        if (goal == here) return u.moves > 0 ? new Act { type = "found", unit = u.id } : null;
-        return m.moved.Contains(u.id) ? null : stepToward(s, m, u, goal, occ);
+        return goal;
     }
     static Act? builderAction(State s, Memo m, Unit u, Occupancy occ)
     {
@@ -723,6 +756,9 @@ public static partial class Ai
                 var fs = field(s, m, idx(s, c.x, c.y), walk, true);
                 foreach (var o in mine) { int d = fs[idx(s, o.x, o.y)]; if (d >= 0 && d * 1.5 + 4 < near) near = d * 1.5 + 4; }
             }
+            // across the sea, aboard the realm's ships
+            if (double.IsPositiveInfinity(near) && a >= 1 && shipCanLand(s, m, idx(s, c.x, c.y)))
+                foreach (var o in mine) { double d = dist(s, o.x, o.y, c.x, c.y) * 1.6 + 8; if (d < near) near = d; }
             if (double.IsPositiveInfinity(near)) continue;
             bool walls = c.buildings.Contains("walls");
             bool disliked = c.owner != NEUTRAL && regard(s, m, c.owner) < TRADE_OPINION;
@@ -845,6 +881,8 @@ public static partial class Ai
             }
             bool ready = close >= Math.Max(2, Math.Ceiling(armyCount * 0.6)) || target.hp < 100;
             int dd = dist(s, u.x, u.y, target.x, target.y);
+            // a target across the sea: a ship takes the soldier there
+            if (!d.flying && !overLand(s, m, u, ti)) return ferryRide(s, m, u, occ, ti);
             double keep = d.ranged > 0 ? Math.Min(2, (double)unitRange(s, u)) : 1;
             if (dd > 4 || ready) return stepToward(s, m, u, ti, occ, dd > 4 && !ready ? 4 : keep);
             return null;
@@ -862,8 +900,10 @@ public static partial class Ai
     {
         int pid = u.owner; var p = s.players[pid];
         if (!Tr(upgradeBlock(s, u)) && p.gold - (upgradeCost(s, u) ?? 0) >= 60) return new Act { type = "upgrade", unit = u.id };
-        var atk = bestAttack(s, u, null, false);
+        bool laden = cargoCount(s, u) > 0;
+        var atk = laden ? null : bestAttack(s, u, null, false);
         if (atk != null) return atk;
+        if (ferryDuty(s, m, u, occ, out var job)) return job;
         if (u.moves <= 0 || m.moved.Contains(u.id)) return null;
         var mine = citiesOf(s, pid);
         var home = nearestCity(s, mine, u);
@@ -1308,7 +1348,7 @@ public static partial class Ai
                 var t = s.tiles[n];
                 if (e[n] == 0) continue;
                 bool ok = d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
-                    || (sea && isWater(t) && (t.terrain != "ocean" || hasTech(s, u.owner, "cartography")));
+                    || (sea && isWater(t) && t.terrain != "ocean");
                 if (!ok || held.Contains(n)) continue;
                 double step = d.flying ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || t.feature == "forest") ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : 1;
                 // (by boat: a turn's slow going to board, then a tile a move)
@@ -1362,6 +1402,7 @@ public static partial class Ai
         {
             int i = kv.Key;
             if (!d.flying && isWater(s.tiles[i]) && !(walkOf(s, u.owner) == "lizard" && s.tiles[i].terrain == "coast")) continue;
+            if (boards(s, occ, u, i)) continue;
             int fi = Far(i) + Threat(i % s.w, i / s.w);
             if (fi > bf) continue;
             double tie = kv.Value * 0.01;
@@ -1407,11 +1448,17 @@ public static partial class Ai
         var sa = spellPhase(s, m);
         if (sa != null) return sa;
         var occ = occupancy(s);
+        planFerries(s, m);
+        // ships first, so that one can come alongside before those waiting for it move; then everyone else
+        for (int pass = 0; pass < 2; pass++)
         foreach (var u in s.units)
         {
             if (u.owner != pid || m.done.Contains(u.id)) continue;
+            bool ship = unitDef(s, u).cls == "naval";
+            if (ship != (pass == 0)) continue;
             Act? a = null;
-            if (u.type == "settler") a = settlerAction(s, m, u, occ);
+            if (u.carrier != null) a = cargoAction(s, m, u, occ);
+            else if (u.type == "settler") a = settlerAction(s, m, u, occ);
             else if (u.type == "builder") a = builderAction(s, m, u, occ);
             else if (unitDef(s, u).cls == "naval") a = navalAction(s, m, u, occ);
             else a = soldierAction(s, m, u, occ);

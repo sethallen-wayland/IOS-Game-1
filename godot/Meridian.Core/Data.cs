@@ -101,6 +101,8 @@ public class UnitDef
     /// Hero: draws twice from a ruin.
     public bool delver;
     public bool canPillage;
+    /// A ship: how many land units it can carry.
+    public int capacity;
     public string? note;
 
     /// { ...this }
@@ -320,7 +322,7 @@ public static partial class Engine
         t("herding", "Herding", 1, new string[] { }, "Pastures; reveals horses"),
         t("mining", "Mining", 1, new string[] { }, "Mines and quarries"),
         t("foraging", "Foraging", 1, new string[] { }, "Camps on game"),
-        t("sailing", "Sailing", 1, new string[] { }, "Fishing boats; units may embark"),
+        t("sailing", "Sailing", 1, new string[] { }, "Fishing boats; units may embark on coastal water"),
         t("runes", "Runes", 1, new string[] { }, "Academy quarter"),
         t("woodcraft", "Woodcraft", 1, new string[] { }, "Lumber camps; clearing forest and marsh"),
         t("rites", "Rites", 1, new string[] { }, "Sanctum quarter; reveals crystal; crystal wells; spell study, tiers 1 and 2"),
@@ -338,7 +340,7 @@ public static partial class Engine
         t("scholarship", "Scholarship", 3, new[] { "runes" }, "Library"),
         t("enchanting", "Enchanting", 3, new[] { "rites" }, "Mage; Shrine; tier 3 spells"),
         t("drill", "Drill", 3, new[] { "bronze" }, "Garrison quarter; Barracks"),
-        t("cartography", "Cartography", 3, new[] { "shipbuilding" }, "Ocean travel; Lighthouse"),
+        t("cartography", "Cartography", 3, new[] { "shipbuilding" }, "Ships cross the ocean; Lighthouse"),
         t("brewing", "Brewing", 3, new[] { "irrigation" }, "Tavern"),
         t("steel", "Steel", 4, new[] { "ironworking", "riding" }, "Knight; Armoury"),
         t("siegecraft", "Siegecraft", 4, new[] { "engineering" }, "Trebuchet"),
@@ -425,9 +427,9 @@ public static partial class Engine
         u("ranger", "Ranger", "scout", 2, 70, 20, 20, 2, 3, "crossbows"),
         u("mage", "Mage", "arcane", 1, 60, 15, 35, 2, 2, "enchanting", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.upgradesTo = "archmage"; }),
         u("archmage", "Archmage", "arcane", 2, 120, 20, 55, 2, 2, "arcana", d => { d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; }),
-        u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "warship"; }),
-        u("warship", "Warship", "naval", 2, 100, 40, 45, 2, 4, "navigation", d => { d.upgradesTo = "manofwar"; }),
-        u("manofwar", "Man-of-war", "naval", 3, 160, 55, 60, 2, 5, "admiralty"),
+        u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "warship"; d.capacity = 2; }),
+        u("warship", "Warship", "naval", 2, 100, 40, 45, 2, 4, "navigation", d => { d.upgradesTo = "manofwar"; d.capacity = 3; }),
+        u("manofwar", "Man-of-war", "naval", 3, 160, 55, 60, 2, 5, "admiralty", d => { d.capacity = 4; }),
         u("settler", "Settler", "civilian", 1, 70, 0, 0, 0, 2, null),
         u("builder", "Builder", "civilian", 1, 50, 0, 0, 0, 2, null),
         u("drakerider", "Drake Rider", "cavalry", 2, 95, 45, 0, 0, 4, "riding", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 3; d.flying = true; d.note = "Flies over any terrain"; }),

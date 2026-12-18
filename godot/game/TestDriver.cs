@@ -535,6 +535,34 @@ public partial class TestDriver : Node
                     result = $"at={W(x0)},{H(y0)} foe={W(x0 + gap)},{H(y0)} {s.players[me].race} {type} against {s.players[rival].race} {foe}";
                     break;
                 }
+                case "ferry":
+                {
+                    // for looking at ships that carry units: south of the capital, a shore of open land to the west and ocean to the east;
+                    // the viewer's ship (ferry:<type>, a galley by default) on the ocean beside the shore with a warrior and a settler
+                    // aboard, and a spearman on the shore two rows down, beside open ocean (changes the match)
+                    string type = arg == "" ? "galley" : arg;
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.FirstOrDefault((e) => e.owner == me);
+                    var first = s.units.First((e) => e.owner == me);
+                    int x0 = c?.x ?? first.x, y0 = (c?.y ?? first.y) + 6;
+                    int W(int x) => ((x % s.w) + s.w) % s.w; int H(int y) => ((y % s.h) + s.h) % s.h;
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, x0, y0) <= 5);
+                    for (int i = 0; i < s.tiles.Count; i++)
+                    {
+                        if (Engine.dist(s, i % s.w, i / s.w, x0, y0) > 4) continue;
+                        var t = s.tiles[i]; if (s.cities.Any((e) => e.x == i % s.w && e.y == i / s.w)) continue;
+                        int dx = ((i % s.w - x0 + s.w + s.w / 2) % s.w) - s.w / 2;
+                        t.terrain = dx < 0 ? "grassland" : "ocean"; t.hills = false; t.feature = null; t.river = false; t.road = false; t.improvement = null; t.quarter = null; t.resource = null; t.lair = false; t.ruin = false;
+                        if (dx >= 0) t.city = null;
+                    }
+                    var ship = Engine.makeUnit(s, me, type, W(x0), H(y0));
+                    foreach (var kind in new[] { "warrior", "settler" }) { var cu = Engine.makeUnit(s, me, kind, W(x0), H(y0)); cu.carrier = ship.id; cu.embarked = false; }
+                    var spear = Engine.makeUnit(s, me, "spearman", W(x0 - 1), H(y0 + 2));
+                    stageAt = (W(x0), H(y0));
+                    screen.Map.Reveal = true; screen.Map.CenterOn(W(x0), H(y0)); screen.refresh();
+                    result = $"ship={W(x0)},{H(y0)} ({type}, {Engine.cargoCount(s, ship)} aboard) spearman={spear.x},{spear.y} shore west of x {W(x0)}";
+                    break;
+                }
+                case "toast": result = main.Match?.LastToast ?? "none"; break;
                 case "clash":
                 {
                     // for looking at a fight between two races: three ranks of the viewer's soldiers facing three of a rival's (changes the match)

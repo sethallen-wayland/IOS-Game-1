@@ -194,7 +194,7 @@ public static partial class Engine
     public static Unit? spellUnit(State s, int pid, string spell, int x, int y)
     {
         var d = SPELL_BY_ID[spell];
-        var here = s.units.Where((u) => u.x == x && u.y == y).ToList();
+        var here = s.units.Where((u) => u.x == x && u.y == y && u.carrier == null).ToList();
         if (d.target == "ownUnit")
         {
             var mine = here.Where((u) => u.owner == pid).ToList();
@@ -217,7 +217,7 @@ public static partial class Engine
             double dmg = i == centre ? METEOR_DAMAGE : METEOR_SPLASH;
             var c = cityAtI(s, i);
             if (c != null) { if (c.owner != pid && c.hp > 0 && (c.dark || (c.owner != NEUTRAL && atWar(s, pid, c.owner)))) cities.Add((c, dmg)); continue; }
-            foreach (var u in s.units) if (idx(s, u.x, u.y) == i && hostile(s, u.owner, pid) && !isCivilian(u)) units.Add((u, dmg));
+            foreach (var u in s.units) if (idx(s, u.x, u.y) == i && u.carrier == null && hostile(s, u.owner, pid) && !isCivilian(u)) units.Add((u, dmg));
         }
         return (units, cities);
     }

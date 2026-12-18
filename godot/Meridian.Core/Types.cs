@@ -33,6 +33,8 @@ public class Unit
     public bool moved;
     public bool attacked;
     public bool embarked;
+    /// Id of the ship this unit is aboard, or null. Cargo keeps the ship's tile as its own x,y. Added with state version 9.
+    public int? carrier;
     public double xp;
     public List<string> promos = new();
     public int fortified;
@@ -298,6 +300,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 8;
+    public const int STATE_VERSION = 9;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

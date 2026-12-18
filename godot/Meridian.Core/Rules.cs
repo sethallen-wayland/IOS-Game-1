@@ -46,7 +46,8 @@ public static partial class Engine
     public static Occupancy occupancy(State s)
     {
         var o = new Occupancy();
-        foreach (var u in s.units) (isCivilian(u) ? o.civ : o.mil)[idx(s, u.x, u.y)] = u;
+        // units aboard a ship take no room of their own
+        foreach (var u in s.units) if (u.carrier == null) (isCivilian(u) ? o.civ : o.mil)[idx(s, u.x, u.y)] = u;
         foreach (var c in s.cities) o.city[idx(s, c.x, c.y)] = c;
         return o;
     }
@@ -77,8 +78,9 @@ public static partial class Engine
         if (isWater(t))
         {
             if (!embarksOn(s, u, d, t)) return new StepCost(1, wasAfloat);
+            // the ocean is crossed only aboard a ship
+            if (t.terrain == "ocean") return null;
             if (!hasTech(s, u.owner, "sailing")) return null;
-            if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return null;
             return new StepCost(1, !wasAfloat);
         }
         if (t.terrain == "mountain") return rule == "mountains" ? new StepCost(3, wasAfloat) : null;
@@ -101,6 +103,9 @@ public static partial class Engine
         if (u.moves <= 0) return @out;
         bool civ = isCivilian(u);
         int start = idx(s, u.x, u.y);
+        if (u.carrier != null) return landings(s, u, d, start, occ);
+        // a tile where one of the player's ships with room stands: moving there goes aboard, for one move
+        var boards = new Dictionary<int, double>();
         var best = new Dictionary<int, double> { [start] = u.moves };
         var open = new List<int> { start };
         while (open.Count > 0)
@@ -114,14 +119,19 @@ public static partial class Engine
             foreach (int n in neighbors(s, cur))
             {
                 var step = stepCost(s, u, d, cur, n);
-                if (step == null) continue;
                 occ.mil.TryGetValue(n, out Unit? em);
+                if (em != null && em.owner == u.owner && canBoard(s, u, em))
+                {
+                    double aboardLeft = Math.Max(0, left - 1);
+                    if (aboardLeft > (boards.TryGetValue(n, out double bb) ? bb : -1)) boards[n] = aboardLeft;
+                }
+                if (step == null) continue;
                 occ.civ.TryGetValue(n, out Unit? ec);
                 occ.city.TryGetValue(n, out City? city);
                 if (city != null && city.owner != u.owner) continue;
                 if (em != null && em.owner != u.owner) continue;
                 bool stop = step.stop;
-                bool canStop = civ ? ec == null : em == null;
+                bool canStop = (civ ? ec == null : em == null) && !boards.ContainsKey(n);
                 if (ec != null && ec.owner != u.owner)
                 {
                     if (civ || embarksOn(s, u, d, s.tiles[n]) || !hostile(s, u.owner, ec.owner)) continue;
@@ -145,11 +155,61 @@ public static partial class Engine
                 }
             }
         }
+        foreach (var kv in boards) if (kv.Key != start) @out[kv.Key] = kv.Value;
         // out.delete(start): copied without it, so the result still iterates in insertion order
         if (!@out.ContainsKey(start)) return @out;
         var res = new Dictionary<int, double>();
         foreach (var kv in @out) if (kv.Key != start) res[kv.Key] = kv.Value;
         return res;
+    }
+
+    /// Why a unit cannot move to a tile this turn, or null if it can.
+    public static string? moveBlock(State s, Unit u, int i)
+    {
+        if (reachable(s, u).ContainsKey(i)) return null;
+        if (u.moves <= 0) return "No moves left";
+        var d = unitDef(s, u);
+        var t = s.tiles[i];
+        int at = idx(s, u.x, u.y);
+        var ship = s.units.FirstOrDefault((o) => idx(s, o.x, o.y) == i && o.carrier == null && o.owner == u.owner && unitDef(s, o).capacity > 0);
+        if (ship != null && d.cls != "naval" && !d.flying && cargoCount(s, ship) >= capacityOf(s, ship)) return "That ship is full";
+        if (u.carrier != null && distI(s, at, i) > 1) return "Land on a tile beside the ship";
+        if (d.cls == "naval")
+        {
+            if (!isWater(t) && !(cityAtI(s, i)?.owner == u.owner)) return "Ships keep to the water";
+            if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return "Needs Cartography to sail the ocean";
+        }
+        else if (!d.flying && embarksOn(s, u, d, t))
+        {
+            if (t.terrain == "ocean") return "Only a ship can carry a unit across the ocean";
+            if (!hasTech(s, u.owner, "sailing")) return "Needs Sailing to embark";
+        }
+        return "Cannot move there";
+    }
+
+    /// Where a unit aboard a ship can go: off onto a tile beside the ship that it could enter (landing ends its move),
+    /// or aboard another of the player's ships there with room.
+    static Dictionary<int, double> landings(State s, Unit u, UnitDef d, int at, Occupancy occ)
+    {
+        var @out = new Dictionary<int, double>();
+        bool civ = isCivilian(u);
+        foreach (int n in neighbors(s, at))
+        {
+            occ.mil.TryGetValue(n, out Unit? em);
+            occ.civ.TryGetValue(n, out Unit? ec);
+            occ.city.TryGetValue(n, out City? city);
+            if (em != null && em.owner == u.owner && em.id != u.carrier && canBoard(s, u, em)) { @out[n] = 0; continue; }
+            if (stepCost(s, u, d, at, n) == null) continue;
+            if (city != null && city.owner != u.owner) continue;
+            if (em != null) continue;
+            if (ec != null && ec.owner != u.owner)
+            {
+                if (civ || embarksOn(s, u, d, s.tiles[n]) || !hostile(s, u.owner, ec.owner)) continue;
+            }
+            else if (civ && ec != null) continue;
+            @out[n] = 0;
+        }
+        return @out;
     }
 
     // ---------- sight ----------
@@ -232,7 +292,7 @@ public static partial class Engine
         if (u.owner != NEUTRAL && (s.players[u.owner].warcallUntil ?? 0) >= s.turn) push("Warcall", WARCALL_STRENGTH);
         if (d.hero) push("Hero level", HERO_LEVEL_STRENGTH * levelEarned(u));
         double aura = 0;
-        foreach (var o in s.units) if (o != u && o.owner == u.owner && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.Max(aura, unitDef(s, o).aura ?? 0);
+        foreach (var o in s.units) if (o != u && o.owner == u.owner && o.carrier == null && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.Max(aura, unitDef(s, o).aura ?? 0);
         push("Warlord nearby", aura);
     }
     /// The TypeScript's `target` object is passed as its fields: i, unit, def, city.
@@ -253,7 +313,7 @@ public static partial class Engine
         if (targetCity != null && ad.ranged > 0 && ad.cls != "siege") push("Ranged against a city", -17);
         double flank = 0;
         foreach (int n in neighbors(s, targetI))
-            foreach (var o in s.units) if (o != a && o.owner == a.owner && !isCivilian(o) && idx(s, o.x, o.y) == n) flank += 2;
+            foreach (var o in s.units) if (o != a && o.owner == a.owner && !isCivilian(o) && o.carrier == null && idx(s, o.x, o.y) == n) flank += 2;
         push("Flanking", flank);
         return l;
     }
@@ -297,7 +357,7 @@ public static partial class Engine
     public static List<(string, double)> cityStrength(State s, City c)
     {
         var l = new List<(string, double)>();
-        var g = s.units.FirstOrDefault((u) => u.x == c.x && u.y == c.y && !isCivilian(u) && u.owner == c.owner);
+        var g = s.units.FirstOrDefault((u) => u.x == c.x && u.y == c.y && !isCivilian(u) && u.owner == c.owner && u.carrier == null);
         double own = 10 + 2 * c.size;
         double quarter = garrisonStrength(s, c);
         List<(string, double)> more() { if (quarter != 0) l.Add(("Garrison quarter on high ground", quarter)); if (c.dark) l.Add(("Dark stone", 15)); return l; }
@@ -342,6 +402,8 @@ public static partial class Engine
         if (!hostile(s, a.owner, d.owner)) return "You are at peace: declare war first";
         if (isCivilian(a)) return "Civilians cannot attack";
         if (isCivilian(d)) return "Move onto a civilian to capture it";
+        if (a.carrier != null) return "Units aboard a ship cannot attack";
+        if (d.carrier != null) return "That unit is aboard a ship: attack the ship";
         if (a.embarked) return "Embarked units cannot attack";
         if (a.attacksLeft <= 0) return "Already attacked this turn";
         int ai = idx(s, a.x, a.y), di = idx(s, d.x, d.y);
@@ -366,6 +428,7 @@ public static partial class Engine
         if (a.owner == c.owner) return "That is your own city";
         if (!hostile(s, a.owner, c.owner)) return "You are at peace: declare war first";
         if (isCivilian(a)) return "Civilians cannot attack";
+        if (a.carrier != null) return "Units aboard a ship cannot attack";
         if (a.embarked) return "Embarked units cannot attack";
         if (a.attacksLeft <= 0) return "Already attacked this turn";
         int range = dist(s, a.x, a.y, c.x, c.y);
@@ -388,6 +451,7 @@ public static partial class Engine
         if (d.owner == c.owner) return "That is your own unit";
         if (!hostile(s, c.owner, d.owner)) return "You are at peace: declare war first";
         if (isCivilian(d)) return "Not a military unit";
+        if (d.carrier != null) return "That unit is aboard a ship";
         if (dist(s, c.x, c.y, d.x, d.y) > 2) return "Out of range";
         if (cityAtI(s, idx(s, d.x, d.y)) != null) return "Cannot strike a unit inside a city";
         if (!canSeeUnit(s, c.owner, d)) return "Target is not visible";

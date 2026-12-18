@@ -207,7 +207,7 @@ public static partial class Engine
         var d = unitDefFor(raceOf(s, c.owner), type);
         bool civ = type == "settler" || type == "builder";
         var taken = new HashSet<int>();
-        foreach (var u in s.units) if (isCivilian(u) == civ || u.owner != c.owner) taken.Add(idx(s, u.x, u.y));
+        foreach (var u in s.units) if (u.carrier == null && (isCivilian(u) == civ || u.owner != c.owner)) taken.Add(idx(s, u.x, u.y));
         int centre = idx(s, c.x, c.y);
         bool naval = d.cls == "naval";
         if (!naval && !taken.Contains(centre)) return centre;
@@ -346,6 +346,14 @@ public static partial class Engine
         int k = s.units.IndexOf(u);
         if (k < 0) return;
         s.units.RemoveAt(k);
+        // what a ship carries goes down with it
+        if (unitDef(s, u).capacity > 0)
+        {
+            var lost = cargoOf(s, u);
+            foreach (var c in lost) removeUnit(s, c, forGood);
+            if (lost.Count > 0 && u.owner != NEUTRAL && !forGood)
+                pushLog(s, lost.Count == 1 ? $"{unitDef(s, lost[0]).name} went down with the {unitDef(s, u).name}" : $"{lost.Count} units went down with the {unitDef(s, u).name}", u.x, u.y, u.owner, true);
+        }
         if (!forGood) heroFalls(s, u);
         else if (u.items != null) s.found = s.found.Where((id) => !u.items.Contains(id)).ToList();
     }

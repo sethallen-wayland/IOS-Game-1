@@ -91,6 +91,23 @@ public static class T
             public const string cityIdle = "Nothing in production. Tap Manage to choose what to build.";
             public static string cityMaking(string what, string when) => $"Producing {what} · {when}";
             public const string cityStrike = "Can strike an enemy in reach: tap a marked target.";
+            public const string aboard = "Aboard a ship: it sails with the ship. Tap a lit tile beside the ship to land there, which ends its move.";
+            public const string aboardSpent = "Aboard a ship. It can land on a later turn.";
+        }
+        /// Ships that carry units.
+        public static class ship
+        {
+            public static string hold(double n, double of) => $"{Js.Str(n)}/{Js.Str(of)}";
+            public static string holdTip(double n, double of) => $"Carries {Js.Str(n)} of {Js.Str(of)}. Units aboard sail with the ship and go down with it if it is sunk.";
+            public const string cargo = "Aboard";
+            public const string empty = "Nothing aboard. A land unit beside the ship goes aboard by moving onto it; that takes one move.";
+            public const string aboardFig = "Aboard";
+            public static string aboard(string ship) => $"Aboard the {ship}";
+            public const string land = "Land", landTip = "Pick this unit, then tap a lit tile beside the ship to land it there. Landing ends its move.";
+            public const string pick = "Pick this unit.";
+            public const string toShip = "Ship", toShipTip = "Back to the ship that carries this unit.";
+            public const string noLanding = "No tile beside the ship to land on.";
+            public const string spentLand = "Lands on a later turn";
         }
         public static class tip
         {

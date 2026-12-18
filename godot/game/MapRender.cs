@@ -414,7 +414,24 @@ public static class MapRender
             ctx.fillStyle = u.hp > 60 ? "#5f9e4a" : u.hp > 30 ? "#d6a21f" : "#c2452f";
             ctx.fillRect(-15, 24, (30 * Math.Max(0, u.hp)) / 100, 4);
         }
+        if (UNITS[u.type].capacity > 0) { int n = cargoCount(s, u); if (n > 0) cargoBadge(ctx, -19, -19, n, race?.color ?? NEUTRAL_COLOR); }
         ctx.restore();
+    }
+    /// How many units a ship carries: a small tag with that many heads (up to four) and the number.
+    public static void cargoBadge(Canvas2D ctx, double x, double y, int n, string colour)
+    {
+        double w = 12 + 6 * Math.Min(n, 4);
+        ctx.fillStyle = "#f4efe2"; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 7, w, 14, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = colour; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        for (int k = 0; k < Math.Min(n, 4); k++)
+        {
+            double hx = x - w / 2 + 6 + k * 6;
+            ctx.beginPath(); ctx.arc(hx, y - 1.5, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.roundRect(hx - 2.4, y + 1.2, 4.8, 3.8, 1.5); ctx.fill();
+        }
+        ctx.fillStyle = INK; ctx.font = "700 10px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(n.ToString(), x + w / 2 - 4.5, y + 0.5);
     }
 
     static void drawCity(Canvas2D ctx, State s, City c, double px, double py, Making? making)
@@ -724,7 +741,8 @@ public static class MapRender
         });
         // units
         var mil = new Dictionary<int, Unit>(); var civ = new Dictionary<int, Unit>();
-        foreach (var u in s.units) if (v.reveal || canSeeUnit(s, v.player, u)) (isCivilian(u) ? civ : mil)[idx(s, u.x, u.y)] = u;
+        // (units aboard a ship are not drawn: the ship shows how many it carries)
+        foreach (var u in s.units) if (u.carrier == null && (v.reveal || canSeeUnit(s, v.player, u))) (isCivilian(u) ? civ : mil)[idx(s, u.x, u.y)] = u;
         double pulse = 0.5 + 0.5 * Math.Sin(v.now / 220);
         each((tx, ty, i, px, py) =>
         {
