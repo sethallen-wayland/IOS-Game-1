@@ -28,7 +28,7 @@ public static class Islands
                 }
             }
             homeSizes.Sort();
-            Console.WriteLine($"{size}: islands made for {made} of {n} seeds; land {(land.Count > 0 ? land.Average() : 0):F0}% of tiles; home island open land min {homeSizes.FirstOrDefault()}, median {(homeSizes.Count > 0 ? homeSizes[homeSizes.Count / 2] : 0)}, max {homeSizes.LastOrDefault()}; city-states {(towns.Count > 0 ? towns.Min() : 0)}–{(towns.Count > 0 ? towns.Max() : 0)} (wanted {Engine.MAP_SIZES[size]!.towns}); {sw.ElapsedMilliseconds / Math.Max(1, n)} ms a map");
+            Console.WriteLine("fails (few spots, far start, small home, shared home, joined by water, unequal): " + string.Join(",", Engine.islandFails)); Array.Clear(Engine.islandFails); Console.WriteLine($"{size}: islands made for {made} of {n} seeds; land {(land.Count > 0 ? land.Average() : 0):F0}% of tiles; home island open land min {homeSizes.FirstOrDefault()}, median {(homeSizes.Count > 0 ? homeSizes[homeSizes.Count / 2] : 0)}, max {homeSizes.LastOrDefault()}; city-states {(towns.Count > 0 ? towns.Min() : 0)}–{(towns.Count > 0 ? towns.Max() : 0)} (wanted {Engine.MAP_SIZES[size]!.towns}); {sw.ElapsedMilliseconds / Math.Max(1, n)} ms a map");
         }
         return 0;
     }

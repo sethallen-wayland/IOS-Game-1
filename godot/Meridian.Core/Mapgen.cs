@@ -93,19 +93,59 @@ public static partial class Engine
     static void terrain(State s, double landShare, List<(int at, double r)>? isles = null)
     {
         float[] elev = fbm(s, 10), moist = fbm(s, 8), temp = fbm(s, 14), rough = fbm(s, 5);
-        // islands: the land rises round each island's middle and falls away to sea between them, the noise only roughening the shores
+        // islands: each is a ragged chain of lobes laid down by a wandering walk from its middle, the ground pushed about by a second
+        // noise so no shore runs round in a circle; between the islands the land falls away to sea
         if (isles != null)
+        {
+            float[] warpX = fbm(s, 6), warpY = fbm(s, 6);
+            const double ROW = 0.8660254;
+            double W = s.w, H = s.h * ROW;
+            (double x, double y) at2(int i) => (i % s.w + ((i / s.w) % 2 == 1 ? 0.5 : 0), (i / s.w) * ROW);
+            double wrap(double d, double span) { d %= span; if (d > span / 2) d -= span; if (d < -span / 2) d += span; return d; }
+            var lobes = new List<(double x, double y, double r)>();
+            foreach (var (c, r) in isles)
+            {
+                var (x, y) = at2(c);
+                double ang = rand(s) * Math.PI * 2, steps = 3 + Math.Floor(rand(s) * 3);
+                lobes.Add((x, y, r * 0.7));
+                for (int k = 0; k < steps; k++)
+                {
+                    ang += (rand(s) - 0.5) * 2.2;
+                    double step = r * (0.24 + 0.2 * rand(s));
+                    x += Math.Cos(ang) * step; y += Math.Sin(ang) * step;
+                    lobes.Add((x, y, r * (0.38 + 0.3 * rand(s))));
+                }
+                // walk back towards the middle so the island stays about where it was placed
+                var (cx, cy) = at2(c); double mx = 0, my = 0; int from = lobes.Count - (int)steps - 1;
+                for (int k = from; k < lobes.Count; k++) { mx += wrap(lobes[k].x - cx, W); my += wrap(lobes[k].y - cy, H); }
+                mx /= lobes.Count - from; my /= lobes.Count - from;
+                // then shrink the whole chain to the island's own footprint, so that it keeps clear of its neighbours
+                double extent = 0;
+                for (int k = from; k < lobes.Count; k++) { double ox = wrap(lobes[k].x - mx - cx, W), oy = wrap(lobes[k].y - my - cy, H); extent = Math.Max(extent, Math.Sqrt(ox * ox + oy * oy) + lobes[k].r * 1.2); }
+                double fit = Math.Min(1, r * 1.2 / extent);
+                for (int k = from; k < lobes.Count; k++)
+                {
+                    double ox = wrap(lobes[k].x - mx - cx, W) * fit, oy = wrap(lobes[k].y - my - cy, H) * fit;
+                    lobes[k] = (cx + ox, cy + oy, lobes[k].r * Math.Max(fit, 0.8));
+                }
+            }
+            double reach = isles.Count > 0 ? isles.Max((o) => o.r) : 1;
             for (int i = 0; i < elev.Length; i++)
             {
+                var (px, py) = at2(i);
+                px += ((double)warpX[i] - 0.5) * reach * 0.9; py += ((double)warpY[i] - 0.5) * reach * 0.9;
                 double lift = 0;
-                foreach (var (at, r) in isles)
+                foreach (var (lx, ly, lr) in lobes)
                 {
-                    double d = dist(s, i % s.w, i / s.w, at % s.w, at / s.w) / r;
+                    double dx = wrap(px - lx, W), dy = wrap(py - ly, H);
+                    double d = Math.Sqrt(dx * dx + dy * dy) / lr;
                     if (d < 1.6) lift = Math.Max(lift, 1 - d * d / 2.56);
                 }
-                elev[i] = (float)((double)elev[i] * 0.35 + lift);
+                elev[i] = (float)(((double)elev[i] - 0.5) * 0.5 + lift);
             }
-        double sea = quantile(elev, 1 - landShare);
+        }
+        // (an island world's shores are where its islands' rise meets the sea, not wherever a set share of land would put them)
+        double sea = isles != null ? 0.42 : quantile(elev, 1 - landShare);
         bool isLandI(int i) => elev[i] > sea;
         double peak = quantile(rough, 0.91, isLandI), hill = quantile(rough, 0.74, isLandI);
         double cold = quantile(temp, 0.12, isLandI), hot = quantile(temp, 0.86, isLandI);
@@ -305,6 +345,7 @@ public static partial class Engine
 
     /// An island world: each player starts on a large island of its own, with smaller islands about, and open ocean between them, so
     /// that every other people, and most of the room to grow, lies over the sea. City-states stand on the smaller islands where they can.
+    public static int[] islandFails = new int[6];
     static MapResult generateIslands(State s, List<string> races)
     {
         var cfg = MAP_SIZES[s.size];
@@ -327,9 +368,9 @@ public static partial class Engine
                 return bd >= gap ? bi : -1;
             }
             for (int k = 0; k < n; k++) { int c = spot(big + 4); if (c >= 0) isles.Add((c, big * (0.92 + 0.16 * rand(s)))); }
-            if (isles.Count < n && attempt < 30) continue;
+            if (isles.Count < n && attempt < 80) { islandFails[0]++; continue; }
             int smalls = n + cfg.towns / 2;
-            for (int k = 0; k < smalls; k++) { int c = spot(small + 3); if (c >= 0) isles.Add((c, small * (0.7 + 0.5 * rand(s)))); }
+            for (int k = 0; k < smalls; k++) { int c = spot(small * 1.4 + 3); if (c >= 0) isles.Add((c, small * (0.7 + 0.5 * rand(s)))); }
             terrain(s, 0.36, isles);
             scatterResources(s);
             // the starts: one on each player's island, on good open ground near its middle
@@ -348,21 +389,24 @@ public static partial class Engine
                     if (wet < 4 || neighbors(s, i).Any((q) => isWater(s.tiles[q]))) continue;
                     if (d < bd) { bd = d; bi = i; }
                 }
-                if (bi < 0 || bd > big * 1.1) { ok = false; break; }
-                var home = landComponent(s, bi);
-                if (home.Count < need || homes.Any((h) => h.Contains(bi))) { ok = false; break; }
-                starts.Add(bi); homes.Add(home);
+                if (bi < 0 || bd > big * 1.1) { islandFails[1]++; ok = false; break; }
+                if (starts.Any((o) => dist(s, o % s.w, o / s.w, bi % s.w, bi / s.w) < 8)) { islandFails[3]++; ok = false; break; }
+                starts.Add(bi);
             }
-            if (!ok && attempt < 30) continue;
+            if (!ok && attempt < 80) continue;
             if (!ok) return fallbackContinent(s, races);
+            // where two peoples' islands touch, or nearly, the sea is cut through between them
+            carveApart(s, starts);
             for (int k = 0; k < starts.Count; k++) fitStart(s, starts[k], races[k]);
+            homes = starts.Select((i) => landComponent(s, i)).ToList();
+            if (homes.Any((h) => h.Count < need)) { islandFails[2]++; if (attempt < 80) continue; return fallbackContinent(s, races); }
             // no two starts may be joined by land or by coastal water a unit could wade along: between peoples there must be ocean
-            if (!seaApart(s, starts) && attempt < 30) continue;
+            if (!seaApart(s, starts) && attempt < 80) { islandFails[4]++; continue; }
             if (!seaApart(s, starts)) return fallbackContinent(s, races);
             homes = starts.Select((i) => landComponent(s, i)).ToList();
             // and no people's island much poorer in room than another's
             int least = homes.Min((h) => h.Count), most = homes.Max((h) => h.Count);
-            if (most > least * 1.35 && attempt < 30) continue;
+            if (most > least * (n >= 6 ? 1.5 : 1.35)) { islandFails[5]++; if (attempt < 80) continue; return fallbackContinent(s, races); }
             var towns = new List<int>();
             var sites = Enumerable.Range(0, N).Where((i) => isOpenLand(s.tiles[i]) && string.IsNullOrEmpty(s.tiles[i].resource) && neighbors(s, i).Count((q) => isOpenLand(s.tiles[q])) >= 3).ToList();
             bool far(int i, List<int> list, int d) => list.All((o) => dist(s, i % s.w, i / s.w, o % s.w, o / s.w) >= d);
@@ -376,6 +420,39 @@ public static partial class Engine
                 }
             foreach (int i in towns) { var t = s.tiles[i]; t.feature = null; t.hills = false; if (t.terrain == "desert" || t.terrain == "tundra") t.terrain = "plains"; }
             return new MapResult { starts = starts, towns = towns };
+        }
+    }
+    /// Cuts open sea between the peoples' islands: each tile of land or coastal water goes to the start nearest it over such ground, and
+    /// a band two tiles either side of where one start's ground meets another's is sunk (sparing the ground about each start).
+    static void carveApart(State s, List<int> starts)
+    {
+        int N = s.w * s.h;
+        var owner = new int[N]; Array.Fill(owner, -1);
+        var q = new Queue<int>();
+        for (int k = 0; k < starts.Count; k++) { owner[starts[k]] = k; q.Enqueue(starts[k]); }
+        while (q.Count > 0)
+        {
+            int c = q.Dequeue();
+            foreach (int nb in neighbors(s, c)) if (owner[nb] < 0 && s.tiles[nb].terrain != "ocean") { owner[nb] = owner[c]; q.Enqueue(nb); }
+        }
+        var sink = new HashSet<int>();
+        for (int i = 0; i < N; i++)
+        {
+            if (owner[i] < 0) continue;
+            if (!neighbors(s, i).Any((nb) => owner[nb] >= 0 && owner[nb] != owner[i])) continue;
+            foreach (int k in within(s, i % s.w, i / s.w, 2))
+                if (starts.All((o) => dist(s, k % s.w, k / s.w, o % s.w, o / s.w) > 5)) sink.Add(k);
+        }
+        if (sink.Count == 0) return;
+        foreach (int i in sink) { var t = s.tiles[i]; t.terrain = "ocean"; t.hills = false; t.feature = null; t.resource = null; t.river = false; }
+        // the shores again: water beside land is coastal, water away from it open sea
+        for (int i = 0; i < N; i++)
+        {
+            var t = s.tiles[i];
+            if (!isWater(t)) continue;
+            bool shore = neighbors(s, i).Any((nb) => !isWater(s.tiles[nb]));
+            t.terrain = shore ? "coast" : "ocean";
+            if (!shore && (t.resource == "fish" || t.resource == "pearls")) t.resource = null;
         }
     }
     /// True when no start can reach another over land and coastal water.
