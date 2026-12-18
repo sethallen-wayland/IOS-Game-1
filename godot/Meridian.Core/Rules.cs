@@ -83,7 +83,7 @@ public static partial class Engine
             // the ocean is crossed only aboard a ship
             if (t.terrain == "ocean" || t.terrain == "packice") return null;
             if (!hasTech(s, u.owner, "sailing")) return null;
-            // the Sea Elves step aboard without stopping
+            // the Nerethi step aboard without stopping
             return new StepCost(1, (!wasAfloat && !tidal) || reefStops(s, u, t));
         }
         if (t.terrain == "mountain") return rule == "mountains" ? new StepCost(3, wasAfloat && !tidal) : null;

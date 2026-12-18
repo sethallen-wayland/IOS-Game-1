@@ -178,7 +178,8 @@ Built on 2026-12-18 in `godot/Meridian.Core` (rules), `godot/game` (looks) and `
 (14 rule checks). The renames in Part 1 are applied too (Drakkull kept): only names and adjectives shown to
 players changed; the internal ids (`humans`, `elves` and so on) did not, so saves and purchases are unaffected. Where the build differs from Part 2, this list wins:
 
-- **Sea Elves:** as designed. The Tidehall replaces the Lighthouse, so it keeps the Lighthouse's +1 food on coast
+- **Sea Elves**, renamed **the Nerethi** (adjective Nerethi) after their capital, Nerethis, to match the other renames; the
+  internal id stays `seaelves`. Otherwise as designed. The Tidehall replaces the Lighthouse, so it keeps the Lighthouse's +1 food on coast
   tiles. They start knowing Sailing (not Shipbuilding). All their ships ignore reefs and pack ice, not only the
   Wavecutter. The Harbour reef bonus from the race review is in.
 - **Ashari:** routes pay **1.25×** gold (not 1.5×) and reach 3 tiles farther; the Caravanserai gives **no extra

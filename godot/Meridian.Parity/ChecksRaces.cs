@@ -1,4 +1,4 @@
-// Rule checks for the four later races: the Sea Elves, the Ashari, the Rimeborn and the Barrowed.
+// Rule checks for the four later races: the Nerethi, the Ashari, the Rimeborn and the Barrowed.
 using Meridian.Core;
 using static Meridian.Core.Engine;
 
@@ -6,11 +6,11 @@ public static partial class Checks
 {
     static void NewRaces()
     {
-        // ---------- Sea Elves ----------
+        // ---------- Nerethi ----------
         Test("sea elves: they know Sailing from the start and step aboard without stopping", () =>
         {
             var g = createGame(new GameConfig { seed = 21, size = "duel", players = new List<PlayerConfig> { new() { race = "seaelves", ai = true }, new() { race = "humans", ai = true } } });
-            True(g.players[0].techs.Contains("sailing") && !g.players[1].techs.Contains("sailing"), "Sailing for the Sea Elves alone");
+            True(g.players[0].techs.Contains("sailing") && !g.players[1].techs.Contains("sailing"), "Sailing for the Nerethi alone");
             var s = World(new[] { "seaelves", "humans" });
             Tech(s, 0, "sailing"); Tech(s, 1, "sailing");
             for (int x = 6; x <= 8; x++) T(s, x, 5).terrain = "coast";
@@ -50,7 +50,7 @@ public static partial class Checks
             double before = adjacency(s, c, "harbour", at);
             var reefSpot = neighbors(s, at).First((n) => n != idx(s, 9, 7));
             s.tiles[reefSpot].terrain = "coast"; s.tiles[reefSpot].feature = "reef";
-            Eq(adjacency(s, c, "harbour", at), (int)before + 2, "a reef beside a Sea Elf Harbour");
+            Eq(adjacency(s, c, "harbour", at), (int)before + 2, "a reef beside a Nerethi Harbour");
             var a = U(s, 1, "warrior", 15, 15); var guard = U(s, 0, "spearman", 16, 15);
             Eq(unitDef(s, guard).name, "Reefguard", "their spearman");
             True(!previewAttack(s, a, guard).defLines.Any((l) => l.Item1 == "Holding the shore"), "no bonus inland");
@@ -198,7 +198,7 @@ public static partial class Checks
                 {
                     string race = s.players[u.owner].race; int i = idx(s, u.x, u.y);
                     var near = within(s, u.x, u.y, 2).Where((k) => k != i).Select((k) => s.tiles[k]).ToList();
-                    if (race == "seaelves") True(neighbors(s, i).Any((n) => isWater(s.tiles[n])), $"seed {seed}: the Sea Elves on the shore");
+                    if (race == "seaelves") True(neighbors(s, i).Any((n) => isWater(s.tiles[n])), $"seed {seed}: the Nerethi on the shore");
                     if (race == "ashari") True(near.Count((t) => t.terrain == "desert") >= 3 && near.Any((t) => t.feature == "oasis"), $"seed {seed}: the Ashari by desert and an oasis");
                     if (race == "rimeborn") True(near.Count((t) => t.terrain == "tundra") >= 3, $"seed {seed}: the Rimeborn by tundra");
                 }

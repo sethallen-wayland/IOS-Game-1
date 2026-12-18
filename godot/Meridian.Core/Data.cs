@@ -101,7 +101,7 @@ public class UnitDef
     /// Hero: draws twice from a ruin.
     public bool delver;
     public bool canPillage;
-    /// Defends at this much more on a tile beside water (the Sea Elves' Reefguard).
+    /// Defends at this much more on a tile beside water (the Nerethi's Reefguard).
     public double? shoreDefence;
     /// Attacks a city at this much more (the Rimeborn's Stonehurler).
     public double? cityBonus;
@@ -881,7 +881,7 @@ public static partial class Engine
         },
         new()
         {
-            id = "seaelves", name = "Sea Elves", adjective = "Sea Elven", color = "#2a5fa8", ink = "#eef6ff", free = false, rule = "tidal",
+            id = "seaelves", name = "Nerethi", adjective = "Nerethi", color = "#2a5fa8", ink = "#eef6ff", free = false, rule = "tidal",
             ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production. Sailing is known from the start. Cities not on the coast make 1 less food.",
             units = new()
             {
@@ -931,7 +931,7 @@ public static partial class Engine
     public static readonly List<string> RACE_LIST = new() { "humans", "elves", "dwarves", "orcs", "darkelves", "lizardfolk", "halflings", "drakkull", "seaelves", "ashari", "rimeborn", "barrowed" };
 
     // ---------- the four later races ----------
-    /// Sea Elves: extra moves for their units at sea.
+    /// Nerethi: extra moves for their units at sea.
     public const int TIDAL_SEA_MOVE = 1;
     /// Ashari: trade routes pay this many times the gold and reach this much farther, and walls cost this many times as much.
     public const double CARAVAN_ROUTE_GOLD = 1.25;

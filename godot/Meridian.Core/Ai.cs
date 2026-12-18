@@ -620,7 +620,7 @@ public static partial class Ai
         }
         var t = s.tiles[i];
         if (t.river || neighbors(s, i).Any((n) => s.tiles[n].river || s.tiles[n].feature == "oasis")) v += 5;
-        // the Sea Elves go hungry away from the shore
+        // the Nerethi go hungry away from the shore
         if (ruleOf(s, pid) == "tidal" && !neighbors(s, i).Any((n) => isWater(s.tiles[n]))) v -= 6;
         else if (neighbors(s, i).Any((n) => isWater(s.tiles[n]))) v += 1.5;
         if (ruleOf(s, pid) == "flight" && within(s, x, y, 2).Any((k) => s.tiles[k].terrain == "mountain")) v += 6;

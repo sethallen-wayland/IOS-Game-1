@@ -298,7 +298,7 @@ public static partial class Engine
         }
         if (race == "seaelves" && !ring1.Any((k) => isWater(s.tiles[k])))
         {
-            // the Sea Elves start on the shore, with a reef off it
+            // the Nerethi start on the shore, with a reef off it
             var spots = ring1.Where((k) => isOpenLand(s.tiles[k]) && string.IsNullOrEmpty(s.tiles[k].resource)).ToList();
             if (spots.Count > 0)
             {
