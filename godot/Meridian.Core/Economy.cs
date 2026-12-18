@@ -360,8 +360,8 @@ public static partial class Engine
         if (c.capital)
         {
             add("production", "Capital", 1); add("gold", "Capital", 2); add("lore", "Capital", 1); add("culture", "Capital", 1);
-            if (rule == "manaUpkeep") { add("mana", "Capital", 3); add("culture", "Dark court", 2); add("production", "Dark court", 1); }
-            if (rule == "flight") { add("production", "High eyrie", 2); add("lore", "High eyrie", 2); }
+            if (rule == "manaUpkeep") { add("mana", "Capital", 3); add("culture", "Dark court", 2); }
+            if (rule == "flight") { add("production", "High eyrie", 1); add("lore", "High eyrie", 2); }
         }
         if (rule == "hidden") { add("food", "Kitchen gardens", 1); add("gold", "Kitchen gardens", 1); }
         if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) add("production", "Mountain roost", 1);

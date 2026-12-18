@@ -68,7 +68,7 @@ Each change gives a race a reason to want, or not fear, a biome that fits it:
 Result on the same 720 seeds: Dark Elves 146, Drakkull 135, Wood Elves 92, Dwarves 81, Lizardfolk 74, Humans 69,
 Halflings 67, Orcs 56. Within chance of the baseline, as section 1 predicts.
 
-## 4. The two strong races (tested, not applied)
+## 4. The two strong races (applied)
 
 Both lean on a capital bonus that pays from turn 1. A light trim:
 

@@ -823,7 +823,7 @@ public static partial class Engine
         new()
         {
             id = "darkelves", name = "Dark Elves", adjective = "Dark Elven", color = "#6b3fa0", ink = "#f6effb", free = false, rule = "manaUpkeep",
-            ruleText = "Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana, +2 culture and +1 production.",
+            ruleText = "Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana and +2 culture.",
             units = new()
             {
                 ["scout"] = new() { name = "Shade", hidden = "always", canPillage = true, note = "Scout seen only from an adjacent tile; may pillage" },
@@ -859,7 +859,7 @@ public static partial class Engine
         new()
         {
             id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#c9c3b8", ink = "#8c1c1c", free = false, rule = "flight",
-            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +2 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
+            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {
                 ["drakerider"] = new() { name = "Drake rider", note = "Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana." },
