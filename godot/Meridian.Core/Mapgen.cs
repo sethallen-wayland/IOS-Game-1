@@ -460,6 +460,8 @@ public static partial class Engine
                 {
                     var t = s.tiles[i];
                     if (!isOpenLand(t) || t.hills || neighbors(s, i).Count((q) => isOpenLand(s.tiles[q])) < 5) continue;
+                    // well clear of any volcano, as on a continent
+                    if (within(s, i % s.w, i / s.w, 3).Any((q) => s.tiles[q].volcano)) continue;
                     // near its middle, but with the sea within two tiles, so the capital can have a harbour
                     int d = dist(s, i % s.w, i / s.w, at % s.w, at / s.w);
                     int wet = 0; foreach (int q in within(s, i % s.w, i / s.w, 2)) if (isWater(s.tiles[q])) wet++;
