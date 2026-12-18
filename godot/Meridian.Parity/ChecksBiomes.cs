@@ -178,6 +178,47 @@ public static partial class Checks
             castSpell(s, 1, "regrowth", 8, 4);
             Eq((enemy.feature, enemy.pillaged), ((string?)null, false), "healed and mended");
         });
+        Test("races and biomes: Wood Elves treat jungle as forest", () =>
+        {
+            var s = World(new[] { "elves", "humans" });
+            C(s, 0, 8, 8, 4);
+            Tech(s, 0, "woodcraft", "farming", "rites");
+            var t = T(s, 9, 8); int i = idx(s, 9, 8); t.feature = "jungle";
+            Eq(jobBlock(s, 0, i, "clear"), "Wood Elves never clear jungle", "jungle is never cleared");
+            Eq(jobBlock(s, 0, i, "farm"), null, "a farm inside the jungle");
+        });
+        Test("races and biomes: Lizardfolk work jungle and reefs better", () =>
+        {
+            var s = World(new[] { "lizardfolk", "humans" });
+            var j = tileYield(s, 0, new Tile { terrain = "grassland", feature = "jungle" });
+            Eq((j["food"], j["production"]), (2.0, 1.0), "jungle for Lizardfolk");
+            var r = tileYield(s, 0, new Tile { terrain = "coast", feature = "reef" });
+            Eq((r["food"], r["production"]), (2.0, 1.0), "a reef for Lizardfolk");
+            var h = tileYield(s, 1, new Tile { terrain = "grassland", feature = "jungle" });
+            Eq(h["production"], 0.0, "jungle for anyone else");
+        });
+        Test("races and biomes: Orcs take no fever and no blight", () =>
+        {
+            var s = World(new[] { "orcs", "humans" });
+            var a = U(s, 0, "warrior", 10, 10); T(s, 10, 10).feature = "jungle";
+            var b = U(s, 0, "warrior", 12, 10); T(s, 12, 10).feature = "blightmoor";
+            Eq((groundHarm(s, a), groundHarm(s, b)), (0.0, 0.0), "no harm");
+        });
+        Test("races and biomes: an eruption passes over a Drake rider", () =>
+        {
+            for (long seed = 1; seed < 400; seed++)
+            {
+                var s = World(new[] { "drakkull", "humans" });
+                s.rng = seed;
+                T(s, 10, 10).terrain = "mountain"; T(s, 10, 10).volcano = true;
+                var d = U(s, 0, "drakerider", 9, 10); var w = U(s, 0, "warrior", 11, 10);
+                biomeRound(s);
+                if (w.hp == 100) continue;
+                Eq(d.hp, 100.0, "the drake is untouched");
+                return;
+            }
+            throw new Fail("never erupted");
+        });
         Test("biomes: a version 9 save loads and plays on", () =>
         {
             var s = createGame(new GameConfig { seed = 11, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "orcs", ai = true } } });

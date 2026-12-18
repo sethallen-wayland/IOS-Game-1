@@ -350,7 +350,7 @@ public static partial class Ai
                 {
                     var t = s.tiles[i];
                     var ty = tileYield(s, pid, t);
-                    double v = adjacency(s, c, type, i) * 2 - (ty["food"] + ty["production"]) * 0.3 + (ruleOf(s, pid) == "forest" && t.feature == "forest" ? 1.5 : 0);
+                    double v = adjacency(s, c, type, i) * 2 - (ty["food"] + ty["production"]) * 0.3 + (ruleOf(s, pid) == "forest" && isWoods(t) ? 1.5 : 0);
                     // what the quarter does for the land around it, and the land for it
                     if (type == "garrison") v += garrisonAdjacency(s, i) * 0.4;
                     if (type == "forge" || type == "garrison") foreach (int n in neighbors(s, i))

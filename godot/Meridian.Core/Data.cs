@@ -787,13 +787,13 @@ public static partial class Engine
         new()
         {
             id = "elves", name = "Wood Elves", adjective = "Elven", color = "#2f7d5b", ink = "#f6f1e1", free = true, rule = "forest",
-            ruleText = "Improvements and quarters are built inside forest, keep its yield, and the forest is never cleared.",
+            ruleText = "Improvements and quarters are built inside forest and jungle, keep their yield, and the woods are never cleared. Units never catch jungle fever.",
             units = new()
             {
                 ["scout"] = new() { name = "Warden", strength = 18, attacks = 2, note = "Scout with strength 18 that attacks twice" },
                 ["crossbowman"] = new() { name = "Greenbow", forestBonus = 5, hidden = "forest", note = "Crossbowman: +5 in forest and unseen there unless adjacent" },
             },
-            building = new() { replaces = "shrine", name = "Moonwell", desc = "+2 mana, +1 food per adjacent forest", yields = dataNums(("mana", 2)) },
+            building = new() { replaces = "shrine", name = "Moonwell", desc = "+2 mana, +1 food per adjacent forest or jungle", yields = dataNums(("mana", 2)) },
             cities = new() { "Silvaren", "Lethiel", "Amberglade", "Thalanor", "Mistbough", "Eryndal", "Faelwood", "Nimrae", "Oakenspire", "Vaelis", "Starfall", "Lorewyn" },
         },
         new()
@@ -811,7 +811,7 @@ public static partial class Engine
         new()
         {
             id = "orcs", name = "Orcs", adjective = "Orcish", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 15 turns.",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 15 turns. Orc units never catch jungle fever or take harm from blightmoor.",
             units = new()
             {
                 ["horseman"] = new() { name = "Raider", freePillage = true, note = "Horseman that pillages without ending its move, for 50 gold" },
@@ -835,7 +835,7 @@ public static partial class Engine
         new()
         {
             id = "lizardfolk", name = "Lizardfolk", adjective = "Lizardfolk", color = "#1f8a8a", ink = "#f1fbfb", free = false, rule = "amphibious",
-            ruleText = "Land units cross coast and marsh freely without embarking, and cities work marsh for +1 food and +1 production.",
+            ruleText = "Land units cross coast and marsh freely without embarking. Cities work marsh for +1 food and +1 production, jungle for +1 production and reefs for +1 food. Units never catch jungle fever.",
             units = new()
             {
                 ["archer"] = new() { name = "Skink skirmisher", move = 3, note = "Archer with 3 moves" },
@@ -859,7 +859,7 @@ public static partial class Engine
         new()
         {
             id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#c9c3b8", ink = "#8c1c1c", free = false, rule = "flight",
-            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +2 production and +2 lore.",
+            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +2 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {
                 ["drakerider"] = new() { name = "Drake rider", note = "Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana." },

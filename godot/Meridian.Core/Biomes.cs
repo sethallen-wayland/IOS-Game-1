@@ -60,11 +60,10 @@ public static partial class Engine
         if (u.owner == NEUTRAL || isCivilian(u)) return 0;
         var t = s.tiles[idx(s, u.x, u.y)];
         double harm = 0;
-        if (t.feature == "jungle" && tileOwner(s, t) != u.owner)
-        {
-            var rule = ruleOf(s, u.owner);
-            if (rule != "forest" && rule != "amphibious") harm += JUNGLE_FEVER;
-        }
+        var rule = ruleOf(s, u.owner);
+        // Orcs shrug off both; Elves and Lizardfolk are at home in jungle
+        if (rule == "restless") return 0;
+        if (t.feature == "jungle" && tileOwner(s, t) != u.owner && rule != "forest" && rule != "amphibious") harm += JUNGLE_FEVER;
         if (t.feature == "blightmoor") harm += BLIGHT_HARM;
         return Math.Min(harm, u.hp - 1);
     }
@@ -125,7 +124,8 @@ public static partial class Engine
                 var c = t.city == null ? null : cityById(s, t.city.Value);
                 if (c?.wonders != null && c.wonders.Contains("emberthrone")) continue;
                 foreach (var u in s.units)
-                    if (idx(s, u.x, u.y) == n)
+                    // (drakes ride above the ash)
+                    if (idx(s, u.x, u.y) == n && !unitDef(s, u).flying)
                     {
                         u.hp = Math.Max(1, u.hp - ERUPTION_DAMAGE);
                         if (u.owner != NEUTRAL && !told.Contains(u.owner)) told.Add(u.owner);

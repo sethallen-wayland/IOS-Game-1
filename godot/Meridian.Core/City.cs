@@ -61,7 +61,7 @@ public static partial class Engine
             queue = new List<QueueItem>(), progress = new JsMap<double>(), buildings = new List<string>(), quarters = new List<CityQuarter>(),
             capital = first, hp = 200, hitTurn = -1, struck = false, bestRanged = 0, loyalty = LOYALTY_MAX,
         };
-        if (!(t.feature == "forest" && ruleOf(s, owner) == "forest")) t.feature = null;
+        if (!(isWoods(t) && ruleOf(s, owner) == "forest")) t.feature = null;
         t.improvement = null; t.pillaged = false; t.quarter = null; t.ruin = false; t.lair = false;
         t.city = c.id;
         foreach (int n in neighbors(s, i)) if (s.tiles[n].city == null) s.tiles[n].city = c.id;
@@ -300,7 +300,7 @@ public static partial class Engine
         {
             int i = idx(s, item.x!.Value, item.y!.Value);
             var t = s.tiles[i];
-            if (!(t.feature == "forest" && ruleOf(s, c.owner) == "forest")) t.feature = null;
+            if (!(isWoods(t) && ruleOf(s, c.owner) == "forest")) t.feature = null;
             t.quarter = item.id;
             c.quarters.Add(new CityQuarter { type = item.id, x = i % s.w, y = i / s.w, pillaged = false });
         }

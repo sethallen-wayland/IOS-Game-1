@@ -63,10 +63,10 @@ public static partial class Engine
         {
             case "forest": y["food"] = 1; y["production"] = 1; break;
             case "marsh": y["food"] = 1; y["production"] = 0; if (rule == "amphibious") { y["food"] += 1; y["production"] += 1; } break;
-            case "jungle": y["food"] = 2; y["production"] = 0; break;
+            case "jungle": y["food"] = 2; y["production"] = rule == "amphibious" ? 1 : 0; break;
             case "oasis": y["food"] = 3; y["production"] = 0; y["gold"] += 1; break;
             case "ashfield": y["food"] = 0; y["production"] = 2; break;
-            case "reef": y["production"] += 1; break;
+            case "reef": y["production"] += 1; if (rule == "amphibious") y["food"] += 1; break;
             case "blightmoor": y["food"] = 0; y["production"] = 0; y["mana"] += 1; break;
             default: break;
         }
@@ -398,7 +398,7 @@ public static partial class Engine
             int qi = idx(s, q.x, q.y);
             foreach (var kv in d.@base) add(kv.Key, d.name, kv.Value);
             if (!string.IsNullOrEmpty(d.yieldKey)) add(d.yieldKey, $"{d.name} surroundings", adjacency(s, c, q.type, qi));
-            if (rule == "forest" && s.tiles[qi].feature == "forest") { add("food", "Forest quarters", 1); add("production", "Forest quarters", 1); }
+            if (rule == "forest" && isWoods(s.tiles[qi])) { add("food", "Forest quarters", 1); add("production", "Forest quarters", 1); }
         }
         foreach (var id in c.buildings)
         {
@@ -410,7 +410,7 @@ public static partial class Engine
             if (id == "shrine" && rule == "forest")
             {
                 var q = c.quarters.FirstOrDefault((x) => x.type == "sanctum")!;
-                add("food", d.name, neighbors(s, idx(s, q.x, q.y)).Where((n) => s.tiles[n].feature == "forest").Count());
+                add("food", d.name, neighbors(s, idx(s, q.x, q.y)).Where((n) => isWoods(s.tiles[n])).Count());
             }
             if (id == "foundry" && rule == "mountains") add("production", d.name, half ? Math.Floor(mines / 2.0) : mines);
         }

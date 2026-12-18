@@ -25,7 +25,7 @@ public static partial class Engine
             if (t.feature == "blightmoor") return "Only Regrowth heals blightmoor";
             if (t.feature != "forest" && t.feature != "jungle" && t.feature != "marsh") return $"{(t.feature == "oasis" ? "An oasis" : t.feature == "reef" ? "A reef" : "Ash")} cannot be cleared";
             if (!hasTech(s, pid, "woodcraft")) return "Needs Woodcraft";
-            if (t.feature == "forest" && elf) return "Wood Elves never clear forest";
+            if (isWoods(t) && elf) return $"Wood Elves never clear {(t.feature == "jungle" ? "jungle" : "forest")}";
             return null;
         }
         // IMPROVEMENTS[job]: a missing (or absent) job finds nothing
@@ -39,7 +39,7 @@ public static partial class Engine
         if (res != null) RESOURCE_IMPROVEMENT.TryGetValue(res, out resImp);
         if (!string.IsNullOrEmpty(t.improvement) && !(res != null && resImp == job && t.improvement != job)) return t.improvement == job ? "Already built" : "Already improved";
         // ash is ground to build on, not a thing to clear
-        bool clearGround = string.IsNullOrEmpty(t.feature) || t.feature == "ashfield" || (elf && t.feature == "forest");
+        bool clearGround = string.IsNullOrEmpty(t.feature) || t.feature == "ashfield" || (elf && isWoods(t));
         if (res != null)
         {
             if (resImp == job) return job == "camp" || clearGround || isWater(t) ? null : "Clear the ground first";
