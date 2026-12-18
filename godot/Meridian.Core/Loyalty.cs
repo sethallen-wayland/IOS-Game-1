@@ -48,7 +48,7 @@ public static partial class Engine
         if (ruleOf(s, pid) == "restless")
         {
             // orc cities ignore contentment: they are kept loyal by war
-            if (isRestless(s, pid)) add("No battle in 15 turns", -ORC_IDLE); else add("Fresh from battle", ORC_LOYALTY);
+            if (isRestless(s, pid)) add($"No battle in {RESTLESS_AFTER} turns", -ORC_IDLE); else add("Fresh from battle", ORC_LOYALTY);
         }
         else
         {

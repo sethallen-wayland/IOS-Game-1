@@ -833,6 +833,26 @@ public static partial class Ai
     }
 
     static readonly List<City> NO_CITIES = new();
+    /// Turns without a fight after which an Orc realm's idle soldiers go looking for one (the penalty starts at RESTLESS_AFTER).
+    const int ORC_BRAWL_AFTER = 9;
+    /// The nearest raider or thrall this unit's owner can see, or raider lair it has found, within `reach` tiles: -1 if none.
+    static int brawlSite(State s, Unit u, int reach)
+    {
+        int best = -1, bd = reach + 1;
+        foreach (var e in s.units)
+        {
+            if (e.roams == null || !canSeeUnit(s, u.owner, e)) continue;
+            int dd = dist(s, e.x, e.y, u.x, u.y);
+            if (dd < bd) { bd = dd; best = idx(s, e.x, e.y); }
+        }
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            if (!s.tiles[i].lair || s.players[u.owner].explored[i] == 0) continue;
+            int dd = dist(s, i % s.w, i / s.w, u.x, u.y);
+            if (dd < bd) { bd = dd; best = i; }
+        }
+        return best;
+    }
     static Act? soldierAction(State s, Memo m, Unit u, Occupancy occ)
     {
         int pid = u.owner; var p = s.players[pid];
@@ -848,6 +868,13 @@ public static partial class Ai
         {
             if (u.moves > 0 && !Tr(pillageBlock(s, u))) return new Act { type = "pillage", unit = u.id };
             return null;
+        }
+        // Orcs grow restless without a fight: with no war to wage, a healthy soldier goes looking for raiders, thralls or a lair
+        // (one on guard only makes a short sortie, and goes back to its post after)
+        if (target == null && ruleOf(s, pid) == "restless" && s.turn - p.foughtTurn >= ORC_BRAWL_AFTER && d.cls != "scout" && d.cls != "siege" && u.hp >= 60)
+        {
+            int brawl = brawlSite(s, u, post != null ? 4 : 10);
+            if (brawl >= 0) { var step = stepToward(s, m, u, brawl, occ, 1); if (step != null) return step; }
         }
         if (post != null) return post == here ? null : stepToward(s, m, u, post.Value, occ);
         if (!Tr(pillageBlock(s, u)) && (d.freePillage || u.hp < 80)) return new Act { type = "pillage", unit = u.id };

@@ -109,3 +109,43 @@ These races are designed but not built. The biomes as built change what their bo
 - **Barrowed.** Blightmoor arrives late (it first spreads at dread 25) and thin (about 8 tiles by turn 111), and
   Orcs now also ignore its harm. To own it, the Barrowed need to make it: their builders may sour a tile in their
   own borders to blightmoor, which they work for 1 food, 1 production and 1 mana.
+
+## 6. The Orcs (applied)
+
+**Why they were weak.** Over 96 matches, Orc realms spent **41% of all their turns idle**: 15 turns without a
+fight, so every city lost 10% of its yields and its loyalty drained each turn. Yet they were at war no more
+often than any other race (23% of turns). The rule asked for more fighting than the game gives; in half of
+those idle turns no raider, thrall or lair was even within 10 tiles of an Orc soldier.
+
+**What was tried, on the same 720 seeds** (with the Dark Elf and Drakkull trim in place; fair share 90):
+
+| Change | Orc wins | Note |
+|---|---|---|
+| None | 69 | |
+| Computer Orcs hunt raiders, thralls and lairs when idle | 73 | Idle time falls only from 41% to 35% |
+| Hunting + idle Orcs keep their yields (loyalty drain only) | 161 | Far too strong: the 10% is most of the cost |
+| **Hunting + the penalty starts after 25 turns, not 15** | **91** | Applied |
+
+**Applied:**
+
+- The idle penalty starts after **25** turns without a fight (it was 15). The rule text and both breakdown
+  lines read the number from `RESTLESS_AFTER`.
+- Computer Orcs go looking for a fight: after 9 turns without one, with no war target, a healthy soldier heads
+  for the nearest raider, thrall or raider lair within 10 tiles (4 if it is on guard, so it comes back to its
+  post), and the usual attack logic strikes when it gets there.
+
+Every race on the same 720 seeds with everything in this review applied:
+
+| Race | Wins | Share |
+|---|---|---|
+| Dark Elves | 109 | 30% |
+| Drakkull | 105 | 29% |
+| Orcs | 91 | 25% |
+| Halflings | 91 | 25% |
+| Wood Elves | 89 | 25% |
+| Dwarves | 88 | 24% |
+| Humans | 79 | 22% |
+| Lizardfolk | 68 | 19% |
+
+Spread from best to worst: 41 wins (it was 90 before this review). Lizardfolk are now the weakest, by a margin
+that chance alone could nearly explain; worth watching, not yet worth a change.

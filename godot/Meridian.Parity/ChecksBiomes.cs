@@ -219,6 +219,22 @@ public static partial class Checks
             }
             throw new Fail("never erupted");
         });
+        Test("orcs: an idle Orc realm sends a soldier after a raider nearby, and a busy one does not", () =>
+        {
+            int Gap(int lastFight)
+            {
+                var s = World(new[] { "orcs", "humans" });
+                C(s, 0, 8, 8, 3); C(s, 1, 24, 18, 3);
+                foreach (var p in s.players) for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 1;
+                var w = U(s, 0, "warrior", 8, 8);
+                var r = U(s, NEUTRAL, "warrior", 11, 8); r.roams = "raider";
+                s.turn = 30; s.players[0].foughtTurn = lastFight;
+                AiTurn(s);
+                return dist(s, w.x, w.y, r.x, r.y);
+            }
+            True(Gap(10) < 3, "after 20 turns without a fight the guard goes out to meet the raider");
+            Eq(Gap(29), 3, "fresh from a fight, it stays at its post");
+        });
         Test("biomes: a version 9 save loads and plays on", () =>
         {
             var s = createGame(new GameConfig { seed = 11, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "orcs", ai = true } } });

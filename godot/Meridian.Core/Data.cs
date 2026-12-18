@@ -811,7 +811,7 @@ public static partial class Engine
         new()
         {
             id = "orcs", name = "Orcs", adjective = "Orcish", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 15 turns. Orc units never catch jungle fever or take harm from blightmoor.",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no orc unit has fought for 25 turns. Orc units never catch jungle fever or take harm from blightmoor.",
             units = new()
             {
                 ["horseman"] = new() { name = "Raider", freePillage = true, note = "Horseman that pillages without ending its move, for 50 gold" },

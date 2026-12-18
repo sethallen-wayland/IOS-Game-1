@@ -316,7 +316,7 @@ public static partial class Engine
         }
         return res;
     }
-    public const int RESTLESS_AFTER = 15;
+    public const int RESTLESS_AFTER = 25;
     public static bool isRestless(State s, int pid) => ruleOf(s, pid) == "restless" && s.turn - s.players[pid].foughtTurn >= RESTLESS_AFTER;
 
     static JsMap<double> yieldsOf(double food, double production, double gold, double lore, double culture, double mana)
@@ -451,7 +451,7 @@ public static partial class Engine
         bool unrest = false;
         if (!neutral)
         {
-            if (rule == "restless") { if (isRestless(s, c.owner)) percentLines.Add(new Line("Idle: no battle in 15 turns", -10)); }
+            if (rule == "restless") { if (isRestless(s, c.owner)) percentLines.Add(new Line($"Idle: no battle in {RESTLESS_AFTER} turns", -10)); }
             else if (content.balance < 0)
             {
                 percentLines.Add(new Line($"Discontent ({Js.Str(content.balance)})", -15 * Math.Min(4, -content.balance)));
