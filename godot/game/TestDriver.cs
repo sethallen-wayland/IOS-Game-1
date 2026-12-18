@@ -803,6 +803,18 @@ public partial class TestDriver : Node
                 case "scroll":
                     foreach (var sc in screen.FindChildren("body", "ScrollContainer", true, false).OfType<ScrollContainer>()) sc.ScrollVertical = int.Parse(arg);
                     break;
+                case "explorer":
+                {
+                    // explorer: a scout at the capital told to explore on its own (changes the match); explorer:? reports on the viewer's explorers
+                    var e = s.players[me].explored; double known = 100.0 * e.Count((x) => x != 0) / e.Count;
+                    if (arg == "?") { result = $"map known {known:F1}%; explorers: {string.Join(" ", s.units.Where((u) => u.owner == me && Engine.unitDef(s, u).cls == "scout").Select((u) => $"{u.type}@{u.x},{u.y} hp {u.hp} exploring {u.exploring}"))}; toast {screen.LastToast ?? "none"}"; break; }
+                    var c = s.cities.FirstOrDefault((x) => x.owner == me && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == me);
+                    var at = c != null ? (c.x, c.y) : (s.units.First((x) => x.owner == me).x, s.units.First((x) => x.owner == me).y);
+                    var nu = Engine.makeUnit(s, me, "scout", at.Item1, at.Item2);
+                    Engine.applyAction(s, new Act { type = "explore", unit = nu.id, on = true });
+                    screen.refresh(); result = $"scout {nu.id} exploring from {at.Item1},{at.Item2}; map known {known:F1}%";
+                    break;
+                }
                 case "end": screen.endTurn(false); result = screen.MyTurn ? $"still my turn: {Sel()}, panel {screen.OpenPanel ?? "none"}" : "ended"; waitTurn = !screen.MyTurn; break;
                 case "endany": screen.endTurn(true); result = screen.MyTurn ? "still my turn" : "ended"; waitTurn = !screen.MyTurn; break;
                 case "turns":

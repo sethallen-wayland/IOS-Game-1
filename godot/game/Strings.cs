@@ -194,7 +194,7 @@ public static class T
         public static string repairs(double n) => $"Repairs +{N(n)} a turn";
         public const string noRepairs = "Under attack: no repairs", explore = "Explore", stopExplore = "Stop exploring", exploring = "Exploring on its own each turn.";
         public static string exploreDone(string name) => $"{name} has nothing left to explore";
-        public static string exploreFoe(string name) => $"{name} stopped exploring: enemy near";
+        public static string exploreHurt(string name) => $"{name} stopped exploring: badly hurt";
         public const string disband = "Disband", disbandConfirm = "Tap again to disband";
         public const string pillage = "Pillage";
         public static string upgrade(string name, double cost) => $"Upgrade to {name} · {N(cost)} gold";

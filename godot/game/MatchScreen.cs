@@ -413,8 +413,8 @@ public partial class MatchScreen : Control
             void stop(string text) { applyAction(s, new Act { type = "explore", unit = u.id, on = false }); toast(text); }
             for (int k = 0; k < 6 && u.moves > 0 && unitById(s, u.id) != null; k++)
             {
-                bool foe = s.units.Any((o) => hostile(s, ME, o.owner) && canSeeUnit(s, ME, o) && dist(s, u.x, u.y, o.x, o.y) <= 2);
-                if (foe) { stop(T.match.exploreFoe(name)); break; }
+                // (the explorer steers clear of the foes it sees; it is handed back only when badly hurt)
+                if (u.hp < 50) { stop(T.match.exploreHurt(name)); break; }
                 var a = Ai.exploreStep(s, u);
                 if (a == null || Y(canDo(s, a))) { if (k == 0) stop(T.match.exploreDone(name)); break; }
                 applyAction(s, a); any = true;

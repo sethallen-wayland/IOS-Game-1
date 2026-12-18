@@ -23,6 +23,8 @@ public static partial class Ai
         public bool targetSet;
         public City? target;
         public Dictionary<int, int> goals = new();
+        /// Per player: where each of its explorers is headed this turn.
+        public Dictionary<int, Dictionary<int, int>> exploreGoals = new();
         public Dictionary<int, int>? garrisons;
         public int guard;
         public bool bought;
@@ -1252,47 +1254,111 @@ public static partial class Ai
         m.spelled = true;
         return null;
     }
-    static Act? explore(State s, Memo m, Unit u, Occupancy occ, City? leash = null)
+    /// Where a unit exploring should head: of the known ground it can walk to, the place that would show the most unknown tiles
+    /// for the time it takes to get there (a ruin counts extra), away from danger and from where the realm's other explorers are
+    /// already going. The choice is the same each time it is asked while nothing changes, so an explorer keeps to its course
+    /// from turn to turn instead of wandering. -1 when nothing new can be reached.
+    static int exploreGoal(State s, Memo m, Unit u, City? leash, bool sea = false)
     {
         var e = s.players[u.owner].explored;
-        int sight = unitDef(s, u).sight;
+        var d = unitDef(s, u);
+        int sight = unitSight(s, u), here = idx(s, u.x, u.y), N = s.tiles.Count;
+        string walk = walkOf(s, u.owner);
+        bool scout = d.cls == "scout";
+        // known hostile soldiers and beasts' lairs are given room
+        // (a tile it could step up to and strike is a long way round; the tile it stands on is no way at all)
+        // (a city-state's guards and a lair's keepers stay put and are no danger to pass; nobody walks into another's city or through
+        // another's soldiers, so those tiles are no way at all)
+        var danger = new HashSet<int>(); var held = new HashSet<int>();
+        foreach (var c in s.cities) if (c.owner != u.owner) held.Add(idx(s, c.x, c.y));
+        foreach (var o in s.units)
+        {
+            if (o.owner == u.owner || isCivilian(o) || !canSeeUnit(s, u.owner, o)) continue;
+            held.Add(idx(s, o.x, o.y));
+            if (hostile(s, o.owner, u.owner) && !(o.owner == NEUTRAL && !Tr(o.roams))) foreach (int k in within(s, o.x, o.y, 2)) danger.Add(k);
+        }
+        // time to each known tile, in turns' worth of moves (a scout crosses hills and woods as fast as grass)
+        double moves = Math.Max(1, d.move);
+        var cost = new double[N]; Array.Fill(cost, -1); cost[here] = 0;
+        var open = new PriorityQueue<int, double>(); open.Enqueue(here, 0);
+        const double FAR = 150;
+        while (open.TryDequeue(out int c, out double cc))
+        {
+            if (cc > cost[c] + 1e-9) continue;
+            foreach (int n in neighbors(s, c))
+            {
+                var t = s.tiles[n];
+                if (e[n] == 0) continue;
+                bool ok = d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
+                    || (sea && isWater(t) && (t.terrain != "ocean" || hasTech(s, u.owner, "cartography")));
+                if (!ok || held.Contains(n)) continue;
+                double step = d.flying ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || t.feature == "forest") ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : 1;
+                // (by boat: a turn's slow going to board, then a tile a move)
+                if (sea && isWater(t) && !isWater(s.tiles[c])) step = moves;
+                double nc = cc + step + (danger.Contains(n) ? 4 : 0);
+                if (nc > FAR || (cost[n] >= 0 && cost[n] <= nc + 1e-9)) continue;
+                cost[n] = nc; open.Enqueue(n, nc);
+            }
+        }
+        if (!m.exploreGoals.TryGetValue(u.owner, out var claimed)) m.exploreGoals[u.owner] = claimed = new Dictionary<int, int>();
         int best = -1; double bv = 0;
+        for (int i = 0; i < N; i++)
+        {
+            if (cost[i] < 0 || i == here) continue;
+            int x = i % s.w, y = i / s.w;
+            if (leash != null && dist(s, leash.x, leash.y, x, y) > 7) continue;
+            var t = s.tiles[i];
+            double gain = 0;
+            foreach (int k in within(s, x, y, sight)) if (e[k] == 0) gain++;
+            if (t.ruin) gain += 6;
+            if (gain <= 0 || danger.Contains(i)) continue;
+            // ground another explorer is already bound for is worth less
+            foreach (var kv in claimed)
+                if (kv.Key != u.id && dist(s, kv.Value % s.w, kv.Value / s.w, x, y) <= sight * 2) { gain *= 0.35; break; }
+            double v = gain / (cost[i] / moves + 1);
+            if (v > bv + 1e-9) { bv = v; best = i; }
+        }
+        if (best >= 0) claimed[u.id] = best; else claimed.Remove(u.id);
+        return best;
+    }
+    static Act? explore(State s, Memo m, Unit u, Occupancy occ, City? leash = null)
+    {
+        int goal = exploreGoal(s, m, u, leash);
+        var d = unitDef(s, u);
+        // nothing left on this shore: once the realm can sail, the boats take it to unknown land across the water
+        if (goal < 0 && leash == null && !d.flying && d.cls != "naval" && hasTech(s, u.owner, "sailing"))
+        {
+            goal = exploreGoal(s, m, u, null, true);
+            return goal < 0 ? null : stepToward(s, m, u, goal, occ);
+        }
+        if (goal < 0) return null;
+        // the way there: the reachable tile nearest the goal by walking (no boats), the one that already shows most on a tie
+        var e = s.players[u.owner].explored;
+        short[]? f = d.flying ? null : field(s, m, goal, walkOf(s, u.owner));
+        int here = idx(s, u.x, u.y), gx = goal % s.w, gy = goal / s.w;
+        int Far(int i) { int r = f != null ? f[i] : dist(s, i % s.w, i / s.w, gx, gy); return r < 0 ? 9999 : r; }
+        // (ending a move where a foe can reach it costs as much as a long way round)
+        int Threat(int x, int y) => enemiesNear(s, u.owner, x, y, 1).Count > 0 ? 6 : enemiesNear(s, u.owner, x, y, 2).Count > 0 ? 4 : 0;
+        int best = here, bf = Far(here) + Threat(u.x, u.y); double bt = 0;
         foreach (var kv in reachable(s, u, occ))
         {
             int i = kv.Key;
-            if (isWater(s.tiles[i]) && !unitDef(s, u).flying) continue;
-            int x = i % s.w, y = i / s.w;
-            if (leash != null && dist(s, leash.x, leash.y, x, y) > 7) continue;
-            double v = aiRand(m) * 0.5;
-            foreach (int k in within(s, x, y, sight)) if (e[k] == 0) v += 1;
-            if (enemiesNear(s, u.owner, x, y, 1).Count > 0) v -= 4;
-            if (v > bv) { bv = v; best = i; }
+            if (!d.flying && isWater(s.tiles[i]) && !(walkOf(s, u.owner) == "lizard" && s.tiles[i].terrain == "coast")) continue;
+            int fi = Far(i) + Threat(i % s.w, i / s.w);
+            if (fi > bf) continue;
+            double tie = kv.Value * 0.01;
+            if (fi == bf) { foreach (int k in within(s, i % s.w, i / s.w, unitSight(s, u))) if (e[k] == 0) tie += 1; if (tie <= bt + 1e-9 || i == here) continue; }
+            best = i; bf = fi; bt = tie;
         }
-        if (best < 0 && leash == null)
-        {
-            // nothing new in reach: head for the nearest unknown ground
-            int goal = -1, gd = 99;
-            for (int k = 0; k < 40; k++)
-            {
-                int i = (int)Math.Floor(aiRand(m) * s.tiles.Count);
-                if (e[i] != 0 || !isOpenLand(s.tiles[i])) continue;
-                int dd = dist(s, u.x, u.y, i % s.w, i / s.w);
-                if (dd < gd) { gd = dd; goal = i; }
-            }
-            return goal >= 0 ? stepToward(s, m, u, goal, occ) : null;
-        }
-        return best < 0 ? null : new Act { type = "move", unit = u.id, x = best % s.w, y = best / s.w };
+        return best == here ? null : new Act { type = "move", unit = u.id, x = best % s.w, y = best / s.w };
     }
 
+    /// Where a unit exploring on its own is headed now, or -1.
+    public static int exploreTarget(State s, Unit u) { var m = getMemo(s); int g = exploreGoal(s, m, u, null); return g >= 0 || !hasTech(s, u.owner, "sailing") ? g : exploreGoal(s, m, u, null, true); }
+
     /// The next move of a unit exploring on its own, or null when it finds nothing new to head for.
-    public static Act? exploreStep(State s, Unit u)
-    {
-        var e = s.players[u.owner].explored;
-        bool any = false;
-        for (int i = 0; i < s.tiles.Count; i++) if (e[i] == 0 && isOpenLand(s.tiles[i])) { any = true; break; }
-        if (!any) return null;
-        return explore(s, getMemo(s), u, occupancy(s));
-    }
+    public static Act? exploreStep(State s, Unit u) => explore(s, getMemo(s), u, occupancy(s));
+
 
     /// One legal action for the player whose turn it is; `endTurn` when there is nothing better to do.
     public static Act aiNextAction(State s)
