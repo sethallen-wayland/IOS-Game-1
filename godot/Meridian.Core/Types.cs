@@ -45,6 +45,10 @@ public class Unit
     public int fortified;
     public bool asleep;
     public bool exploring;
+    /// A move order that lasts more than one turn: the tile (index) the unit is headed for, or null. Set by goto, cleared on arrival,
+    /// when there is no way any more, when an enemy comes beside it, or by any other order. Added within state version 9 (older saves
+    /// and version 9 saves made before it have none).
+    public int? dest;
     public bool guard;
     public bool resting;
     public double? healed;
@@ -223,6 +227,8 @@ public class State
     /// Generator cursor. Starts as the unsigned seed, then holds a signed 32-bit value, as in the TypeScript.
     public long rng;
     public string size = "";
+    /// The kind of world: "continent" (one main landmass) or "islands" (a large island for each player, open ocean between).
+    public string map = "continent";
     public int w;
     public int h;
     public int maxTurns;
@@ -263,6 +269,8 @@ public class GameConfig
 {
     public long seed;
     public string size = "";
+    /// The kind of world: "continent" (one main landmass) or "islands" (a large island for each player, open ocean between).
+    public string map = "continent";
     public List<PlayerConfig> players = new();
     public string? tag;
     public bool endless;

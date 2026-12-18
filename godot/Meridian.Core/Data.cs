@@ -447,7 +447,7 @@ public static partial class Engine
         u("manofwar", "Man-of-war", "naval", 3, 160, 55, 60, 2, 5, "admiralty", d => { d.capacity = 4; }),
         u("settler", "Settler", "civilian", 1, 70, 0, 0, 0, 2, null),
         u("builder", "Builder", "civilian", 1, 50, 0, 0, 0, 2, null),
-        u("drakerider", "Drake Rider", "cavalry", 2, 95, 45, 0, 0, 4, "riding", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 3; d.flying = true; d.note = "Flies over any terrain"; }),
+        u("drakerider", "Drake Rider", "cavalry", 2, 95, 45, 0, 0, 4, "riding", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 3; d.flying = true; d.note = "Flies over any terrain (on an island world, not the open ocean)"; }),
         u("warlord", "Warlord", "melee", 2, 90, 30, 0, 0, 2, null, d => { d.hero = true; d.aura = 3; d.upkeep = 1; d.note = "Hero. Soldiers beside the Warlord fight at +3"; }),
         u("pathfinder", "Pathfinder", "ranged", 2, 90, 20, 26, 2, 3, null, d => { d.hero = true; d.delver = true; d.sight = 3; d.upkeep = 1; d.note = "Hero. Draws twice from every ruin"; }),
         u("sage", "Sage", "arcane", 2, 90, 16, 28, 2, 2, null, d => { d.hero = true; d.manaGift = 2; d.cheapSpells = true; d.upkeep = 1; d.note = "Hero. +2 mana a turn; spells cost a quarter less"; }),

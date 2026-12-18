@@ -100,10 +100,10 @@ public static partial class Ai
         return hasTech(s, u.owner, "sailing") && field(s, m, goal, walk, true)[here] >= 0;
     }
 
-    /// For a settler with no site in walking or coasting reach: the best site within 14 tiles on other land the realm's ships reach.
-    static int overseasSite(State s, Memo m, Unit u)
+    /// For a settler: the best site within 14 tiles on other land the realm's ships reach (none it could walk or coast to), and its worth.
+    static (int goal, double v) overseasSite(State s, Memo m, Unit u)
     {
-        if (seaReach(s, m) == null) return -1;
+        if (seaReach(s, m) == null) return (-1, double.NegativeInfinity);
         int pid = u.owner, here = idx(s, u.x, u.y);
         string walk = walkOf(s, pid);
         var fw = field(s, m, here, walk);
@@ -119,7 +119,7 @@ public static partial class Ai
             v -= dist(s, u.x, u.y, i % s.w, i / s.w) * 0.8 + 3;
             if (v > bv) { bv = v; goal = i; }
         }
-        return goal;
+        return (goal, bv);
     }
     /// A settler aboard a ship: the best site within 12 tiles of the ship that the realm's ships can reach.
     static int aboardSite(State s, Memo m, Unit u)
@@ -157,6 +157,14 @@ public static partial class Ai
         int ti = idx(s, target.x, target.y);
         return overLand(s, m, u, ti) ? -1 : ti;
     }
+    /// True if a settler founding here would want a guard: hostile soldiers or beasts near it, or a hostile city.
+    static bool dangerous(State s, int pid, int i)
+    {
+        int x = i % s.w, y = i / s.w;
+        if (enemiesNear(s, pid, x, y, 5).Count > 0) return true;
+        foreach (var c in s.cities) if (hostile(s, c.owner, pid) && c.owner != NEUTRAL && dist(s, c.x, c.y, x, y) <= 6) return true;
+        return false;
+    }
     /// A tile on the unit's own shore (or the tile it stands on) beside water the ship reaches, the nearest on foot; or -1.
     static int pickupFor(State s, Memo m, Unit u, short[] sf)
     {
@@ -189,6 +197,24 @@ public static partial class Ai
             if (d.flying || d.cls == "naval") continue;
             int g = ferryGoal(s, m, u);
             if (g >= 0) want.Add((u, g));
+        }
+        // a settler bound over the sea where there is danger takes a soldier with it
+        foreach (var (su, sg) in want.ToList())
+        {
+            if (su.type != "settler" || !dangerous(s, pid, sg)) continue;
+            Unit? guard = null; int gd = 99;
+            foreach (var v in s.units)
+            {
+                if (v.owner != pid || v.carrier != null || isCivilian(v) || v.hp < 60) continue;
+                var vd = unitDef(s, v);
+                if (vd.cls == "scout" || vd.cls == "naval" || vd.flying || want.Any((w) => w.u == v)) continue;
+                if (assignGarrisons(s, m).ContainsKey(v.id)) continue;
+                int dd = dist(s, v.x, v.y, su.x, su.y);
+                if (dd <= 6 && dd < gd) { gd = dd; guard = v; }
+            }
+            if (guard == null) continue;
+            want.Add((guard, sg));
+            m.escorts[guard.id] = sg;
         }
         if (want.Count == 0) return;
         int placed = 0;
@@ -250,7 +276,14 @@ public static partial class Ai
     static int cargoGoal(State s, Memo m, Unit u)
     {
         if (m.goals.TryGetValue(u.id, out int g)) return g;
-        if (u.type == "settler") g = aboardSite(s, m, u);
+        if (u.type == "settler")
+        {
+            // the site it set out for, if still free; else the best near the ship
+            g = seaSites.TryGetValue(siteKey(s, u.owner) + ":" + u.id.ToString(System.Globalization.CultureInfo.InvariantCulture), out var k)
+                && !double.IsNegativeInfinity(siteScore(s, u.owner, k)) && byShip(s, m, k) ? k : aboardSite(s, m, u);
+        }
+        else if (carrierOf(s, u) is Unit sh && cargoOf(s, sh).FirstOrDefault((x) => x.type == "settler") is Unit st)
+            g = cargoGoal(s, m, st); // an escort lands where its settler does
         else
         {
             var target = pickTarget(s, m);

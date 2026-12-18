@@ -256,13 +256,13 @@ public partial class Shell : Control
         }
         return o;
     }
-    public void begin(string civ, string size, string difficulty, long seed, string? tag = null)
+    public void begin(string civ, string size, string difficulty, long seed, string? tag = null, string world = "continent")
     {
         int n = Engine.MAP_SIZES[size].players - 1;
         var players = new List<PlayerConfig> { new() { race = civ, ai = false, difficulty = difficulty } };
         players.AddRange(opponents(seed, civ, n).Select((c) => new PlayerConfig { race = c, ai = true, difficulty = difficulty }));
         Ai.resetAiMemo();
-        var s = Engine.createGame(new GameConfig { endless = true, seed = seed, size = size, tag = tag, players = players });
+        var s = Engine.createGame(new GameConfig { endless = true, seed = seed, size = size, map = world, tag = tag, players = players });
         if (tag == null && profile.trial == civ && !Profiles.isUnlocked(profile, civ)) { profile.trial = null; persist(); }
         Profiles.saveMatch(kv, s);
         GD.Print($"Meridian: new match, seed {seed}, {size}, {difficulty}, {civ} against {string.Join(", ", players.Skip(1).Select((p) => p.race))}");
@@ -279,7 +279,7 @@ public partial class Shell : Control
     {
         string civ = preset != null && Profiles.canPlay(profile, preset) ? preset : profile.trial ?? "humans";
         if (!Profiles.canPlay(profile, civ)) civ = "humans";
-        string size = "small", difficulty = "normal";
+        string size = "small", difficulty = "normal", world = "continent";
         void render()
         {
             wear(Profiles.canPlay(profile, civ) ? civ : null); // the page tries on the look of the race chosen
@@ -318,7 +318,7 @@ public partial class Shell : Control
                 return row;
             }
             var ms = Engine.MAP_SIZES[size];
-            void start() { Sfx.tap(); if (!Profiles.canPlay(profile, civ)) { civs(civ); return; } begin(civ, size, difficulty, freshSeed()); }
+            void start() { Sfx.tap(); if (!Profiles.canPlay(profile, civ)) { civs(civ); return; } begin(civ, size, difficulty, freshSeed(), null, world); }
             var infoHead = Ui.Row(10, new Portrait($"em-{civ}", Ui.Primary, Ui.AccentInk, 34), Ui.Text(Engine.RACES[civ].name, 18, Ui.Lit, 700, true, false));
             infoHead.GetChild<Control>(1).SizeFlagsVertical = SizeFlags.ShrinkCenter;
             var info = card(Ui.Card, Ui.Line, 10, 12, 10, Ui.Col(4, new Control[] { infoHead }.Concat(raceInfo(civ)).ToArray()));
@@ -331,6 +331,8 @@ public partial class Shell : Control
             var right = Ui.Col(0,
                 Ui.H4(T.newGame.size, 0), seg(T.newGame.sizes, size, (v) => size = v),
                 Ui.Margin(Ui.Named(Ui.Muted(T.newGame.sizeNote(ms.w, ms.h, ms.players - 1, size is "standard" or "large"), 13.5), "size-note"), 0, 6),
+                Ui.H4(T.newGame.world, 18), seg(T.newGame.worlds, world, (v) => world = v),
+                Ui.Margin(Ui.Named(Ui.Muted(world == "islands" ? T.newGame.islandsNote : T.newGame.continentNote, 13.5), "world-note"), 0, 6),
                 Ui.H4(T.newGame.difficulty, 18), seg(T.newGame.diffs, difficulty, (v) => difficulty = v),
                 Ui.Spacer(false, 0, 22),
                 Profiles.loadMatch(kv) != null ? Ui.Margin(mid(T.newGame.replace, 13.5, Ui.Ink2), 0, 0, 0, 8) : null,

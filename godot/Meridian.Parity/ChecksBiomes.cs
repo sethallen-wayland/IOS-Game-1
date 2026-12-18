@@ -245,17 +245,18 @@ public static partial class Checks
             var eight = Json.Parse<State>(Json.Text(s)); eight.version = 8;
             True(migrate(eight) && eight.version == STATE_VERSION, "a version 8 save too");
         });
-        Test("biomes: every biome appears on generated maps, no start beside a volcano, none blighted at the start", () =>
+        Test("biomes: every biome appears on generated maps (continents and islands), no start beside a volcano, none blighted at the start", () =>
         {
             var seen = new HashSet<string>();
-            foreach (var (seed, size) in new[] { (3L, "standard"), (5L, "small"), (9L, "large") })
+            foreach (var (seed, size, map) in new[] { (3L, "standard", "continent"), (5L, "small", "continent"), (9L, "large", "continent"), (4L, "standard", "islands"), (6L, "large", "islands") })
             {
                 var races = Balance.RacesFor(size, (int)seed);
-                var s = createGame(new GameConfig { seed = seed, size = size, players = races.Select(r => new PlayerConfig { race = r, ai = true }).ToList() });
+                var s = createGame(new GameConfig { seed = seed, size = size, map = map, players = races.Select(r => new PlayerConfig { race = r, ai = true }).ToList() });
+                True(s.map == map, $"seed {seed} makes a {map} map ({size})");
                 foreach (var t in s.tiles) { if (t.feature != null) seen.Add(t.feature); if (t.volcano) seen.Add("volcano"); seen.Add(t.terrain); }
-                True(!s.tiles.Any(t => t.feature == "blightmoor"), $"no blightmoor at the start ({size})");
+                True(!s.tiles.Any(t => t.feature == "blightmoor"), $"no blightmoor at the start ({size} {map})");
                 foreach (var u in s.units.Where(k => k.type == "settler"))
-                    True(!within(s, u.x, u.y, 2).Any(k => s.tiles[k].volcano), $"a start beside a volcano ({size})");
+                    True(!within(s, u.x, u.y, 2).Any(k => s.tiles[k].volcano), $"a start beside a volcano ({size} {map})");
             }
             foreach (var b in new[] { "jungle", "oasis", "ashfield", "reef", "volcano", "glacier", "packice" }) True(seen.Contains(b), $"{b} appears");
         });

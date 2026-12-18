@@ -9,7 +9,7 @@ namespace Meridian.Game.Map3D;
 
 public partial class Map3DView
 {
-    MeshInstance3D hlNode = null!, hotNode = null!;
+    MeshInstance3D hlNode = null!, hotNode = null!, routeNode = null!;
     StandardMaterial3D hlMat = null!; ShaderMaterial hotMat = null!;
     /// What can be attacked beats: the beat is in the shader (from its clock), so nothing is sent from here frame after frame,
     /// and the shader is only in use while something is lit red.
@@ -36,7 +36,8 @@ void fragment() {
         hlMat = mat(2); hotMat = new ShaderMaterial { Shader = hotShader ??= new Shader { Code = HOT }, RenderPriority = 3 };
         hlNode = new MeshInstance3D { Name = "Lit", MaterialOverride = hlMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         hotNode = new MeshInstance3D { Name = "Targets", MaterialOverride = hotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        world.AddChild(hlNode); world.AddChild(hotNode);
+        routeNode = new MeshInstance3D { Name = "Route", MaterialOverride = mat(4), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        world.AddChild(hlNode); world.AddChild(hotNode); world.AddChild(routeNode);
     }
 
     /// How far above a tile's ground its highlight floats (over the mounds of hills and the feet of peaks).
@@ -114,5 +115,53 @@ void fragment() {
         }
         hlNode.Mesh = m.V.Count > 0 ? m.Build() : null;
         hotNode.Mesh = hot.V.Count > 0 ? hot.Build() : null;
+        // the way shown for the selected unit: its own mesh, made again only when the way changes or the view has slid far
+        // enough that the nearest copy of the world could be another
+        string sig = v.routeEnd == null ? "" : $"{v.routeEnd}|{v.routeUnderWay}|{(v.route != null ? string.Join(",", v.route) : "")}|{(v.routeStops != null ? string.Join(",", v.routeStops) : "")}";
+        if (sig != routeSig || (sig != "" && viewMid.DistanceTo(routeAt) > 3)) BuildRoute(sig);
+    }
+
+    string routeSig = ""; Vector3 routeAt;
+    /// A ribbon from tile to tile (gold under way, white for a preview), a dot where it ends each turn, a ring on the destination.
+    void BuildRoute(string sig)
+    {
+        routeSig = sig; routeAt = viewMid;
+        var s = State!; var v = View;
+        if (sig == "" || v.routeEnd == null) { routeNode.Mesh = null; return; }
+        var m = new MB { Jit = 0, NoGrade = true };
+        Color ink = v.routeUnderWay ? new Color(1f, 0.85f, 0.4f, 0.95f) : new Color(1, 1, 1, 0.9f), dark = new Color(0.03f, 0.08f, 0.09f, 0.6f);
+        var pts = new List<Vector3>();
+        if (v.route != null)
+            foreach (int i in v.route)
+            {
+                var p = LitAt(i) + new Vector3(0, 0.03f, 0);
+                if (pts.Count > 0) { var q = pts[^1]; p.X = q.X + Wrap(p.X - q.X, worldW); p.Z = q.Z + Wrap(p.Z - q.Z, worldH); }
+                pts.Add(p);
+            }
+        var end = pts.Count > 0 ? pts[^1] : LitAt(v.routeEnd.Value) + new Vector3(0, 0.03f, 0);
+        void ribbon(float w, Color col, float lift, bool dashed)
+        {
+            for (int k = 1; k < pts.Count; k++)
+            {
+                Vector3 a = pts[k - 1] + new Vector3(0, lift, 0), b = pts[k] + new Vector3(0, lift, 0);
+                var d = b - a; d.Y = 0;
+                if (d.LengthSquared() < 1e-6f) continue;
+                var n = new Vector3(-d.Z, 0, d.X).Normalized() * w;
+                if (dashed)
+                {
+                    // three dashes to a step
+                    for (int j = 0; j < 3; j++) { var a1 = a.Lerp(b, (j + 0.15f) / 3f); var b1 = a.Lerp(b, (j + 0.75f) / 3f); m.Quad(a1 + n, b1 + n, b1 - n, a1 - n, col, a1 - Vector3.Up); }
+                }
+                else { m.Quad(a + n, b + n, b - n, a - n, col, a - Vector3.Up); m.Disc(b, w, 8, col); }
+            }
+        }
+        ribbon(0.1f, dark, 0, false);
+        ribbon(0.055f, ink, 0.004f, !v.routeUnderWay);
+        if (v.route != null && v.routeStops != null)
+            foreach (int k in v.routeStops) if (k > 0 && k < pts.Count - 1) { m.Disc(pts[k] + new Vector3(0, 0.006f, 0), 0.16f, 12, dark); m.Disc(pts[k] + new Vector3(0, 0.008f, 0), 0.11f, 12, ink); }
+        Ring(m, end + new Vector3(0, 0.006f, 0), 0.5f, 0.36f, dark);
+        Ring(m, end + new Vector3(0, 0.008f, 0), 0.47f, 0.39f, ink);
+        m.Disc(end + new Vector3(0, 0.008f, 0), 0.12f, 12, ink);
+        routeNode.Mesh = m.V.Count > 0 ? m.Build() : null;
     }
 }

@@ -188,19 +188,20 @@ public static partial class Checks
         });
 
         // ---------- starts ----------
-        Test("new races: each starts on its own ground", () =>
+        Test("new races: each starts on its own ground, on continents and on islands", () =>
         {
+            foreach (var map in new[] { "continent", "islands" })
             for (int seed = 1; seed <= 10; seed++)
             {
                 var races = new List<string> { "seaelves", "ashari", "rimeborn", "barrowed" };
-                var s = createGame(new GameConfig { seed = seed * 7, size = "small", players = races.Select((r) => new PlayerConfig { race = r, ai = true }).ToList() });
+                var s = createGame(new GameConfig { seed = seed * 7, size = "small", map = map, players = races.Select((r) => new PlayerConfig { race = r, ai = true }).ToList() });
                 foreach (var u in s.units.Where((x) => x.type == "settler"))
                 {
                     string race = s.players[u.owner].race; int i = idx(s, u.x, u.y);
                     var near = within(s, u.x, u.y, 2).Where((k) => k != i).Select((k) => s.tiles[k]).ToList();
-                    if (race == "seaelves") True(neighbors(s, i).Any((n) => isWater(s.tiles[n])), $"seed {seed}: the Nerethi on the shore");
-                    if (race == "ashari") True(near.Count((t) => t.terrain == "desert") >= 3 && near.Any((t) => t.feature == "oasis"), $"seed {seed}: the Ashari by desert and an oasis");
-                    if (race == "rimeborn") True(near.Count((t) => t.terrain == "tundra") >= 3, $"seed {seed}: the Rimeborn by tundra");
+                    if (race == "seaelves") True(neighbors(s, i).Any((n) => isWater(s.tiles[n])), $"{map} seed {seed}: the Nerethi on the shore");
+                    if (race == "ashari") True(near.Count((t) => t.terrain == "desert") >= 3 && near.Any((t) => t.feature == "oasis"), $"{map} seed {seed}: the Ashari by desert and an oasis");
+                    if (race == "rimeborn") True(near.Count((t) => t.terrain == "tundra") >= 3, $"{map} seed {seed}: the Rimeborn by tundra");
                 }
             }
         });

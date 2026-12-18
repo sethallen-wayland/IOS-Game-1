@@ -11,7 +11,7 @@ public static partial class Engine
         long seed = unchecked((uint)config.seed);
         var s = new State
         {
-            version = STATE_VERSION, seed = seed, rng = seed, size = config.size, w = cfg.w, h = cfg.h, maxTurns = cfg.turns,
+            version = STATE_VERSION, seed = seed, rng = seed, size = config.size, map = config.map == "islands" ? "islands" : "continent", w = cfg.w, h = cfg.h, maxTurns = cfg.turns,
             tiles = new List<Tile>(), units = new List<Unit>(), cities = new List<City>(), players = new List<Player>(), current = 0, turn = 1, nextId = 1, over = false, winner = null, log = new List<LogEntry>(),
             dark = new Dark { dread = 0, band = 0, losses = 0 }, found = new List<string>(), wars = new List<War>(), truces = new List<Truce>(), offers = new List<Offer>(), routes = new List<Route>(), warned = new List<string>(),
         };

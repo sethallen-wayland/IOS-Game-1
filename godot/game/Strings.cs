@@ -38,6 +38,10 @@ public static class T
         public static readonly (string id, string label)[] sizes = { ("duel", "Duel"), ("small", "Small"), ("standard", "Standard"), ("large", "Large") };
         public static string sizeNote(double w, double h, double rivals, bool big) => $"{N(w)} × {N(h)} tiles · {N(rivals)} rival{S(rivals)} · up to 1,000 turns{(big ? " · best on a large screen" : "")}";
         public static readonly (string id, string label)[] diffs = { ("easy", "Easy"), ("normal", "Normal"), ("hard", "Hard") };
+        public const string world = "Land";
+        public static readonly (string id, string label)[] worlds = { ("continent", "Continent"), ("islands", "Islands") };
+        public const string continentNote = "One great landmass shared by every people, with a few islets offshore.";
+        public const string islandsNote = "Each people on an island of its own, open ocean between: rivals and much of the room to grow lie over the sea, and only ships cross it.";
         public const string locked = "Locked", trial = "Trial ready", replace = "This replaces your match in progress.";
     }
     public static class races
@@ -93,6 +97,19 @@ public static class T
             public const string cityStrike = "Can strike an enemy in reach: tap a marked target.";
             public const string aboard = "Aboard a ship: it sails with the ship. Tap a lit tile beside the ship to land there, which ends its move.";
             public const string aboardSpent = "Aboard a ship. It can land on a later turn.";
+        }
+        /// Move orders that last more than one turn.
+        public static class go
+        {
+            public const string moveHere = "Move here";
+            public const string moveHereTip = "Send it there: it moves as far as it can now, then on at the start of each turn until it arrives.";
+            public static string preview(double turns) => $"Route: {match.turns(Math.Max(1, turns))} to get there. Tap the tile again, or Move here, to send it.";
+            public static string underWay(string place, double turns) => $"Moving to {place} · {match.turns(Math.Max(1, turns))}";
+            public const string underWayTip = "Under way: it moves on by itself at the start of each turn. Stops if an enemy comes beside it.";
+            public const string stop = "Stop", stopTip = "Call off the move order: the unit waits for orders again.";
+            public static string place(string terrain, int x, int y) => $"{terrain.ToLowerInvariant()} ({x}, {y})";
+            public static string enemy(string name) => $"{name} stopped: an enemy is beside it";
+            public static string lost(string name, string why) => $"{name} stopped: {why}";
         }
         /// Ships that carry units.
         public static class ship

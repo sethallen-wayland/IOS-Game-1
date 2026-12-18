@@ -61,6 +61,10 @@ public partial class MatchScreen : Control
     // ---- what the web version keeps in closures ----
     Sel? sel;
     int? pendingUnit, pendingCity; bool pendingStrike;
+    /// A tile beyond this turn's reach that the selected unit was shown the way to: tapped again (or Move here), it is sent there.
+    int? routeTile;
+    /// The way shown on the map for the selected unit (a preview, or its order under way), or null.
+    RoutePlan? routeShown;
     (int city, string type)? placing;
     string? casting;
     int? panelCity;
@@ -304,10 +308,12 @@ public partial class MatchScreen : Control
         var fx = damageBefore(a);
         int techs = s.players[ME].techs.Count;
         try { applyAction(s, a); } catch (GameError e) { toast(e.Message); return false; }
+        routeTile = null;
         damageAfter(fx);
         switch (a.type)
         {
             case "move": Sfx.move(); tutorial(3); break;
+            case "goto": if (a.on) Sfx.move(); else Sfx.tap(); break;
             case "attack": case "attackCity": case "strike": case "pillage": Sfx.attack(); break;
             case "research": Sfx.tap(); tutorial(1); break;
             case "queue": Sfx.tap(); tutorial(2); break;
@@ -366,9 +372,9 @@ public partial class MatchScreen : Control
     }
 
     void select(Sel? next) { sel = next; clearPending(); casting = null; refresh(); }
-    void clearPending() { pendingUnit = null; pendingCity = null; pendingStrike = false; }
+    void clearPending() { pendingUnit = null; pendingCity = null; pendingStrike = false; routeTile = null; }
     // (a unit aboard a ship rides along: it is landed from the ship's sheet, and does not ask for orders on its own)
-    bool canAct(Unit u) => u.owner == ME && !skipped.Contains(u.id) && !u.asleep && !u.exploring && u.moves > 0 && u.carrier == null;
+    bool canAct(Unit u) => u.owner == ME && !skipped.Contains(u.id) && !u.asleep && !u.exploring && u.dest == null && u.moves > 0 && u.carrier == null;
     /// Skip a unit for this turn only.
     void hold(Unit u) => skipped.Add(u.id);
     /// Put a unit to sleep until it is woken, moved, or an enemy comes near.
@@ -422,6 +428,43 @@ public partial class MatchScreen : Control
             }
         }
         if (any) save();
+    }
+    /// Moves on every unit under a move order (as explorers are moved), saying which stopped and why.
+    void runGotos()
+    {
+        if (!myTurn()) return;
+        bool any = false;
+        var said = new List<string>();
+        foreach (var u in s.units.ToList())
+        {
+            if (u.owner != ME || u.dest == null || u.moves <= 0 || !s.units.Contains(u)) continue;
+            int to = u.dest.Value;
+            string? why = gotoHalt(s, u, to);
+            try
+            {
+                if (why != null) applyAction(s, new Act { type = "goto", unit = u.id, on = false });
+                else
+                {
+                    applyAction(s, new Act { type = "goto", unit = u.id, x = to % s.w, y = to / s.w, on = true });
+                    if (s.units.Contains(u) && u.dest == null && idx(s, u.x, u.y) != to) why = gotoHalt(s, u, to);
+                }
+            }
+            catch (GameError e) { why = e.Message; u.dest = null; }
+            any = true;
+            if (why != null) said.Add(stopNote(u, why));
+        }
+        if (said.Count > 0) toast(string.Join(" · ", said));
+        if (any) save();
+    }
+    string stopNote(Unit u, string why) => why == ROUTE_ENEMY ? T.match.go.enemy(unitDef(s, u).name) : T.match.go.lost(unitDef(s, u).name, why);
+    /// Sends the unit to a tile beyond this turn's reach: it goes as far as it can now, and on each turn after.
+    void sendTo(Unit u, int to)
+    {
+        routeTile = null;
+        if (!act(new Act { type = "goto", unit = u.id, x = to % s.w, y = to / s.w, on = true })) { refresh(); return; }
+        if (s.units.Contains(u) && u.dest == null && idx(s, u.x, u.y) != to) { var why = gotoHalt(s, u, to); if (Y(why)) toast(stopNote(u, why!)); }
+        if (!s.units.Contains(u)) sel = null;
+        refresh();
     }
     void selectNext(bool pan)
     {
@@ -530,6 +573,19 @@ public partial class MatchScreen : Control
                 {
                     if (act(new Act { type = "move", unit = u.id, x = tx, y = ty })) refresh();
                     return;
+                }
+                // beyond this turn's reach: the way there and how many turns it takes; the same tile again sends the unit
+                // (tiles holding the player's own units or city are picked as before, unless the tap is a quick one)
+                bool ownHere = here.Any((e) => e.owner == ME) || cityHere?.owner == ME;
+                if (myTurn() && u.carrier == null && explored && idx(s, u.x, u.y) != i && (quick || !ownHere))
+                {
+                    var plan = routeTo(s, u, tx, ty);
+                    if (plan.why == null)
+                    {
+                        if (routeTile == i || quick) { sendTo(u, i); return; }
+                        clearPending(); routeTile = i; Sfx.tap(); refresh(); return;
+                    }
+                    if (routeWaterWhy(plan.why)) { Sfx.tap(); routeTile = null; toast(plan.why); refresh(); return; }
                 }
                 // a tap within the unit's reach that it cannot go to, for a reason worth telling (the ocean, a full ship, no Sailing):
                 // the reason, and the unit stays picked
@@ -663,6 +719,7 @@ public partial class MatchScreen : Control
         foreach (var u in s.units) if (u.owner == ME && u.healed is double hl && hl != 0) Map.AddEffect(idx(s, u.x, u.y), $"+{N(hl)}", "#7ddc6a");
         foreach (var c in s.cities) if (c.owner == ME && c.repaired is double rp && rp != 0) Map.AddEffect(idx(s, c.x, c.y), $"+{N(rp)}", "#7ddc6a", 150);
         runExplorers();
+        runGotos();
         selectNext(false);
         refresh();
         if (alerts.Count > 0 && !Autoplay) openNews(alerts);
@@ -715,11 +772,29 @@ public partial class MatchScreen : Control
             foreach (int i in DeepModels.CastTiles(s, ME, casting)) spots[i] = -1;
             if (spots.Count == 0) { casting = null; spots = null; }
         }
+        // the way shown for the selected unit: a preview of where it was pointed, or its order under way
+        routeShown = null;
+        int? routeEnd = null; bool underWay = false;
+        if (sel?.kind == "unit" && unitById(s, sel.id) is Unit ru && ru.owner == ME)
+        {
+            if (routeTile != null && myTurn())
+            {
+                var pl = routeTo(s, ru, routeTile.Value % s.w, routeTile.Value / s.w);
+                if (pl.why == null) { routeShown = pl; routeEnd = routeTile; } else routeTile = null;
+            }
+            else if (ru.dest != null)
+            {
+                var pl = routeTo(s, ru, ru.dest.Value % s.w, ru.dest.Value / s.w);
+                routeShown = pl.why == null ? pl : null; routeEnd = ru.dest; underWay = true;
+            }
+        }
+        else routeTile = null;
         if (pendingUnit != null && !unitTargets.Contains(pendingUnit.Value)) clearPending();
         if (pendingCity != null && !cityTargets.Contains(pendingCity.Value)) clearPending();
         var v = Map.View;
         v.selected = selTile(); v.moves = moves; v.unitTargets = unitTargets; v.cityTargets = cityTargets; v.spots = spots; v.spotsKind = spotsKind; v.worked = worked;
         v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
+        v.route = routeShown?.tiles; v.routeStops = routeShown?.stops; v.routeEnd = routeEnd; v.routeUnderWay = underWay;
         Map.Repaint();
         refreshBars();
         renderSheet();
@@ -928,7 +1003,7 @@ public partial class MatchScreen : Control
         if (u.owner == ME && mine)
         {
             string? tip = u.carrier != null ? (u.moves > 0 ? T.match.status.aboard : T.match.status.aboardSpent)
-                : u.resting ? null : u.asleep ? (u.guard ? T.match.status.guarding : T.match.status.asleep) : u.exploring ? T.match.exploring : u.moves <= 0 ? T.match.status.spent : skipped.Contains(u.id) ? T.match.status.skipped
+                : u.resting ? null : u.asleep ? (u.guard ? T.match.status.guarding : T.match.status.asleep) : u.exploring ? T.match.exploring : u.dest != null ? T.match.go.underWayTip : u.moves <= 0 ? T.match.status.spent : skipped.Contains(u.id) ? T.match.status.skipped
                 : u.type == "settler" ? T.match.status.settler : u.type == "builder" ? T.match.status.builder : T.match.status.orders;
             if (tip != null) kids.Add(Ui.Tip(tip, canAct(u) || (u.carrier != null && u.moves > 0), "unit-tip"));
         }
@@ -960,6 +1035,23 @@ public partial class MatchScreen : Control
             var c = cityById(s, pendingCity.Value)!;
             kids.AddRange(previewBox(previewCityAttack(s, u, c), c.name, () => doAttack(new Act { type = "attackCity", unit = u.id, city = c.id }), T.match.attack));
             return;
+        }
+        if (routeTile != null && routeShown != null)
+        {
+            int to = routeTile.Value;
+            kids.Add(Ui.Named(Ui.Row(8, new IconView("route", 18, Ui.Lit, true), Ui.Text(T.match.go.preview(routeShown.turns), 15, Ui.Ink, 600)), "goto-preview"));
+            kids.Add(SheetRow(Order("moves", "goto-confirm", T.match.go.moveHere, T.match.go.moveHereTip, () => sendTo(u, to), "primary"),
+                Order("close", "goto-cancel", T.match.cancel, T.match.go.stopTip, () => { routeTile = null; Sfx.tap(); refresh(); })));
+            return;
+        }
+        if (u.dest != null)
+        {
+            int to = u.dest.Value;
+            var tt = s.tiles[to];
+            var dc = cityAtI(s, to);
+            string place = dc != null ? dc.name : T.match.go.place(T.match.terrain[tt.terrain], to % s.w, to / s.w);
+            kids.Add(Ui.Named(Ui.Row(8, new IconView("route", 18, Ui.Lit, true), Ui.Text(T.match.go.underWay(place, routeShown?.turns ?? 0), 15, Ui.Ink, 600),
+                Order("stop", "goto-stop", T.match.go.stop, T.match.go.stopTip, () => { if (act(new Act { type = "goto", unit = u.id, on = false })) refresh(); }, "armed")), "goto-line"));
         }
         if (choices.Count > 0)
         {
@@ -1210,6 +1302,11 @@ public partial class MatchScreen : Control
     public IReadOnlyCollection<int> UnitTargets => unitTargets;
     public IReadOnlyCollection<int> CityTargets => cityTargets;
     public IReadOnlyDictionary<int, double>? Spots => spots;
+    /// The way shown for the selected unit, and the tile a preview points at: for tests.
+    public RoutePlan? RouteShown => routeShown;
+    public int? RouteTile => routeTile;
+    /// Runs the start-of-turn moves of units under orders again: for tests.
+    public void RunGotos() { runGotos(); refresh(); }
     /// Presses the control with a name (the ids of the web page: found-city, end-turn, build-warrior, tech-bronze ...).
     public bool PressId(string id) => Ui.Press(FindChild(id, true, false));
 }

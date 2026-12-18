@@ -128,6 +128,28 @@ public static partial class Engine
         return Math.Max(1, left) * (item.kind == "quarter" || item.kind == "wonder" ? 4 : 3);
     }
 
+    /// Moves a unit to a tile its reach holds, as the move action does: aboard its own ship there, off a ship (which ends the move),
+    /// or onto the tile.
+    static void moveUnit(State s, Unit u, int i)
+    {
+        var occ = occupancy(s);
+        var left = reachable(s, u, occ)[i];
+        occ.mil.TryGetValue(i, out Unit? ship);
+        bool landing = u.carrier != null;
+        u.moves = left; u.moved = true; u.fortified = 0; u.asleep = false; u.resting = false; u.guard = false;
+        if (canBoard(s, u, ship))
+        {
+            // aboard: the unit keeps the ship's tile as its own and takes no room there
+            u.carrier = ship!.id; u.exploring = false;
+            u.x = ship.x; u.y = ship.y; u.embarked = false;
+            markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
+            return;
+        }
+        // landing ends the move
+        if (landing) { u.carrier = null; u.moves = 0; }
+        enter(s, u, i);
+    }
+
     const string NOT_YOURS = "Not yours to command";
     /// The TypeScript returns the unit or the reason; here the reason comes back in `why` (null when the unit is yours).
     static Unit? ownUnit(State s, int id, out string? why)
@@ -159,6 +181,12 @@ public static partial class Engine
             {
                 var u = ownUnit(s, a.unit, out why); if (u == null) return why;
                 return moveBlock(s, u, idx(s, a.x, a.y));
+            }
+            case "goto":
+            {
+                var u = ownUnit(s, a.unit, out why); if (u == null) return why;
+                if (!a.on) return u.dest != null ? null : "No move order to stop";
+                return gotoBlock(s, u, a.x, a.y);
             }
             case "attack":
             {
@@ -291,27 +319,22 @@ public static partial class Engine
             case "move":
             {
                 var u = unitById(s, a.unit)!;
-                int i = idx(s, a.x, a.y);
-                var occ = occupancy(s);
-                var left = reachable(s, u, occ)[i];
-                occ.mil.TryGetValue(i, out Unit? ship);
-                bool landing = u.carrier != null;
-                u.moves = left; u.moved = true; u.fortified = 0; u.asleep = false; u.resting = false; u.guard = false;
-                if (canBoard(s, u, ship))
-                {
-                    // aboard: the unit keeps the ship's tile as its own and takes no room there
-                    u.carrier = ship!.id; u.exploring = false;
-                    u.x = ship.x; u.y = ship.y; u.embarked = false;
-                    markExplored(s, u.owner, u.x, u.y, unitSight(s, u));
-                    break;
-                }
-                // landing ends the move
-                if (landing) { u.carrier = null; u.moves = 0; }
-                enter(s, u, i);
+                u.dest = null;
+                moveUnit(s, u, idx(s, a.x, a.y));
                 break;
             }
-            case "attack": fightUnit(s, unitById(s, a.unit)!, unitById(s, a.target)!); break;
-            case "attackCity": fightCity(s, unitById(s, a.unit)!, cityById(s, a.city)!); break;
+            case "goto":
+            {
+                var u = unitById(s, a.unit)!;
+                if (!a.on) { u.dest = null; break; }
+                int to = idx(s, a.x, a.y);
+                bool fresh = u.dest != to;
+                u.dest = to; u.exploring = false; u.asleep = false; u.resting = false; u.guard = false;
+                followRoute(s, u, to, fresh);
+                break;
+            }
+            case "attack": unitById(s, a.unit)!.dest = null; fightUnit(s, unitById(s, a.unit)!, unitById(s, a.target)!); break;
+            case "attackCity": unitById(s, a.unit)!.dest = null; fightCity(s, unitById(s, a.unit)!, cityById(s, a.city)!); break;
             case "strike":
             {
                 City c = cityById(s, a.city)!; Unit t = unitById(s, a.target)!;
@@ -344,7 +367,7 @@ public static partial class Engine
                 var u = unitById(s, a.unit)!;
                 int i = idx(s, u.x, u.y);
                 Tile t = s.tiles[i];
-                u.moves = 0; u.moved = true;
+                u.moves = 0; u.moved = true; u.dest = null;
                 if (a.job == "repair") { t.pillaged = false; break; }
                 if (a.job == "road") t.road = true;
                 else if (a.job == "blight") t.feature = "blightmoor";
@@ -378,7 +401,7 @@ public static partial class Engine
                 var d = unitDef(s, u);
                 int i = idx(s, u.x, u.y);
                 var t = s.tiles[i];
-                t.pillaged = true;
+                t.pillaged = true; u.dest = null;
                 if (!string.IsNullOrEmpty(t.quarter))
                 {
                     var c = cityById(s, t.city!.Value)!;
@@ -396,7 +419,7 @@ public static partial class Engine
                 var nd = unitDefFor(p.race, unitDef(s, u).upgradesTo!);
                 p.gold -= upgradeCost(s, u)!.Value;
                 if (nd.needs != null) foreach (var kv in nd.needs) p.stock[kv.Key] -= kv.Value;
-                u.type = nd.type; u.moves = 0; u.moved = true;
+                u.type = nd.type; u.moves = 0; u.moved = true; u.dest = null;
                 break;
             }
             case "promote":
@@ -407,10 +430,10 @@ public static partial class Engine
                 break;
             }
             case "disband": { removeUnit(s, unitById(s, a.unit)!, true); checkEliminated(s, s.current); break; }
-            case "sleep": { var u = unitById(s, a.unit)!; u.asleep = true; u.exploring = false; u.resting = false; if (a.guard) u.guard = true; else u.guard = false; break; }
-            case "wake": { var u = unitById(s, a.unit)!; u.asleep = false; u.resting = false; u.guard = false; break; }
-            case "rest": { var u = unitById(s, a.unit)!; u.asleep = true; u.resting = true; u.guard = true; u.exploring = false; break; }
-            case "explore": { var u = unitById(s, a.unit)!; if (a.on) { u.exploring = true; u.asleep = false; u.resting = false; u.guard = false; } else u.exploring = false; break; }
+            case "sleep": { var u = unitById(s, a.unit)!; u.dest = null; u.asleep = true; u.exploring = false; u.resting = false; if (a.guard) u.guard = true; else u.guard = false; break; }
+            case "wake": { var u = unitById(s, a.unit)!; u.dest = null; u.asleep = false; u.resting = false; u.guard = false; break; }
+            case "rest": { var u = unitById(s, a.unit)!; u.dest = null; u.asleep = true; u.resting = true; u.guard = true; u.exploring = false; break; }
+            case "explore": { var u = unitById(s, a.unit)!; if (a.on) { u.dest = null; u.exploring = true; u.asleep = false; u.resting = false; u.guard = false; } else u.exploring = false; break; }
             case "cast":
                 castSpell(s, s.current, a.spell!, a.x, a.y);
                 // the list of players never changes length; an index loop sees what a for...of would

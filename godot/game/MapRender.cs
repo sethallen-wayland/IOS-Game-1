@@ -28,6 +28,12 @@ public sealed class View
     public HashSet<int> unitTargets = new();
     public HashSet<int> cityTargets = new();
     public Pending? pending;
+    /// The way shown for the selected unit (tiles from its own to the destination), where it ends turns on the way (positions in
+    /// `route`), the destination, and whether it is an order under way (else a preview). Not in the web version.
+    public List<int>? route;
+    public List<int>? routeStops;
+    public int? routeEnd;
+    public bool routeUnderWay;
     /// Quarter placement: tile to the adjacency bonus it would earn.
     public Dictionary<int, double>? spots;
     /// What the numbers on the spots count: a yield (its icon is drawn beside the number), "strength", or null.
@@ -871,6 +877,7 @@ public static class MapRender
             ctx.fillStyle = INK; ctx.font = "700 20px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
             if (n >= 0) up(py, () => spotNumber(ctx, n, v.spotsKind, px + TILE / 2, py + TILE / 2, false));
         });
+        drawRoute(ctx, s, v);
         // units
         var mil = new Dictionary<int, Unit>(); var civ = new Dictionary<int, Unit>();
         // (units aboard a ship are not drawn: the ship shows how many it carries)
@@ -922,6 +929,62 @@ public static class MapRender
             });
         }
         ctx.globalAlpha = 1;
+    }
+
+    /// The copy of a tile's centre nearest the camera, in world pixels, and its unwrapped tile coordinates.
+    static (int x, int y) nearestCopy(State s, View v, int i)
+    {
+        int x = i % s.w, y = i / s.w;
+        var (cx, cy) = tileCentre(x, y);
+        x += (int)Math.Round((v.cam.x - cx) / (s.w * TILE)) * s.w;
+        // whole laps only, and an even number of rows, so the rows keep their offset
+        int ly = (int)Math.Round((v.cam.y - cy) / (s.h * ROW));
+        if ((s.h & 1) == 0) y += ly * s.h;
+        return (x, y);
+    }
+    /// The way shown for the selected unit: one line from tile to tile (gold for an order under way, white for a preview), a dot where
+    /// it ends each turn, and a ring on the destination. One path, drawn only while a unit with a way is selected.
+    static void drawRoute(Canvas2D ctx, State s, View v)
+    {
+        if (v.routeEnd == null) return;
+        var pts = new List<(double x, double y)>();
+        var stopsAt = new List<(double x, double y)>();
+        (int x, int y) endAt;
+        if (v.route != null && v.route.Count > 1)
+        {
+            var (x, y) = nearestCopy(s, v, v.route[0]);
+            pts.Add(tileCentre(x, y));
+            for (int k = 1; k < v.route.Count; k++)
+            {
+                int n = v.route[k];
+                for (int e = 0; e < 6; e++) { var (nx, ny) = hexNeighbor(x, y, e); if (idx(s, nx, ny) == n) { x = nx; y = ny; break; } }
+                pts.Add(tileCentre(x, y));
+                if (v.routeStops != null && v.routeStops.Contains(k) && k < v.route.Count - 1) stopsAt.Add(pts[^1]);
+            }
+            endAt = (x, y);
+        }
+        else endAt = nearestCopy(s, v, v.routeEnd.Value);
+        string ink = v.routeUnderWay ? "#ffd866" : "#ffffff";
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        if (pts.Count > 1)
+        {
+            ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+            for (int k = 1; k < pts.Count; k++) ctx.lineTo(pts[k].x, pts[k].y);
+            ctx.setLineDash(); ctx.strokeStyle = "rgba(8,20,22,0.55)"; ctx.lineWidth = 7; ctx.stroke();
+            if (!v.routeUnderWay) ctx.setLineDash(10, 8);
+            ctx.strokeStyle = ink; ctx.lineWidth = 3.5; ctx.stroke();
+            ctx.setLineDash();
+        }
+        foreach (var (px, py) in stopsAt)
+        {
+            ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2);
+            ctx.fillStyle = ink; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+        }
+        var (ex, ey) = tileCentre(endAt.x, endAt.y);
+        ctx.beginPath(); ctx.arc(ex, ey, 15, 0, Math.PI * 2);
+        ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.stroke();
+        ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
+        ctx.beginPath(); ctx.arc(ex, ey, 5, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
     }
 
     public static string unitLabel(State s, Unit u) => unitDef(s, u).name;

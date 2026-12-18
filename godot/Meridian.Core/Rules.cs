@@ -66,7 +66,7 @@ public static partial class Engine
     public static StepCost? stepCost(State s, Unit u, UnitDef d, int fromI, int toI)
     {
         Tile t = s.tiles[toI], f = s.tiles[fromI];
-        if (d.flying) return new StepCost(1, false);
+        if (d.flying) return t.terrain == "ocean" && s.map == "islands" ? null : new StepCost(1, false);
         if (d.cls == "naval")
         {
             if (!isWater(t)) return null;
