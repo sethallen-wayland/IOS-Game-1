@@ -76,6 +76,12 @@ public static class MapRender
     /// Rivers and roads are drawn as lines between neighbouring tiles that carry them. Where three such tiles touch each
     /// other the lines would close a triangle; this says which one to leave out (the one opposite the tile with the lowest
     /// index), so a cluster is drawn as a branching line that still joins every tile.
+    /// Where a river crosses the side between tiles i and n, as a share of that side's length from its middle (from -0.28 to 0.28),
+    /// measured from the side's first corner to its second as tile i sees it. Tile n sees the same side the other way round,
+    /// so it gets the opposite share: both draw the crossing at the same place.
+    public static double riverShift(int i, int n) => (jit(Math.Min(i, n), Math.Max(i, n)) - 0.5) * 0.56 * (i < n ? 1 : -1);
+    /// Where a river passes through the middle of a tile: well off centre, so that it winds.
+    public static (double x, double y) riverHub(int i) => ((jit(i, 101) - 0.5) * 0.8, (jit(i, 103) - 0.5) * 0.8);
     public static bool spareLink(State s, int tx, int ty, int e, Func<Tile, bool> flag)
     {
         int i = idx(s, tx, ty); var (nx, ny) = hexNeighbor(tx, ty, e); int n = idx(s, nx, ny), r = Array.IndexOf(RING, e);
@@ -112,7 +118,10 @@ public static class MapRender
     public static readonly Dictionary<string, string> TERRAIN = new()
     {
         ["grassland"] = "#7faf52", ["plains"] = "#b7b262", ["desert"] = "#dfc47c", ["tundra"] = "#b4c2bb", ["mountain"] = "#8f8778", ["coast"] = "#4ea6b6", ["ocean"] = "#2b6d92",
+        ["glacier"] = "#e3edf1", ["packice"] = "#dbe9ef",
     };
+    /// The flat colour of a featured tile when the map is zoomed far out.
+    static readonly Dictionary<string, string> FEATURE_FILL = new() { ["forest"] = "#4a8a45", ["jungle"] = "#2f6d3a", ["oasis"] = "#5aa58a", ["ashfield"] = "#5c5552", ["blightmoor"] = "#5d4f68" };
     public static readonly Dictionary<string, int[]> RGB = TERRAIN.ToDictionary(k => k.Key, k => new[] { Convert.ToInt32(k.Value.Substring(1, 2), 16), Convert.ToInt32(k.Value.Substring(3, 2), 16), Convert.ToInt32(k.Value.Substring(5, 2), 16) });
 
     /// Small repeatable jitter so hand-drawn marks differ per tile but never flicker.
@@ -168,6 +177,32 @@ public static class MapRender
             ctx.beginPath(); ctx.moveTo(x - 5.5, y - 10); ctx.lineTo(x, y - 21); ctx.lineTo(x - 0.5, y - 10); ctx.closePath(); ctx.fill();
         }
     }
+    /// Broad, round-crowned jungle trees.
+    static void jungle(Canvas2D ctx, int i, double px, double py)
+    {
+        var list = new List<(double x, double y)>();
+        for (int k = 0; k < 6; k++) list.Add((px + 12 + jit(i, k) * 40, py + 22 + jit(i, k + 9) * 34));
+        list.Sort((a, b) => a.y.CompareTo(b.y));
+        foreach (var (x, y) in list)
+        {
+            ctx.fillStyle = "rgba(10,25,15,0.3)";
+            ctx.beginPath(); ctx.ellipse(x + 3, y + 1, 8, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#4a3720"; ctx.fillRect(x - 1, y - 8, 2.4, 9);
+            ctx.fillStyle = "#17502a";
+            ctx.beginPath(); ctx.ellipse(x, y - 11, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#2b7a3a";
+            ctx.beginPath(); ctx.ellipse(x - 2, y - 13, 5, 4, 0, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    /// A palm by the water.
+    static void palm(Canvas2D ctx, double x, double y)
+    {
+        ctx.strokeStyle = "#6b4e2a"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 2, y - 7, x + 1, y - 13); ctx.stroke();
+        ctx.strokeStyle = "#2f7d3a"; ctx.lineWidth = 2.2;
+        foreach (var (dx, dy) in new[] { (-7.0, -1.0), (7.0, -1.0), (-5.0, 4.0), (5.0, 4.0) }) { ctx.beginPath(); ctx.moveTo(x + 1, y - 13); ctx.quadraticCurveTo(x + 1 + dx / 2, y - 16, x + 1 + dx, y - 13 + dy); ctx.stroke(); }
+        ctx.lineWidth = 1.2;
+    }
     /// Paints a tile's ground, or with `tall` only what stands up from it (peaks and trees).
     static void drawTerrain(Canvas2D ctx, Tile t, int i, double ox, double oy, bool tall = false)
     {
@@ -201,12 +236,47 @@ public static class MapRender
                 ctx.fillStyle = "#f6f4ee";
                 ctx.beginPath(); ctx.moveTo(x + w / 2, y - hgt); ctx.lineTo(x + w / 2 - 5, y - hgt + 11); ctx.lineTo(x + w / 2 - 1, y - hgt + 8); ctx.lineTo(x + w / 2 + 2, y - hgt + 12); ctx.lineTo(x + w / 2 + 5.5, y - hgt + 10); ctx.closePath(); ctx.fill();
                 ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w / 2, y - hgt); ctx.lineTo(x + w, y); ctx.stroke(); ctx.globalAlpha = 1;
+                if (t.volcano)
+                {
+                    ctx.fillStyle = "#e0542a";
+                    ctx.beginPath(); ctx.ellipse(x + w / 2, y - hgt + 2, 4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = "rgba(70,60,60,0.45)";
+                    ctx.beginPath(); ctx.ellipse(x + w / 2 + 4, y - hgt - 8, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.beginPath(); ctx.ellipse(x + w / 2 + 9, y - hgt - 15, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+                }
             }
+            if (!tall && t.volcano) { ctx.fillStyle = "rgba(60,30,25,0.35)"; hexagon(ctx, px, py, 4); ctx.fill(); }
+            return;
+        }
+        if (t.terrain == "packice")
+        {
+            if (tall) return;
+            ctx.fillStyle = "#eef6f9"; ctx.globalAlpha = 0.8;
+            for (int k = 0; k < 4; k++) { double x = px + 12 + jit(i, k) * 34, y = py + 16 + jit(i, k + 6) * 36; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 9, y - 3); ctx.lineTo(x + 14, y + 3); ctx.lineTo(x + 4, y + 6); ctx.closePath(); ctx.fill(); }
+            ctx.globalAlpha = 1;
+            return;
+        }
+        if (t.terrain == "glacier")
+        {
+            if (tall) return;
+            ctx.strokeStyle = "#8fb3c4"; ctx.globalAlpha = 0.7;
+            for (int k = 0; k < 3; k++) { double x = px + 12 + jit(i, k) * 30, y = py + 18 + k * 12 + jit(i, k + 5) * 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 6, y + 3); ctx.lineTo(x + 12, y - 1); ctx.lineTo(x + 18, y + 2); ctx.stroke(); }
+            ctx.globalAlpha = 1;
             return;
         }
         if (t.terrain == "coast" || t.terrain == "ocean")
         {
             if (tall) return;
+            if (t.feature == "reef")
+            {
+                for (int k = 0; k < 7; k++)
+                {
+                    double x = px + 12 + jit(i, k + 40) * 38, y = py + 16 + jit(i, k + 50) * 34;
+                    ctx.fillStyle = k % 3 == 0 ? "#e8826e" : k % 3 == 1 ? "#f0c08a" : "#d9667f";
+                    ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            }
             ctx.strokeStyle = "#ffffff";
             ctx.globalAlpha = t.terrain == "ocean" ? 0.16 : 0.3;
             for (int k = 0; k < 2; k++)
@@ -220,6 +290,8 @@ public static class MapRender
         if (tall)
         {
             if (t.feature == "forest") trees(ctx, i, px, py);
+            if (t.feature == "jungle") jungle(ctx, i, px, py);
+            if (t.feature == "oasis") { palm(ctx, px + 18 + jit(i, 1) * 6, py + 30); palm(ctx, px + 40 + jit(i, 2) * 6, py + 26); }
             return;
         }
         if (t.terrain == "desert")
@@ -256,6 +328,35 @@ public static class MapRender
         if (t.feature == "forest")
         {
             ctx.fillStyle = "rgba(20,60,30,0.28)"; hexagon(ctx, px, py, 5); ctx.fill();
+        }
+        else if (t.feature == "jungle")
+        {
+            ctx.fillStyle = "rgba(10,70,30,0.38)"; hexagon(ctx, px, py, 5); ctx.fill();
+        }
+        else if (t.feature == "oasis")
+        {
+            ctx.fillStyle = "#3f9fb5";
+            ctx.beginPath(); ctx.ellipse(px + 32, py + 36, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(80,150,60,0.5)";
+            ctx.beginPath(); ctx.ellipse(px + 32, py + 36, 17, 10, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        else if (t.feature == "ashfield")
+        {
+            ctx.fillStyle = "rgba(45,40,42,0.5)"; hexagon(ctx, px, py, 4); ctx.fill();
+            ctx.fillStyle = "#c4532b"; ctx.globalAlpha = 0.7;
+            for (int k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(px + 14 + jit(i, k + 60) * 34, py + 18 + jit(i, k + 70) * 32, 1.4, 0, Math.PI * 2); ctx.fill(); }
+            ctx.globalAlpha = 1;
+        }
+        else if (t.feature == "blightmoor")
+        {
+            ctx.fillStyle = "rgba(70,55,85,0.55)"; hexagon(ctx, px, py, 4); ctx.fill();
+            ctx.strokeStyle = "#2a2230"; ctx.globalAlpha = 0.8;
+            for (int k = 0; k < 4; k++)
+            {
+                double x = px + 15 + jit(i, k + 80) * 34, y = py + 24 + jit(i, k + 90) * 26;
+                ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 1, y - 9); ctx.moveTo(x + 1, y - 5); ctx.lineTo(x + 5, y - 8); ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
         }
         else if (t.feature == "marsh")
         {
@@ -586,7 +687,7 @@ public static class MapRender
         }
         bool detail = v.cam.zoom >= 0.45;
 
-        bool isWet(Tile t) => t.terrain == "coast" || t.terrain == "ocean";
+        bool isWet(Tile t) => t.terrain == "coast" || t.terrain == "ocean" || t.terrain == "packice";
         each((tx, ty, i, px, py) =>
         {
             if (!known(i))
@@ -598,7 +699,7 @@ public static class MapRender
             }
             var t = s.tiles[i];
             if (detail) drawTerrain(ctx, t, i, px, py);
-            else { ctx.fillStyle = t.feature == "forest" ? "#4a8a45" : TERRAIN[t.terrain]; hexagon(ctx, px, py, -0.4); ctx.fill(); }
+            else { ctx.fillStyle = t.feature != null && FEATURE_FILL.TryGetValue(t.feature, out var ff) ? ff : t.volcano ? "#6e5048" : TERRAIN[t.terrain]; hexagon(ctx, px, py, -0.4); ctx.fill(); }
             bool wet = isWet(t);
             // each side takes a little of the ground beyond it, so terrains meet softly (land with land, water with water)
             if (detail) for (int e = 0; e < 6; e++)
@@ -651,6 +752,7 @@ public static class MapRender
                 double cx = px + TILE / 2, cy = py + TILE / 2;
                 bool linked = false, mouth = false; int ends = 0;
                 for (int e = 0; e < 6; e++) { var (nx, ny) = hexNeighbor(tx, ty, e); if (flag(s.tiles[idx(s, nx, ny)])) ends++; }
+                var crossings = new List<(double x, double y, double mx, double my)>();
                 // each tile lays the half that lies on it: from its centre to the middle of the side facing the neighbour
                 for (int e = 0; e < 6; e++)
                 {
@@ -663,7 +765,23 @@ public static class MapRender
                     else if (river) mouth = true;
                     linked = true;
                     var a = HEX[EDGE[e][0]]; var b = HEX[EDGE[e][1]];
-                    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (a[0] + b[0]) / 2, cy + (a[1] + b[1]) / 2); ctx.stroke();
+                    double mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+                    if (!river) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + mx, cy + my); ctx.stroke(); continue; }
+                    // a river winds: it crosses the side off its middle, square to it, and bends toward a point off the tile's centre
+                    double sh = riverShift(i, n);
+                    crossings.Add((cx + mx + (b[0] - a[0]) * sh, cy + my + (b[1] - a[1]) * sh, mx, my));
+                }
+                if (crossings.Count == 2)
+                {
+                    // in one side and out another: an S through the tile, square to both sides
+                    var (ax, ay, amx, amy) = crossings[0]; var (bx, by, bmx, bmy) = crossings[1];
+                    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.bezierCurveTo(ax - amx * 0.55, ay - amy * 0.55, bx - bmx * 0.55, by - bmy * 0.55, bx, by); ctx.stroke();
+                }
+                else
+                {
+                    // a spring, a fork or a meeting: each arm bends in toward a point off the centre
+                    var (hx, hy) = riverHub(i);
+                    foreach (var (ex, ey, mx, my) in crossings) { ctx.beginPath(); ctx.moveTo(ex, ey); ctx.quadraticCurveTo(ex - mx * 0.55, ey - my * 0.55, cx + hx * TILE / 2, cy + hy * TILE / 2); ctx.stroke(); }
                 }
                 if (!linked) { ctx.beginPath(); ctx.moveTo(cx - 12, cy + 4); ctx.lineTo(cx + 12, cy - 4); ctx.stroke(); }
             });
@@ -705,13 +823,27 @@ public static class MapRender
             ctx.lineWidth = 3.5; ctx.lineCap = "round";
             // the sides that face a tile of another owner, or of none
             double cx = px + TILE / 2, cy = py + TILE / 2, k = 1 - 2 / (TILE / 2.0);
+            bool mine(int e) { var (nx, ny) = hexNeighbor(tx, ty, e); return ownerAt(nx, ny) == o; }
+            // the side of this tile between corner c and the next one clockwise
+            int sideAfter(int c) { for (int e = 0; e < 6; e++) if (EDGE[e][0] == c) return e; return -1; }
+            // where the border turns off onto the next tile of the realm: on to the middle of the line's step across the side the
+            // two tiles share (the tile beyond draws the other half), so the line runs on without a notch
+            void joint(int c, int toward)
+            {
+                var v = HEX[c]; var w = HEX[toward];
+                ctx.moveTo(cx + v[0] * k, cy + v[1] * k);
+                ctx.lineTo(cx + v[0] + (w[0] - v[0]) * 0.5 * (1 - k), cy + v[1] + (w[1] - v[1]) * 0.5 * (1 - k));
+            }
             ctx.beginPath();
             for (int e = 0; e < 6; e++)
             {
-                var (nx, ny) = hexNeighbor(tx, ty, e);
-                if (ownerAt(nx, ny) == o) continue;
-                var a = HEX[EDGE[e][0]]; var b = HEX[EDGE[e][1]];
+                if (mine(e)) continue;
+                int ca = EDGE[e][0], cb = EDGE[e][1];
+                var a = HEX[ca]; var b = HEX[cb];
                 ctx.moveTo(cx + a[0] * k, cy + a[1] * k); ctx.lineTo(cx + b[0] * k, cy + b[1] * k);
+                int before = (ca + 5) % 6, after = (cb + 1) % 6;
+                if (mine(sideAfter(before))) joint(ca, before);
+                if (mine(sideAfter(cb))) joint(cb, after);
             }
             ctx.stroke();
         });

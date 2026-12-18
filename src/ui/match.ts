@@ -650,9 +650,11 @@ export function mountMatch(root: HTMLElement, s: State, host: MatchHost): () => 
         const concealed = !!(hidden && hidden[i]);
         const y = concealed ? tileYield(s, ME, { ...t, improvement: undefined, quarter: undefined }) : tileYieldAt(s, ME, i);
         const res = t.resource && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
-        const name = [T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature ? T.match.feature[t.feature] : null, res].filter(Boolean).join(' · ');
+        const name = [t.volcano ? T.match.volcano : T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature ? T.match.feature[t.feature] : null, res].filter(Boolean).join(' · ');
         kids.push(h('div.head', null, h('h3', null, name)));
         if (res && t.resource) kids.push(h('p.note', null, T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name)));
+        const biome = t.volcano ? 'volcano' : t.feature && T.match.biomeNote[t.feature] ? t.feature : T.match.biomeNote[t.terrain] ? t.terrain : null;
+        if (biome) kids.push(h('p.note', null, T.match.biomeNote[biome]));
         if (t.ruin) kids.push(h('p.note', null, T.match.ruinNote));
         if (t.lair) kids.push(h('p.note', null, T.match.lairNote));
         const o = concealed ? undefined : tileOwner(s, t);

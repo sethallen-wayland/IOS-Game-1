@@ -88,8 +88,10 @@ const PAPER = '#10191b';
 const FOG = '#0e1719';
 export const NEUTRAL_COLOR = '#8a8170';
 export const TERRAIN: Record<Tile['terrain'], string> = {
-  grassland: '#7faf52', plains: '#b7b262', desert: '#dfc47c', tundra: '#b4c2bb', mountain: '#8f8778', coast: '#4ea6b6', ocean: '#2b6d92',
+  grassland: '#7faf52', plains: '#b7b262', desert: '#dfc47c', tundra: '#b4c2bb', mountain: '#8f8778', coast: '#4ea6b6', ocean: '#2b6d92', glacier: '#e3edf1', packice: '#dbe9ef',
 };
+/** The flat colour of a featured tile when the map is zoomed far out. */
+const FEATURE_FILL: Record<string, string> = { forest: '#4a8a45', jungle: '#2f6d3a', oasis: '#5aa58a', ashfield: '#5c5552', blightmoor: '#5d4f68' };
 export const RGB: Record<string, [number, number, number]> = {};
 for (const k in TERRAIN) { const h = TERRAIN[k as Tile['terrain']]; RGB[k] = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
 
@@ -141,6 +143,29 @@ function trees(ctx: CanvasRenderingContext2D, i: number, px: number, py: number)
     ctx.beginPath(); ctx.moveTo(x - 5.5, y - 10); ctx.lineTo(x, y - 21); ctx.lineTo(x - 0.5, y - 10); ctx.closePath(); ctx.fill();
   }
 }
+/** Broad, round-crowned jungle trees. */
+function jungle(ctx: CanvasRenderingContext2D, i: number, px: number, py: number) {
+  const list: [number, number][] = [];
+  for (let k = 0; k < 6; k++) list.push([px + 12 + jit(i, k) * 40, py + 22 + jit(i, k + 9) * 34]);
+  list.sort((a, b) => a[1] - b[1]);
+  for (const [x, y] of list) {
+    ctx.fillStyle = 'rgba(10,25,15,0.3)';
+    ctx.beginPath(); ctx.ellipse(x + 3, y + 1, 8, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4a3720'; ctx.fillRect(x - 1, y - 8, 2.4, 9);
+    ctx.fillStyle = '#17502a';
+    ctx.beginPath(); ctx.ellipse(x, y - 11, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2b7a3a';
+    ctx.beginPath(); ctx.ellipse(x - 2, y - 13, 5, 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+}
+/** A palm by the water. */
+function palm(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.strokeStyle = '#6b4e2a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 2, y - 7, x + 1, y - 13); ctx.stroke();
+  ctx.strokeStyle = '#2f7d3a'; ctx.lineWidth = 2.2;
+  for (const [dx, dy] of [[-7, -1], [7, -1], [-5, 4], [5, 4]]) { ctx.beginPath(); ctx.moveTo(x + 1, y - 13); ctx.quadraticCurveTo(x + 1 + dx / 2, y - 16, x + 1 + dx, y - 13 + dy); ctx.stroke(); }
+  ctx.lineWidth = 1.2;
+}
 function drawTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, ox: number, oy: number, tall = false) {
   ctx.translate(ox, oy);
   paintTerrain(ctx, t, i, 0, 0, tall);
@@ -168,11 +193,41 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
       ctx.fillStyle = '#f6f4ee';
       ctx.beginPath(); ctx.moveTo(x + w / 2, y - hgt); ctx.lineTo(x + w / 2 - 5, y - hgt + 11); ctx.lineTo(x + w / 2 - 1, y - hgt + 8); ctx.lineTo(x + w / 2 + 2, y - hgt + 12); ctx.lineTo(x + w / 2 + 5.5, y - hgt + 10); ctx.closePath(); ctx.fill();
       ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w / 2, y - hgt); ctx.lineTo(x + w, y); ctx.stroke(); ctx.globalAlpha = 1;
+      if (t.volcano) {
+        ctx.fillStyle = '#e0542a';
+        ctx.beginPath(); ctx.ellipse(x + w / 2, y - hgt + 2, 4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(70,60,60,0.45)';
+        ctx.beginPath(); ctx.ellipse(x + w / 2 + 4, y - hgt - 8, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x + w / 2 + 9, y - hgt - 15, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      }
     }
+    if (!tall && t.volcano) { ctx.fillStyle = 'rgba(60,30,25,0.35)'; hexagon(ctx, px, py, 4); ctx.fill(); }
+    return;
+  }
+  if (t.terrain === 'packice') {
+    if (tall) return;
+    ctx.fillStyle = '#eef6f9'; ctx.globalAlpha = 0.8;
+    for (let k = 0; k < 4; k++) { const x = px + 12 + jit(i, k) * 34, y = py + 16 + jit(i, k + 6) * 36; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 9, y - 3); ctx.lineTo(x + 14, y + 3); ctx.lineTo(x + 4, y + 6); ctx.closePath(); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  if (t.terrain === 'glacier') {
+    if (tall) return;
+    ctx.strokeStyle = '#8fb3c4'; ctx.globalAlpha = 0.7;
+    for (let k = 0; k < 3; k++) { const x = px + 12 + jit(i, k) * 30, y = py + 18 + k * 12 + jit(i, k + 5) * 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 6, y + 3); ctx.lineTo(x + 12, y - 1); ctx.lineTo(x + 18, y + 2); ctx.stroke(); }
+    ctx.globalAlpha = 1;
     return;
   }
   if (t.terrain === 'coast' || t.terrain === 'ocean') {
     if (tall) return;
+    if (t.feature === 'reef') {
+      for (let k = 0; k < 7; k++) {
+        const x = px + 12 + jit(i, k + 40) * 38, y = py + 16 + jit(i, k + 50) * 34;
+        ctx.fillStyle = k % 3 === 0 ? '#e8826e' : k % 3 === 1 ? '#f0c08a' : '#d9667f';
+        ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.strokeStyle = '#ffffff';
     ctx.globalAlpha = t.terrain === 'ocean' ? 0.16 : 0.3;
     for (let k = 0; k < 2; k++) {
@@ -184,6 +239,8 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
   }
   if (tall) {
     if (t.feature === 'forest') trees(ctx, i, px, py);
+    if (t.feature === 'jungle') jungle(ctx, i, px, py);
+    if (t.feature === 'oasis') { palm(ctx, px + 18 + jit(i, 1) * 6, py + 30); palm(ctx, px + 40 + jit(i, 2) * 6, py + 26); }
     return;
   }
   if (t.terrain === 'desert') {
@@ -214,6 +271,26 @@ function paintTerrain(ctx: CanvasRenderingContext2D, t: Tile, i: number, px: num
   }
   if (t.feature === 'forest') {
     ctx.fillStyle = 'rgba(20,60,30,0.28)'; hexagon(ctx, px, py, 5); ctx.fill();
+  } else if (t.feature === 'jungle') {
+    ctx.fillStyle = 'rgba(10,70,30,0.38)'; hexagon(ctx, px, py, 5); ctx.fill();
+  } else if (t.feature === 'oasis') {
+    ctx.fillStyle = '#3f9fb5';
+    ctx.beginPath(); ctx.ellipse(px + 32, py + 36, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(80,150,60,0.5)';
+    ctx.beginPath(); ctx.ellipse(px + 32, py + 36, 17, 10, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (t.feature === 'ashfield') {
+    ctx.fillStyle = 'rgba(45,40,42,0.5)'; hexagon(ctx, px, py, 4); ctx.fill();
+    ctx.fillStyle = '#c4532b'; ctx.globalAlpha = 0.7;
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(px + 14 + jit(i, k + 60) * 34, py + 18 + jit(i, k + 70) * 32, 1.4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  } else if (t.feature === 'blightmoor') {
+    ctx.fillStyle = 'rgba(70,55,85,0.55)'; hexagon(ctx, px, py, 4); ctx.fill();
+    ctx.strokeStyle = '#2a2230'; ctx.globalAlpha = 0.8;
+    for (let k = 0; k < 4; k++) {
+      const x = px + 15 + jit(i, k + 80) * 34, y = py + 24 + jit(i, k + 90) * 26;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 1, y - 9); ctx.moveTo(x + 1, y - 5); ctx.lineTo(x + 5, y - 8); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   } else if (t.feature === 'marsh') {
     ctx.fillStyle = 'rgba(40,110,120,0.4)';
     hexagon(ctx, px, py, 6); ctx.fill();
@@ -482,7 +559,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
   const each = (f: (tx: number, ty: number, i: number, px: number, py: number) => void) => {
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty), tx * TILE + (ty & 1 ? TILE / 2 : 0), ty * ROW + (HEX_H - TILE) / 2);
   };
-  const isWet = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean';
+  const isWet = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean' || t.terrain === 'packice';
   const detail = v.cam.zoom >= 0.45;
 
   each((tx, ty, i, px, py) => {
@@ -494,7 +571,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, v: View): void {
     }
     const t = s.tiles[i];
     if (detail) drawTerrain(ctx, t, i, px, py);
-    else { ctx.fillStyle = t.feature === 'forest' ? '#4a8a45' : TERRAIN[t.terrain]; hexagon(ctx, px, py, -0.4); ctx.fill(); }
+    else { ctx.fillStyle = FEATURE_FILL[t.feature ?? ''] ?? (t.volcano ? '#6e5048' : TERRAIN[t.terrain]); hexagon(ctx, px, py, -0.4); ctx.fill(); }
     const wet = isWet(t);
     // each side takes a little of the ground beyond it, so terrains meet softly (land with land, water with water)
     if (detail) for (let e = 0; e < 6; e++) {

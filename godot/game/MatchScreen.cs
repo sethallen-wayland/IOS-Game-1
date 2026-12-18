@@ -1206,12 +1206,14 @@ public partial class MatchScreen : Control
         var seenTile = concealed ? new Tile { terrain = t.terrain, hills = t.hills, feature = t.feature, river = t.river, resource = t.resource, road = t.road, pillaged = t.pillaged, city = t.city, ruin = t.ruin, lair = t.lair } : t;
         var y = concealed ? tileYield(s, ME, seenTile) : tileYieldAt(s, ME, i);
         string? res = t.resource != null && resourceVisible(s, ME, t) ? RESOURCE_NAME[t.resource] : null;
-        string name = string.Join(" · ", new[] { T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature != null ? T.match.feature[t.feature] : null, res }.Where((x) => Y(x)));
+        string name = string.Join(" · ", new[] { t.volcano ? T.match.volcano : T.match.terrain[t.terrain], t.hills ? T.match.hills : null, t.feature != null ? T.match.feature[t.feature] : null, res }.Where((x) => Y(x)));
         var yrow = Figures(); yrow.Name = "tile-yields";
         foreach (string k in YIELDS.Where((q) => y.Get(q, 0) != 0)) yrow.AddChild(Fig(k, N(y[k]), T.match.yieldName[k]));
         if (yrow.GetChildCount() == 0) yrow.AddChild(Ui.Text(T.match.tileYield(Array.Empty<string>()), 13, Ui.Ink2, 400, false, false));
         kids.Add(Head(name, null, null, yrow));
         if (res != null && t.resource != null) kids.Add(Ui.Row(8, new BadgeView(t.resource, MapRender.RES_COLOR[RESOURCE_KIND[t.resource]]), Ui.Note(T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name))));
+        string? biome = t.volcano ? "volcano" : t.feature != null && T.match.biomeNote.ContainsKey(t.feature) ? t.feature : T.match.biomeNote.ContainsKey(t.terrain) ? t.terrain : null;
+        if (biome != null) kids.Add(Ui.Note(T.match.biomeNote[biome]));
         if (t.ruin) kids.Add(Ui.Note(T.match.ruinNote));
         if (t.lair) kids.Add(Ui.Note(T.match.lairNote));
         int? o = concealed ? null : tileOwner(s, t);

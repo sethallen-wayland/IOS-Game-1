@@ -23,8 +23,8 @@ const reach = (dz: number, m = 0) => Math.max(0, Math.min(0.5, (HZ / 2 - Math.ab
 /** Keeps an offset from a tile's centre inside its hex. */
 const inside = (dx: number, dz: number, m = 0.04) => Math.max(-reach(dz, m), Math.min(reach(dz, m), dx));
 const BG = 0x0e1719;
-const height = (t: Tile) => (t.terrain === 'ocean' ? -0.17 : t.terrain === 'coast' ? -0.1 : t.terrain === 'mountain' ? 0.12 : t.hills ? 0.13 : 0);
-const isWet = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean';
+const height = (t: Tile) => (t.terrain === 'ocean' ? -0.17 : t.terrain === 'coast' ? -0.1 : t.terrain === 'packice' ? -0.08 : t.terrain === 'mountain' ? 0.12 : t.terrain === 'glacier' ? 0.06 : t.hills ? 0.13 : 0);
+const isWet = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean' || t.terrain === 'packice';
 
 /** Many copies of one shape, placed afresh each frame. */
 class Batch {
@@ -130,6 +130,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
   const DARKTILE = new THREE.Color(0x15262a), CREAM = new THREE.Color(0xf1e6cc), STONE = new THREE.Color(0xa9a394), SNOW = new THREE.Color(0xf7f7f2);
   const ROCK = new THREE.Color(0x8b8272), RIVER = new THREE.Color(0x3f9fc0), ROAD = new THREE.Color(0xcdb07a), TREE = new THREE.Color(0x2c6e3c), TREE2 = new THREE.Color(0x4a9450);
   const MARSH = new THREE.Color(0x2f7a78), RUINED = new THREE.Color(0x8f8674);
+  const JUNGLE = new THREE.Color(0x1d5a2c), JUNGLE2 = new THREE.Color(0x2f7f3a), OASIS = new THREE.Color(0x3f9fb5), ASH = new THREE.Color(0x4e4748);
+  const REEF = new THREE.Color(0xe8806a), REEF2 = new THREE.Color(0xf2c27e), BLIGHT = new THREE.Color(0x5a4a66), LAVA = new THREE.Color(0xff5a1f), BASALT = new THREE.Color(0x4a3c38);
+  const BARK = new THREE.Color(0x5a4126), DEADWOOD = new THREE.Color(0x2e2633);
   let W = 1, Hh = 1;
 
   function draw(s: State, v: View, ctx: CanvasRenderingContext2D): void {
@@ -164,6 +167,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       col.copy(terrainColor[t.terrain]);
       if (t.feature === 'forest') col.lerp(TREE, 0.25);
       if (t.feature === 'marsh') col.lerp(MARSH, 0.5);
+      if (t.feature === 'jungle') col.lerp(JUNGLE, 0.35);
+      if (t.feature === 'oasis') col.lerp(JUNGLE2, 0.25);
+      if (t.feature === 'ashfield') col.lerp(ASH, 0.55);
+      if (t.feature === 'blightmoor') col.lerp(BLIGHT, 0.6);
       const o = ownerAt(tx, ty);
       if (o !== undefined && v.lens.borders) col.lerp(col2.set(colorOf(o)), isWet(t) ? 0.08 : 0.16);
       col.multiplyScalar(k);
@@ -173,14 +180,44 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       if (t.terrain === 'mountain') {
         const pk: [number, number, number, number][] = [[0.36 + jit(i, 1) * 0.08, 0.42, 0.33, 0.7], [0.68, 0.62 + jit(i, 2) * 0.08, 0.26, 0.52]];
         for (const [px, pz, rad, hi] of pk) {
-          peaks.add(cx - 0.5 + px, h, cz - 0.5 + pz, rad, hi, rad, jit(i, 3) * 3, col.copy(ROCK).multiplyScalar(k));
-          peaks.add(cx - 0.5 + px, h + hi * 0.6, cz - 0.5 + pz, rad * 0.42, hi * 0.41, rad * 0.42, jit(i, 3) * 3, col.copy(SNOW).multiplyScalar(k));
+          peaks.add(cx - 0.5 + px, h, cz - 0.5 + pz, rad, hi, rad, jit(i, 3) * 3, col.copy(t.volcano ? BASALT : ROCK).multiplyScalar(k));
+          peaks.add(cx - 0.5 + px, h + hi * 0.6, cz - 0.5 + pz, rad * 0.42, hi * 0.41, rad * 0.42, jit(i, 3) * 3, col.copy(t.volcano ? LAVA : SNOW).multiplyScalar(k));
         }
       } else if (t.hills && !cty && !t.quarter) {
         for (let n = 0; n < 3; n++) {
           col.copy(terrainColor[t.terrain]).multiplyScalar(k * (0.92 + jit(i, n + 40) * 0.14));
           const dz = (jit(i, n + 7) - 0.5) * 0.56;
           bumps.add(cx + inside((jit(i, n) - 0.5) * 0.5, dz, 0.22), h - 0.01, cz + dz, 0.2 + jit(i, n + 2) * 0.08, 0.09 + jit(i, n + 5) * 0.05, 0.17, 0, col);
+        }
+      }
+      if (t.feature === 'jungle' && !cty && !t.quarter) {
+        // broad round crowns on tall trunks
+        for (let n = 0; n < 7; n++) {
+          const dz = (jit(i, n + 9) - 0.5) * 0.86, sz = 0.9 + jit(i, n + 20) * 0.5;
+          const px = cx + inside((jit(i, n) - 0.5) * 0.8, dz, 0.12), pz = cz + dz;
+          trees.add(px, h, pz, 0.03 * sz, 0.2 * sz, 0.03 * sz, 0, col.copy(BARK).multiplyScalar(k));
+          col.copy(JUNGLE).lerp(JUNGLE2, jit(i, n + 30)).multiplyScalar(k);
+          bumps.add(px, h + 0.16 * sz, pz, 0.13 * sz, 0.1 * sz, 0.13 * sz, 0, col);
+        }
+      }
+      if (t.feature === 'oasis' && !cty && !t.quarter) {
+        water.add(cx, h + 0.012, cz, 0.42, 0.6, 0.32, 0.4, col.copy(OASIS).multiplyScalar(k));
+        for (const [ox, oz] of [[-0.24, -0.12], [0.22, 0.16], [0.18, -0.2]]) {
+          trees.add(cx + ox, h, cz + oz, 0.025, 0.28, 0.025, 0, col.copy(BARK).multiplyScalar(k));
+          bumps.add(cx + ox, h + 0.27, cz + oz, 0.12, 0.05, 0.12, 0, col.copy(JUNGLE2).multiplyScalar(k));
+        }
+      }
+      if (t.feature === 'reef') {
+        for (let n = 0; n < 6; n++) {
+          const dz = (jit(i, n + 50) - 0.5) * 0.7;
+          col.copy(REEF).lerp(REEF2, jit(i, n + 60)).multiplyScalar(k);
+          bumps.add(cx + inside((jit(i, n + 40) - 0.5) * 0.7, dz, 0.12), h + 0.005, cz + dz, 0.07 + jit(i, n) * 0.04, 0.04, 0.06, 0, col);
+        }
+      }
+      if (t.feature === 'blightmoor' && !cty && !t.quarter) {
+        for (let n = 0; n < 5; n++) {
+          const dz = (jit(i, n + 70) - 0.5) * 0.7;
+          trees.add(cx + inside((jit(i, n + 80) - 0.5) * 0.7, dz, 0.12), h, cz + dz, 0.02, 0.18 + jit(i, n) * 0.1, 0.02, 0, col.copy(DEADWOOD).multiplyScalar(k));
         }
       }
       if (t.feature === 'forest' && !cty && !t.quarter) {

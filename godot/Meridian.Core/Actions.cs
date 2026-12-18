@@ -22,23 +22,28 @@ public static partial class Engine
         if (job == "clear")
         {
             if (string.IsNullOrEmpty(t.feature)) return "Nothing to clear";
+            if (t.feature == "blightmoor") return "Only Regrowth heals blightmoor";
+            if (t.feature != "forest" && t.feature != "jungle" && t.feature != "marsh") return $"{(t.feature == "oasis" ? "An oasis" : t.feature == "reef" ? "A reef" : "Ash")} cannot be cleared";
             if (!hasTech(s, pid, "woodcraft")) return "Needs Woodcraft";
             if (t.feature == "forest" && elf) return "Wood Elves never clear forest";
             return null;
         }
         // IMPROVEMENTS[job]: a missing (or absent) job finds nothing
         if (job == null || !IMPROVEMENTS.TryGetValue(job, out var d) || d == null) return "Unknown improvement";
+        if (t.feature == "blightmoor") return "Blightmoor smothers anything built here";
+        if (t.feature == "oasis") return "An oasis cannot be built on";
         if (!hasTech(s, pid, d.tech)) return $"Needs {TECHS[d.tech].name}";
         string? res = !string.IsNullOrEmpty(t.resource) && resourceVisible(s, pid, t) ? t.resource : null;
         // RESOURCE_IMPROVEMENT[res], or null where the TypeScript has undefined
         string? resImp = null;
         if (res != null) RESOURCE_IMPROVEMENT.TryGetValue(res, out resImp);
         if (!string.IsNullOrEmpty(t.improvement) && !(res != null && resImp == job && t.improvement != job)) return t.improvement == job ? "Already built" : "Already improved";
-        bool clearGround = string.IsNullOrEmpty(t.feature) || (elf && t.feature == "forest");
+        // ash is ground to build on, not a thing to clear
+        bool clearGround = string.IsNullOrEmpty(t.feature) || t.feature == "ashfield" || (elf && t.feature == "forest");
         if (res != null)
         {
             if (resImp == job) return job == "camp" || clearGround || isWater(t) ? null : "Clear the ground first";
-            if (!(job == "lumbercamp" && t.feature == "forest")) return $"This tile needs a {IMPROVEMENTS[resImp!].name.ToLowerInvariant()}";
+            if (!(job == "lumbercamp" && isWoods(t))) return $"This tile needs a {IMPROVEMENTS[resImp!].name.ToLowerInvariant()}";
         }
         switch (job)
         {
@@ -50,7 +55,7 @@ public static partial class Engine
                 if (t.terrain == "mountain") return ruleOf(s, pid) == "mountains" ? null : "Only Dwarves mine mountains";
                 if (!t.hills) return "Mines need hills";
                 return clearGround ? null : "Clear the ground first";
-            case "lumbercamp": return t.feature == "forest" ? null : "Needs forest";
+            case "lumbercamp": return isWoods(t) ? null : "Needs forest or jungle";
             default: return $"Needs {string.Join(" or ", RESOURCE_IMPROVEMENT.Where((kv) => kv.Value == job).Select((kv) => kv.Key))}";
         }
     }
@@ -358,7 +363,7 @@ public static partial class Engine
                 if (a.job == "road") t.road = true;
                 else if (a.job == "clear")
                 {
-                    if (t.feature == "forest")
+                    if (isWoods(t))
                     {
                         var sorted = Js.Sorted(s.cities.Where((c) => c.owner == u.owner), (x, y) =>
                         {
@@ -369,7 +374,7 @@ public static partial class Engine
                         if (near != null && near.queue.Count > 0)
                         {
                             var key = itemKey(near.queue[0]);
-                            near.progress[key] = Math.Min(itemCost(s, near, near.queue[0]), near.progress.Get(key, 0) + 20);
+                            near.progress[key] = Math.Min(itemCost(s, near, near.queue[0]), near.progress.Get(key, 0) + (t.feature == "jungle" ? 30 : 20));
                         }
                     }
                     t.feature = null;

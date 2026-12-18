@@ -71,7 +71,8 @@ public static partial class Engine
         {
             if (!isWater(t)) return null;
             if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return null;
-            return new StepCost(1, false);
+            if (t.terrain == "packice" && !hasTech(s, u.owner, "admiralty")) return null;
+            return new StepCost(1, reefStops(s, u, t));
         }
         var rule = ruleOf(s, u.owner);
         bool wasAfloat = embarksOn(s, u, d, f);
@@ -79,20 +80,25 @@ public static partial class Engine
         {
             if (!embarksOn(s, u, d, t)) return new StepCost(1, wasAfloat);
             // the ocean is crossed only aboard a ship
-            if (t.terrain == "ocean") return null;
+            if (t.terrain == "ocean" || t.terrain == "packice") return null;
             if (!hasTech(s, u.owner, "sailing")) return null;
-            return new StepCost(1, !wasAfloat);
+            return new StepCost(1, !wasAfloat || reefStops(s, u, t));
         }
         if (t.terrain == "mountain") return rule == "mountains" ? new StepCost(3, wasAfloat) : null;
+        if (t.terrain == "glacier") return null;
         double cost = 1;
         bool scout = d.cls == "scout";
-        if (t.feature == "forest" && !scout) cost = 2;
+        if (isWoods(t) && !scout) cost = 2;
         if (t.hills && !scout) cost = 2;
         if (t.feature == "marsh" && rule != "amphibious") cost = 2;
+        if (t.feature == "blightmoor") cost = 2;
         if (t.road && f.road) cost = 0.5;
         bool river = t.river && !f.river && !t.road;
         return new StepCost(cost, wasAfloat || river);
     }
+
+    /// A reef ends the move of a boat that enters it, until its owner knows Navigation.
+    static bool reefStops(State s, Unit u, Tile t) => t.feature == "reef" && !hasTech(s, u.owner, "navigation");
 
     /// Tiles a unit can end its move on this turn, with the move points it would have left.
     public static Dictionary<int, double> reachable(State s, Unit u, Occupancy? occ = null)
@@ -178,12 +184,15 @@ public static partial class Engine
         {
             if (!isWater(t) && !(cityAtI(s, i)?.owner == u.owner)) return "Ships keep to the water";
             if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return "Needs Cartography to sail the ocean";
+            if (t.terrain == "packice" && !hasTech(s, u.owner, "admiralty")) return "Needs Admiralty to break through pack ice";
         }
         else if (!d.flying && embarksOn(s, u, d, t))
         {
             if (t.terrain == "ocean") return "Only a ship can carry a unit across the ocean";
+            if (t.terrain == "packice") return "Pack ice: no boat can carry a unit there";
             if (!hasTech(s, u.owner, "sailing")) return "Needs Sailing to embark";
         }
+        if (t.terrain == "glacier" && !d.flying) return "No one can cross a glacier on foot";
         return "Cannot move there";
     }
 
@@ -222,7 +231,7 @@ public static partial class Engine
     {
         var v = new byte[s.w * s.h];
         foreach (var u in s.units) if (u.owner == pid) foreach (int i in within(s, u.x, u.y, unitSight(s, u))) v[i] = 1;
-        foreach (var c in s.cities) if (c.owner == pid) foreach (int i in within(s, c.x, c.y, 3)) v[i] = 1;
+        foreach (var c in s.cities) if (c.owner == pid) foreach (int i in within(s, c.x, c.y, citySight(c))) v[i] = 1;
         for (int i = 0; i < s.tiles.Count; i++)
         {
             var t = s.tiles[i];
@@ -235,9 +244,11 @@ public static partial class Engine
         if (tileOwner(s, s.tiles[i]) == pid) return true;
         int x = i % s.w, y = i / s.w;
         foreach (var u in s.units) if (u.owner == pid && dist(s, u.x, u.y, x, y) <= unitSight(s, u)) return true;
-        foreach (var c in s.cities) if (c.owner == pid && dist(s, c.x, c.y, x, y) <= 3) return true;
+        foreach (var c in s.cities) if (c.owner == pid && dist(s, c.x, c.y, x, y) <= citySight(c)) return true;
         return false;
     }
+    /// How far a city sees: 3 tiles, 5 with the Mirror of the Sands.
+    public static int citySight(City c) => c.wonders != null && c.wonders.Contains("mirror") ? 5 : 3;
     /// True if any of the player's units or cities is within r of the tile.
     public static bool presenceNear(State s, int pid, int i, int r)
     {
@@ -254,7 +265,7 @@ public static partial class Engine
         // Foresight sees through every veil and hiding place
         if (pid != NEUTRAL && (s.players[pid].foresightUntil ?? 0) >= s.turn) return true;
         var d = unitDef(s, u);
-        if ((u.veiled ?? 0) >= s.turn || d.hidden == "always" || (d.hidden == "forest" && s.tiles[i].feature == "forest")) return presenceNear(s, pid, i, 1);
+        if ((u.veiled ?? 0) >= s.turn || d.hidden == "always" || (d.hidden == "forest" && isWoods(s.tiles[i]))) return presenceNear(s, pid, i, 1);
         return true;
     }
     /// Halfling cities, quarters and improvements are seen only from within 2 tiles.
@@ -289,6 +300,7 @@ public static partial class Engine
         // dread: raiders under dark omens, thralls in fury; and a realm's Warcall
         if (u.roams == "raider" && omens(s)) push("Dark omens", OMEN_STRENGTH);
         if (u.roams == "thrall" && thrallFury(s)) push("Fury of dread", FURY_STRENGTH);
+        if (u.roams == "thrall" && s.tiles[idx(s, u.x, u.y)].feature == "blightmoor") push("On blightmoor", BLIGHT_THRALL_STRENGTH);
         if (u.owner != NEUTRAL && (s.players[u.owner].warcallUntil ?? 0) >= s.turn) push("Warcall", WARCALL_STRENGTH);
         if (d.hero) push("Hero level", HERO_LEVEL_STRENGTH * levelEarned(u));
         double aura = 0;
@@ -307,7 +319,7 @@ public static partial class Engine
         if (ruleOf(s, a.owner) == "hidden") push("Halfling", -3);
         push("Promotions", promoSum(a, "attack") + (targetCity != null ? promoSum(a, "vsCity") : promoSum(a, "vsUnits"))
             + (targetUnit != null && targetUnit.hp < 100 ? promoSum(a, "vsWounded") : 0));
-        if ((ad.forestBonus ?? 0) != 0 && s.tiles[idx(s, a.x, a.y)].feature == "forest") push("In forest", ad.forestBonus!.Value);
+        if ((ad.forestBonus ?? 0) != 0 && isWoods(s.tiles[idx(s, a.x, a.y)])) push("In forest", ad.forestBonus!.Value);
         if (targetDef != null && ad.cls == "anticav" && targetDef.cls == "cavalry") push("Against cavalry", 10);
         if (targetUnit != null && ad.cls == "siege") push("Siege engine against a unit", -17);
         if (targetCity != null && ad.ranged > 0 && ad.cls != "siege") push("Ranged against a city", -17);
@@ -330,13 +342,14 @@ public static partial class Engine
         heroLines(s, d, dd, push);
         if (hasPolicy(s, d.owner, "discipline") && tileOwner(s, t) == d.owner) push("Discipline", 3);
         if (ruleOf(s, d.owner) == "hidden") push("Halfling", -3);
-        if (aDef?.cls != "arcane" && (!string.IsNullOrEmpty(t.feature) || t.hills)) push("Rough ground", 3);
+        if (aDef?.cls != "arcane" && isRough(t)) push("Rough ground", 3);
         if (!aRanged && aFromI != null && t.river && !s.tiles[aFromI.Value].river) push("Behind a river", 5);
         push("Fortified", d.fortified * 3);
         if (d.owner != NEUTRAL && (s.players[d.owner].foresightUntil ?? 0) >= s.turn) push("Foresight", FORESIGHT_DEFENCE);
         push("Promotions", promoSum(d, "defend") + (aRanged ? promoSum(d, "vsRanged") : 0));
         if ((dd.defendBonus ?? 0) != 0) push(dd.name, dd.defendBonus!.Value);
-        if ((dd.forestBonus ?? 0) != 0 && t.feature == "forest") push("In forest", dd.forestBonus!.Value);
+        if ((dd.forestBonus ?? 0) != 0 && isWoods(t)) push("In forest", dd.forestBonus!.Value);
+        if (dd.cls == "naval" && t.feature == "reef") push("Behind the reef", REEF_DEFENCE);
         if (dd.cls == "anticav" && aDef?.cls == "cavalry") push("Against cavalry", 10);
         return l;
     }

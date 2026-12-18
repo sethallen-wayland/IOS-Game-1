@@ -1,6 +1,6 @@
 import { IMPROVEMENTS, RESOURCE_IMPROVEMENT, TECHS, unitDefFor, type UnitDef } from './data';
 import {
-  atWar, cityAtI, cityById, hasTech, hostile, isCivilian, isOpenLand, isWater, promoChoices, promoOwed, pushLog, raceOf, resourceVisible, ruleOf,
+  atWar, cityAtI, cityById, hasTech, hostile, isCivilian, isOpenLand, isWater, isWoods, promoChoices, promoOwed, pushLog, raceOf, resourceVisible, ruleOf,
   tileOwner, unitById, unitDef,
 } from './core';
 import {
@@ -39,19 +39,24 @@ export function jobBlock(s: State, pid: number, i: number, job: BuilderJob): str
   }
   if (job === 'clear') {
     if (!t.feature) return 'Nothing to clear';
+    if (t.feature === 'blightmoor') return 'Only Regrowth heals blightmoor';
+    if (t.feature !== 'forest' && t.feature !== 'jungle' && t.feature !== 'marsh') return `${t.feature === 'oasis' ? 'An oasis' : t.feature === 'reef' ? 'A reef' : 'Ash'} cannot be cleared`;
     if (!hasTech(s, pid, 'woodcraft')) return 'Needs Woodcraft';
     if (t.feature === 'forest' && elf) return 'Wood Elves never clear forest';
     return null;
   }
   const d = IMPROVEMENTS[job];
   if (!d) return 'Unknown improvement';
+  if (t.feature === 'blightmoor') return 'Blightmoor smothers anything built here';
+  if (t.feature === 'oasis') return 'An oasis cannot be built on';
   if (!hasTech(s, pid, d.tech)) return `Needs ${TECHS[d.tech].name}`;
   const res = t.resource && resourceVisible(s, pid, t) ? t.resource : undefined;
   if (t.improvement && !(res && RESOURCE_IMPROVEMENT[res] === job && t.improvement !== job)) return t.improvement === job ? 'Already built' : 'Already improved';
-  const clearGround = !t.feature || (elf && t.feature === 'forest');
+  // ash is ground to build on, not a thing to clear
+  const clearGround = !t.feature || t.feature === 'ashfield' || (elf && t.feature === 'forest');
   if (res) {
     if (RESOURCE_IMPROVEMENT[res] === job) return job === 'camp' || clearGround || isWater(t) ? null : 'Clear the ground first';
-    if (!(job === 'lumbercamp' && t.feature === 'forest')) return `This tile needs a ${IMPROVEMENTS[RESOURCE_IMPROVEMENT[res]].name.toLowerCase()}`;
+    if (!(job === 'lumbercamp' && isWoods(t))) return `This tile needs a ${IMPROVEMENTS[RESOURCE_IMPROVEMENT[res]].name.toLowerCase()}`;
   }
   switch (job as Improvement) {
     case 'farm':
@@ -62,7 +67,7 @@ export function jobBlock(s: State, pid: number, i: number, job: BuilderJob): str
       if (t.terrain === 'mountain') return ruleOf(s, pid) === 'mountains' ? null : 'Only Dwarves mine mountains';
       if (!t.hills) return 'Mines need hills';
       return clearGround ? null : 'Clear the ground first';
-    case 'lumbercamp': return t.feature === 'forest' ? null : 'Needs forest';
+    case 'lumbercamp': return isWoods(t) ? null : 'Needs forest or jungle';
     default: return `Needs ${Object.entries(RESOURCE_IMPROVEMENT).filter(([, v]) => v === job).map(([k]) => k).join(' or ')}`;
   }
 }
@@ -287,11 +292,11 @@ export function applyAction(s: State, a: Action): State {
       if (a.job === 'repair') { delete t.pillaged; break; }
       if (a.job === 'road') t.road = true;
       else if (a.job === 'clear') {
-        if (t.feature === 'forest') {
+        if (isWoods(t)) {
           const near = s.cities.filter((c) => c.owner === u.owner).sort((x, y) => dist(s, x.x, x.y, u.x, u.y) - dist(s, y.x, y.y, u.x, u.y) || x.id - y.id)[0];
           if (near && near.queue.length) {
             const key = itemKey(near.queue[0]);
-            near.progress[key] = Math.min(itemCost(s, near, near.queue[0]), (near.progress[key] ?? 0) + 20);
+            near.progress[key] = Math.min(itemCost(s, near, near.queue[0]), (near.progress[key] ?? 0) + (t.feature === 'jungle' ? 30 : 20));
           }
         }
         delete t.feature;

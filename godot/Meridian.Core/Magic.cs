@@ -283,7 +283,7 @@ public static partial class Engine
             {
                 if (tileOwner(s, t) != pid || cityAtI(s, i) != null || !string.IsNullOrEmpty(t.quarter) || !isOpenLand(t)) return "Choose open land inside your borders";
                 if ((t.regrown ?? 0) >= s.turn) return "Already regrown";
-                return (!string.IsNullOrEmpty(t.improvement) && t.pillaged) || (string.IsNullOrEmpty(t.improvement) && string.IsNullOrEmpty(t.feature)) ? null : "Nothing to mend or regrow here";
+                return t.feature == "blightmoor" || (!string.IsNullOrEmpty(t.improvement) && t.pillaged) || (string.IsNullOrEmpty(t.improvement) && string.IsNullOrEmpty(t.feature)) ? null : "Nothing to mend, heal or regrow here";
             }
             case "enemyTile":
             {
@@ -332,7 +332,8 @@ public static partial class Engine
             case "regrowth":
             {
                 var t = s.tiles[i];
-                if (!string.IsNullOrEmpty(t.improvement) && t.pillaged) t.pillaged = false; else t.feature = "forest";
+                if (t.feature == "blightmoor") { unblight(s, i); if (!string.IsNullOrEmpty(t.improvement)) t.pillaged = false; else t.feature = "forest"; }
+                else if (!string.IsNullOrEmpty(t.improvement) && t.pillaged) t.pillaged = false; else t.feature = "forest";
                 t.regrown = s.turn + REGROWTH_TURNS;
                 break;
             }
@@ -385,6 +386,7 @@ public static partial class Engine
             {
                 var t = s.tiles[i]; int o = tileOwner(s, t)!.Value;
                 t.pillaged = true;
+                blight(s, i);
                 fought(s, pid, o);
                 pushLog(s, $"A spell of the {me} has withered your {IMPROVEMENTS[t.improvement!].name.ToLowerInvariant()}", x, y, o);
                 break;
@@ -399,6 +401,13 @@ public static partial class Engine
             {
                 var c = cityAtI(s, i)!;
                 c.blightedUntil = s.turn + BLIGHT_TURNS;
+                {
+                    // the curse takes root in one of the city's best tiles
+                    var land = cityTiles(s, c).Where((k) => k != i && isOpenLand(s.tiles[k]) && s.tiles[k].feature != "blightmoor" && string.IsNullOrEmpty(s.tiles[k].quarter)).ToList();
+                    int built(int k) => string.IsNullOrEmpty(s.tiles[k].improvement) ? 0 : 1;
+                    land = Js.Sorted(land, (a, b) => built(b) != built(a) ? built(b) - built(a) : a - b);
+                    if (land.Count > 0) blight(s, land[0]);
+                }
                 remember(s, c.owner, pid, "blight", OPINION_BLIGHT);
                 pushLog(s, $"{c.name} is blighted by the {me}: half its food is lost for {BLIGHT_TURNS} turns", c.x, c.y, c.owner);
                 break;

@@ -1,4 +1,5 @@
 // Magic: the spell tree and its study, and the casting of spells.
+import { blight, unblight } from './biomes';
 import { checkEliminated, makeUnit, removeUnit } from './city';
 import { fought } from './combat';
 import { age, atWar, cityAtI, hasGov, hasTech, hasWonder, hostile, isCivilian, isOpenLand, pushLog, tileOwner, unitDef } from './core';
@@ -7,7 +8,7 @@ import {
   type SpellDef,
 } from './data';
 import { addDread, unitSlain } from './dread';
-import { activeQuarter, income, upkeep } from './economy';
+import { activeQuarter, cityTiles, income, upkeep } from './economy';
 import { dist, idx, neighbors, within } from './grid';
 import { addLoyalty } from './loyalty';
 import { remember } from './opinion';
@@ -249,7 +250,7 @@ export function castBlock(s: State, pid: number, spell: SpellId, x: number, y: n
     case 'ownTile': {
       if (tileOwner(s, t) !== pid || cityAtI(s, i) || t.quarter || !isOpenLand(t)) return 'Choose open land inside your borders';
       if ((t.regrown ?? 0) >= s.turn) return 'Already regrown';
-      return (t.improvement && t.pillaged) || (!t.improvement && !t.feature) ? null : 'Nothing to mend or regrow here';
+      return t.feature === 'blightmoor' || (t.improvement && t.pillaged) || (!t.improvement && !t.feature) ? null : 'Nothing to mend, heal or regrow here';
     }
     case 'enemyTile': {
       const o = tileOwner(s, t);
@@ -290,7 +291,8 @@ export function castSpell(s: State, pid: number, spell: SpellId, x: number, y: n
     case 'banish': kill(u!); break;
     case 'regrowth': {
       const t = s.tiles[i];
-      if (t.improvement && t.pillaged) delete t.pillaged; else t.feature = 'forest';
+      if (t.feature === 'blightmoor') { unblight(s, i); if (t.improvement) delete t.pillaged; else t.feature = 'forest'; }
+      else if (t.improvement && t.pillaged) delete t.pillaged; else t.feature = 'forest';
       t.regrown = s.turn + REGROWTH_TURNS;
       break;
     }
@@ -336,6 +338,7 @@ export function castSpell(s: State, pid: number, spell: SpellId, x: number, y: n
     case 'wither': {
       const t = s.tiles[i], o = tileOwner(s, t)!;
       t.pillaged = true;
+      blight(s, i);
       fought(s, pid, o);
       pushLog(s, `A spell of the ${me} has withered your ${IMPROVEMENTS[t.improvement!].name.toLowerCase()}`, x, y, o);
       break;
@@ -348,6 +351,12 @@ export function castSpell(s: State, pid: number, spell: SpellId, x: number, y: n
     case 'blight': {
       const c = cityAtI(s, i)!;
       c.blightedUntil = s.turn + BLIGHT_TURNS;
+      {
+        // the curse takes root in one of the city's best tiles
+        const land = cityTiles(s, c).filter((k) => k !== i && isOpenLand(s.tiles[k]) && s.tiles[k].feature !== 'blightmoor' && !s.tiles[k].quarter);
+        land.sort((a, b) => Number(!!s.tiles[b].improvement) - Number(!!s.tiles[a].improvement) || a - b);
+        if (land.length) blight(s, land[0]);
+      }
       remember(s, c.owner, pid, 'blight', OPINION_BLIGHT);
       pushLog(s, `${c.name} is blighted by the ${me}: half its food is lost for ${BLIGHT_TURNS} turns`, c.x, c.y, c.owner);
       break;

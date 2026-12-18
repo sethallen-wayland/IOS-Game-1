@@ -168,8 +168,19 @@ export const T = {
     techTitle: 'Research', techProgress: (have: number, per: number) => `${have} lore banked · ${signed(per)} a turn`, known: 'Known', researching: 'Researching',
     queued: (n: number) => `Queued ${n}`, turns: (n: number) => (Number.isFinite(n) ? `${n} turn${n === 1 ? '' : 's'}` : 'never'), needs: (name: string) => `Needs ${name}`, close: 'Close',
     tier: (n: number) => `Tier ${n}`,
-    terrain: { grassland: 'Grassland', plains: 'Plains', desert: 'Desert', tundra: 'Tundra', mountain: 'Mountain', coast: 'Coast', ocean: 'Ocean' } as Record<string, string>,
-    feature: { forest: 'Forest', marsh: 'Marsh' } as Record<string, string>,
+    terrain: { grassland: 'Grassland', plains: 'Plains', desert: 'Desert', tundra: 'Tundra', mountain: 'Mountain', coast: 'Coast', ocean: 'Ocean', glacier: 'Glacier', packice: 'Pack ice' } as Record<string, string>,
+    volcano: 'Volcano',
+    feature: { forest: 'Forest', marsh: 'Marsh', jungle: 'Jungle', oasis: 'Oasis', ashfield: 'Ashfield', reef: 'Reef', blightmoor: 'Blightmoor' } as Record<string, string>,
+    biomeNote: {
+      volcano: 'A volcano. It may erupt: units beside it take 30 damage, improvements are wrecked and the land turns to ash.',
+      glacier: 'Glacier. No one can cross it on foot.',
+      packice: 'Pack ice. Ships need Admiralty to cross it; units cannot embark onto it.',
+      jungle: 'Jungle. Soldiers outside their own borders catch fever here and lose 5 health a turn.',
+      oasis: 'An oasis. Fresh water for a city beside it, and gold for its trade routes.',
+      ashfield: 'Ashfield. Rich in ore and good for Forges, but nothing grows.',
+      reef: 'A reef. Boats that enter stop here until their owner knows Navigation; ships on it defend at +5.',
+      blightmoor: 'Blightmoor. Units lose 5 health a turn here, improvements do not work, and thralls grow stronger. Regrowth heals it.',
+    } as Record<string, string>,
     yieldName: { food: 'Food', production: 'Production', gold: 'Gold', lore: 'Lore', culture: 'Culture', mana: 'Mana' } as Record<string, string>,
     city: {
       growth: (have: number, need: number, net: number, turns: number | null) =>

@@ -109,7 +109,7 @@ public static partial class Ai
                 if (f[n] >= 0) continue;
                 var t = s.tiles[n];
                 bool ok = isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
-                    || (sea && isWater(t) && t.terrain != "ocean");
+                    || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok) continue;
                 f[n] = unchecked((short)(f[c] + 1)); next.Add(n);
             }
@@ -619,9 +619,12 @@ public static partial class Ai
             var ty = tileYield(s, pid, tk);
             v += ty["food"] + ty["production"] + ty["gold"] * 0.5;
             if (Tr(tk.resource) && resourceVisible(s, pid, tk)) v += RESOURCE_KIND[tk.resource!] == "luxury" ? 3 : 2;
+            // blightmoor is dead land that hurts; a volcano next door may bury the fields
+            if (tk.feature == "blightmoor") v -= 2;
+            if (tk.volcano && dist(s, x, y, k % s.w, k / s.w) <= 1) v -= 4;
         }
         var t = s.tiles[i];
-        if (t.river || neighbors(s, i).Any((n) => s.tiles[n].river)) v += 5;
+        if (t.river || neighbors(s, i).Any((n) => s.tiles[n].river || s.tiles[n].feature == "oasis")) v += 5;
         else if (neighbors(s, i).Any((n) => isWater(s.tiles[n]))) v += 1.5;
         if (ruleOf(s, pid) == "flight" && within(s, x, y, 2).Any((k) => s.tiles[k].terrain == "mountain")) v += 6;
         // a city far from the capital is hard to keep loyal, harder still under a king
@@ -1311,10 +1314,12 @@ public static partial class Ai
                 var a = can("wither", i % s.w, i / s.w, 40);
                 if (a != null) return a;
             }
-            if (known.Contains("regrowth")) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
+            // heal blightmoor first, then mend what was pillaged
+            if (known.Contains("regrowth")) foreach (bool blightFirst in new[] { true, false }) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
             {
                 var t = s.tiles[i];
-                if (!(Tr(t.improvement) && t.pillaged) || tileOwner(s, t) != pid) continue;
+                if (tileOwner(s, t) != pid) continue;
+                if (blightFirst ? t.feature != "blightmoor" : !(Tr(t.improvement) && t.pillaged)) continue;
                 var a = can("regrowth", i % s.w, i / s.w, 20);
                 if (a != null) return a;
             }
@@ -1380,9 +1385,9 @@ public static partial class Ai
                 var t = s.tiles[n];
                 if (e[n] == 0) continue;
                 bool ok = d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
-                    || (sea && isWater(t) && t.terrain != "ocean");
+                    || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok || held.Contains(n)) continue;
-                double step = d.flying ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || t.feature == "forest") ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : 1;
+                double step = d.flying ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : t.feature == "blightmoor" ? 2 : 1;
                 // (by boat: a turn's slow going to board, then a tile a move)
                 if (sea && isWater(t) && !isWater(s.tiles[c])) step = moves;
                 double nc = cc + step + (danger.Contains(n) ? 4 : 0);

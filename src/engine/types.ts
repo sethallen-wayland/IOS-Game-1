@@ -1,5 +1,5 @@
-export type Terrain = 'grassland' | 'plains' | 'desert' | 'tundra' | 'mountain' | 'coast' | 'ocean';
-export type Feature = 'forest' | 'marsh';
+export type Terrain = 'grassland' | 'plains' | 'desert' | 'tundra' | 'mountain' | 'coast' | 'ocean' | 'glacier' | 'packice';
+export type Feature = 'forest' | 'marsh' | 'jungle' | 'oasis' | 'ashfield' | 'reef' | 'blightmoor';
 export type Resource =
   | 'grain' | 'game' | 'fish' | 'stone'
   | 'gems' | 'silk' | 'wine' | 'spice' | 'pearls' | 'incense'
@@ -34,6 +34,8 @@ export const NEUTRAL = -1;
 export interface Tile {
   terrain: Terrain;
   hills?: boolean;
+  /** A mountain that smoulders: richer, and it erupts now and then. */
+  volcano?: boolean;
   feature?: Feature;
   river?: boolean;
   resource?: Resource;
@@ -253,7 +255,7 @@ export interface State {
    * `losses` counts soldiers lost in wars between players toward the next point of dread (0 to 2);
    * `rose` is the turn the Citadel rose, `city` its id while it stands, `fallen` whether it has been thrown down.
    */
-  dark: { dread: number; band: number; losses: number; rose?: number; city?: number; fallen?: boolean };
+  dark: { dread: number; band: number; losses: number; rose?: number; city?: number; fallen?: boolean; /** The dread band whose blightmoor has already spread. */ blighted?: number };
   /** Artifacts already found. */
   found: string[];
   wars: War[];

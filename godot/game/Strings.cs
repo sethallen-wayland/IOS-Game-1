@@ -149,7 +149,7 @@ public static class T
             public static string improve(string name, IEnumerable<string> yields) { var l = yields.ToList(); return l.Count > 0 ? $"Build a {name.ToLowerInvariant()}: {string.Join(", ", l)}." : $"Build a {name.ToLowerInvariant()}."; }
             public static readonly Dictionary<string, string> jobs = new()
             {
-                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest or marsh from this tile.", ["repair"] = "Repair what was pillaged here.",
+                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest, jungle or marsh from this tile.", ["repair"] = "Repair what was pillaged here.",
             };
             public const string close = "Close (Esc)";
             public const string queueUp = "Build this sooner.", queueDown = "Build this later.", queueRemove = "Take this out of the queue.";
@@ -386,8 +386,25 @@ public static class T
         public static readonly Dictionary<string, string> terrain = new()
         {
             ["grassland"] = "Grassland", ["plains"] = "Plains", ["desert"] = "Desert", ["tundra"] = "Tundra", ["mountain"] = "Mountain", ["coast"] = "Coast", ["ocean"] = "Ocean",
+            ["glacier"] = "Glacier", ["packice"] = "Pack ice",
         };
-        public static readonly Dictionary<string, string> feature = new() { ["forest"] = "Forest", ["marsh"] = "Marsh" };
+        public const string volcano = "Volcano";
+        public static readonly Dictionary<string, string> feature = new()
+        {
+            ["forest"] = "Forest", ["marsh"] = "Marsh", ["jungle"] = "Jungle", ["oasis"] = "Oasis", ["ashfield"] = "Ashfield", ["reef"] = "Reef", ["blightmoor"] = "Blightmoor",
+        };
+        /// What each biome does, shown on the tile's panel.
+        public static readonly Dictionary<string, string> biomeNote = new()
+        {
+            ["volcano"] = "A volcano. It may erupt: units beside it take 30 damage, improvements are wrecked and the land turns to ash.",
+            ["glacier"] = "Glacier. No one can cross it on foot.",
+            ["packice"] = "Pack ice. Ships need Admiralty to cross it; no boat can carry a unit onto it.",
+            ["jungle"] = "Jungle. Soldiers outside their own borders catch fever here and lose 5 health a turn.",
+            ["oasis"] = "An oasis. Fresh water for a city beside it, and gold for its trade routes.",
+            ["ashfield"] = "Ashfield. Rich in ore and good for Forges, but nothing grows.",
+            ["reef"] = "A reef. Boats that enter stop here until their owner knows Navigation; ships on it defend at +5.",
+            ["blightmoor"] = "Blightmoor. Units lose 5 health a turn here, improvements do not work, and thralls grow stronger. Regrowth heals it.",
+        };
         public static readonly Dictionary<string, string> yieldName = new()
         {
             ["food"] = "Food", ["production"] = "Production", ["gold"] = "Gold", ["lore"] = "Lore", ["culture"] = "Culture", ["mana"] = "Mana",

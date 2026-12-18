@@ -4,7 +4,7 @@ import {
 import {
   cityById, cityMaxHp, cityName, hasGov, hasPolicy, hasTech, wonderCity, isCivilian, isOpenLand, isWater, pushLog, raceOf, resourceVisible, ruleOf,
 } from './core';
-import { activeQuarter, hasFreshWater, isCoastal, quarterLimit } from './economy';
+import { activeQuarter, hasFreshWater, hasOasis, isCoastal, nearVolcano, quarterLimit } from './economy';
 import { dist, idx, neighbors, within } from './grid';
 import { rand } from './rng';
 import { embarksOn, markExplored } from './rules';
@@ -152,6 +152,8 @@ export function itemBlock(s: State, c: City, item: QueueItem, others: QueueItem[
     if (at) return at.owner === c.owner ? `Already stands in ${at.name}` : 'Already built elsewhere in the world';
     if (d.coastal && !isCoastal(s, c)) return 'Needs a coastal city';
     if (d.mountain && !nearMountain(s, c)) return 'Needs a mountain within 2 tiles';
+    if (d.oasis && !hasOasis(s, c)) return 'Needs an oasis in the city’s borders';
+    if (d.volcano && !nearVolcano(s, c)) return 'Needs a volcano within 2 tiles';
     if (others.some((q) => q.kind === 'wonder' && q.id === item.id)) return 'Already in the queue';
     const other = s.cities.find((o) => o !== c && o.owner === c.owner && o.queue.some((q) => q.kind === 'wonder' && q.id === item.id));
     return other ? `Already being built in ${other.name}` : null;

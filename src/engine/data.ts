@@ -200,7 +200,7 @@ const sp = (id: SpellId, name: string, school: School, tier: number, cost: numbe
 export const SPELLS: SpellDef[] = [
   sp('mend', 'Mend', 'life', 1, 15, 'ownUnit', 'Heal one of your units by 40'),
   sp('harvest', 'Harvest blessing', 'life', 2, 30, 'ownCity', '+50% food in a city for 8 turns'),
-  sp('regrowth', 'Regrowth', 'life', 3, 35, 'ownTile', 'Mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns'),
+  sp('regrowth', 'Regrowth', 'life', 3, 35, 'ownTile', 'Heal blightmoor or mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns'),
   sp('sanctuary', 'Sanctuary', 'life', 4, 50, 'ownCity', 'For 8 turns a city cannot lose loyalty and heals your units in and beside it by 20 a turn'),
   sp('hallow', 'Hallow', 'life', 4, 60, 'realm', 'Dread falls by 10 and your taint by 15', { mastery: true, cooldown: 20 }),
   sp('firebolt', 'Firebolt', 'flame', 1, 25, 'enemyUnit', '30 damage to an enemy unit outside a city'),
@@ -213,10 +213,10 @@ export const SPELLS: SpellDef[] = [
   sp('scry', 'Scry', 'sight', 3, 30, 'rivalSeen', 'Choose a rival city you have found: for 10 turns you see that realm’s stocks, study and opinions'),
   sp('sway', 'Sway', 'sight', 4, 50, 'rivalCity', 'A rival city in reach loses 15 loyalty', { cooldown: 5 }),
   sp('foresight', 'Foresight', 'sight', 4, 60, 'realm', 'For 10 turns you see what every rival is building and studying and every hidden unit, and your units defend at +3', { mastery: true, cooldown: 10 }),
-  sp('wither', 'Wither', 'shadow', 1, 15, 'enemyTile', 'Ruin an improvement on an enemy’s land', { dread: 1 }),
+  sp('wither', 'Wither', 'shadow', 1, 15, 'enemyTile', 'Ruin an improvement on an enemy’s land and turn it to blightmoor', { dread: 1 }),
   sp('banish', 'Banish', 'shadow', 2, 35, 'roamer', 'Destroy a raider or thrall outright'),
   sp('raisethrall', 'Raise thrall', 'shadow', 3, 40, 'tile', 'A thrall rises on open ground and fights for you for 10 turns', { dread: 3 }),
-  sp('blight', 'Blight', 'shadow', 4, 50, 'rivalCity', 'A rival city in reach loses half its food for 6 turns', { dread: 5 }),
+  sp('blight', 'Blight', 'shadow', 4, 50, 'rivalCity', 'A rival city in reach loses half its food for 6 turns, and one of its tiles turns to blightmoor', { dread: 5 }),
   sp('dominion', 'Dominion', 'shadow', 4, 80, 'tile', 'Up to 3 thralls within 3 tiles of a spot fight for you for 5 turns, then crumble', { mastery: true, dread: 8, cooldown: 15 }),
 ];
 export const SPELL_BY_ID = Object.fromEntries(SPELLS.map((x) => [x.id, x])) as Record<SpellId, SpellDef>;
@@ -238,6 +238,24 @@ export const AFFINITY: Record<RaceId, School> = {
 export const AFFINITY_CUT = 25;
 /** Magocracy: its spells add half again as much dread. */
 export const MAGOCRACY_DREAD = 1.5;
+
+// ---------- biomes ----------
+/** A naval unit on a reef defends at this much more. */
+export const REEF_DEFENCE = 5;
+/** Health a soldier loses for ending its turn in jungle outside its own borders. */
+export const JUNGLE_FEVER = 5;
+/** Health a living unit loses for ending its turn on blightmoor; thralls there heal this much more instead. */
+export const BLIGHT_HARM = 5;
+export const BLIGHT_THRALL_HEAL = 10;
+/** Thralls on blightmoor fight at this much more. */
+export const BLIGHT_THRALL_STRENGTH = 3;
+/** Each volcano erupts with a chance of 1 in this many each round. */
+export const ERUPTION_ODDS = 60;
+export const ERUPTION_DAMAGE = 30;
+/** Each this many turns, one tile in the borders of the most tainted player turns to blightmoor. */
+export const TAINT_BLIGHT_EVERY = 10;
+/** Below this dread, one blightmoor tile heals each round. */
+export const BLIGHT_HEALS_BELOW = 25;
 
 // ---------- dread ----------
 export const DREAD_MAX = 100;
@@ -337,15 +355,17 @@ export const ORC_IDLE = 1;
 export const policyCost = (n: number) => 5 * n * n + 25 * n + 30;
 export const POLICY_FAME = 4;
 
-export interface WonderDef { id: string; name: string; cost: number; tech: TechId; yields: Partial<Yields>; desc: string; housing?: number; coastal?: boolean; mountain?: boolean }
+export interface WonderDef { id: string; name: string; cost: number; tech: TechId; yields: Partial<Yields>; desc: string; housing?: number; coastal?: boolean; mountain?: boolean; oasis?: boolean; volcano?: boolean }
 export const WONDERS: WonderDef[] = [
   { id: 'gardens', name: 'Terraced Gardens', cost: 160, tech: 'irrigation', yields: { food: 4 }, housing: 2, desc: '+4 food, +2 housing' },
   { id: 'records', name: 'Hall of Records', cost: 180, tech: 'scholarship', yields: { lore: 5 }, desc: '+5 lore' },
-  { id: 'beacon', name: 'Sea Beacon', cost: 180, tech: 'cartography', yields: { gold: 6 }, coastal: true, desc: '+6 gold (coastal city)' },
+  { id: 'beacon', name: 'Sea Beacon', cost: 180, tech: 'cartography', yields: { gold: 6 }, coastal: true, desc: '+6 gold, +2 per reef in its borders up to 3 (coastal city)' },
   { id: 'anvil', name: 'Anvil of Ages', cost: 200, tech: 'guilds', yields: { production: 5 }, desc: '+5 production' },
   { id: 'moonwell', name: 'Moonwell', cost: 200, tech: 'enchanting', yields: { mana: 5 }, desc: '+5 mana, +1 spell cast a turn' },
   { id: 'heroeshall', name: 'Hall of Heroes', cost: 220, tech: 'drill', yields: { culture: 3 }, desc: '+3 culture; fallen heroes return in half the time' },
-  { id: 'cloudforge', name: 'Cloud Forge', cost: 240, tech: 'ironworking', yields: { production: 4, culture: 2 }, mountain: true, desc: '+4 production, +2 culture (city within 2 tiles of a mountain)' },
+  { id: 'cloudforge', name: 'Cloud Forge', cost: 240, tech: 'ironworking', yields: { production: 4, culture: 2 }, mountain: true, desc: '+4 production, +2 culture, +2 production more by a volcano (city within 2 tiles of a mountain)' },
+  { id: 'mirror', name: 'Mirror of the Sands', cost: 180, tech: 'trade', yields: { gold: 4, culture: 2 }, oasis: true, desc: '+4 gold, +2 culture; the city sees 2 tiles farther (city with an oasis in its borders)' },
+  { id: 'emberthrone', name: 'Ember Throne', cost: 220, tech: 'ironworking', yields: { production: 4, mana: 2 }, volcano: true, desc: '+4 production, +2 mana; eruptions spare this city (city within 2 tiles of a volcano)' },
   { id: 'grandbazaar', name: 'Grand Bazaar', cost: 260, tech: 'banking', yields: { gold: 4 }, desc: '+4 gold, +1 trade route' },
   { id: 'skyspire', name: 'Sky Spire', cost: 320, tech: 'academies', yields: { lore: 4, culture: 4 }, desc: '+4 lore, +4 culture' },
 ];
@@ -404,13 +424,13 @@ export const PROMO_BY_ID: Record<string, PromoDef> = Object.fromEntries(Object.v
 // ---------- quarters and buildings ----------
 export interface QuarterDef { id: QuarterType; name: string; cost: number; tech: TechId; base: Partial<Yields>; yieldKey: YieldKey | null; adjacency: string }
 export const QUARTERS: Record<QuarterType, QuarterDef> = {
-  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 2 }, yieldKey: 'lore', adjacency: '+1 per mountain (+1½ in a range), +½ per forest (+1 in deep wood)' },
-  market: { id: 'market', name: 'Market', cost: 60, tech: 'trade', base: { gold: 1 }, yieldKey: 'gold', adjacency: '+1 per river tile and Harbour, +½ per other quarter' },
-  forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+1 per mine and quarry, +½ per hills and range mountain' },
-  sanctum: { id: 'sanctum', name: 'Sanctum', cost: 60, tech: 'rites', base: { mana: 1 }, yieldKey: 'mana', adjacency: '+1 per marsh and crystal, +½ per forest (+1 in deep wood)' },
+  academy: { id: 'academy', name: 'Academy', cost: 60, tech: 'runes', base: { lore: 2 }, yieldKey: 'lore', adjacency: '+1 per mountain and glacier (+1½ in a range), +½ per forest and jungle (+1 in deep wood)' },
+  market: { id: 'market', name: 'Market', cost: 60, tech: 'trade', base: { gold: 1 }, yieldKey: 'gold', adjacency: '+1 per river tile, oasis and Harbour, +½ per other quarter' },
+  forge: { id: 'forge', name: 'Forge', cost: 60, tech: 'bronze', base: { production: 1 }, yieldKey: 'production', adjacency: '+2 per volcano, +1 per mine, quarry and ashfield, +½ per hills and range mountain' },
+  sanctum: { id: 'sanctum', name: 'Sanctum', cost: 60, tech: 'rites', base: { mana: 1 }, yieldKey: 'mana', adjacency: '+1 per marsh, jungle, blightmoor and crystal, +½ per forest (+1 in deep wood)' },
   plaza: { id: 'plaza', name: 'Plaza', cost: 60, tech: 'storytelling', base: { culture: 1 }, yieldKey: 'culture', adjacency: '+1 per quarter and the city centre, +1 per wonder in a city centre beside it' },
   garrison: { id: 'garrison', name: 'Garrison', cost: 60, tech: 'drill', base: {}, yieldKey: null, adjacency: '+2 city strength per hills or mountain' },
-  harbour: { id: 'harbour', name: 'Harbour', cost: 60, tech: 'shipbuilding', base: { gold: 1, food: 1 }, yieldKey: 'gold', adjacency: '+1 per fish, pearls and the city centre' },
+  harbour: { id: 'harbour', name: 'Harbour', cost: 60, tech: 'shipbuilding', base: { gold: 1, food: 1 }, yieldKey: 'gold', adjacency: '+1 per fish, pearls, reef and the city centre' },
 };
 /** What an Academy or Forge gains for each adjacent mountain that is part of a range, and an Academy or Sanctum for each adjacent deep-wood tile, on top of the plain bonus. */
 export const RANGE_BONUS = 0.5;

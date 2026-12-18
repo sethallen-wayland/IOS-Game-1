@@ -53,15 +53,28 @@ public static partial class Engine
             case "tundra": y["food"] = 1; break;
             case "coast": y["food"] = 1; y["gold"] = 1; break;
             case "ocean": y["food"] = 1; break;
-            case "mountain": if (rule == "mountains") y["production"] = 2; break;
+            case "mountain":
+                if (t.volcano) y["production"] = rule == "mountains" ? 4 : 3;
+                else if (rule == "mountains") y["production"] = 2;
+                break;
+            default: break; // desert, glacier and pack ice give nothing
+        }
+        switch (t.feature)
+        {
+            case "forest": y["food"] = 1; y["production"] = 1; break;
+            case "marsh": y["food"] = 1; y["production"] = 0; if (rule == "amphibious") { y["food"] += 1; y["production"] += 1; } break;
+            case "jungle": y["food"] = 2; y["production"] = 0; break;
+            case "oasis": y["food"] = 3; y["production"] = 0; y["gold"] += 1; break;
+            case "ashfield": y["food"] = 0; y["production"] = 2; break;
+            case "reef": y["production"] += 1; break;
+            case "blightmoor": y["food"] = 0; y["production"] = 0; y["mana"] += 1; break;
             default: break;
         }
-        if (t.feature == "forest") { y["food"] = 1; y["production"] = 1; }
-        if (t.feature == "marsh") { y["food"] = 1; y["production"] = 0; if (rule == "amphibious") { y["food"] += 1; y["production"] += 1; } }
         if (t.hills) y["production"] += 1;
         if (t.river) y["gold"] += 1;
         if ((t.regrown ?? 0) >= s.turn) y["food"] += 1;
-        if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged)
+        // blightmoor smothers whatever was built on it
+        if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged && t.feature != "blightmoor")
         {
             var imp = IMPROVEMENTS[t.improvement].yields;
             foreach (var kv in imp) y[kv.Key] += kv.Value;
@@ -74,8 +87,8 @@ public static partial class Engine
 
     /// A mountain that touches at least two other mountains is part of a range.
     public static bool isRange(State s, int i) => s.tiles[i].terrain == "mountain" && neighbors(s, i).Count((n) => s.tiles[n].terrain == "mountain") >= 2;
-    /// A forest that touches at least two other forests is deep wood.
-    public static bool isDeepWood(State s, int i) => s.tiles[i].feature == "forest" && neighbors(s, i).Count((n) => s.tiles[n].feature == "forest") >= 2;
+    /// A forest or jungle that touches at least two other such tiles is deep wood.
+    public static bool isDeepWood(State s, int i) => isWoods(s.tiles[i]) && neighbors(s, i).Count((n) => isWoods(s.tiles[n])) >= 2;
 
     /// What an improvement gains from what stands around it: [yield, amount, why], or null.
     public static ImprovementBonus? improvementBonus(State s, int owner, int i)
@@ -121,10 +134,21 @@ public static partial class Engine
             bool hasQ = !string.IsNullOrEmpty(q);
             switch (type)
             {
-                case "academy": if (t.terrain == "mountain") n += 1 + (isRange(s, ni) ? RANGE_BONUS : 0); else if (t.feature == "forest") n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
-                case "market": if (t.river) n += 1; if (q == "harbour") n += 1; else if (hasQ) n += 0.5; break;
-                case "forge": if (t.improvement == "mine" || t.improvement == "quarry") n += 1; else if (t.hills) n += 0.5; if (isRange(s, ni)) n += RANGE_BONUS; break;
-                case "sanctum": if (t.feature == "marsh" || t.resource == "crystal") n += 1; else if (t.feature == "forest") n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
+                case "academy":
+                    if (t.terrain == "mountain" || t.terrain == "glacier") n += 1 + (isRange(s, ni) ? RANGE_BONUS : 0);
+                    else if (isWoods(t)) n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0);
+                    break;
+                case "market": if (t.river || t.feature == "oasis") n += 1; if (q == "harbour") n += 1; else if (hasQ) n += 0.5; break;
+                case "forge":
+                    if (t.volcano) n += 2;
+                    else if (t.improvement == "mine" || t.improvement == "quarry" || t.feature == "ashfield") n += 1;
+                    else if (t.hills) n += 0.5;
+                    if (isRange(s, ni)) n += RANGE_BONUS;
+                    break;
+                case "sanctum":
+                    if (t.feature == "marsh" || t.feature == "jungle" || t.feature == "blightmoor" || t.resource == "crystal") n += 1;
+                    else if (t.feature == "forest") n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0);
+                    break;
                 case "plaza":
                     {
                         // wonders stand in the city centre: a Plaza beside it gains from each
@@ -133,7 +157,7 @@ public static partial class Engine
                         if (o != null) n += (o.wonders ?? new List<string>()).Count;
                         break;
                     }
-                case "harbour": if (t.resource == "fish" || t.resource == "pearls" || ni == centre) n += 1; break;
+                case "harbour": if (t.resource == "fish" || t.resource == "pearls" || t.feature == "reef" || ni == centre) n += 1; break;
                 default: break;
             }
         }
@@ -169,8 +193,12 @@ public static partial class Engine
     public static bool hasFreshWater(State s, City c)
     {
         int i = idx(s, c.x, c.y);
-        return s.tiles[i].river || neighbors(s, i).Any((n) => s.tiles[n].river);
+        return s.tiles[i].river || neighbors(s, i).Any((n) => s.tiles[n].river || s.tiles[n].feature == "oasis");
     }
+    /// True when a volcano stands within 2 tiles of this city.
+    public static bool nearVolcano(State s, City c) => within(s, c.x, c.y, 2).Any((i) => s.tiles[i].volcano);
+    /// True when an oasis lies in this city's borders.
+    public static bool hasOasis(State s, City c) => cityTiles(s, c).Any((i) => s.tiles[i].feature == "oasis");
     public static bool isCoastal(State s, City c) => neighbors(s, idx(s, c.x, c.y)).Any((n) => isWater(s.tiles[n]));
 
     /// Tiles this city owns (within 3 of it).
@@ -224,7 +252,8 @@ public static partial class Engine
         if (from == null || to == null) return new RouteYield { gold = 0, lore = 0, raided = false };
         if (s.units.Any((u) => !string.IsNullOrEmpty(u.roams) && (dist(s, u.x, u.y, from.x, from.y) <= 2 || dist(s, u.x, u.y, to.x, to.y) <= 2))) return new RouteYield { gold = 0, lore = 0, raided = true };
         bool foreign = to.owner != r.owner;
-        double gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 3.0) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, "caravans") ? 1 : 0);
+        double oasis = hasOasis(s, from) || hasOasis(s, to) ? 1 : 0;
+        double gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 3.0) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, "caravans") ? 1 : 0) + oasis;
         return new RouteYield { gold = gold, lore = foreign && to.owner != NEUTRAL ? 1 : 0, raided = false };
     }
     public static bool activeQuarter(City c, string type) => c.quarters.Any((q) => q.type == type && !q.pillaged);
@@ -396,6 +425,8 @@ public static partial class Engine
             if (hasPolicy(s, c.owner, "commerce") && activeQuarter(c, "market")) add("gold", "Commerce", 2);
             if (hasPolicy(s, c.owner, "learning") && activeQuarter(c, "academy")) add("lore", "Learning", 2);
             foreach (var id in c.wonders ?? new List<string>()) { var wd = WONDER_BY_ID[id]; foreach (var kv in wd.yields) add(kv.Key, wd.name, kv.Value); }
+            if (c.wonders != null && c.wonders.Contains("cloudforge") && nearVolcano(s, c)) add("production", "Cloud Forge by a volcano", 2);
+            if (c.wonders != null && c.wonders.Contains("beacon")) add("gold", "Sea Beacon reefs", 2 * Math.Min(3, cityTiles(s, c).Count((i) => s.tiles[i].feature == "reef")));
             // city-states favour the capital
             if (c.capital) foreach (var o in s.cities)
             {
