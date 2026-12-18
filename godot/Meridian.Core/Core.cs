@@ -63,7 +63,9 @@ public static partial class Engine
         if (s.version == STATE_VERSION) return true;
         // version 9 added ships that carry units (Unit.carrier, absent and so null in older saves). A unit left on the ocean
         // by itself stays where it is until it moves: it may move off the ocean, not further onto it.
-        if (s.version == 8) { s.version = 9; return true; }
+        if (s.version == 8) s.version = 9;
+        // version 10 added biomes (Tile.volcano, the new terrains and features, Dark.blighted). An older map simply has none.
+        if (s.version == 9) { s.version = 10; return true; }
         return false;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
@@ -75,9 +77,13 @@ public static partial class Engine
     }
     public static int ageLength(State s) => Math.Max(1, (int)Math.Floor(s.maxTurns / 5.0));
     public static int age(State s) => Math.Min(4, (int)Math.Floor((s.turn - 1) / (double)ageLength(s)));
-    public static bool isWater(Tile t) => t.terrain == "coast" || t.terrain == "ocean";
+    public static bool isWater(Tile t) => t.terrain == "coast" || t.terrain == "ocean" || t.terrain == "packice";
     public static bool isLand(Tile t) => !isWater(t);
-    public static bool isOpenLand(Tile t) => !isWater(t) && t.terrain != "mountain";
+    public static bool isOpenLand(Tile t) => !isWater(t) && t.terrain != "mountain" && t.terrain != "glacier";
+    /// Forest and jungle: woodland for lumber, hiding and the Elves' rule.
+    public static bool isWoods(Tile t) => t.feature == "forest" || t.feature == "jungle";
+    /// Ground that slows a march and shelters a defender.
+    public static bool isRough(Tile t) => t.hills || t.feature == "forest" || t.feature == "jungle" || t.feature == "marsh" || t.feature == "blightmoor";
 
     public static bool resourceVisible(State s, int owner, Tile t)
     {

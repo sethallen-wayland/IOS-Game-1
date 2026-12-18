@@ -310,6 +310,8 @@ public static class Pal
         Road, RoadD, River, RiverBank, Stone, StoneD, RoofT, Wall, Window, WindowLight, TorchFlame, TorchPool,
         Conifer, ConiferSnowy, Broadleaf, Trunk, DeadWood, Cactus, Reed, ReedHead, Bush, MarshRim, MarshPool, MarshGlint,
         Surf, UnknownA, UnknownB, UnknownSide, UnknownSoil, Cloud, CloudTop, CloudTop2, Crow;
+    /// The biomes: fixed colours, put through the mood's grading like the rest.
+    public static Color Jungle, Glacier, GlacierD, Ice, Ash, AshD, Ember, Basalt, BasaltD, Lava, Blight, BlightD, BlightGlow, Oasis, Palm, Coral, Coral2, Coral3;
     static Pal() => Apply(Mood.Cur);
     public static void Apply(Mood m)
     {
@@ -326,6 +328,10 @@ public static class Pal
         Cactus = R(m.Cactus); Reed = R(m.Reed); ReedHead = R(m.ReedHead); Bush = R(m.Bush); MarshRim = R(m.MarshRim); MarshPool = R(m.MarshPool); MarshGlint = R(m.MarshGlint);
         Surf = R(m.Surf); UnknownA = R(m.UnknownA); UnknownB = R(m.UnknownB); UnknownSide = R(m.UnknownSide); UnknownSoil = R(m.UnknownSoil);
         Cloud = R(m.Cloud); CloudTop = R(m.CloudTop); CloudTop2 = R(m.CloudTop2); Crow = R(m.Crow);
+        Jungle = R(H("#3f7a3a")); Glacier = R(H("#e2eef3")); GlacierD = R(H("#a9c8d6")); Ice = R(H("#f2f8fb"));
+        Ash = R(H("#5b5455")); AshD = R(H("#3b3537")); Ember = R(H("#ff6a2a")); Basalt = R(H("#4a3e3b")); BasaltD = R(H("#2e2624")); Lava = R(H("#ff5a1f"));
+        Blight = R(H("#6b5a72")); BlightD = R(H("#3f3446")); BlightGlow = R(H("#9be37a")); Oasis = R(H("#3fa3bd")); Palm = R(H("#3f8f45"));
+        Coral = R(H("#ef7f6b")); Coral2 = R(H("#f3c27f")); Coral3 = R(H("#d9607f"));
     }
     public static Color Dk(Color c, float f = 0.75f) => new Color(c.R * f, c.G * f, c.B * f, c.A);
     public static Color Lt(Color c, float f = 0.25f) => c.Lerp(Colors.White, f);

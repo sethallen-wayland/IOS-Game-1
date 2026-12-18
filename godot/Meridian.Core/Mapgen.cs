@@ -75,8 +75,11 @@ public static partial class Engine
     {
         if (!string.IsNullOrEmpty(t.resource) || t.terrain == "mountain") return false;
         if (r == "fish" || r == "pearls") return t.terrain == "coast";
-        if (isWater(t)) return false;
-        if (r == "game") return t.feature == "forest" || t.terrain == "tundra";
+        if (isWater(t) || t.terrain == "glacier") return false;
+        if (r == "game") return t.feature == "forest" || t.feature == "jungle" || t.terrain == "tundra";
+        // jungle hides the richest luxuries; ash is full of ore
+        if (t.feature == "jungle") return r == "silk" || r == "spice" || r == "incense";
+        if (t.feature == "ashfield") return r == "iron" || r == "starmetal";
         if (!string.IsNullOrEmpty(t.feature)) return false;
         switch (r)
         {
@@ -97,12 +100,14 @@ public static partial class Engine
         bool isLandI(int i) => elev[i] > sea;
         double peak = quantile(rough, 0.91, isLandI), hill = quantile(rough, 0.74, isLandI);
         double cold = quantile(temp, 0.12, isLandI), hot = quantile(temp, 0.86, isLandI);
+        double frozen = quantile(temp, 0.04, isLandI), coolThird = quantile(temp, 0.33);
         double wet = quantile(moist, 0.62, isLandI), soaked = quantile(moist, 0.93, isLandI), dry = quantile(moist, 0.4, isLandI);
         s.tiles = new List<Tile>();
         for (int i = 0; i < s.w * s.h; i++)
         {
             if (!isLandI(i)) { s.tiles.Add(new Tile { terrain = "ocean" }); continue; }
             if (rough[i] > peak) { s.tiles.Add(new Tile { terrain = "mountain" }); continue; }
+            if (temp[i] < frozen) { s.tiles.Add(new Tile { terrain = "glacier" }); continue; }
             var t = new Tile { terrain = "grassland" };
             if (temp[i] < cold) t.terrain = "tundra";
             else if (temp[i] > hot && moist[i] < wet) t.terrain = "desert";
@@ -111,7 +116,7 @@ public static partial class Engine
             if (t.terrain != "desert")
             {
                 if (moist[i] > soaked && !t.hills && t.terrain != "tundra") t.feature = "marsh";
-                else if (moist[i] > wet) t.feature = "forest";
+                else if (moist[i] > wet) t.feature = temp[i] > hot ? "jungle" : "forest";
             }
             s.tiles.Add(t);
         }
@@ -139,6 +144,67 @@ public static partial class Engine
                 cur = next;
             }
             if (path.Count >= 3) foreach (int i in path) s.tiles[i].river = true;
+        }
+        // the coldest open sea freezes over
+        double iceSea = quantile(temp, 0.05, (i) => !isLandI(i));
+        for (int i = 0; i < s.tiles.Count; i++) if (s.tiles[i].terrain == "ocean" && temp[i] < iceSea) s.tiles[i] = new Tile { terrain = "packice" };
+        volcanoes(s);
+        oases(s);
+        reefs(s, temp, coolThird);
+    }
+
+    /// One smouldering peak in some long mountain ranges, ringed with ash.
+    static void volcanoes(State s)
+    {
+        var done = new HashSet<int>();
+        var ranges = new List<List<int>>();
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            if (done.Contains(i) || s.tiles[i].terrain != "mountain") continue;
+            var group = new List<int> { i }; done.Add(i);
+            for (int k = 0; k < group.Count; k++)
+                foreach (int n in neighbors(s, group[k])) if (!done.Contains(n) && s.tiles[n].terrain == "mountain") { done.Add(n); group.Add(n); }
+            if (group.Count >= 5) ranges.Add(group);
+        }
+        int most = Math.Max(1, Math.Min(3, Js.RoundI((s.w * s.h) / 1500.0)));
+        int made = 0;
+        foreach (var g in ranges)
+        {
+            if (made >= most) break;
+            if (made > 0 && rand(s) < 0.4) continue;
+            int peak = g[randInt(s, g.Count)];
+            s.tiles[peak].volcano = true; made++;
+            foreach (int n in within(s, peak % s.w, peak / s.w, 2)) if (n != peak) makeAsh(s.tiles[n]);
+        }
+    }
+    /// Desert springs: most beside rivers, and one in any wide desert that has none.
+    static void oases(State s)
+    {
+        bool has(int i, int r) => within(s, i % s.w, i / s.w, r).Any((k) => s.tiles[k].feature == "oasis");
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            var t = s.tiles[i];
+            if (t.terrain != "desert" || !string.IsNullOrEmpty(t.feature) || has(i, 3)) continue;
+            bool wet = t.river || neighbors(s, i).Any((n) => s.tiles[n].river);
+            if (rand(s) < (wet ? 0.25 : 0)) t.feature = "oasis";
+        }
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            var t = s.tiles[i];
+            if (t.terrain != "desert" || !string.IsNullOrEmpty(t.feature) || has(i, 4)) continue;
+            int dry = within(s, i % s.w, i / s.w, 2).Count((k) => s.tiles[k].terrain == "desert");
+            if (dry >= 9) t.feature = "oasis";
+        }
+    }
+    /// Coral off warm shores.
+    static void reefs(State s, float[] temp, double coolThird)
+    {
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            var t = s.tiles[i];
+            if (t.terrain != "coast" || temp[i] < coolThird) continue;
+            bool warm = neighbors(s, i).Any((n) => { var o = s.tiles[n]; return o.terrain == "grassland" || o.terrain == "plains" || o.feature == "jungle"; });
+            if (warm && rand(s) < 1.0 / 6) t.feature = "reef";
         }
     }
 
@@ -179,8 +245,8 @@ public static partial class Engine
         {
             var t = s.tiles[k];
             if (isWater(t)) continue;
-            if (t.terrain == "mountain" || t.terrain == "desert" || t.terrain == "tundra") { t.terrain = rand(s) < 0.5 ? "grassland" : "plains"; }
-            if (t.feature == "marsh") t.feature = null;
+            if (t.terrain == "mountain" || t.terrain == "desert" || t.terrain == "tundra" || t.terrain == "glacier") { t.terrain = rand(s) < 0.5 ? "grassland" : "plains"; t.volcano = false; }
+            if (t.feature == "marsh" || t.feature == "ashfield" || t.feature == "oasis") t.feature = null;
         }
         List<int> freeLand() => near.Where((k) => { var t = s.tiles[k]; return isOpenLand(t) && string.IsNullOrEmpty(t.resource); }).ToList();
         int count(Func<Tile, bool> f) => near.Count((k) => f(s.tiles[k]));
@@ -190,7 +256,7 @@ public static partial class Engine
             if (spots.Count == 0) return;
             var t = s.tiles[pick(s, spots)];
             t.feature = null; t.hills = false;
-            if (t.terrain == "desert" || t.terrain == "tundra") t.terrain = "plains";
+            if (t.terrain == "desert" || t.terrain == "tundra" || t.terrain == "glacier") t.terrain = "plains";
             if (r == "stone" || r == "gems" || r == "iron") t.hills = true;
             if (r == "game") t.feature = "forest";
             t.resource = r;
@@ -221,7 +287,7 @@ public static partial class Engine
         }
         if (race == "elves")
         {
-            var spots = near.Where((k) => { var t = s.tiles[k]; return isOpenLand(t) && string.IsNullOrEmpty(t.feature) && (string.IsNullOrEmpty(t.resource) || t.resource == "game"); }).ToList();
+            var spots = near.Where((k) => { var t = s.tiles[k]; return isOpenLand(t) && (string.IsNullOrEmpty(t.feature) || t.feature == "jungle" || t.feature == "ashfield") && (string.IsNullOrEmpty(t.resource) || t.resource == "game"); }).ToList();
             while (count((t) => t.feature == "forest") < 4 && spots.Count != 0)
             {
                 var t = s.tiles[Js.Splice(spots, randInt(s, spots.Count), 1)[0]];
@@ -244,7 +310,9 @@ public static partial class Engine
             var sites = main.Where((i) =>
             {
                 var t = s.tiles[i];
-                return !t.hills && neighbors(s, i).Count((n) => isOpenLand(s.tiles[n])) >= 4;
+                // and well clear of any volcano
+                return !t.hills && neighbors(s, i).Count((n) => isOpenLand(s.tiles[n])) >= 4
+                    && !within(s, i % s.w, i / s.w, 3).Any((k) => s.tiles[k].volcano);
             }).ToList();
             Js.Sort(sites, (a, b) => a - b);
             if (sites.Count < races.Count * 12 && attempt < 12) continue;

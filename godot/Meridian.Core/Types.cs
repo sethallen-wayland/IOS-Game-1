@@ -5,6 +5,9 @@ public class Tile
 {
     public string terrain = "";
     public bool hills;
+    /// A mountain that smoulders: richer, and it erupts now and then.
+    public bool volcano;
+    /// forest, marsh, jungle, oasis, ashfield, reef or blightmoor.
     public string? feature;
     public bool river;
     public string? resource;
@@ -205,6 +208,8 @@ public class Dark
     public int? rose;
     public int? city;
     public bool fallen;
+    /// The dread band whose blightmoor has already spread.
+    public int? blighted;
     /// No longer a rule: the Citadel rises when dread reaches 50, not on a fixed turn. Kept so older callers compile; never saved or read.
     [System.Text.Json.Serialization.JsonIgnore] public int arrives;
 }
@@ -300,6 +305,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 9;
+    public const int STATE_VERSION = 10;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

@@ -229,3 +229,16 @@ Built on 2026-12-18. Where the build differs from the proposal above, this list 
   units attacking a coastal city from a reef; thralls rising from blightmoor at dread 75+; Regrowth raising
   jungle in hot lands (tiles do not store heat). The race tie-ins in the table above are part of the race
   work, not this build, except that Elves and Lizardfolk already shrug off jungle fever.
+
+### In the Godot game
+
+The biomes were first built in the web version (`src/`), which turned out to be a state version behind the Godot
+game. They were then ported to `godot/Meridian.Core`, which is where the rules live, and drawn in the Godot map
+(`godot/game/map3d/Terrain3D.cs` for 3D, `godot/game/MapRender.cs` for 2D). From here on, game code is written
+for Godot only; the web version is not updated.
+
+- **State version 10.** Version 8 and 9 saves load and play on; their maps simply have no biomes.
+- **Checks:** `dotnet run -c Release --project godot/Meridian.Parity -- check` runs 14 biome checks
+  (`ChecksBiomes.cs`) beside the 82 that were there before; all 96 pass.
+- The notice when blightmoor spreads reads "Blightmoor spreads into your land as dread deepens", so it is not
+  mistaken for the dread-threshold notice.

@@ -111,6 +111,9 @@ public static partial class Engine
             else { u.fortified = 0; u.healed = null; }
             // a Sanctuary heals the units in and beside it, whatever they did
             if (u.hp < 100 && havens.Any((c) => dist(s, c.x, c.y, u.x, u.y) <= 1)) { double before = u.hp; u.hp = Math.Min(100, u.hp + SANCTUARY_HEAL); u.healed = (u.healed ?? 0) + u.hp - before; }
+            // jungle fever and blightmoor
+            double harm = groundHarm(s, u);
+            if (harm > 0) { u.hp -= harm; u.healed = null; }
             if (u.resting && u.hp >= 100) { u.resting = false; u.asleep = false; u.guard = false; }
             u.moved = false; u.attacked = false;
             if (u.asleep && u.guard && s.units.Any((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { u.asleep = false; u.guard = false; u.resting = false; }
@@ -264,6 +267,7 @@ public static partial class Engine
         s.turn++;
         // free towns mend and stand guard
         neutralRound(s);
+        biomeRound(s);
         realmRound(s);
         foreach (var c in s.cities) if (c.owner == NEUTRAL) { if (c.hitTurn < s.turn - 1) c.hp = Math.Min(cityMaxHp(c), c.hp + 20); }
         bool steel = s.turn > 2 * ageLength(s);

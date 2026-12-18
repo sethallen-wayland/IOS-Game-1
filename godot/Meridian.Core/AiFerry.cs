@@ -24,7 +24,7 @@ public static partial class Ai
     }
     /// True if moving there would take the unit aboard one of its ships (which only a ferry rider means to do).
     static bool boards(State s, Occupancy occ, Unit u, int i) => u.carrier == null && occ.mil.TryGetValue(i, out var m) && m != u && canBoard(s, u, m);
-    static bool sailable(State s, int pid, Tile t) => isWater(t) && (t.terrain != "ocean" || hasTech(s, pid, "cartography"));
+    static bool sailable(State s, int pid, Tile t) => isWater(t) && (t.terrain != "ocean" || hasTech(s, pid, "cartography")) && (t.terrain != "packice" || hasTech(s, pid, "admiralty"));
 
     /// Steps over water the player's ships can sail, from every tile to the nearest of `sources`; -1 where they cannot.
     static short[] sailFrom(State s, int pid, List<int> sources)

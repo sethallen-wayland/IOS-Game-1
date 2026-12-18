@@ -27,9 +27,9 @@ public static class Hex3
     }
     /// The middle of a tile (coordinates need not be wrapped).
     public static Vector3 Centre(int x, int y) => new Vector3(x * 2f + ((y & 1) != 0 ? 2f : 1f), 0, y * DZ + R);
-    public static bool Wet(Tile t) => t.terrain == "coast" || t.terrain == "ocean";
+    public static bool Wet(Tile t) => t.terrain == "coast" || t.terrain == "ocean" || t.terrain == "packice";
     /// How high the ground of a tile stands.
-    public static float TopY(Tile t) => Wet(t) ? WaterY : t.terrain == "mountain" ? 0.2f : t.hills ? 0.14f : t.terrain == "tundra" ? 0.04f : 0f;
+    public static float TopY(Tile t) => Wet(t) ? WaterY : t.terrain == "mountain" ? 0.2f : t.terrain == "glacier" ? 0.12f : t.hills ? 0.14f : t.terrain == "tundra" ? 0.04f : 0f;
 }
 
 /// What the viewer knows of the map, worked out once per change.

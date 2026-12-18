@@ -219,6 +219,10 @@ public class WonderDef
     public double? housing;
     public bool coastal;
     public bool mountain;
+    /// Needs an oasis in the city's borders.
+    public bool oasis;
+    /// Needs a volcano within 2 tiles.
+    public bool volcano;
 }
 
 public class StateKindDef { public string name = ""; public string friend = ""; public string ally = ""; }
@@ -471,7 +475,7 @@ public static partial class Engine
     {
         sp("mend", "Mend", "life", 1, 15, "ownUnit", "Heal one of your units by 40"),
         sp("harvest", "Harvest blessing", "life", 2, 30, "ownCity", "+50% food in a city for 8 turns"),
-        sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
+        sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Heal blightmoor or mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
         sp("sanctuary", "Sanctuary", "life", 4, 50, "ownCity", "For 8 turns a city cannot lose loyalty and heals your units in and beside it by 20 a turn"),
         sp("hallow", "Hallow", "life", 4, 60, "realm", "Dread falls by 10 and your taint by 15", d => { d.mastery = true; d.cooldown = 20; }),
         sp("firebolt", "Firebolt", "flame", 1, 25, "enemyUnit", "30 damage to an enemy unit outside a city"),
@@ -484,10 +488,10 @@ public static partial class Engine
         sp("scry", "Scry", "sight", 3, 30, "rivalSeen", "Choose a rival city you have found: for 10 turns you see that realm’s stocks, study and opinions"),
         sp("sway", "Sway", "sight", 4, 50, "rivalCity", "A rival city in reach loses 15 loyalty", d => { d.cooldown = 5; }),
         sp("foresight", "Foresight", "sight", 4, 60, "realm", "For 10 turns you see what every rival is building and studying and every hidden unit, and your units defend at +3", d => { d.mastery = true; d.cooldown = 10; }),
-        sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land; +1 dread", d => { d.dread = 1; }),
+        sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land and turn it to blightmoor; +1 dread", d => { d.dread = 1; }),
         sp("banish", "Banish", "shadow", 2, 35, "roamer", "Destroy a raider or thrall outright"),
         sp("raisethrall", "Raise thrall", "shadow", 3, 40, "tile", "A thrall rises on open ground and fights for you for 10 turns; +3 dread", d => { d.dread = 3; }),
-        sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns; +5 dread", d => { d.dread = 5; }),
+        sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns, and one of its tiles turns to blightmoor; +5 dread", d => { d.dread = 5; }),
         sp("dominion", "Dominion", "shadow", 4, 80, "tile", "Up to 3 thralls within 3 tiles of a spot fight for you for 5 turns, then crumble; +8 dread", d => { d.mastery = true; d.dread = 8; d.cooldown = 15; }),
     };
     public static readonly JsMap<SpellDef> SPELL_BY_ID = dataById(SPELLS, x => x.id);
@@ -504,6 +508,24 @@ public static partial class Engine
     public const double AFFINITY_CUT = 25;
     /// Magocracy: its spells add half again as much dread.
     public const double MAGOCRACY_DREAD = 1.5;
+
+    // ---------- biomes ----------
+    /// A naval unit on a reef defends at this much more.
+    public const double REEF_DEFENCE = 5;
+    /// Health a soldier loses for ending its turn in jungle outside its own borders.
+    public const double JUNGLE_FEVER = 5;
+    /// Health a living unit loses for ending its turn on blightmoor; thralls there heal this much instead.
+    public const double BLIGHT_HARM = 5;
+    public const double BLIGHT_THRALL_HEAL = 10;
+    /// Thralls on blightmoor fight at this much more.
+    public const double BLIGHT_THRALL_STRENGTH = 3;
+    /// Each volcano erupts with a chance of 1 in this many each round.
+    public const double ERUPTION_ODDS = 60;
+    public const double ERUPTION_DAMAGE = 30;
+    /// Each this many turns, one tile in the borders of the most tainted player turns to blightmoor.
+    public const int TAINT_BLIGHT_EVERY = 10;
+    /// Below this dread, one blightmoor tile heals each round.
+    public const double BLIGHT_HEALS_BELOW = 25;
 
     // ---------- dread ----------
     public const double DREAD_MAX = 100;
@@ -631,11 +653,13 @@ public static partial class Engine
     {
         new() { id = "gardens", name = "Terraced Gardens", cost = 160, tech = "irrigation", yields = dataNums(("food", 4)), housing = 2, desc = "+4 food, +2 housing" },
         new() { id = "records", name = "Hall of Records", cost = 180, tech = "scholarship", yields = dataNums(("lore", 5)), desc = "+5 lore" },
-        new() { id = "beacon", name = "Sea Beacon", cost = 180, tech = "cartography", yields = dataNums(("gold", 6)), coastal = true, desc = "+6 gold (coastal city)" },
+        new() { id = "beacon", name = "Sea Beacon", cost = 180, tech = "cartography", yields = dataNums(("gold", 6)), coastal = true, desc = "+6 gold, +2 per reef in its borders up to 3 (coastal city)" },
         new() { id = "anvil", name = "Anvil of Ages", cost = 200, tech = "guilds", yields = dataNums(("production", 5)), desc = "+5 production" },
         new() { id = "moonwell", name = "Moonwell", cost = 200, tech = "enchanting", yields = dataNums(("mana", 5)), desc = "+5 mana, +1 spell cast a turn" },
         new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 3)), desc = "+3 culture; fallen heroes return in half the time" },
-        new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture (city within 2 tiles of a mountain)" },
+        new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture, +2 production more by a volcano (city within 2 tiles of a mountain)" },
+        new() { id = "mirror", name = "Mirror of the Sands", cost = 180, tech = "trade", yields = dataNums(("gold", 4), ("culture", 2)), oasis = true, desc = "+4 gold, +2 culture; the city sees 2 tiles farther (city with an oasis in its borders)" },
+        new() { id = "emberthrone", name = "Ember Throne", cost = 220, tech = "ironworking", yields = dataNums(("production", 4), ("mana", 2)), volcano = true, desc = "+4 production, +2 mana; eruptions spare this city (city within 2 tiles of a volcano)" },
         new() { id = "grandbazaar", name = "Grand Bazaar", cost = 260, tech = "banking", yields = dataNums(("gold", 4)), desc = "+4 gold, +1 trade route" },
         new() { id = "skyspire", name = "Sky Spire", cost = 320, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), desc = "+4 lore, +4 culture" },
     };
@@ -700,13 +724,13 @@ public static partial class Engine
     // ---------- quarters and buildings ----------
     public static readonly JsMap<QuarterDef> QUARTERS = dataById(new QuarterDef[]
     {
-        new() { id = "academy", name = "Academy", cost = 60, tech = "runes", @base = dataNums(("lore", 2)), yieldKey = "lore", adjacency = "+1 per mountain (+1½ in a range), +½ per forest (+1 in deep wood)" },
-        new() { id = "market", name = "Market", cost = 60, tech = "trade", @base = dataNums(("gold", 1)), yieldKey = "gold", adjacency = "+1 per river tile and Harbour, +½ per other quarter" },
-        new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+1 per mine and quarry, +½ per hills and range mountain" },
-        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh and crystal, +½ per forest (+1 in deep wood)" },
+        new() { id = "academy", name = "Academy", cost = 60, tech = "runes", @base = dataNums(("lore", 2)), yieldKey = "lore", adjacency = "+1 per mountain and glacier (+1½ in a range), +½ per forest and jungle (+1 in deep wood)" },
+        new() { id = "market", name = "Market", cost = 60, tech = "trade", @base = dataNums(("gold", 1)), yieldKey = "gold", adjacency = "+1 per river tile, oasis and Harbour, +½ per other quarter" },
+        new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+2 per volcano, +1 per mine, quarry and ashfield, +½ per hills and range mountain" },
+        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh, jungle, blightmoor and crystal, +½ per forest (+1 in deep wood)" },
         new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter and the city centre, +1 per wonder in a city centre beside it" },
         new() { id = "garrison", name = "Garrison", cost = 60, tech = "drill", @base = dataNums(), yieldKey = null, adjacency = "+2 city strength per hills or mountain" },
-        new() { id = "harbour", name = "Harbour", cost = 60, tech = "shipbuilding", @base = dataNums(("gold", 1), ("food", 1)), yieldKey = "gold", adjacency = "+1 per fish, pearls and the city centre" },
+        new() { id = "harbour", name = "Harbour", cost = 60, tech = "shipbuilding", @base = dataNums(("gold", 1), ("food", 1)), yieldKey = "gold", adjacency = "+1 per fish, pearls, reef and the city centre" },
     }, x => x.id);
     /// What an Academy or Forge gains for each adjacent mountain that is part of a range, and an Academy or Sanctum for each adjacent deep-wood tile, on top of the plain bonus.
     public const double RANGE_BONUS = 0.5;

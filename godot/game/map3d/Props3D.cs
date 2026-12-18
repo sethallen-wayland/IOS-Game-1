@@ -194,7 +194,7 @@ public sealed partial class TileBuilder
         if (md.StandingStones <= 0 && md.Gibbets <= 0 && md.Crows <= 0 && md.Wisps <= 0) return;
         if (t.river || t.road || t.ruin || t.lair || t.resource != null) { if (!marsh) return; }
         var m = k.S; var x = new Rng(i * 3 + 1, 97);
-        bool open = !forest && !marsh && !t.hills && t.terrain != "desert";
+        bool open = !forest && !marsh && !t.hills && t.terrain != "desert" && t.terrain != "glacier" && t.feature == null;
         bool gibbet = false;
         if (open && MB.Hash(i, 5, 83) < md.StandingStones)
         {

@@ -161,6 +161,8 @@ public static partial class Engine
             if (at != null) return at.owner == c.owner ? $"Already stands in {at.name}" : "Already built elsewhere in the world";
             if (d.coastal && !isCoastal(s, c)) return "Needs a coastal city";
             if (d.mountain && !nearMountain(s, c)) return "Needs a mountain within 2 tiles";
+        if (d.oasis && !hasOasis(s, c)) return "Needs an oasis in the city’s borders";
+        if (d.volcano && !nearVolcano(s, c)) return "Needs a volcano within 2 tiles";
             if (others.Any((q) => q.kind == "wonder" && q.id == item.id)) return "Already in the queue";
             var other = s.cities.FirstOrDefault((o) => o != c && o.owner == c.owner && o.queue.Any((q) => q.kind == "wonder" && q.id == item.id));
             return other != null ? $"Already being built in {other.name}" : null;
