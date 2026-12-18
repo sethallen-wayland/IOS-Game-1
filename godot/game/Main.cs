@@ -55,7 +55,7 @@ public partial class Main : Node, IMatchHost
     int frames, shotAt = 12, doneAt = -1;
     string? testInput;
     bool demo, mapOnly, autoplay, fast, finished, direct, quitting;
-    string size = "small";
+    string size = "small", world = "continent";
     int player;
     TestDriver? driver;
     public bool MatchFinished => finished;
@@ -140,6 +140,7 @@ public partial class Main : Node, IMatchHost
 
         long seed = args.TryGetValue("seed", out var sv) && long.TryParse(sv, out long sn) ? sn : (long)(Time.GetUnixTimeFromSystem() * 1000) % 2147483647;
         size = args.TryGetValue("size", out var zv) && Engine.MAP_SIZES.ContainsKey(zv) ? zv : "small";
+        world = args.TryGetValue("world", out var worldArg) && worldArg == "islands" ? "islands" : "continent";
         int turns = args.TryGetValue("turns", out var tv) && int.TryParse(tv, out int tn) ? tn : 0;
         player = args.TryGetValue("player", out var pv) && int.TryParse(pv, out int pn) ? pn : 0;
         shot = args.GetValueOrDefault("shot");
@@ -346,7 +347,7 @@ public partial class Main : Node, IMatchHost
     {
         Ai.resetAiMemo();
         var races = Engine.RACE_LIST.Take(Engine.MAP_SIZES[size].players).ToList();
-        var s = Engine.createGame(new GameConfig { seed = seed, size = size, endless = true, players = races.Select((r) => new PlayerConfig { race = r, ai = true, difficulty = "normal" }).ToList() });
+        var s = Engine.createGame(new GameConfig { seed = seed, size = size, map = world, endless = true, players = races.Select((r) => new PlayerConfig { race = r, ai = true, difficulty = "normal" }).ToList() });
         int until = args.TryGetValue("turns", out var tv) && int.TryParse(tv, out int tn) ? tn : 40;
         for (int guard = 0; s.turn <= until && !s.over && guard < 4_000_000; guard++)
         {
@@ -370,7 +371,7 @@ public partial class Main : Node, IMatchHost
         finished = false;
         var races = Engine.RACES.Keys.Take(Engine.MAP_SIZES[size].players).ToList();
         if (args.TryGetValue("race", out var race) && Engine.RACES.ContainsKey(race)) { races.Remove(race); races.Insert(0, race); races = races.Take(Engine.MAP_SIZES[size].players).ToList(); }
-        var config = new GameConfig { seed = seed, size = size, players = races.Select((r, k) => new PlayerConfig { race = r, ai = true, difficulty = "normal" }).ToList() };
+        var config = new GameConfig { seed = seed, size = size, map = world, players = races.Select((r, k) => new PlayerConfig { race = r, ai = true, difficulty = "normal" }).ToList() };
         Ai.resetAiMemo();
         state = Engine.createGame(config);
         // as the web version does for a match in play: no early end at the map size's turn limit

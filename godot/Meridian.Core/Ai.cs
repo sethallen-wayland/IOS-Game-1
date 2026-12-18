@@ -159,6 +159,8 @@ public static partial class Ai
         var cities = citiesOf(s, p.id);
         double seaShare = cities.Count == 0 ? 0 : (double)cities.Count((c) => seaCity(s, c)) / cities.Count;
         bool harbours = cities.Any((c) => activeQuarter(c, "harbour"));
+        // on an island world, or once its settlers or soldiers have waited for a ship, the sea is the only way on
+        bool seafaring = s.map == "islands" || ferryWanted(s, p.id);
         var list = new List<(double v, string x)>();
         foreach (string id in availableTechs(s, p.id))
         {
@@ -167,7 +169,12 @@ public static partial class Ai
             if (p.race == "drakkull" && (id == "herding" || id == "riding")) w += 2.5;
             if (p.race == "orcs" && (id == "bronze" || id == "ironworking" || id == "riding")) w += 1;
             // a realm on the sea learns to sail and build ships, and better ships once it has a harbour to build them in
-            if (seaShare > 0)
+            if (seafaring)
+            {
+                if (id == "sailing" || id == "shipbuilding" || id == "cartography") w += 6;
+                if (id == "navigation") w += 2;
+            }
+            else if (seaShare > 0)
             {
                 if (id == "sailing" || id == "shipbuilding") w += 1.5 + 3 * seaShare;
                 if (harbours && (id == "cartography" || id == "navigation")) w += 1.5 + 1.5 * seaShare;
@@ -343,6 +350,8 @@ public static partial class Ai
                 if (type == "garrison" && p.race == "orcs") w += 2;
                 // a city on open water wants a harbour, the first of the realm most of all
                 if (type == "harbour" && seaCity(s, c)) w += mine.Any((x) => activeQuarter(x, "harbour")) ? 2 : ferryWanted(s, pid) ? 8 : 4;
+                // on an island world the first harbour is wanted in any city that has room for one
+                else if (type == "harbour" && s.map == "islands") w += mine.Any((x) => activeQuarter(x, "harbour") || x.queue.Any((q) => q.kind == "quarter" && q.id == "harbour")) ? 1 : 8;
                 // a Plaza steadies a city whose loyalty is slipping
                 if (type == "plaza" && shaky) w += 6;
                 int bi = spots[0]; double bv = -1;
