@@ -138,10 +138,15 @@ public static partial class Ai
         { "steel", 3.4 }, { "siegecraft", 2.4 }, { "crossbows", 3 }, { "banking", 3 }, { "academies", 3.6 }, { "starmetal", 2 }, { "navigation", 0.4 }, { "theatre", 2.2 },
         { "plate", 3 }, { "arcana", 2.2 }, { "foundries", 3 }, { "greathalls", 2.4 }, { "ballistics", 1.4 }, { "admiralty", 0.3 }, { "tactics", 2.4 }, { "loreofages", 3 },
     };
+    /// A city on open water (more than a pond beside it), where ships could be built and put to use.
+    static bool seaCity(State s, City c) { int n = 0; foreach (int i in within(s, c.x, c.y, 2)) if (isWater(s.tiles[i])) n++; return n >= 5; }
     static string? pickResearch(State s, Memo m)
     {
         var p = s.players[s.current];
         bool magic = p.race == "darkelves" || p.race == "drakkull";
+        var cities = citiesOf(s, p.id);
+        double seaShare = cities.Count == 0 ? 0 : (double)cities.Count((c) => seaCity(s, c)) / cities.Count;
+        bool harbours = cities.Any((c) => activeQuarter(c, "harbour"));
         var list = new List<(double v, string x)>();
         foreach (string id in availableTechs(s, p.id))
         {
@@ -149,6 +154,13 @@ public static partial class Ai
             if (magic && (id == "rites" || id == "enchanting" || id == "arcana")) w += 2;
             if (p.race == "drakkull" && (id == "herding" || id == "riding")) w += 2.5;
             if (p.race == "orcs" && (id == "bronze" || id == "ironworking" || id == "riding")) w += 1;
+            // a realm on the sea learns to sail and build ships, and better ships once it has a harbour to build them in
+            if (seaShare > 0)
+            {
+                if (id == "sailing" || id == "shipbuilding") w += 1.5 + 3 * seaShare;
+                if (harbours && (id == "cartography" || id == "navigation")) w += 1.5 + 1.5 * seaShare;
+                if (harbours && id == "admiralty") w += 1 + seaShare;
+            }
             list.Add((w / Math.Pow(techCost(id), 0.75), id));
         }
         return choose(s, m, list);
@@ -315,6 +327,8 @@ public static partial class Ai
                 if (type == "sanctum") w += p.race == "darkelves" ? 4 : p.race == "drakkull" ? 2 : 0;
                 if (type == "market" && inc.gold < 5) w += 5;
                 if (type == "garrison" && p.race == "orcs") w += 2;
+                // a city on open water wants a harbour, the first of the realm most of all
+                if (type == "harbour" && seaCity(s, c)) w += mine.Any((x) => activeQuarter(x, "harbour")) ? 2 : 4;
                 // a Plaza steadies a city whose loyalty is slipping
                 if (type == "plaza" && shaky) w += 6;
                 int bi = spots[0]; double bv = -1;
@@ -414,13 +428,17 @@ public static partial class Ai
             if (Tr(hero)) list.Add((13, new QueueItem { kind = "unit", id = hero! }));
         }
         // 7. a few ships for a city with a harbour
-        if (a >= 1 && inc.gold >= 2 && activeQuarter(c, "harbour"))
+        if (inc.gold >= 2 && activeQuarter(c, "harbour"))
         {
             int navy = 0;
             foreach (var u in s.units) if (u.owner == pid && unitDef(s, u).cls == "naval") navy++;
             navy += queued((q) => q.kind == "unit" && unitDefFor(p.race, q.id).cls == "naval");
             string? ship = bestOf(s, c, NAVAL_LINE, m);
-            if (Tr(ship) && navy < Math.Min(3, mine.Count((x) => activeQuarter(x, "harbour")) + (threatened ? 1 : 0))) list.Add((navy == 0 ? 14 : 9, new QueueItem { kind = "unit", id = ship! }));
+            // two ships for each harbour and one for every other city on the sea, more at war, up to eight
+            bool warring = s.wars.Any((w) => w.a == pid || w.b == pid);
+            int harbourCities = mine.Count((x) => activeQuarter(x, "harbour")), seaCities = mine.Count((x) => seaCity(s, x));
+            int fleet = Math.Min(8, 2 * harbourCities + Math.Max(0, seaCities - harbourCities) + (threatened ? 1 : 0) + (warring ? 2 : 0));
+            if (Tr(ship) && navy < fleet) list.Add((navy == 0 ? 14 : navy < fleet / 2 ? 11 : 9, new QueueItem { kind = "unit", id = ship! }));
         }
         return choose(s, m, list);
     }
