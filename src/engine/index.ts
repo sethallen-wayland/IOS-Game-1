@@ -56,5 +56,6 @@ export * from './loyalty';
 export * from './opinion';
 export * from './dread';
 export * from './magic';
+export * from './biomes';
 export * from './victory';
 export { rand, randInt, hashSeed } from './rng';

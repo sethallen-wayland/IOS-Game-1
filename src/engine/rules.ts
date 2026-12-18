@@ -1,10 +1,10 @@
-import { EMBARKED_STRENGTH, FURY_STRENGTH, HERO_LEVEL_STRENGTH, ILL_SUPPLIED, OMEN_STRENGTH, type UnitDef } from './data';
+import { BLIGHT_THRALL_STRENGTH, EMBARKED_STRENGTH, FURY_STRENGTH, REEF_DEFENCE, HERO_LEVEL_STRENGTH, ILL_SUPPLIED, OMEN_STRENGTH, type UnitDef } from './data';
 import { omens, thrallFury } from './dread';
 import { FORESIGHT_DEFENCE, WARCALL_STRENGTH } from './magic';
 import { garrisonStrength, illSupplied } from './economy';
 import { levelEarned } from './core';
 import {
-  cityAtI, cityMaxHp, hasPolicy, hasTech, hostile, isCivilian, isWater, promoSum, ruleOf, tileOwner, unitDef,
+  cityAtI, cityMaxHp, hasPolicy, hasTech, hostile, isCivilian, isRough, isWater, isWoods, promoSum, ruleOf, tileOwner, unitDef,
 } from './core';
 import { dist, distI, idx, neighbors, within } from './grid';
 import { NEUTRAL, type City, type State, type Tile, type Unit } from './types';
@@ -34,7 +34,8 @@ export function stepCost(s: State, u: Unit, d: UnitDef, fromI: number, toI: numb
   if (d.cls === 'naval') {
     if (!isWater(t)) return null;
     if (t.terrain === 'ocean' && !hasTech(s, u.owner, 'cartography')) return null;
-    return { cost: 1, stop: false };
+    if (t.terrain === 'packice' && !hasTech(s, u.owner, 'admiralty')) return null;
+    return { cost: 1, stop: reefStops(s, u, t) };
   }
   const rule = ruleOf(s, u.owner);
   const wasAfloat = embarksOn(s, u, d, f);
@@ -42,18 +43,24 @@ export function stepCost(s: State, u: Unit, d: UnitDef, fromI: number, toI: numb
     if (!embarksOn(s, u, d, t)) return { cost: 1, stop: wasAfloat };
     if (!hasTech(s, u.owner, 'sailing')) return null;
     if (t.terrain === 'ocean' && !hasTech(s, u.owner, 'cartography')) return null;
-    return { cost: 1, stop: !wasAfloat };
+    if (t.terrain === 'packice') return null;
+    return { cost: 1, stop: !wasAfloat || reefStops(s, u, t) };
   }
   if (t.terrain === 'mountain') return rule === 'mountains' ? { cost: 3, stop: wasAfloat } : null;
+  if (t.terrain === 'glacier') return null;
   let cost = 1;
   const scout = d.cls === 'scout';
-  if (t.feature === 'forest' && !scout) cost = 2;
+  if (isWoods(t) && !scout) cost = 2;
   if (t.hills && !scout) cost = 2;
   if (t.feature === 'marsh' && rule !== 'amphibious') cost = 2;
+  if (t.feature === 'blightmoor') cost = 2;
   if (t.road && f.road) cost = 0.5;
   const river = !!t.river && !f.river && !t.road;
   return { cost, stop: wasAfloat || river };
 }
+
+/** A reef ends the move of a boat that enters it, until its owner knows Navigation. */
+const reefStops = (s: State, u: Unit, t: Tile) => t.feature === 'reef' && !hasTech(s, u.owner, 'navigation');
 
 /** Tiles a unit can end its move on this turn, with the move points it would have left. */
 export function reachable(s: State, u: Unit, occ: Occupancy = occupancy(s)): Map<number, number> {
@@ -109,7 +116,7 @@ export function unitSight(s: State, u: Unit): number {
 export function visibleTiles(s: State, pid: number): Uint8Array {
   const v = new Uint8Array(s.w * s.h);
   for (const u of s.units) if (u.owner === pid) for (const i of within(s, u.x, u.y, unitSight(s, u))) v[i] = 1;
-  for (const c of s.cities) if (c.owner === pid) for (const i of within(s, c.x, c.y, 3)) v[i] = 1;
+  for (const c of s.cities) if (c.owner === pid) for (const i of within(s, c.x, c.y, citySight(c))) v[i] = 1;
   for (let i = 0; i < s.tiles.length; i++) {
     const t = s.tiles[i];
     if (t.city !== undefined && !v[i] && tileOwner(s, t) === pid) v[i] = 1;
@@ -120,9 +127,11 @@ export function tileVisibleTo(s: State, pid: number, i: number): boolean {
   if (tileOwner(s, s.tiles[i]) === pid) return true;
   const x = i % s.w, y = Math.floor(i / s.w);
   for (const u of s.units) if (u.owner === pid && dist(s, u.x, u.y, x, y) <= unitSight(s, u)) return true;
-  for (const c of s.cities) if (c.owner === pid && dist(s, c.x, c.y, x, y) <= 3) return true;
+  for (const c of s.cities) if (c.owner === pid && dist(s, c.x, c.y, x, y) <= citySight(c)) return true;
   return false;
 }
+/** How far a city sees: 3 tiles, 5 with the Mirror of the Sands. */
+export const citySight = (c: City) => (c.wonders?.includes('mirror') ? 5 : 3);
 /** True if any of the player's units or cities is within r of the tile. */
 export function presenceNear(s: State, pid: number, i: number, r: number): boolean {
   const x = i % s.w, y = Math.floor(i / s.w);
@@ -137,7 +146,7 @@ export function canSeeUnit(s: State, pid: number, u: Unit): boolean {
   // Foresight sees through every veil and hiding place
   if (pid !== NEUTRAL && (s.players[pid].foresightUntil ?? 0) >= s.turn) return true;
   const d = unitDef(s, u);
-  if ((u.veiled ?? 0) >= s.turn || d.hidden === 'always' || (d.hidden === 'forest' && s.tiles[i].feature === 'forest')) return presenceNear(s, pid, i, 1);
+  if ((u.veiled ?? 0) >= s.turn || d.hidden === 'always' || (d.hidden === 'forest' && isWoods(s.tiles[i]))) return presenceNear(s, pid, i, 1);
   return true;
 }
 /** Halfling cities, quarters and improvements are seen only from within 2 tiles. */
@@ -169,6 +178,7 @@ function heroLines(s: State, u: Unit, d: UnitDef, push: (label: string, n: numbe
   // dread: raiders under dark omens, thralls in fury; and a realm's Warcall
   if (u.roams === 'raider' && omens(s)) push('Dark omens', OMEN_STRENGTH);
   if (u.roams === 'thrall' && thrallFury(s)) push('Fury of dread', FURY_STRENGTH);
+  if (u.roams === 'thrall' && s.tiles[idx(s, u.x, u.y)].feature === 'blightmoor') push('On blightmoor', BLIGHT_THRALL_STRENGTH);
   if (u.owner !== NEUTRAL && (s.players[u.owner].warcallUntil ?? 0) >= s.turn) push('Warcall', WARCALL_STRENGTH);
   if (d.hero) push('Hero level', HERO_LEVEL_STRENGTH * levelEarned(u));
   let aura = 0;
@@ -185,7 +195,7 @@ function attackLines(s: State, a: Unit, ad: UnitDef, target: { unit?: Unit; def?
   if (ruleOf(s, a.owner) === 'hidden') push('Halfling', -3);
   push('Promotions', promoSum(a, 'attack') + (target.city ? promoSum(a, 'vsCity') : promoSum(a, 'vsUnits'))
     + (target.unit && target.unit.hp < 100 ? promoSum(a, 'vsWounded') : 0));
-  if (ad.forestBonus && s.tiles[idx(s, a.x, a.y)].feature === 'forest') push('In forest', ad.forestBonus);
+  if (ad.forestBonus && isWoods(s.tiles[idx(s, a.x, a.y)])) push('In forest', ad.forestBonus);
   if (target.def && ad.cls === 'anticav' && target.def.cls === 'cavalry') push('Against cavalry', 10);
   if (target.unit && ad.cls === 'siege') push('Siege engine against a unit', -17);
   if (target.city && ad.ranged > 0 && ad.cls !== 'siege') push('Ranged against a city', -17);
@@ -206,13 +216,14 @@ function defenceLines(s: State, d: Unit, dd: UnitDef, a: { def?: UnitDef; fromI?
   heroLines(s, d, dd, push);
   if (hasPolicy(s, d.owner, 'discipline') && tileOwner(s, t) === d.owner) push('Discipline', 3);
   if (ruleOf(s, d.owner) === 'hidden') push('Halfling', -3);
-  if (a.def?.cls !== 'arcane' && (t.feature || t.hills)) push('Rough ground', 3);
+  if (a.def?.cls !== 'arcane' && isRough(t)) push('Rough ground', 3);
   if (!a.ranged && a.fromI !== undefined && t.river && !s.tiles[a.fromI].river) push('Behind a river', 5);
   push('Fortified', d.fortified * 3);
   if (d.owner !== NEUTRAL && (s.players[d.owner].foresightUntil ?? 0) >= s.turn) push('Foresight', FORESIGHT_DEFENCE);
   push('Promotions', promoSum(d, 'defend') + (a.ranged ? promoSum(d, 'vsRanged') : 0));
   if (dd.defendBonus) push(dd.name, dd.defendBonus);
-  if (dd.forestBonus && t.feature === 'forest') push('In forest', dd.forestBonus);
+  if (dd.forestBonus && isWoods(t)) push('In forest', dd.forestBonus);
+  if (dd.cls === 'naval' && t.feature === 'reef') push('Behind the reef', REEF_DEFENCE);
   if (dd.cls === 'anticav' && a.def?.cls === 'cavalry') push('Against cavalry', 10);
   return l;
 }

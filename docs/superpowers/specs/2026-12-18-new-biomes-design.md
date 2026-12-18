@@ -1,6 +1,6 @@
 # New biomes — design
 
-Date: 2026-12-18 · Status: proposal, not built · Goes with `2026-12-18-new-races-and-names-design.md`
+Date: 2026-12-18 · Status: built (see "As built" at the end) · Goes with `2026-12-18-new-races-and-names-design.md`
 
 ## What exists today
 
@@ -207,3 +207,25 @@ Starts of every race stay at least 4 tiles from a volcano and are never on glaci
 2. Glacier and pack ice: map edges and movement.
 3. Volcano and ashfield: needs the eruption event.
 4. Blightmoor: needs hooks into dread, spells and the Citadel; build last.
+
+---
+
+## As built
+
+Built on 2026-12-18. Where the build differs from the proposal above, this list wins:
+
+- **Glacier and pack ice are placed by cold, not along the top and bottom rows.** The map wraps north–south on
+  purpose (a test guards "no visible seam"), and a full polar band would have walled that seam off. Glacier is
+  now the coldest 4% of land and pack ice the coldest 5% of open sea, so ice forms cold patches that the wrap
+  still crosses.
+- **Volcano** is a mountain tile with a `volcano` flag, so every mountain rule (impassable, the Dwarves'
+  crossing, Drakkull roosts, Garrison strength) applies without new code. The Dwarves cross it like any
+  mountain. Ash falls within 2 tiles of the peak, not just 1, so each volcano leaves a usable ashfield.
+- **Eruptions never kill:** a unit is left with at least 1 health. Units in a city beside the volcano are hurt;
+  the city centre itself is not turned to ash.
+- **Jungle fever and blightmoor damage never kill** either (they stop at 1 health).
+- **Mirror of the Sands** lets its city see 5 tiles instead of 3.
+- **Not built yet:** flame spells costing less near a volcano (spell cost has no target today); the −5 for land
+  units attacking a coastal city from a reef; thralls rising from blightmoor at dread 75+; Regrowth raising
+  jungle in hot lands (tiles do not store heat). The race tie-ins in the table above are part of the race
+  work, not this build, except that Elves and Lizardfolk already shrug off jungle fever.

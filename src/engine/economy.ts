@@ -4,7 +4,7 @@ import {
   DEEP_WOOD_BONUS, RANGE_BONUS, RESTLESS_AT, RESTLESS_PENALTY, SUPPLY_EVERY, TURMOIL_CONTENT,
   type Yields,
 } from './data';
-import { cityById, hasGov, hasPolicy, hostile, hasTech, isMilitary, isWater, pushGroup, pushLog, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
+import { cityById, hasGov, hasPolicy, hostile, hasTech, isMilitary, isWater, isWoods, pushGroup, pushLog, raceOf, resourceVisible, ruleOf, tileOwner, unitDef } from './core';
 import { leastTainted } from './dread';
 import { dist, idx, neighbors, within } from './grid';
 import { NEUTRAL, type Route, type City, type CityQuarter, type Resource, type State, type Strategic, type Tile, type Unit, type YieldKey } from './types';
@@ -19,15 +19,27 @@ export function tileYield(s: State, owner: number, t: Tile): Yields {
     case 'tundra': y.food = 1; break;
     case 'coast': y.food = 1; y.gold = 1; break;
     case 'ocean': y.food = 1; break;
-    case 'mountain': if (rule === 'mountains') y.production = 2; break;
+    case 'mountain':
+      if (t.volcano) y.production = rule === 'mountains' ? 4 : 3;
+      else if (rule === 'mountains') y.production = 2;
+      break;
+    default: break; // desert, glacier and pack ice give nothing
+  }
+  switch (t.feature) {
+    case 'forest': y.food = 1; y.production = 1; break;
+    case 'marsh': y.food = 1; y.production = 0; if (rule === 'amphibious') { y.food += 1; y.production += 1; } break;
+    case 'jungle': y.food = 2; y.production = 0; break;
+    case 'oasis': y.food = 3; y.production = 0; y.gold += 1; break;
+    case 'ashfield': y.food = 0; y.production = 2; break;
+    case 'reef': y.production += 1; break;
+    case 'blightmoor': y.food = 0; y.production = 0; y.mana += 1; break;
     default: break;
   }
-  if (t.feature === 'forest') { y.food = 1; y.production = 1; }
-  if (t.feature === 'marsh') { y.food = 1; y.production = 0; if (rule === 'amphibious') { y.food += 1; y.production += 1; } }
   if (t.hills) y.production += 1;
   if (t.river) y.gold += 1;
   if ((t.regrown ?? 0) >= s.turn) y.food += 1;
-  if (t.improvement && !t.pillaged) {
+  // blightmoor smothers whatever was built on it
+  if (t.improvement && !t.pillaged && t.feature !== 'blightmoor') {
     const imp = IMPROVEMENTS[t.improvement].yields;
     for (const k in imp) y[k as YieldKey] += imp[k as YieldKey]!;
     if (t.improvement === 'farm' && t.resource === 'grain') y.food += 1;
@@ -39,8 +51,8 @@ export function tileYield(s: State, owner: number, t: Tile): Yields {
 
 /** A mountain that touches at least two other mountains is part of a range. */
 export const isRange = (s: State, i: number) => s.tiles[i].terrain === 'mountain' && neighbors(s, i).filter((n) => s.tiles[n].terrain === 'mountain').length >= 2;
-/** A forest that touches at least two other forests is deep wood. */
-export const isDeepWood = (s: State, i: number) => s.tiles[i].feature === 'forest' && neighbors(s, i).filter((n) => s.tiles[n].feature === 'forest').length >= 2;
+/** A forest or jungle that touches at least two other such tiles is deep wood. */
+export const isDeepWood = (s: State, i: number) => isWoods(s.tiles[i]) && neighbors(s, i).filter((n) => isWoods(s.tiles[n])).length >= 2;
 
 /** What an improvement gains from what stands around it: [yield, amount, why], or null. */
 export function improvementBonus(s: State, owner: number, i: number): [YieldKey, number, string] | null {
@@ -78,10 +90,21 @@ export function adjacency(s: State, c: City, type: CityQuarter['type'], i: numbe
     const t = s.tiles[ni];
     const q = t.quarter && cityQuarterAt(s, ni) ? t.quarter : undefined;
     switch (type) {
-      case 'academy': if (t.terrain === 'mountain') n += 1 + (isRange(s, ni) ? RANGE_BONUS : 0); else if (t.feature === 'forest') n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
-      case 'market': if (t.river) n += 1; if (q === 'harbour') n += 1; else if (q) n += 0.5; break;
-      case 'forge': if (t.improvement === 'mine' || t.improvement === 'quarry') n += 1; else if (t.hills) n += 0.5; if (isRange(s, ni)) n += RANGE_BONUS; break;
-      case 'sanctum': if (t.feature === 'marsh' || t.resource === 'crystal') n += 1; else if (t.feature === 'forest') n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0); break;
+      case 'academy':
+        if (t.terrain === 'mountain' || t.terrain === 'glacier') n += 1 + (isRange(s, ni) ? RANGE_BONUS : 0);
+        else if (t.feature === 'forest' || t.feature === 'jungle') n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0);
+        break;
+      case 'market': if (t.river || t.feature === 'oasis') n += 1; if (q === 'harbour') n += 1; else if (q) n += 0.5; break;
+      case 'forge':
+        if (t.volcano) n += 2;
+        else if (t.improvement === 'mine' || t.improvement === 'quarry' || t.feature === 'ashfield') n += 1;
+        else if (t.hills) n += 0.5;
+        if (isRange(s, ni)) n += RANGE_BONUS;
+        break;
+      case 'sanctum':
+        if (t.feature === 'marsh' || t.feature === 'jungle' || t.feature === 'blightmoor' || t.resource === 'crystal') n += 1;
+        else if (t.feature === 'forest') n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0);
+        break;
       case 'plaza': {
         // wonders stand in the city centre: a Plaza beside it gains from each
         const o = ni === centre ? c : s.cities.find((k) => idx(s, k.x, k.y) === ni);
@@ -89,7 +112,7 @@ export function adjacency(s: State, c: City, type: CityQuarter['type'], i: numbe
         if (o) n += (o.wonders ?? []).length;
         break;
       }
-      case 'harbour': if (t.resource === 'fish' || t.resource === 'pearls' || ni === centre) n += 1; break;
+      case 'harbour': if (t.resource === 'fish' || t.resource === 'pearls' || t.feature === 'reef' || ni === centre) n += 1; break;
       default: break;
     }
   }
@@ -120,8 +143,12 @@ function cityQuarterAt(s: State, i: number): boolean {
 
 export const hasFreshWater = (s: State, c: City) => {
   const i = idx(s, c.x, c.y);
-  return !!s.tiles[i].river || neighbors(s, i).some((n) => s.tiles[n].river);
+  return !!s.tiles[i].river || neighbors(s, i).some((n) => s.tiles[n].river || s.tiles[n].feature === 'oasis');
 };
+/** True when a volcano stands within 2 tiles of this city. */
+export const nearVolcano = (s: State, c: City) => within(s, c.x, c.y, 2).some((i) => !!s.tiles[i].volcano);
+/** True when an oasis lies in this city's borders. */
+export const hasOasis = (s: State, c: City) => cityTiles(s, c).some((i) => s.tiles[i].feature === 'oasis');
 export const isCoastal = (s: State, c: City) => neighbors(s, idx(s, c.x, c.y)).some((n) => isWater(s.tiles[n]));
 
 /** Tiles this city owns (within 3 of it). */
@@ -167,7 +194,8 @@ export function routeYield(s: State, r: Route): { gold: number; lore: number; ra
   if (!from || !to) return { gold: 0, lore: 0, raided: false };
   if (s.units.some((u) => u.roams && (dist(s, u.x, u.y, from.x, from.y) <= 2 || dist(s, u.x, u.y, to.x, to.y) <= 2))) return { gold: 0, lore: 0, raided: true };
   const foreign = to.owner !== r.owner;
-  const gold = 2 + Math.floor(dist(s, from.x, from.y, to.x, to.y) / 3) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, 'caravans') ? 1 : 0);
+  const oasis = hasOasis(s, from) || hasOasis(s, to) ? 1 : 0;
+  const gold = 2 + Math.floor(dist(s, from.x, from.y, to.x, to.y) / 3) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, 'caravans') ? 1 : 0) + oasis;
   return { gold, lore: foreign && to.owner !== NEUTRAL ? 1 : 0, raided: false };
 }
 export const activeQuarter = (c: City, type: CityQuarter['type']) => c.quarters.some((q) => q.type === type && !q.pillaged);
@@ -325,6 +353,8 @@ export function cityYields(s: State, c: City, contentMap?: Map<number, Content>)
     if (hasPolicy(s, c.owner, 'commerce') && activeQuarter(c, 'market')) add('gold', 'Commerce', 2);
     if (hasPolicy(s, c.owner, 'learning') && activeQuarter(c, 'academy')) add('lore', 'Learning', 2);
     for (const id of c.wonders ?? []) { const wd = WONDER_BY_ID[id]; for (const k in wd.yields) add(k as YieldKey, wd.name, wd.yields[k as YieldKey]!); }
+    if (c.wonders?.includes('cloudforge') && nearVolcano(s, c)) add('production', 'Cloud Forge by a volcano', 2);
+    if (c.wonders?.includes('beacon')) add('gold', 'Sea Beacon reefs', 2 * Math.min(3, cityTiles(s, c).filter((i) => s.tiles[i].feature === 'reef').length));
     // city-states favour the capital
     if (c.capital) for (const o of s.cities) {
       if (!o.state || o.owner !== NEUTRAL) continue;

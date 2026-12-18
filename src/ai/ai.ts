@@ -434,9 +434,12 @@ function siteScore(s: State, pid: number, i: number): number {
     const ty = tileYield(s, pid, t);
     v += ty.food + ty.production + ty.gold * 0.5;
     if (t.resource && resourceVisible(s, pid, t)) v += RESOURCE_KIND[t.resource] === 'luxury' ? 3 : 2;
+    // blightmoor is dead land that hurts; a volcano next door may bury the fields
+    if (t.feature === 'blightmoor') v -= 2;
+    if (t.volcano && dist(s, x, y, k % s.w, Math.floor(k / s.w)) <= 1) v -= 4;
   }
   const t = s.tiles[i];
-  if (t.river || neighbors(s, i).some((n) => s.tiles[n].river)) v += 5;
+  if (t.river || neighbors(s, i).some((n) => s.tiles[n].river || s.tiles[n].feature === 'oasis')) v += 5;
   else if (neighbors(s, i).some((n) => isWater(s.tiles[n]))) v += 1.5;
   if (ruleOf(s, pid) === 'flight' && within(s, x, y, 2).some((k) => s.tiles[k].terrain === 'mountain')) v += 6;
   // a city far from the capital is hard to keep loyal, harder still under a king
@@ -969,9 +972,10 @@ function spellPhase(s: State, m: Memo): Action | null {
       const a = can('wither', ...xy(i), 40);
       if (a) return a;
     }
-    if (known.has('regrowth')) for (const c of mine) for (const i of within(s, c.x, c.y, 3)) {
+    if (known.has('regrowth')) for (const blightFirst of [true, false]) for (const c of mine) for (const i of within(s, c.x, c.y, 3)) {
       const t = s.tiles[i];
-      if (!(t.improvement && t.pillaged) || tileOwner(s, t) !== pid) continue;
+      if (tileOwner(s, t) !== pid) continue;
+      if (blightFirst ? t.feature !== 'blightmoor' : !(t.improvement && t.pillaged)) continue;
       const a = can('regrowth', ...xy(i), 20);
       if (a) return a;
     }

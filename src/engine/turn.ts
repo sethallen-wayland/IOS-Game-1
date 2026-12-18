@@ -2,6 +2,7 @@ import { policyCost, EMBARKED_MOVE, RESOURCE_NAME, STOCK_CAP, STRATEGICS, SUPPLY
 import { ageLength, cityMaxHp, hostile, isCivilian, isWater, promoSum, pushCounted, pushGroup, pushLog, tileOwner, unitDef } from './core';
 import { checkEliminated, produce, removeUnit } from './city';
 import { neutralRound, returnHeroes } from './world';
+import { biomeRound, groundHarm } from './biomes';
 import { policiesLeft, realmRound } from './realm';
 import { loyaltyRound } from './loyalty';
 import { crystalNews, SANCTUARY_HEAL, studyRound } from './magic';
@@ -99,6 +100,9 @@ export function startTurn(s: State, pid: number): void {
     } else { u.fortified = 0; delete u.healed; }
     // a Sanctuary heals the units in and beside it, whatever they did
     if (u.hp < 100 && havens.some((c) => dist(s, c.x, c.y, u.x, u.y) <= 1)) { const before = u.hp; u.hp = Math.min(100, u.hp + SANCTUARY_HEAL); u.healed = (u.healed ?? 0) + u.hp - before; }
+    // jungle fever and blightmoor
+    const harm = groundHarm(s, u);
+    if (harm > 0) { u.hp -= harm; delete u.healed; }
     if (u.resting && u.hp >= 100) { delete u.resting; delete u.asleep; delete u.guard; }
     u.moved = false; u.attacked = false;
     if (u.asleep && u.guard && s.units.some((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { delete u.asleep; delete u.guard; delete u.resting; }
@@ -223,6 +227,7 @@ function newRound(s: State): void {
   s.turn++;
   // free towns mend and stand guard
   neutralRound(s);
+  biomeRound(s);
   realmRound(s);
   for (const c of s.cities) if (c.owner === NEUTRAL) { if (c.hitTurn < s.turn - 1) c.hp = Math.min(cityMaxHp(c), c.hp + 20); }
   const steel = s.turn > 2 * ageLength(s);

@@ -29,9 +29,13 @@ export function tileOwner(s: State, t: Tile): number | undefined {
 }
 export const ageLength = (s: State) => Math.max(1, Math.floor(s.maxTurns / 5));
 export const age = (s: State) => Math.min(4, Math.floor((s.turn - 1) / ageLength(s)));
-export const isWater = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean';
+export const isWater = (t: Tile) => t.terrain === 'coast' || t.terrain === 'ocean' || t.terrain === 'packice';
 export const isLand = (t: Tile) => !isWater(t);
-export const isOpenLand = (t: Tile) => !isWater(t) && t.terrain !== 'mountain';
+export const isOpenLand = (t: Tile) => !isWater(t) && t.terrain !== 'mountain' && t.terrain !== 'glacier';
+/** Forest and jungle: woodland for lumber, hiding and the Elves' rule. */
+export const isWoods = (t: Tile) => t.feature === 'forest' || t.feature === 'jungle';
+/** Ground that slows a march and shelters a defender. */
+export const isRough = (t: Tile) => !!t.hills || t.feature === 'forest' || t.feature === 'jungle' || t.feature === 'marsh' || t.feature === 'blightmoor';
 
 export function resourceVisible(s: State, owner: number, t: Tile): boolean {
   if (!t.resource) return false;

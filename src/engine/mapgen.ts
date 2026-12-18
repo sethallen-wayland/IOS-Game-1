@@ -1,4 +1,5 @@
 import { FREE_TOWN_NAMES, MAP_SIZES, RESOURCE_KIND } from './data';
+import { makeAsh } from './biomes';
 import { isOpenLand, isWater } from './core';
 import { dist, neighbors, within } from './grid';
 import { rand, randInt } from './rng';
@@ -62,8 +63,11 @@ const LUXURIES: Resource[] = ['gems', 'silk', 'wine', 'spice', 'incense'];
 function resourceFits(t: Tile, r: Resource): boolean {
   if (t.resource || t.terrain === 'mountain') return false;
   if (r === 'fish' || r === 'pearls') return t.terrain === 'coast';
-  if (isWater(t)) return false;
-  if (r === 'game') return t.feature === 'forest' || t.terrain === 'tundra';
+  if (isWater(t) || t.terrain === 'glacier') return false;
+  if (r === 'game') return t.feature === 'forest' || t.feature === 'jungle' || t.terrain === 'tundra';
+  // jungle hides the richest luxuries; ash is full of ore
+  if (t.feature === 'jungle') return r === 'silk' || r === 'spice' || r === 'incense';
+  if (t.feature === 'ashfield') return r === 'iron' || r === 'starmetal';
   if (t.feature) return false;
   switch (r) {
     case 'grain': return (t.terrain === 'grassland' || t.terrain === 'plains') && !t.hills;
@@ -81,22 +85,25 @@ function terrain(s: State, landShare: number): void {
   const isLandI = (i: number) => elev[i] > sea;
   const peak = quantile(rough, 0.91, isLandI), hill = quantile(rough, 0.74, isLandI);
   const cold = quantile(temp, 0.12, isLandI), hot = quantile(temp, 0.86, isLandI);
+  const frozen = quantile(temp, 0.04, isLandI), coolThird = quantile(temp, 0.33);
   const wet = quantile(moist, 0.62, isLandI), soaked = quantile(moist, 0.93, isLandI), dry = quantile(moist, 0.4, isLandI);
   s.tiles = [];
   for (let i = 0; i < s.w * s.h; i++) {
     if (!isLandI(i)) { s.tiles.push({ terrain: 'ocean' }); continue; }
     if (rough[i] > peak) { s.tiles.push({ terrain: 'mountain' }); continue; }
     const t: Tile = { terrain: 'grassland' };
+    if (temp[i] < frozen) { s.tiles.push({ terrain: 'glacier' }); continue; }
     if (temp[i] < cold) t.terrain = 'tundra';
     else if (temp[i] > hot && moist[i] < wet) t.terrain = 'desert';
     else if (moist[i] < dry) t.terrain = 'plains';
     if (rough[i] > hill) t.hills = true;
     if (t.terrain !== 'desert') {
       if (moist[i] > soaked && !t.hills && t.terrain !== 'tundra') t.feature = 'marsh';
-      else if (moist[i] > wet) t.feature = 'forest';
+      else if (moist[i] > wet) t.feature = temp[i] > hot ? 'jungle' : 'forest';
     }
     s.tiles.push(t);
   }
+
   for (let i = 0; i < s.tiles.length; i++)
     if (s.tiles[i].terrain === 'ocean' && neighbors(s, i).some((n) => !isWater(s.tiles[n]))) s.tiles[i].terrain = 'coast';
   // rivers run downhill from rough ground to the sea
@@ -117,6 +124,59 @@ function terrain(s: State, landShare: number): void {
       cur = next;
     }
     if (path.length >= 3) for (const i of path) s.tiles[i].river = true;
+  }
+  // the coldest open sea freezes over
+  const iceSea = quantile(temp, 0.05, (i) => !isLandI(i));
+  for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].terrain === 'ocean' && temp[i] < iceSea) s.tiles[i] = { terrain: 'packice' };
+  volcanoes(s);
+  oases(s);
+  reefs(s, temp, coolThird);
+}
+
+/** One smouldering peak in some long mountain ranges, ringed with ash. */
+function volcanoes(s: State): void {
+  const done = new Set<number>();
+  const ranges: number[][] = [];
+  for (let i = 0; i < s.tiles.length; i++) {
+    if (done.has(i) || s.tiles[i].terrain !== 'mountain') continue;
+    const group = [i]; done.add(i);
+    for (let k = 0; k < group.length; k++)
+      for (const n of neighbors(s, group[k])) if (!done.has(n) && s.tiles[n].terrain === 'mountain') { done.add(n); group.push(n); }
+    if (group.length >= 5) ranges.push(group);
+  }
+  const most = Math.max(1, Math.min(3, Math.round((s.w * s.h) / 1500)));
+  let made = 0;
+  for (const g of ranges) {
+    if (made >= most) break;
+    if (made > 0 && rand(s) < 0.4) continue;
+    const peak = g[randInt(s, g.length)];
+    s.tiles[peak].volcano = true; made++;
+    for (const n of within(s, peak % s.w, Math.floor(peak / s.w), 2)) if (n !== peak) makeAsh(s.tiles[n]);
+  }
+}
+/** Desert springs: most beside rivers, and one in any wide desert that has none. */
+function oases(s: State): void {
+  const has = (i: number, r: number) => within(s, i % s.w, Math.floor(i / s.w), r).some((k) => s.tiles[k].feature === 'oasis');
+  for (let i = 0; i < s.tiles.length; i++) {
+    const t = s.tiles[i];
+    if (t.terrain !== 'desert' || t.feature || has(i, 3)) continue;
+    const wet = !!t.river || neighbors(s, i).some((n) => s.tiles[n].river);
+    if (rand(s) < (wet ? 0.25 : 0)) t.feature = 'oasis';
+  }
+  for (let i = 0; i < s.tiles.length; i++) {
+    const t = s.tiles[i];
+    if (t.terrain !== 'desert' || t.feature || has(i, 4)) continue;
+    const dry = within(s, i % s.w, Math.floor(i / s.w), 2).filter((k) => s.tiles[k].terrain === 'desert').length;
+    if (dry >= 9) t.feature = 'oasis';
+  }
+}
+/** Coral off warm shores. */
+function reefs(s: State, temp: Float32Array, coolThird: number): void {
+  for (let i = 0; i < s.tiles.length; i++) {
+    const t = s.tiles[i];
+    if (t.terrain !== 'coast' || temp[i] < coolThird) continue;
+    const warm = neighbors(s, i).some((n) => { const o = s.tiles[n]; return o.terrain === 'grassland' || o.terrain === 'plains' || o.feature === 'jungle'; });
+    if (warm && rand(s) < 1 / 6) t.feature = 'reef';
   }
 }
 
@@ -151,8 +211,8 @@ function fitStart(s: State, i: number, race: RaceId): void {
   for (const k of ring1) {
     const t = s.tiles[k];
     if (isWater(t)) continue;
-    if (t.terrain === 'mountain' || t.terrain === 'desert' || t.terrain === 'tundra') { t.terrain = rand(s) < 0.5 ? 'grassland' : 'plains'; }
-    if (t.feature === 'marsh') delete t.feature;
+    if (t.terrain === 'mountain' || t.terrain === 'desert' || t.terrain === 'tundra' || t.terrain === 'glacier') { t.terrain = rand(s) < 0.5 ? 'grassland' : 'plains'; delete t.volcano; }
+    if (t.feature === 'marsh' || t.feature === 'ashfield' || t.feature === 'oasis') delete t.feature;
   }
   const freeLand = () => near.filter((k) => { const t = s.tiles[k]; return isOpenLand(t) && !t.resource; });
   const count = (f: (t: Tile) => boolean) => near.filter((k) => f(s.tiles[k])).length;
@@ -161,7 +221,7 @@ function fitStart(s: State, i: number, race: RaceId): void {
     if (!spots.length) return;
     const t = s.tiles[pick(s, spots)];
     delete t.feature; delete t.hills;
-    if (t.terrain === 'desert' || t.terrain === 'tundra') t.terrain = 'plains';
+    if (t.terrain === 'desert' || t.terrain === 'tundra' || t.terrain === 'glacier') t.terrain = 'plains';
     if (r === 'stone' || r === 'gems' || r === 'iron') t.hills = true;
     if (r === 'game') t.feature = 'forest';
     t.resource = r;
@@ -187,7 +247,7 @@ function fitStart(s: State, i: number, race: RaceId): void {
     for (const k of outer.slice(0, 2)) { const t = s.tiles[k]; if (t.terrain === 'mountain') continue; delete t.hills; t.terrain = 'grassland'; t.feature = 'marsh'; }
   }
   if (race === 'elves') {
-    const spots = near.filter((k) => { const t = s.tiles[k]; return isOpenLand(t) && !t.feature && (!t.resource || t.resource === 'game'); });
+    const spots = near.filter((k) => { const t = s.tiles[k]; return isOpenLand(t) && (!t.feature || t.feature === 'jungle' || t.feature === 'ashfield') && (!t.resource || t.resource === 'game'); });
     while (count((t) => t.feature === 'forest') < 4 && spots.length) {
       const t = s.tiles[spots.splice(randInt(s, spots.length), 1)[0]];
       if (t.terrain === 'desert') t.terrain = 'plains';
@@ -209,7 +269,9 @@ export function generateMap(s: State, races: RaceId[]): MapResult {
     const sites = [...main].filter((i) => {
       const t = s.tiles[i];
       // mostly open ground around: 4 of the 6 neighbours (it was 5 of 8 on the square grid)
-      return !t.hills && neighbors(s, i).filter((n) => isOpenLand(s.tiles[n])).length >= 4;
+      // and well clear of any volcano
+      return !t.hills && neighbors(s, i).filter((n) => isOpenLand(s.tiles[n])).length >= 4
+        && !within(s, i % s.w, Math.floor(i / s.w), 3).some((k) => s.tiles[k].volcano);
     }).sort((a, b) => a - b);
     if (sites.length < races.length * 12 && attempt < 12) continue;
     // spread the starts: keep the best of several farthest-point picks

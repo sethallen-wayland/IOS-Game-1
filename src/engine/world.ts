@@ -1,4 +1,5 @@
 // The living world: ruins, raider lairs, the dark Citadel, heroes and spells.
+import { blightAround, clearBlightAround } from './biomes';
 import { foundCity, makeUnit, removeUnit } from './city';
 import { fightCity, fightUnit, fought, enter } from './combat';
 import { age, cityAtI, cityMaxHp, hasWonder, isCivilian, isOpenLand, isWater, pushLog, tileOwner, unitDef } from './core';
@@ -158,6 +159,7 @@ function raiseCitadel(s: State): void {
   const g = makeUnit(s, NEUTRAL, THRALL_BY_AGE[age(s)], x, y);
   g.fortified = 2;
   for (const p of s.players) if (p.alive) markExplored(s, p.id, x, y, 1);
+  blightAround(s, x, y, 2);
   everyone(s, `${CITADEL_NAME} has risen. While it stands, all Fame is cut by a tenth.`, x, y);
 }
 /** A player storms the Citadel: it is thrown down, not held. */
@@ -166,6 +168,7 @@ export function citadelFalls(s: State, c: City, by: Unit): void {
   for (const t of s.tiles) if (t.city === c.id) { delete t.city; delete t.quarter; }
   s.cities.splice(s.cities.indexOf(c), 1);
   s.dark.fallen = true; delete s.dark.city;
+  clearBlightAround(s, c.x, c.y, 3);
   s.dark.dread = 0; s.dark.band = 0; s.dark.losses = 0;
   const p = s.players[by.owner];
   p.bonusFame += CITADEL_FAME; p.gold += 150;
