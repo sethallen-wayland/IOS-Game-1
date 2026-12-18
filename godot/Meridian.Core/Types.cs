@@ -40,6 +40,10 @@ public class Unit
     public int fortified;
     public bool asleep;
     public bool exploring;
+    /// A move order that lasts more than one turn: the tile (index) the unit is headed for, or null. Set by goto, cleared on arrival,
+    /// when there is no way any more, when an enemy comes beside it, or by any other order. Added within state version 9 (older saves
+    /// and version 9 saves made before it have none).
+    public int? dest;
     public bool guard;
     public bool resting;
     public double? healed;

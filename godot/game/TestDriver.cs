@@ -34,6 +34,9 @@ namespace Meridian.Game;
 ///   key:Esc|Enter|F11   page (which page is up)   text:<id> (what a control says)   hash (the match on screen and the saved one)
 ///   profile   sfx (every sound once)   waitover (until the match has ended)   endnow (end the turn without waiting)
 ///   midquit (close the window in the middle of a computer player's turn)   focusout   wmclose   quit
+/// Move orders over several turns: seeall (every tile explored)   selunit:<type>   far:N (tap, once, the nearest open land N+ turns away)
+///   oceanfar (tap land reached only across the ocean; gives Sailing if needed to find one)   goinfo   pickgo (select a unit under way)
+///   raider (a raider beside the selected unit)   rungo (move units under way again)   holdtoast (keep the last message up)
 public partial class TestDriver : Node
 {
     readonly Main main; readonly Queue<string> steps;
@@ -43,6 +46,14 @@ public partial class TestDriver : Node
     int idle; bool waitTurn, waitOver;
     public bool Done => steps.Count == 0 && idle <= 0 && !waitTurn && !waitOver && benchLeft <= 0;
     State s => screen.State;
+
+    Unit SelUnit() => screen.Selected is { kind: "unit" } sl ? Engine.unitById(s, sl.id) ?? throw new InvalidOperationException("no unit selected") : throw new InvalidOperationException("no unit selected");
+    string GoInfo()
+    {
+        if (screen.Selected is not { kind: "unit" } sl || Engine.unitById(s, sl.id) is not Unit u) return "no unit selected";
+        var r = screen.RouteShown;
+        return $"{u.type} #{u.id} at {u.x},{u.y} moves {u.moves} dest {(u.dest is int d ? $"{d % s.w},{d / s.w}" : "none")}; preview {(screen.RouteTile is int p ? $"{p % s.w},{p / s.w}" : "none")}; shown {(r == null ? "none" : $"{r.tiles.Count} tiles, {r.turns} turns")}";
+    }
 
     public TestDriver(Main main, string script)
     {
@@ -563,6 +574,59 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "toast": result = main.Match?.LastToast ?? "none"; break;
+                // ---- move orders over several turns ----
+                case "seeall": foreach (var p in s.players) for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 1; screen.refresh(); result = "every tile explored"; break;
+                case "far":
+                {
+                    // tap (once: the preview) the nearest tile of open land the selected unit needs at least N turns to reach
+                    int n = arg == "" ? 3 : int.Parse(arg);
+                    var u = SelUnit();
+                    int at = Engine.idx(s, u.x, u.y);
+                    var tiles = Enumerable.Range(0, s.tiles.Count).Where((i) => Engine.isOpenLand(s.tiles[i]) && s.players[me].explored[i] != 0 && !s.units.Any((e) => Engine.idx(s, e.x, e.y) == i) && Engine.cityAtI(s, i) == null)
+                        .OrderBy((i) => Engine.distI(s, at, i)).ThenBy((i) => i);
+                    int found = -1;
+                    foreach (int i in tiles) { if (Engine.distI(s, at, i) < n) continue; var pl = Engine.routeTo(s, u, i % s.w, i / s.w); if (pl.why == null && pl.turns >= n) { found = i; break; } if (Engine.distI(s, at, i) > n * 4 + 6) break; }
+                    if (found < 0) { result = "NONE"; break; }
+                    screen.onTap(found % s.w, found / s.w, false);
+                    result = $"tapped {found % s.w},{found / s.w}; {GoInfo()}";
+                    break;
+                }
+                case "oceanfar":
+                {
+                    // tap a tile the selected unit could reach only across the ocean
+                    var u = SelUnit();
+                    int at = Engine.idx(s, u.x, u.y), found = -1;
+                    foreach (int i in Enumerable.Range(0, s.tiles.Count).Where((i) => Engine.isOpenLand(s.tiles[i]) && s.players[me].explored[i] != 0 && Engine.cityAtI(s, i) == null && !s.units.Any((e) => Engine.idx(s, e.x, e.y) == i)).OrderBy((i) => Engine.distI(s, at, i)).ThenBy((i) => i))
+                        if (Engine.routeTo(s, u, i % s.w, i / s.w).why == Engine.ROUTE_OCEAN) { found = i; break; }
+                    if (found < 0) foreach (var tk in new[] { "sailing" }) if (!s.players[me].techs.Contains(tk)) s.players[me].techs.Add(tk);
+                    if (found < 0) foreach (int i in Enumerable.Range(0, s.tiles.Count).Where((i) => Engine.isOpenLand(s.tiles[i]) && s.players[me].explored[i] != 0 && Engine.cityAtI(s, i) == null && !s.units.Any((e) => Engine.idx(s, e.x, e.y) == i)).OrderBy((i) => Engine.distI(s, at, i)).ThenBy((i) => i))
+                        if (Engine.routeTo(s, u, i % s.w, i / s.w).why == Engine.ROUTE_OCEAN) { found = i; break; }
+                    if (found < 0) { result = "NONE: " + string.Join(", ", Enumerable.Range(0, s.tiles.Count).Where((i) => Engine.isOpenLand(s.tiles[i])).Select((i) => Engine.routeTo(s, u, i % s.w, i / s.w).why ?? "ok").GroupBy((w) => w).Select((g) => $"{g.Key} {g.Count()}")); break; }
+                    screen.Map.CenterOn(found % s.w, found / s.w);
+                    screen.onTap(found % s.w, found / s.w, false);
+                    result = $"tapped {found % s.w},{found / s.w}; toast {screen.LastToast}; {GoInfo()}";
+                    break;
+                }
+                case "goinfo": result = GoInfo(); break;
+                case "holdtoast": screen.HoldToast(); result = screen.LastToast ?? "none"; break;
+                case "selunit": { var u = s.units.FirstOrDefault((e) => e.owner == me && e.type == arg && e.carrier == null); if (u != null) screen.SelectUnit(u.id); result = u != null ? GoInfo() : "NONE"; break; }
+                case "pickgo": { var u = s.units.FirstOrDefault((e) => e.owner == me && e.dest != null); if (u != null) screen.SelectUnit(u.id); result = u != null ? GoInfo() : "none under way"; break; }
+                case "raider":
+                {
+                    // a raider on the next tile of the selected unit's way (or any free tile beside it), to stop it
+                    var u = SelUnit();
+                    var pl = u.dest != null ? Engine.routeTo(s, u, u.dest.Value % s.w, u.dest.Value / s.w) : null;
+                    int at = Engine.idx(s, u.x, u.y);
+                    // beside it, off its way if it can be, so that the way stays open and the enemy is what stops it
+                    var spots = Engine.neighbors(s, at).OrderBy((i) => pl != null && pl.tiles.Contains(i) ? 1 : 0).ThenBy((i) => i);
+                    int put = spots.FirstOrDefault((i) => Engine.isOpenLand(s.tiles[i]) && Engine.cityAtI(s, i) == null && !s.units.Any((e) => Engine.idx(s, e.x, e.y) == i), -1);
+                    if (put < 0) { result = "NONE"; break; }
+                    var r = Engine.makeUnit(s, Engine.NEUTRAL, "warrior", put % s.w, put / s.w); r.roams = "raider";
+                    screen.refresh();
+                    result = $"raider at {r.x},{r.y}";
+                    break;
+                }
+                case "rungo": screen.RunGotos(); result = $"toast {screen.LastToast}; {GoInfo()}"; break;
                 case "clash":
                 {
                     // for looking at a fight between two races: three ranks of the viewer's soldiers facing three of a rival's (changes the match)

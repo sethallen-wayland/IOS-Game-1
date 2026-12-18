@@ -63,7 +63,7 @@ public static partial class Engine
         if (s.version == STATE_VERSION) return true;
         // version 9 added ships that carry units (Unit.carrier, absent and so null in older saves). A unit left on the ocean
         // by itself stays where it is until it moves: it may move off the ocean, not further onto it.
-        if (s.version == 8) { s.version = 9; return true; }
+        if (s.version == 8) { s.version = 9; foreach (var u in s.units) u.dest = null; return true; }
         return false;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

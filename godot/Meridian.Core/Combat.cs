@@ -56,7 +56,7 @@ public static partial class Engine
             {
                 int old = o.owner;
                 if (u.owner == NEUTRAL) { removeUnit(s, o); pushLog(s, $"{unitDef(s, o).name} lost to raiders", u.x, u.y, old); }
-                else { o.owner = u.owner; o.moves = 0; pushLog(s, $"{unitDef(s, o).name} captured", o.x, o.y, u.owner); }
+                else { o.owner = u.owner; o.moves = 0; o.dest = null; pushLog(s, $"{unitDef(s, o).name} captured", o.x, o.y, u.owner); }
                 checkEliminated(s, old);
             }
         }
