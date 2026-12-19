@@ -30,6 +30,8 @@ public class StepCost
 public class Preview
 {
     public double toDefender;
+    /// Against a walled city: the damage its walls take instead (the city itself takes none while they stand).
+    public double toWalls;
     public double toAttacker;
     public double attStr;
     public double defStr;
@@ -60,6 +62,18 @@ public static partial class Engine
         return !(ruleOf(s, u.owner) == "amphibious" && t.terrain == "coast");
     }
     static bool exertsZoc(UnitDef d) => d.cls == "melee" || d.cls == "anticav" || d.cls == "cavalry";
+    /// True when a hostile fighter (melee, spear or cavalry, not afloat) stands beside tile i: entering such a tile ends a move
+    /// (zone of control), and leaving one costs DISENGAGE_COST more.
+    public static bool engagedAt(State s, Occupancy occ, int owner, int i)
+    {
+        foreach (int z in neighbors(s, i))
+            if (occ.mil.TryGetValue(z, out Unit? o) && hostile(s, o.owner, owner) && !o.embarked && exertsZoc(unitDef(s, o))) return true;
+        return false;
+    }
+    /// The extra cost of stepping out of tile i: a land unit next to enemy fighters must break away from them. Fliers, ships and
+    /// units afloat are free of it.
+    public static double disengageCost(State s, Occupancy occ, Unit u, UnitDef d, int i)
+        => d.flying || d.cls == "naval" || isWater(s.tiles[i]) || !engagedAt(s, occ, u.owner, i) ? 0 : DISENGAGE_COST;
     static bool ignoresZoc(UnitDef d) => d.cls == "cavalry" || d.cls == "scout" || d.cls == "naval" || d.flying;
 
     /// Cost for a unit to step between two neighbouring tiles, or null if it cannot. `stop` ends the move there.
@@ -125,6 +139,7 @@ public static partial class Engine
             open.RemoveAt(bi);
             double left = best[cur];
             if (left <= 0) continue;
+            double breakAway = disengageCost(s, occ, u, d, cur);
             foreach (int n in neighbors(s, cur))
             {
                 var step = stepCost(s, u, d, cur, n);
@@ -146,15 +161,8 @@ public static partial class Engine
                     if (civ || embarksOn(s, u, d, s.tiles[n]) || !hostile(s, u.owner, ec.owner)) continue;
                     stop = true; // capturing a civilian ends the move
                 }
-                if (!stop && !ignoresZoc(d))
-                {
-                    foreach (int z in neighbors(s, n))
-                    {
-                        occ.mil.TryGetValue(z, out Unit? o);
-                        if (o != null && hostile(s, o.owner, u.owner) && !o.embarked && exertsZoc(unitDef(s, o))) { stop = true; break; }
-                    }
-                }
-                double after = stop ? 0 : Math.Max(0, left - step.cost);
+                if (!stop && !ignoresZoc(d) && engagedAt(s, occ, u.owner, n)) stop = true;
+                double after = stop ? 0 : Math.Max(0, left - step.cost - breakAway);
                 if (after > (best.TryGetValue(n, out double bn) ? bn : -1))
                 {
                     bool fresh = !best.ContainsKey(n);
@@ -353,6 +361,14 @@ public static partial class Engine
         push("Promotions", promoSum(d, "defend") + (aRanged ? promoSum(d, "vsRanged") : 0));
         if ((dd.defendBonus ?? 0) != 0) push(dd.name, dd.defendBonus!.Value);
         if ((dd.forestBonus ?? 0) != 0 && isWoods(t)) push("In forest", dd.forestBonus!.Value);
+        // support: friends beside a defender hold the line with it (a city's garrison stands alone; its walls are its support)
+        if (cityAtI(s, i) == null)
+        {
+            double support = 0;
+            foreach (int n in neighbors(s, i))
+                foreach (var o in s.units) if (o != d && o.owner == d.owner && !isCivilian(o) && o.carrier == null && !o.embarked && idx(s, o.x, o.y) == n) support += SUPPORT_BONUS;
+            push("Support", support);
+        }
         if (dd.cls == "naval" && t.feature == "reef") push("Behind the reef", REEF_DEFENCE);
         if ((dd.shoreDefence ?? 0) != 0 && (isWater(t) || neighbors(s, i).Any((n) => isWater(s.tiles[n])))) push("Holding the shore", dd.shoreDefence!.Value);
         if (dd.cls == "anticav" && aDef?.cls == "cavalry") push("Against cavalry", 10);
@@ -395,9 +411,16 @@ public static partial class Engine
         var attLines = attackLines(s, a, ad, idx(s, c.x, c.y), targetCity: c);
         var defLines = cityStrength(s, c);
         double attStr = sum(attLines), defStr = sum(defLines);
-        double toDefender = Math.Min(c.hp, damage(attStr - defStr));
         double toAttacker = ranged ? 0 : damage(defStr - attStr);
         bool dies = toAttacker >= a.hp;
+        if (c.walls > 0)
+        {
+            // standing walls take the blow: siege engines batter them at full strength, missiles at half, blades hardly at all
+            double share = ad.cls == "siege" ? 1 : ranged ? WALL_SHARE_RANGED : WALL_SHARE_MELEE;
+            double toWalls = Math.Min(c.walls, Math.Max(1, Js.Round(damage(attStr - defStr) * share)));
+            return new Preview { toDefender = 0, toWalls = toWalls, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = false, dies = dies };
+        }
+        double toDefender = Math.Min(c.hp, damage(attStr - defStr));
         return new Preview { toDefender = toDefender, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = !ranged && !dies && toDefender >= c.hp, dies = dies };
     }
     public static double strikeStrength(State s, City c) => Math.Max(15, c.bestRanged) + (hasTech(s, c.owner, "ballistics") ? 10 : 0);

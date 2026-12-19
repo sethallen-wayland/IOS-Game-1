@@ -138,6 +138,7 @@ public static partial class Engine
             markExplored(s, pid, u.x, u.y, unitSight(s, u));
         }
         // cities: loyalty first, since a city that breaks away takes no further part in this turn
+        wearyRound(s, pid);
         loyaltyRound(s, pid);
         var cm = contentment(s, pid);
         double gold = 0, lore = 0, mana = 0, culture = 0;
@@ -147,7 +148,7 @@ public static partial class Engine
             if (c.owner != pid) continue;
             var y = cityYields(s, c, cm);
             gold += y.total["gold"]; lore += y.total["lore"]; mana += y.total["mana"];
-            { double before = c.hp; if (!underAttack(s, c)) c.hp = Math.Min(cityMaxHp(c), c.hp + cityRepair(s, c)); if (c.hp > before) c.repaired = c.hp - before; else c.repaired = null; }
+            { double before = c.hp; if (!underAttack(s, c)) { c.hp = Math.Min(cityMaxHp(c), c.hp + cityRepair(s, c)); c.walls = Math.Min(wallMaxHp(c), c.walls + WALL_REPAIR); } if (c.hp > before) c.repaired = c.hp - before; else c.repaired = null; }
             c.struck = false;
             if (!y.unrest)
             {
@@ -285,7 +286,7 @@ public static partial class Engine
         neutralRound(s);
         biomeRound(s);
         realmRound(s);
-        foreach (var c in s.cities) if (c.owner == NEUTRAL) { if (c.hitTurn < s.turn - 1) c.hp = Math.Min(cityMaxHp(c), c.hp + 20); }
+        foreach (var c in s.cities) if (c.owner == NEUTRAL) { if (c.hitTurn < s.turn - 1) { c.hp = Math.Min(cityMaxHp(c), c.hp + 20); c.walls = Math.Min(wallMaxHp(c), c.walls + WALL_REPAIR); } }
         bool steel = s.turn > 2 * ageLength(s);
         foreach (var u in s.units) if (u.owner == NEUTRAL && string.IsNullOrEmpty(u.roams))
         {

@@ -867,8 +867,10 @@ public static partial class Ai
             if (Tr(cityAttackBlock(s, u, c)) || hold) continue;
             var pv = previewCityAttack(s, u, c);
             if (pv.dies) continue;
-            if (!pv.ranged && !pv.kills && (u.hp - pv.toAttacker < 30 || pv.toAttacker > pv.toDefender * 2.5)) continue;
-            double v = pv.kills ? 500 : 12 + pv.toDefender - pv.toAttacker * 0.5;
+            // (damage to walls counts too: siege engines and archers break them; blades are wasted on them)
+            double dealt = pv.toDefender + pv.toWalls;
+            if (!pv.ranged && !pv.kills && (u.hp - pv.toAttacker < 30 || pv.toAttacker > dealt * 2.5)) continue;
+            double v = pv.kills ? 500 : 12 + dealt - pv.toAttacker * 0.5;
             if (v > bv) { bv = v; best = new Act { type = "attackCity", unit = u.id, city = c.id }; }
         }
         return best;
@@ -1145,7 +1147,9 @@ public static partial class Ai
             bool stalled = len >= 15 && (target == null || target.owner != o);
             // a war on a realm this one thinks well of is ended sooner
             bool fond = len >= 8 && regard(s, m, o) > 20 && (target == null || target.owner != o);
-            if ((len >= 8 && losing) || stalled || fond || len >= 30) return new Act { type = "peace", player = o };
+            // (a realm weary of war wants it over)
+            bool weary = s.players[pid].weariness >= WEARY_STEP * 2 && ruleOf(s, pid) != "restless";
+            if ((len >= 8 && losing) || stalled || fond || (weary && len >= 10) || len >= 30) return new Act { type = "peace", player = o };
         }
         var inc = income(s, pid);
         // trade routes: the richest destination for each city that has none

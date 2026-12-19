@@ -92,6 +92,10 @@ public static partial class Engine
             roamerSlain(s, by, t.x, t.y);
             if (t.roams == "thrall" && by != NEUTRAL) addDread(s, -DREAD_THRALL, by);
         }
-        else if (t.owner != NEUTRAL && by != NEUTRAL && by != t.owner && !isCivilian(t)) warLoss(s, by, t.x, t.y);
+        else if (t.owner != NEUTRAL && by != NEUTRAL && by != t.owner && !isCivilian(t))
+        {
+            warLoss(s, by, t.x, t.y);
+            s.players[t.owner].weariness += WEARY_LOSS * wearyRate(s, t.owner);
+        }
     }
 }

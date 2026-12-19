@@ -287,7 +287,7 @@ public static partial class Engine
         else if (item.kind == "building")
         {
             c.buildings.Add(item.id);
-            if (item.id == "walls") c.hp += 100;
+            if (item.id == "walls") c.walls = WALL_HP;
         }
         else if (item.kind == "wonder")
         {

@@ -410,6 +410,8 @@ public static partial class Engine
                 }
                 u.hp = Math.Min(100, u.hp + 25);
                 fought(s, u.owner, tileOwner(s, t)!.Value);
+                // the spoils: gold for what was burned (and the Gorrakh Raider's own 50 on top)
+                p.gold += !string.IsNullOrEmpty(t.quarter) ? PILLAGE_QUARTER_GOLD : PILLAGE_GOLD;
                 if (d.freePillage) p.gold += 50; else { u.moves = 0; u.moved = true; }
                 break;
             }

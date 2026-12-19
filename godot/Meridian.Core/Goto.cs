@@ -107,10 +107,7 @@ public static partial class Engine
         bool inZoc(int n)
         {
             if (zoc.TryGetValue(n, out bool z)) return z;
-            z = false;
-            foreach (int k in neighbors(s, n))
-                if (occ.mil.TryGetValue(k, out var o) && hostile(s, o.owner, u.owner) && !o.embarked && exertsZoc(unitDef(s, o))) { z = true; break; }
-            return zoc[n] = z;
+            return zoc[n] = engagedAt(s, occ, u.owner, n);
         }
         StepCost? step(int a, int b)
         {
@@ -137,6 +134,7 @@ public static partial class Engine
                 if (full > 0) reach((long)tile * 64 + full, t + 1, full, tile, key);
             }
             if (left <= 0) continue;
+            int breakAway = halves(disengageCost(s, occ, u, d, tile));
             foreach (int n in neighbors(s, tile))
             {
                 if (explored[n] == 0) continue;
@@ -146,7 +144,7 @@ public static partial class Engine
                 if (occ.mil.TryGetValue(n, out var em) && em.owner != u.owner) continue;
                 if (occ.civ.TryGetValue(n, out var ec) && ec.owner != u.owner) continue;
                 bool stop = sc.stop || (!zocFree && inZoc(n));
-                int after = stop ? 0 : Math.Max(0, left - halves(sc.cost));
+                int after = stop ? 0 : Math.Max(0, left - halves(sc.cost) - breakAway);
                 // out of moves where it may not stay: no way on from here
                 if (after == 0 && n != to && !canStopAt(s, u, occ, n)) continue;
                 reach((long)n * 64 + after, t, after, n, key);

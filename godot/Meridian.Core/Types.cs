@@ -117,6 +117,8 @@ public class City
     public List<CityQuarter> quarters = new();
     public bool capital;
     public double hp;
+    /// The health of its walls, which must fall before the city itself can be harmed (0 without walls, or once breached).
+    public double walls;
     public int hitTurn;
     public double? repaired;
     public bool struck;
@@ -191,6 +193,8 @@ public class Player
     public JsMap<int> cooldown = new();
     /// This player's share of the dread they caused.
     public double taint;
+    /// War weariness: grows each turn at war and with each soldier lost to another realm, fades in peace, and costs contentment.
+    public double weariness;
     /// How each other player was last said to regard this one: -1 hostile, 0 neither, 1 friendly. Indexed by player id.
     public List<int> mood = new();
     /// Warcall: every unit fights at +5 through this turn.
@@ -315,6 +319,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 10;
+    public const int STATE_VERSION = 11;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

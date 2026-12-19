@@ -82,7 +82,10 @@ public static partial class Checks
             Eq(GoOn(s, w), ROUTE_ENEMY, "stopped for the enemy");
             Eq(w.dest, (int?)null, "no order left"); True(s.units.Contains(foe) && foe.hp == 100, "the enemy was not attacked");
             // an enemy that comes beside the unit partway through its moves stops it there
+            // (in a one-tile pass between mountains, so the way cannot swing wide of the enemy)
             var s2 = World(null, 30, 24); SeeAll(s2);
+            for (int x = 3; x <= 9; x++) { T(s2, x, 4).terrain = "mountain"; T(s2, x, 6).terrain = "mountain"; }
+            T(s2, 5, 4).terrain = "grassland";
             var h = U(s2, 0, "horseman", 2, 5); Tech(s2, 0, "riding");
             U(s2, 1, "warrior", 5, 4);
             applyAction(s2, Goto(h, 14, 5));

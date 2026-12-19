@@ -97,6 +97,7 @@ public static partial class Engine
         cityAttacked(s, c, u.owner);
         c.hitTurn = s.turn;
         c.hp = Math.Max(0, c.hp - pv.toDefender);
+        c.walls = Math.Max(0, c.walls - pv.toWalls);
         gainXp(s, u, 5);
         u.hp -= pv.toAttacker;
         if (u.hp <= 0) { removeUnit(s, u); unitSlain(s, u, c.owner); return; }

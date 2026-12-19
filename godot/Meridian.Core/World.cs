@@ -175,7 +175,7 @@ public static partial class Engine
         s.tiles[best].ruin = false; s.tiles[best].feature = null; s.tiles[best].hills = false;
         {
             var c = foundCity(s, NEUTRAL, x, y);
-            c.name = CITADEL_NAME; c.dark = true; c.size = 6; c.buildings = new List<string> { "walls" }; c.hp = cityMaxHp(c);
+            c.name = CITADEL_NAME; c.dark = true; c.size = 6; c.buildings = new List<string> { "walls" }; c.hp = cityMaxHp(c); c.walls = WALL_HP;
             s.dark.city = c.id; s.dark.rose = s.turn;
         }
         var g = makeUnit(s, NEUTRAL, THRALL_BY_AGE[age(s)], x, y);

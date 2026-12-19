@@ -606,8 +606,8 @@ public static partial class Engine
     public static readonly List<GovernmentDef> GOVERNMENTS = new()
     {
         new() { id = "monarchy", name = "Monarchy", desc = "+3 food, production, gold and culture in the capital", cost = "−1 loyalty a turn in every city more than 8 tiles from the capital" },
-        new() { id = "republic", name = "Republic", desc = "+1 gold and +1 lore in every city", cost = "Soldiers cost 10% more to train; −1 contentment in every city while in a war you declared" },
-        new() { id = "warhost", name = "Warhost", desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city", cost = "−1 lore in every city" },
+        new() { id = "republic", name = "Republic", desc = "+1 gold and +1 lore in every city", cost = "Soldiers cost 10% more to train; war weariness grows half again as fast" },
+        new() { id = "warhost", name = "Warhost", desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city; war weariness grows half as fast", cost = "−1 lore in every city" },
         new() { id = "magocracy", name = "Magocracy", desc = "+1 mana and +1 lore in every city, +1 spell cast a turn", cost = "−1 production in every city; your spells add half again as much dread" },
     };
     /// A changed government brings this many turns of turmoil: no culture or lore, less contentment and loyalty.
@@ -701,6 +701,28 @@ public static partial class Engine
 
     public const double EMBARKED_STRENGTH = 10;
     public const int EMBARKED_MOVE = 3;
+    /// War weariness: added each turn at war (more in a war you declared) and for each soldier lost to another realm; taken away
+    /// each turn at peace. Each WEARY_STEP of it costs WEARY_PERCENT of every yield in every city, for at most WEARY_MAX steps.
+    public const double WEARY_WAR = 1;
+    public const double WEARY_DECLARED = 1.5;
+    public const double WEARY_LOSS = 2;
+    public const double WEARY_PEACE = 3;
+    public const double WEARY_STEP = 15;
+    public const double WEARY_MAX = 4;
+    public const double WEARY_PERCENT = 5;
+    /// Gold a unit takes by pillaging an improvement, and a quarter.
+    public const double PILLAGE_GOLD = 25;
+    public const double PILLAGE_QUARTER_GOLD = 50;
+    /// City walls: their health, what they mend each turn they are not attacked, and the share of an attack's damage they take
+    /// from ranged and melee attackers (siege engines do full damage to them).
+    public const double WALL_HP = 100;
+    public const double WALL_REPAIR = 15;
+    public const double WALL_SHARE_RANGED = 0.5;
+    public const double WALL_SHARE_MELEE = 0.15;
+    /// Strength a defender gains for each friendly soldier beside it (the mirror of flanking).
+    public const double SUPPORT_BONUS = 2;
+    /// Moves it costs a land unit to step out of a tile beside enemy fighters.
+    public const double DISENGAGE_COST = 1;
     public const int BUILDER_CHARGES = 3;
     public static readonly List<double> XP_LEVELS = new() { 15, 45, 90 };
 
@@ -758,7 +780,7 @@ public static partial class Engine
     {
         b("granary", "Granary", 60, "irrigation", "+1 food, +2 housing", d => { d.yields = dataNums(("food", 1)); d.housing = 2; }),
         b("monument", "Monument", 50, "storytelling", "+2 culture", d => { d.yields = dataNums(("culture", 2)); }),
-        b("walls", "Walls", 80, "masonry", "+100 city health and a ranged strike", d => { d.upkeep = 0; }),
+        b("walls", "Walls", 80, "masonry", "Walls of 100 health that must fall before the city can be harmed (siege engines break them fastest), and a ranged strike", d => { d.upkeep = 0; }),
         b("watermill", "Watermill", 70, "irrigation", "+1 food, +1 production (river city)", d => { d.yields = dataNums(("food", 1), ("production", 1)); d.needsRiver = true; }),
         b("deepmine", "Deep mine", 80, "bronze", "+2 production (city within 2 tiles of a mountain)", d => { d.yields = dataNums(("production", 2)); d.needsMountain = true; }),
         b("tavern", "Tavern", 80, "brewing", "+1 contentment", d => { d.contentment = 1; }),
@@ -912,7 +934,7 @@ public static partial class Engine
                 ["warrior"] = new() { name = "Rimehand", strength = 24, note = "Warrior with strength 24 (30 with the giants' +6)" },
                 ["catapult"] = new() { name = "Stonehurler", strength = 28, tech = "bronze", cityBonus = 10, note = "Catapult from Bronze working, strength 28, +10 against cities" },
             },
-            building = new() { replaces = "walls", name = "Frostwall", desc = "+100 city health and a ranged strike; enemy units beside the city have 1 less move" },
+            building = new() { replaces = "walls", name = "Frostwall", desc = "Walls of 100 health that must fall before the city can be harmed, and a ranged strike; enemy units beside the city have 1 less move" },
             cities = new() { "Hrimvald", "Coldhearth", "Ysmark", "Glacierwatch", "Skarrfell", "Whitecairn", "Brynhald", "Eisholm", "Tundrin", "Snowmantle", "Grimfrost", "Holtvarn" },
         },
         new()

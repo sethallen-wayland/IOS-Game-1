@@ -237,6 +237,9 @@ public static class T
         public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["blight"] = "Sour the land", ["repair"] = "Repair" };
         public const string attack = "Attack", strike = "Strike", cancel = "Cancel";
         public static string preview(double deal, double take) => $"You deal {N(deal)}{(take != 0 ? $", take {N(take)}" : ", take none")}";
+        /// Against standing walls: they take the blow, not the city.
+        public static string previewWalls(double deal, double take) => $"The walls take {N(deal)}{(take != 0 ? $", you take {N(take)}" : ", you take none")}";
+        public static string wallHealth(double have, double max) => $"Walls {N(have)}/{N(max)}: they must fall before the city can be harmed. Siege engines break them fastest, archers at half, blades hardly at all.";
         public static string versus(double mine, double theirs) => $"Strength {N(mine)} against {N(theirs)}";
         public const string kills = "Defeats the target", captures = "Captures the city", dies = "Your unit would be lost";
         public const string size = "Size", capital = "Capital", freeTown = "Free town", manage = "Manage city", strikeReady = "The walls can strike: tap a target";

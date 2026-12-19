@@ -65,7 +65,18 @@ public static partial class Engine
         // by itself stays where it is until it moves: it may move off the ocean, not further onto it.
         if (s.version == 8) { s.version = 9; foreach (var u in s.units) u.dest = null; }
         // version 10 added biomes (Tile.volcano, the new terrains and features, Dark.blighted). An older map simply has none.
-        if (s.version == 9) { s.version = 10; return true; }
+        if (s.version == 9) s.version = 10;
+        // version 11 made walls a layer of their own (City.walls). An older save kept them as city health over 200.
+        if (s.version == 10)
+        {
+            s.version = 11;
+            foreach (var c in s.cities)
+            {
+                c.walls = c.buildings.Contains("walls") ? Math.Clamp(c.hp - 200, 0, WALL_HP) : 0;
+                c.hp = Math.Min(c.hp, 200);
+            }
+            return true;
+        }
         return false;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
@@ -143,5 +154,7 @@ public static partial class Engine
         int n = p.citiesFounded++;
         return n < names.Count ? names[n] : $"{names[n % names.Count]} {Js.Str(Math.Floor(n / (double)names.Count) + 1)}";
     }
-    public static double cityMaxHp(City c) => 200 + (c.buildings.Contains("walls") ? 100 : 0);
+    public static double cityMaxHp(City c) => 200;
+    /// The most health a city's walls can have: WALL_HP with walls, 0 without.
+    public static double wallMaxHp(City c) => c.buildings.Contains("walls") ? WALL_HP : 0;
 }

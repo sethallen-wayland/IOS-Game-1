@@ -171,3 +171,39 @@ Each phase:
    could offer both.
 3. **Corps.** They cut clutter but change how combat looks. Worth it, or keep one unit per tile?
 4. **Where to start.** Phase 1 is the smallest, and Phase 2 the biggest change in feel.
+
+---
+
+## Phase 1, as built (2026-12-19)
+
+In `godot/Meridian.Core`, with 8 rule checks in `godot/Meridian.Parity/ChecksCombat.cs`. State version 11.
+
+- **Breaking away (added at the user's request):** a land unit stepping out of a tile beside an enemy fighter (melee,
+  spear or cavalry) pays 1 extra move, cavalry included. Fliers, ships and units afloat are free of it. The zone of
+  control stays: entering such a tile ends the move. Move orders plan around it, so they swing wide of enemies when
+  they can.
+- **Support:** +2 when defending for each friendly soldier beside the defender, not inside a city.
+- **Walls as a layer:** 100 wall health that must fall before the city is harmed. Siege engines do full damage to it,
+  ranged units half, melee 15%. Walls mend 15 a turn when not attacked; a captured city loses them as before. City
+  health is now 200 with or without walls. Version 10 saves turn any city health over 200 into wall health. The
+  attack preview says when the walls take the blow, and both city sheets show a walls bar. The computer player
+  counts damage to walls when choosing attacks.
+- **War weariness:** +1 a turn per war (+1.5 in a war you declared), +2 per soldier lost to another realm, −3 a turn
+  at peace. Each 15 points cost **5% of every yield** in every city, up to −20%. A Republic tires half again as fast
+  and a Warhost half as fast; this replaces the Republic's old contentment rule. Computer players weary of war seek
+  peace sooner. A first version took the weariness from contentment instead; the Gorrakh ignore contentment, so
+  they won 92 of 240 seats, and the weariness was moved to yields so it falls on every race.
+- **Pillage:** 25 gold for an improvement, 50 for a quarter (the Gorrakh Raider's 50 still comes on top).
+
+Balance, 720 computer matches, the same seeds, fair share 60 of 240:
+
+| | Before | Phase 1 |
+|---|---|---|
+| Wins, lowest to highest | 45 (Hollin) to 77 (Nyxari) | 43 (Rimeborn) to 74 (Nerethi) |
+| Gorrakh | 54 | 63 |
+| Rimeborn | 52 | 43 (to watch: their melee sieges now meet walls) |
+| Wars declared / peace made | 4,960 / 7,053 | 5,994 / 8,230 |
+| Victories: fame, league, wonders | 317, 94, 306 | 358, 77, 285 |
+
+No match in either run ended in a conquest victory; walls make that rarer still. Taking cities is a question for
+the later phases (siege support units, the tradition that opens them).

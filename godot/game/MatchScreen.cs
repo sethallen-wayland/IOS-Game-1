@@ -906,7 +906,7 @@ public partial class MatchScreen : Control
     static string strengthText(List<(string, double)> lines) => string.Join(", ", lines.Select((l, k) => k == 0 ? $"{l.Item1} {N(l.Item2)}" : $"{l.Item1} {T.signed(l.Item2)}"));
     IEnumerable<Control> previewBox(Preview pv, string targetName, Action go, string label)
     {
-        string head = $"{targetName}: {T.match.preview(pv.toDefender, pv.toAttacker)}{(pv.kills ? $" · {(label == T.match.attack && pendingCity != null ? T.match.captures : T.match.kills)}" : "")}{(pv.dies ? $" · {T.match.dies}" : "")}";
+        string head = $"{targetName}: {(pv.toWalls > 0 ? T.match.previewWalls(pv.toWalls, pv.toAttacker) : T.match.preview(pv.toDefender, pv.toAttacker))}{(pv.kills ? $" · {(label == T.match.attack && pendingCity != null ? T.match.captures : T.match.kills)}" : "")}{(pv.dies ? $" · {T.match.dies}" : "")}";
         yield return Ui.Row(8, new IconView("attack", 18, Ui.Warn, true), Ui.Text(head, 15, Ui.Warn, 600));
         yield return Ui.Note($"{T.match.versus(pv.attStr, pv.defStr)} — {strengthText(pv.attLines)} / {strengthText(pv.defLines)}");
         yield return SheetRow(Ui.Icon(label == T.match.strike ? "strike" : "attack", "confirm-attack", T.match.tip.confirmAttack, go, label, "tile", "primary"),
@@ -1161,7 +1161,7 @@ public partial class MatchScreen : Control
         HFlowContainer? figs = null;
         if (seen)
         {
-            figs = Figures(Health("shield", c.hp, cityMaxHp(c), defences(c)), Fig("strength", N(str), T.match.cityStrength(str)), Fig("people", N(c.size), $"{T.match.size} {c.size}"));
+            figs = Figures(Health("shield", c.hp, cityMaxHp(c), defences(c)), wallMaxHp(c) > 0 ? Health("walls", c.walls, wallMaxHp(c), T.match.wallHealth(c.walls, wallMaxHp(c))) : null, Fig("strength", N(str), T.match.cityStrength(str)), Fig("people", N(c.size), $"{T.match.size} {c.size}"));
             if (c.capital) figs.AddChild(Fig("star", T.match.capital, T.match.capital, Ui.Lit));
         }
         kids.Add(Head(c.name, c.dark ? sideTag(T.match.shadow, "#2a1838") : raceTag(c.owner), new Portrait("city", tc, ti), figs));

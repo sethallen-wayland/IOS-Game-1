@@ -303,7 +303,6 @@ public static partial class Engine
                 var d = buildingDefFor(race, id);
                 if ((d.contentment ?? 0) != 0 && (string.IsNullOrEmpty(d.quarter) || activeQuarter(c, d.quarter))) lines.Add(new Line(d.name, d.contentment!.Value));
             }
-            if (hasGov(s, pid, "republic") && s.wars.Any((w) => w.a == pid)) lines.Add(new Line("Republic: a war you declared", -1));
             if (inTurmoil(s, pid)) lines.Add(new Line("Turmoil", -TURMOIL_CONTENT));
             if (untainted) lines.Add(new Line("Untainted by dread", 1));
             double supply = lines.Aggregate(0.0, (n, l) => n + l.n);
@@ -458,6 +457,9 @@ public static partial class Engine
         bool unrest = false;
         if (!neutral)
         {
+            // war weariness wears on every realm's yields, the Gorrakh's too (it is not a matter of contentment)
+            double weary = Math.Min(WEARY_MAX, Math.Floor(s.players[c.owner].weariness / WEARY_STEP));
+            if (weary > 0) percentLines.Add(new Line("War weariness", -WEARY_PERCENT * weary));
             if (rule == "restless") { if (isRestless(s, c.owner)) percentLines.Add(new Line($"Idle: no battle in {RESTLESS_AFTER} turns", -10)); }
             else if (content.balance < 0)
             {
@@ -484,6 +486,21 @@ public static partial class Engine
     }
 
     public static int growthNeeded(City c) => 8 + 4 * c.size;
+    /// How fast this realm grows weary of war: a Republic half again as fast, a Warhost half as fast.
+    public static double wearyRate(State s, int pid) => hasGov(s, pid, "republic") ? 1.5 : hasGov(s, pid, "warhost") ? 0.5 : 1;
+    /// War weariness as a realm's turn begins: more for each war it is in, less in peace.
+    public static void wearyRound(State s, int pid)
+    {
+        var p = s.players[pid];
+        double grow = 0;
+        foreach (var w in s.wars)
+        {
+            int o = w.a == pid ? w.b : w.b == pid ? w.a : -1;
+            if (o < 0 || o == NEUTRAL || !s.players[o].alive) continue;
+            grow += w.a == pid ? WEARY_DECLARED : WEARY_WAR;
+        }
+        p.weariness = grow > 0 ? p.weariness + grow * wearyRate(s, pid) : Math.Max(0, p.weariness - WEARY_PEACE);
+    }
     /// Food a city needs to grow, for its owner: the Barrowed need a quarter less.
     public static int growthNeeded(State s, City c) => ruleOf(s, c.owner) == "undying" ? (int)Math.Ceiling(growthNeeded(c) * UNDYING_GROWTH) : growthNeeded(c);
     public static int cultureNeeded(City c) => 10 + 6 * c.claimed;
