@@ -129,7 +129,8 @@ public static partial class Engine
         return type == "harbour" ? t.terrain == "coast" : isOpenLand(t);
     }
     /// True when a wonder may be raised on tile `i`: the city's own open land within 3 tiles, not its centre, a quarter or another
-    /// wonder, with no resource showing, and for a coastal wonder beside the water. An improvement there is cleared for it.
+    /// wonder, with no resource showing; beside the city's quarter that anchors it (or, for the Gardens, beside a river or a farm);
+    /// and for a coastal wonder beside the water. An improvement there is cleared for it.
     public static bool wonderSpotOk(State s, City c, string id, int i)
     {
         var t = s.tiles[i];
@@ -137,7 +138,10 @@ public static partial class Engine
         if (!isOpenLand(t) || dist(s, c.x, c.y, i % s.w, i / s.w) > 3) return false;
         if (!string.IsNullOrEmpty(t.resource) && resourceVisible(s, c.owner, t)) return false;
         if (c.queue.Any((q) => q.x != null && q.y != null && idx(s, q.x.Value, q.y.Value) == i && !(q.kind == "wonder" && q.id == id))) return false;
-        if (WONDER_BY_ID.TryGetValue(id, out var d) && d != null && d.coastal && !neighbors(s, i).Any((n) => isWater(s.tiles[n]))) return false;
+        if (!WONDER_BY_ID.TryGetValue(id, out var d) || d == null) return false;
+        if (d.coastal && !neighbors(s, i).Any((n) => isWater(s.tiles[n]))) return false;
+        if (d.quarter != null && !neighbors(s, i).Any((n) => s.tiles[n].quarter == d.quarter && s.tiles[n].city == c.id && !s.tiles[n].pillaged)) return false;
+        if (d.fields && !(t.river || neighbors(s, i).Any((n) => s.tiles[n].river || (s.tiles[n].improvement == "farm" && !s.tiles[n].pillaged)))) return false;
         return true;
     }
     public static List<int> wonderSpots(State s, City c, string id) => within(s, c.x, c.y, 3).Where((i) => wonderSpotOk(s, c, id, i)).ToList();
@@ -206,12 +210,19 @@ public static partial class Engine
             if (others.Any((q) => q.kind == "wonder" && q.id == item.id)) return "Already in the queue";
             var other = s.cities.FirstOrDefault((o) => o != c && o.owner == c.owner && o.queue.Any((q) => q.kind == "wonder" && q.id == item.id));
             if (other != null) return $"Already being built in {other.name}";
-            // one wonder to a city, on a tile of its own (the Great Work, which ends the match, is not held to it)
-            bool great = item.id == GREAT_WORK.id;
-            if (!great && (c.wonders ?? new List<string>()).Any((w) => w != GREAT_WORK.id)) return $"{c.name} already holds a wonder: a city may hold only one";
-            if (!great && others.Any((q) => q.kind == "wonder" && q.id != GREAT_WORK.id)) return "Another wonder is in the queue: a city may hold only one";
-            if (item.x == null || item.y == null) return wonderSpots(s, c, item.id).Count > 0 ? null : d.coastal ? "Needs an open tile of the city's beside the water" : "Needs an open tile of the city's, not its centre or a quarter";
-            if (!wonderSpotOk(s, c, item.id, idx(s, item.x.Value, item.y.Value))) return d.coastal ? "Needs an open tile of the city's beside the water" : "Needs an open tile of the city's, not its centre or a quarter";
+            // each quarter anchors one wonder beside it, and a city holds one landmark wonder besides (the Great Work, which ends
+            // the match, is held to neither)
+            if (item.id != GREAT_WORK.id)
+            {
+                if (d.quarter != null && !c.quarters.Any((q) => q.type == d.quarter)) return $"Needs a {QUARTERS[d.quarter].name} quarter to stand beside";
+                if (d.quarter != null && !activeQuarter(c, d.quarter)) return $"Repair the {QUARTERS[d.quarter].name} first";
+                bool sameAnchor(string w) => w != GREAT_WORK.id && WONDER_BY_ID[w].quarter == d.quarter;
+                var held = (c.wonders ?? new List<string>()).FirstOrDefault(sameAnchor) ?? others.Where((q) => q.kind == "wonder").Select((q) => q.id).FirstOrDefault(sameAnchor);
+                if (held != null) return d.quarter != null ? $"The {QUARTERS[d.quarter].name} already anchors {WONDER_BY_ID[held].name}" : $"{c.name} already has its landmark: {WONDER_BY_ID[held].name}";
+            }
+            string where = d.quarter != null ? $"Needs an open tile beside the {QUARTERS[d.quarter].name}" : d.fields ? "Needs an open tile beside a river or a farm" : d.coastal ? "Needs an open tile of the city's beside the water" : "Needs an open tile of the city's, not its centre or a quarter";
+            if (item.x == null || item.y == null) return wonderSpots(s, c, item.id).Count > 0 ? null : where;
+            if (!wonderSpotOk(s, c, item.id, idx(s, item.x.Value, item.y.Value))) return where;
             return null;
         }
         if (item.kind == "building")

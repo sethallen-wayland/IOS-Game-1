@@ -127,8 +127,8 @@ void fragment() {
     }
 
     string tradeSig = ""; Vector3 tradeAt;
-    /// A thin dashed amber thread along each of the viewer's trade routes, with the caravan, a ringed dot, one tile further along
-    /// each turn (there and back).
+    /// The caravan of each of the viewer's trade routes, a ringed dot one tile further along each turn (there and back). The route
+    /// itself shows as the road its caravans lay.
     void BuildTrade(string sig)
     {
         tradeSig = sig; tradeAt = viewMid;
@@ -146,16 +146,9 @@ void fragment() {
                 else p = Near(p);
                 pts.Add(p);
             }
-            for (int k = 1; k < pts.Count; k++)
-            {
-                Vector3 a = pts[k - 1], b = pts[k];
-                var d = b - a; d.Y = 0;
-                if (d.LengthSquared() < 1e-6f) continue;
-                var n = new Vector3(-d.Z, 0, d.X).Normalized() * 0.03f;
-                for (int j = 0; j < 2; j++) { var a1 = a.Lerp(b, (j + 0.2f) / 2f); var b1 = a.Lerp(b, (j + 0.7f) / 2f); m.Quad(a1 + n, b1 + n, b1 - n, a1 - n, amber, a1 - Vector3.Up); }
-            }
             int lap = 2 * (pts.Count - 1), at = s.turn % lap; if (at >= pts.Count) at = lap - at;
             var c = pts[Math.Clamp(at, 0, pts.Count - 1)] + new Vector3(0, 0.01f, 0);
+            c += new Vector3(0, 0.05f, 0); // above the road the caravan travels
             m.Disc(c, 0.15f, 14, dark); m.Disc(c + new Vector3(0, 0.002f, 0), 0.11f, 14, amber); m.Disc(c + new Vector3(0, 0.004f, 0), 0.05f, 10, cream);
         }
         tradeNode.Mesh = m.V.Count > 0 ? m.Build() : null;

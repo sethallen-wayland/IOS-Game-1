@@ -418,10 +418,10 @@ public static partial class Ai
             if (inc.gold < 4 && ylGold != 0) v *= 2;
             if (v > 0) list.Add(((v / d.cost) * 100, item));
         }
-        // a wonder for the city best placed to raise it, of those that hold none yet (one wonder to a city)
-        bool canHold(City x) => !(x.wonders ?? new List<string>()).Any((w) => w != GREAT_WORK.id) && !x.queue.Any((q) => q.kind == "wonder" && q.id != GREAT_WORK.id);
-        // (the two best producers among them may each raise one at once)
-        if (y.total["production"] >= 7 && canHold(c) && mine.Count((x) => x != c && canHold(x) && cityYields(s, x).total["production"] > y.total["production"]) < 2)
+        // a wonder for the cities best placed to raise one: the two best producers not already raising one (each wonder needs its
+        // quarter beside it, which itemBlock checks)
+        bool raising(City x) => x.queue.Any((q) => q.kind == "wonder" && q.id != GREAT_WORK.id);
+        if (y.total["production"] >= 7 && !raising(c) && mine.Count((x) => x != c && !raising(x) && cityYields(s, x).total["production"] > y.total["production"]) < 2)
         {
             foreach (var w in WONDERS)
             {

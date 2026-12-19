@@ -1,4 +1,5 @@
-// Rule checks for wonders on tiles of their own, one to a city.
+// Rule checks for wonders on tiles of their own: each beside the quarter that anchors it (one wonder to a quarter), or a
+// landmark (one to a city).
 using Meridian.Core;
 using static Meridian.Core.Engine;
 
@@ -6,42 +7,58 @@ public static partial class Checks
 {
     static void WonderTiles()
     {
-        Test("wonders: raised on an open tile of the city's own, never its centre, and that tile is no longer worked", () =>
+        // a city at 10,10 with an Academy quarter at 12,10
+        (State s, City c) Town()
         {
-            var s = World(); var c = C(s, 0, 10, 10); Tech(s, 0, "irrigation", "farming");
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "gardens", x = 10, y = 10 }), "Needs an open tile of the city's, not its centre or a quarter", "not the centre");
-            T(s, 11, 10).quarter = "academy";
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "gardens", x = 11, y = 10 }), "Needs an open tile of the city's, not its centre or a quarter", "not a quarter");
-            T(s, 10, 11).improvement = "farm";
-            applyAction(s, new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = "gardens", x = 10, y = 11 } });
-            Eq((c.queue[0].x, c.queue[0].y), ((int?)10, (int?)11), "the tile chosen");
-            True(!quarterSpotOk(s, c, "academy", idx(s, 10, 11)), "a quarter may not take the wonder's tile");
+            var s = World(); var c = C(s, 0, 10, 10, 9);
+            Tech(s, 0, "runes", "scholarship", "academies", "irrigation", "farming", "storytelling");
+            for (int x = 7; x <= 13; x++) for (int y = 7; y <= 13; y++) T(s, x, y).city = c.id;
+            T(s, 12, 10).quarter = "academy"; c.quarters.Add(new CityQuarter { type = "academy", x = 12, y = 10 });
+            return (s, c);
+        }
+        Test("wonders: raised on an open tile beside the quarter that anchors it, never the centre, and no longer worked", () =>
+        {
+            var (s, c) = Town();
+            var next = neighbors(s, idx(s, 12, 10)).First((i) => i != idx(s, 11, 10) && i != idx(s, 10, 10) && s.tiles[i].quarter == null);
+            int nx = next % s.w, ny = next / s.w;
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "records", x = 10, y = 10 }), "Needs an open tile beside the Academy", "not the centre");
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "records", x = 8, y = 10 }), "Needs an open tile beside the Academy", "not away from its quarter");
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "skyspire" }), "Needs a Plaza quarter to stand beside", "the Sky Spire needs a Plaza");
+            s.tiles[next].improvement = "mine";
+            applyAction(s, new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = "records", x = nx, y = ny } });
             c.progress[itemKey(c.queue[0])] = 9999; produce(s, c, 0);
-            Eq((T(s, 10, 11).wonder, T(s, 10, 11).improvement), ("gardens", (string?)null), "the wonder stands on its tile, its farm cleared");
-            True(c.wonders!.Contains("gardens"), "and counts for the city");
-            True(!cityYields(s, c).worked.Contains(idx(s, 10, 11)), "the tile is not worked");
+            Eq((s.tiles[next].wonder, s.tiles[next].improvement), ("records", (string?)null), "the wonder stands on its tile, its mine cleared");
+            True(!cityYields(s, c).worked.Contains(next), "the tile is not worked");
         });
-        Test("wonders: a city may hold only one, built or queued", () =>
+        Test("wonders: each quarter anchors one, and a city holds one landmark; several wonders may share a city", () =>
         {
-            var s = World(); var c = C(s, 0, 10, 10); Tech(s, 0, "irrigation", "farming", "scholarship", "runes");
+            var (s, c) = Town();
+            Tech(s, 0, "trade", "drill");
+            c.wonders = new List<string> { "records" };
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "skyspire" }), "Needs a Plaza quarter to stand beside", "still needs its own quarter");
+            T(s, 8, 10).quarter = "plaza"; c.quarters.Add(new CityQuarter { type = "plaza", x = 8, y = 10 });
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "skyspire" }), null, "a second wonder, beside a second quarter");
+            T(s, 10, 12).river = true;
             applyAction(s, new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = "gardens" } });
-            True(c.queue[0].x != null, "queued without a tile, it takes one");
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "records" }), "Another wonder is in the queue: a city may hold only one", "one in the queue");
-            c.queue.Clear(); c.wonders = new List<string> { "gardens" };
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "records" }), $"{c.name} already holds a wonder: a city may hold only one", "one built");
+            True(c.queue[0].x != null, "a landmark beside the river, its tile chosen for it");
+            c.queue.Clear(); c.wonders.Add("gardens"); T(s, 9, 12).feature = "oasis";
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "mirror" }) is string m && m.Contains("landmark"), true, "one landmark to a city");
             Tech(s, 0, TECH_LIST.Select((t) => t.id).ToArray());
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), null, "the Great Work is not held to it");
-            var d = C(s, 0, 20, 10);
-            Eq(itemBlock(s, d, new QueueItem { kind = "wonder", id = "records" }), null, "another city may");
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), null, "the Great Work is held to neither");
         });
-        Test("wonders: a coastal wonder stands beside the water; a version 17 save gives raised wonders their tiles", () =>
+        Test("wonders: the Sea Beacon beside the Harbour and the water; a Plaza gains from a wonder beside it; old saves keep theirs", () =>
         {
-            var s = World(); var c = C(s, 0, 10, 10); Tech(s, 0, "cartography", "shipbuilding", "sailing");
-            T(s, 10, 11).terrain = "coast"; T(s, 10, 12).terrain = "coast"; T(s, 11, 12).city = c.id;
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "beacon", x = 10, y = 8 }), "Needs an open tile of the city's beside the water", "not inland");
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "beacon", x = 11, y = 12 }), null, "beside the coast");
+            var (s, c) = Town(); Tech(s, 0, "cartography", "shipbuilding", "sailing");
+            for (int y = 7; y <= 13; y++) T(s, 13, y).terrain = "coast";
+            T(s, 13, 10).quarter = "harbour"; c.quarters.Add(new CityQuarter { type = "harbour", x = 13, y = 10 });
+            var spots = wonderSpots(s, c, "beacon");
+            True(spots.Count > 0 && spots.All((i) => neighbors(s, i).Any((n) => s.tiles[n].quarter == "harbour")), "beside the Harbour");
+            T(s, 8, 10).quarter = "plaza"; c.quarters.Add(new CityQuarter { type = "plaza", x = 8, y = 10 });
+            double before = adjacency(s, c, "plaza", idx(s, 8, 10));
+            T(s, 7, 10).wonder = "gardens";
+            Eq(adjacency(s, c, "plaza", idx(s, 8, 10)), before + 1, "+1 for the wonder beside the Plaza");
             s.version = 17; c.wonders = new List<string> { "records" };
-            True(migrate(s) && s.tiles.Count((t) => t.wonder == "records") == 1, "given a tile");
+            True(migrate(s) && s.tiles.Count((t) => t.wonder == "records") == 1, "a raised wonder is given a tile");
         });
     }
 }

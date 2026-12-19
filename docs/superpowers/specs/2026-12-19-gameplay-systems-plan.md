@@ -360,3 +360,15 @@ State version 18.
 - Balance (720 matches, small): humans 71, elves 68, dwarves 50, orcs 46, darkelves 84, lizardfolk 45, halflings 53, drakkull 57,
   seaelves 89, ashari 62, rimeborn 45, barrowed 50. Victories fame 514, league 113, lore 38, wonders 55 (was about 285: holding
   five wonders now takes five cities).
+
+## Wonders anchored to quarters; roads (2026-12-19)
+
+- The one-wonder-a-city rule is replaced: each wonder stands beside the quarter that anchors it, one wonder to each quarter
+  (Academy: Hall of Records; Plaza: Sky Spire; Forge: Anvil of Ages; Sanctum: Moonwell; Market: Grand Bazaar; Harbour: Sea
+  Beacon; Garrison: Hall of Heroes). The landmark wonders (Terraced Gardens beside a river or farm, Cloud Forge, Mirror of the
+  Sands, Ember Throne) keep their land rules, one landmark to a city. The Great Work is held to neither. A Plaza gains +1 for each
+  wonder beside it (wonders no longer stand in city centres).
+- Caravans now pave inside borders too (they skipped every owned tile, leaving roads that stopped short of cities), so roads grow
+  unbroken from city to city. The separate trade-route line is gone: the road shows the route, with the caravan's dot on it.
+- Balance (720 matches, small): humans 69, elves 69, dwarves 57, orcs 43, darkelves 78, lizardfolk 50, halflings 52, drakkull 44,
+  seaelves 85, ashari 65, rimeborn 47, barrowed 61. Victories fame 463, league 124, lore 30, wonders 103.

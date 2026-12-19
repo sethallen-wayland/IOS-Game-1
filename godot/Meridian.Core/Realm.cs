@@ -379,8 +379,8 @@ public static partial class Engine
     {
         s.routes.Add(new Route { owner = pid, from = from.id, to = to.id, toOwner = to.owner, until = s.turn + ROUTE_TURNS, path = routePath(s, from, to) });
     }
-    /// As a realm's turn begins its caravans lay road: each route paves the next unpaved land tile on its way that no realm at
-    /// war with it holds.
+    /// As a realm's turn begins its caravans lay road: each route paves the next unpaved land tile on its way (city centres
+    /// excepted, which join any road beside them) that no realm at war with it holds, so the road grows unbroken from the origin.
     public static void routeRoads(State s, int pid)
     {
         foreach (var r in s.routes)
@@ -389,7 +389,7 @@ public static partial class Engine
             foreach (int i in r.path)
             {
                 var t = s.tiles[i];
-                if (t.road || !isOpenLand(t) || t.city != null) continue;
+                if (t.road || !isOpenLand(t) || cityAtI(s, i) != null) continue;
                 var o = tileOwner(s, t);
                 if (o != null && o != pid && atWar(s, pid, o.Value)) continue;
                 t.road = true;

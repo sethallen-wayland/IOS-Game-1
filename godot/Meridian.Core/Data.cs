@@ -248,6 +248,11 @@ public class WonderDef
     public bool oasis;
     /// Needs a volcano within 2 tiles.
     public bool volcano;
+    /// The quarter it must stand beside (each quarter anchors one wonder), or null for a landmark wonder, of which a city may
+    /// hold one.
+    public string? quarter;
+    /// A landmark that must stand beside a river or a farm.
+    public bool fields;
 }
 
 public class StateKindDef { public string name = ""; public string friend = ""; public string ally = ""; }
@@ -787,17 +792,17 @@ public static partial class Engine
 
     public static readonly List<WonderDef> WONDERS = new()
     {
-        new() { id = "gardens", name = "Terraced Gardens", cost = 160, tech = "irrigation", yields = dataNums(("food", 4)), housing = 2, desc = "+4 food, +2 housing" },
-        new() { id = "records", name = "Hall of Records", cost = 180, tech = "scholarship", yields = dataNums(("lore", 5)), desc = "+5 lore" },
-        new() { id = "beacon", name = "Sea Beacon", cost = 180, tech = "cartography", yields = dataNums(("gold", 6)), coastal = true, desc = "+6 gold, +2 per reef in its borders up to 3 (coastal city)" },
-        new() { id = "anvil", name = "Anvil of Ages", cost = 200, tech = "guilds", yields = dataNums(("production", 5)), desc = "+5 production" },
-        new() { id = "moonwell", name = "Moonwell", cost = 200, tech = "enchanting", yields = dataNums(("mana", 5)), desc = "+5 mana, +1 spell cast a turn" },
-        new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 3)), desc = "+3 culture; fallen heroes return in half the time" },
+        new() { id = "gardens", name = "Terraced Gardens", cost = 160, tech = "irrigation", yields = dataNums(("food", 4)), housing = 2, fields = true, desc = "+4 food, +2 housing" },
+        new() { id = "records", name = "Hall of Records", cost = 180, tech = "scholarship", yields = dataNums(("lore", 5)), quarter = "academy", desc = "+5 lore" },
+        new() { id = "beacon", name = "Sea Beacon", cost = 180, tech = "cartography", yields = dataNums(("gold", 6)), coastal = true, quarter = "harbour", desc = "+6 gold, +2 per reef in its borders up to 3 (coastal city)" },
+        new() { id = "anvil", name = "Anvil of Ages", cost = 200, tech = "guilds", yields = dataNums(("production", 5)), quarter = "forge", desc = "+5 production" },
+        new() { id = "moonwell", name = "Moonwell", cost = 200, tech = "enchanting", yields = dataNums(("mana", 5)), quarter = "sanctum", desc = "+5 mana, +1 spell cast a turn" },
+        new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 3)), quarter = "garrison", desc = "+3 culture; fallen heroes return in half the time" },
         new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture, +2 production more by a volcano (city within 2 tiles of a mountain)" },
         new() { id = "mirror", name = "Mirror of the Sands", cost = 180, tech = "trade", yields = dataNums(("gold", 4), ("culture", 2)), oasis = true, desc = "+4 gold, +2 culture; the city sees 2 tiles farther (city with an oasis in its borders)" },
         new() { id = "emberthrone", name = "Ember Throne", cost = 220, tech = "ironworking", yields = dataNums(("production", 4), ("mana", 2)), volcano = true, desc = "+4 production, +2 mana; eruptions spare this city (city within 2 tiles of a volcano)" },
-        new() { id = "grandbazaar", name = "Grand Bazaar", cost = 260, tech = "banking", yields = dataNums(("gold", 4)), desc = "+4 gold, +1 trade route" },
-        new() { id = "skyspire", name = "Sky Spire", cost = 320, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), desc = "+4 lore, +4 culture" },
+        new() { id = "grandbazaar", name = "Grand Bazaar", cost = 260, tech = "banking", yields = dataNums(("gold", 4)), quarter = "market", desc = "+4 gold, +1 trade route" },
+        new() { id = "skyspire", name = "Sky Spire", cost = 320, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), quarter = "plaza", desc = "+4 lore, +4 culture" },
     };
     /// The last project of a realm that knows everything: finishing it wins the match. Any number of realms may race for it.
     public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = "Needs every tech. Finishing it wins the match." };
@@ -910,7 +915,7 @@ public static partial class Engine
         new() { id = "market", name = "Market", cost = 60, tech = "trade", @base = dataNums(("gold", 1)), yieldKey = "gold", adjacency = "+1 per river tile, oasis and Harbour, +½ per other quarter" },
         new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+2 per volcano, +1 per mine, quarry and ashfield, +½ per hills and range mountain" },
         new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh, jungle, blightmoor and crystal, +½ per forest (+1 in deep wood)" },
-        new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter and the city centre, +1 per wonder in a city centre beside it" },
+        new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter, the city centre and wonder beside it" },
         new() { id = "garrison", name = "Garrison", cost = 60, tech = "drill", @base = dataNums(), yieldKey = null, adjacency = "+2 city strength per hills or mountain" },
         new() { id = "harbour", name = "Harbour", cost = 60, tech = "shipbuilding", @base = dataNums(("gold", 1), ("food", 1)), yieldKey = "gold", adjacency = "+1 per fish, pearls, reef and the city centre" },
     }, x => x.id);

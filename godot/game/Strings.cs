@@ -474,8 +474,10 @@ public static class T
             public static string routeTo(string name) => $"Trading with {name}";
             public const string noRoutes = "No city in reach, or no free route.", buildings = "Buildings", quarters = "Quarters", repairs = "Repairs", place = "Choose a tile";
             public static string placing(string name) => $"Choose a tile for the {name}. Numbers show what it would give there.";
-            public static string placingWonder(string name) => $"Choose a tile for {name}: an open tile of the city's (an improvement there is cleared), which it will no longer work";
-            public const string oneWonder = "A city may hold only one wonder.", wonderTile = "A wonder stands on a tile of its own beside the city, which the city then no longer works. A city may hold only one (the Great Work aside).";
+            public static string placingWonder(string name) => $"Choose a tile for {name}: the lit tiles are where it may stand (an improvement there is cleared, and the city no longer works the tile)";
+            public const string wonderTile = "Each wonder stands on a tile of its own, beside the quarter that anchors it: one wonder to each quarter. Landmark wonders stand where their land allows, one to a city. The city no longer works the tile.";
+            public static string besideQuarter(string q) => $"beside the {q}";
+            public const string landmark = "landmark";
             public static readonly Dictionary<string, string> placingKey = new()
             {
                 ["food"] = "food", ["production"] = "production", ["gold"] = "gold", ["lore"] = "lore", ["culture"] = "culture", ["mana"] = "mana", ["strength"] = "city strength",

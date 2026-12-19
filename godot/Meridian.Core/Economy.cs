@@ -154,10 +154,10 @@ public static partial class Engine
                     break;
                 case "plaza":
                     {
-                        // wonders stand in the city centre: a Plaza beside it gains from each
+                        // quarters and city centres beside it, and each wonder on a tile beside it
                         var o = ni == centre ? c : s.cities.FirstOrDefault((k) => idx(s, k.x, k.y) == ni);
                         if (hasQ || o != null) n += 1;
-                        if (o != null) n += (o.wonders ?? new List<string>()).Count;
+                        if (!string.IsNullOrEmpty(t.wonder)) n += 1;
                         break;
                     }
                 case "harbour":
