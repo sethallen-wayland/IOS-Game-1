@@ -107,6 +107,13 @@ public static partial class Engine
                 if (p.techs.Contains("engineering") && !p.techs.Contains("wheel")) p.techs.Add("wheel");
             }
         }
+        // version 14 reworked trade: routes have paths (laid out now) and cities hold trading posts (none yet).
+        if (s.version == 13)
+        {
+            s.version = 14;
+            foreach (var c in s.cities) c.posts ??= new();
+            foreach (var r in s.routes) { var a = cityById(s, r.from); var b = cityById(s, r.to); r.path = a != null && b != null ? routePath(s, a, b) : new(); }
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

@@ -315,10 +315,13 @@ public static class T
             public const string show = "Show";
             public const string routes = "Trade routes";
             public static string routeCount(double have, double cap) => $"{N(have)} of {N(cap)} in use";
-            public const string routeHint = "Open a route from a city’s panel. Markets add routes.";
+            public const string routeHint = "Open a route from a city’s panel. Routes at home send food and production to the city they reach; routes abroad earn gold by its Markets and Harbour. Caravans lay road on their way, and a route that runs its course leaves a trading post that extends your reach. Markets and Harbours add routes.";
             public static string routeLine(string from, string to) => $"{from} → {to}";
-            public static string routeYield(double gold, double lore, double until) => $"+{N(gold)} gold{(lore != 0 ? $", +{N(lore)} lore" : "")} · until turn {N(until)}";
-            public const string raided = "Stopped: raiders are near", endRoute = "End", endRouteTip = "End this trade route.";
+            public static string routeGives(RouteYield y) => y.domestic
+                ? $"+{N(y.food)} food, +{N(y.production)} production there · +{N(y.gold)} gold"
+                : $"+{N(y.gold)} gold{(y.lore != 0 ? $", +{N(y.lore)} lore" : "")}";
+            public static string routeYield(RouteYield y, double until) => $"{routeGives(y)} · until turn {N(until)}";
+            public const string raided = "Stopped: raiders or enemies on the way", endRoute = "End", endRouteTip = "End this trade route.";
             public const string wonders = "Wonders";
             public static string stands(string city, string who) => $"Stands in {city} ({who})";
             public const string yours = "yours", unbuilt = "Not yet built";

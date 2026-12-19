@@ -100,6 +100,8 @@ public class CityState
 
 public class City
 {
+    /// Realms that have left a trading post here: their routes may start their reach from this city.
+    public List<int> posts = new();
     public int id;
     public int owner;
     public int founder;
@@ -136,7 +138,8 @@ public class City
     public CityState? state;
 }
 
-public class Route { public int owner; public int from; public int to; public int toOwner; public int until; }
+/// A trade route: `path` is the tiles its caravans travel, origin to destination (empty in an older save until it is laid out).
+public class Route { public int owner; public int from; public int to; public int toOwner; public int until; public List<int> path = new(); }
 public class War { public int a; public int b; public int since; }
 public class Truce { public int a; public int b; public int until; }
 /// kind: gold | horses | iron | starmetal | crystal.
@@ -331,6 +334,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 13;
+    public const int STATE_VERSION = 14;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

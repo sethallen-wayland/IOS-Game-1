@@ -274,7 +274,7 @@ public partial class MatchScreen
             var from = cityById(s, r.from)!; var to = cityById(s, r.to)!; var ry = routeYield(s, r);
             var end = Ui.Icon("close", $"unroute-{r.from}", T.match.realm.endRouteTip, () => go(new Act { type = "unroute", from = r.from }), null, "mini");
             end.Disabled = !mine;
-            kids.Add(QRow(null, T.match.realm.routeLine(from.name, to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until), "route", null, end));
+            kids.Add(QRow(null, T.match.realm.routeLine(from.name, to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry, r.until), "route", null, end));
         }
 
         // wonders

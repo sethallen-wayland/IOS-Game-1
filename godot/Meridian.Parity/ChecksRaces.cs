@@ -70,7 +70,7 @@ public static partial class Checks
             var a = C(s, 0, 4, 8, 3); var b = C(s, 0, 19, 8, 3); var h = C(s, 1, 4, 18, 3); var h2 = C(s, 1, 19, 18, 3);
             Tech(s, 0, "trade"); Tech(s, 1, "trade");
             Eq(routeBlock(s, 0, a, b), null, "15 tiles is within an Ashari route's reach");
-            Eq(routeBlock(s, 1, h, h2), "Too far: routes reach 12 tiles", "but not a Human one");
+            Eq(routeBlock(s, 1, h, h2), "Too far: routes reach 12 tiles, from the city or a trading post", "but not a Human one");
             var r0 = new Route { owner = 0, from = a.id, to = b.id, toOwner = 0 }; var r1 = new Route { owner = 1, from = h.id, to = h2.id, toOwner = 1 };
             Eq(routeYield(s, r0).gold, Math.Floor(routeYield(s, r1).gold * CARAVAN_ROUTE_GOLD), "a quarter more gold");
             Eq(buildingDefFor("ashari", "walls").cost, 120.0, "their walls");

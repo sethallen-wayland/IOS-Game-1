@@ -763,6 +763,11 @@ public static partial class Engine
     /// The last turn of a match with no age-based limit: the most Fame wins after it.
     public const int TURN_CAP = 1000;
     public const int ROUTE_TURNS = 30;
+    /// A route at home gives its destination this much food and production (one more of each with a Harbour, or a Forge, there).
+    public const double ROUTE_HOME_FOOD = 2;
+    public const double ROUTE_HOME_PRODUCTION = 1;
+    /// Routes may run this many quarters' worth of extra routes: one for each Market and each Harbour.
+    public const int ROUTE_QUARTERS = 4;
     public const int ROUTE_RANGE = 12;
     public const int TRUCE_TURNS = 10;
     public const int PEACE_AFTER = 5;

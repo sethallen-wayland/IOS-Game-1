@@ -239,6 +239,7 @@ public static partial class Engine
                 pushLog(s, $"{unitDef(s, u).name} disbanded: no {key} left to pay its upkeep", u.x, u.y, pid, true);
             }
         }
+        routeRoads(s, pid);
         boostRound(s, pid);
         research(s, pid);
         if (string.IsNullOrEmpty(p.research) && p.techs.Count < TECHS.Count) pushLog(s, "Choose what to research", null, null, pid);

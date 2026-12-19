@@ -250,3 +250,24 @@ State version 13.
 
 Balance (720 matches, small): humans 60, elves 64, dwarves 61, orcs 67, darkelves 58, lizardfolk 52, halflings 58, drakkull 61,
 seaelves 75, ashari 59, rimeborn 56, barrowed 49. Victories fame 309, league 98, lore 23 (the first lore victories), wonders 290.
+
+## Phase 4, as built (2026-12-19)
+
+State version 14.
+
+- **Routes at home** feed the city they reach: +2 food and +1 production (+1 food with a Harbour there, +1 production with a
+  Forge), and +1 gold to the origin. **Routes abroad** earn the origin 2 + distance/4 gold, +2 per Market quarter and +1 for a
+  Harbour at the destination, and +1 lore from a realm that knows more techs (or a lore city-state). The destination still gets +1.
+- Each route has a **path** (cheapest way over land and coast, roads cheaper, mountains and ocean dearer). **Caravans lay road**:
+  each route paves the next unpaved land tile on its way each turn, except in the land of a realm at war with it.
+- **Raiding**: a raider, thrall or soldier of a realm at war on the path or beside it (or within 2 of either end) stops the route.
+- **Trading posts**: a route that runs its 30 turns leaves a post in its destination; reach (12) may be measured from any post
+  within reach of the origin.
+- **Capacity**: 1, plus one per Market and per Harbour quarter (up to 4), plus cards, Commonwealth and the Grand Bazaar.
+- Computer players value food and production for young cities over gold when choosing routes.
+- UI: route lines say what they give ("+2 food, +1 production there · +1 gold"); the 3D map draws the viewer's routes as amber
+  dashed threads with the caravan, a ringed dot, moving one tile a turn.
+
+Balance (720 matches, small): humans 67, elves 66, dwarves 56, orcs 73, darkelves 58, lizardfolk 46, halflings 52, drakkull 56,
+seaelves 88, ashari 59, rimeborn 48, barrowed 51. Victories fame 311, league 97, lore 25, wonders 287. Nerethi (Harbours now add
+routes) to watch.

@@ -1220,7 +1220,8 @@ public static partial class Ai
                 foreach (var t in routeTargets(s, pid, c))
                 {
                     var y = routeYield(s, new Route { owner = pid, from = c.id, to = t.id, toOwner = t.owner, until = 0 });
-                    double v = y.gold + y.lore + (t.state != null ? 1.5 : 0);
+                    // food and production for a young city at home are worth more than gold
+                    double v = y.gold + 1.5 * y.lore + (y.food + y.production) * (t.size <= 4 ? 1.6 : 1.1) + (t.state != null ? 1.5 : 0);
                     if (v > bv) { bv = v; best = new Act { type = "route", from = c.id, to = t.id }; }
                 }
             }

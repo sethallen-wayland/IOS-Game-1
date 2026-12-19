@@ -104,7 +104,7 @@ public static partial class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Promises();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Promises();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }
@@ -1223,9 +1223,9 @@ public static partial class Checks
     {
         Test($"state: version {STATE_VERSION}, with every new field written and read back", () =>
         {
-            Eq(STATE_VERSION, 13, "the state version");
+            Eq(STATE_VERSION, 14, "the state version");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
-            Eq(s.version, 13, "a new game");
+            Eq(s.version, 14, "a new game");
             Eq((s.dark.dread, s.dark.band, s.dark.losses, s.dark.rose, s.dark.city, s.dark.fallen), (0.0, 0, 0, (int?)null, (int?)null, false), "dread starts at nothing");
             var p = s.players[0];
             p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 7; p.cooldown["hallow"] = 33; p.taint = 4; p.mood[1] = -1; p.warcallUntil = 9; p.foresightUntil = 8; p.scry = new SortedDictionary<int, int> { [1] = 12 };

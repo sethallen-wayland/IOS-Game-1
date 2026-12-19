@@ -10,7 +10,8 @@ public class Line
     public Line(string label, double n) { this.label = label; this.n = n; }
 }
 public class Housing { public int total; public List<Line> lines = new(); }
-public class RouteYield { public double gold; public double lore; public bool raided; }
+/// What a route yields: gold and lore to its origin; food and production to its destination (a route at home feeds a city).
+public class RouteYield { public double gold; public double lore; public double food; public double production; public bool raided; public bool domestic; }
 public class Content { public int need; public double supply; public double balance; public List<Line> lines = new(); }
 public class CityYields
 {
@@ -250,17 +251,44 @@ public static partial class Engine
     {
         { "trade", ("gold", 2, 5) }, { "lore", ("lore", 2, 4) }, { "arms", ("production", 1, 2) }, { "arcane", ("mana", 2, 4) },
     };
-    /// What a trade route earns its owner each turn. Raiders or thralls near either end stop it.
+    /// True when a raider, a thrall or a soldier of a realm at war with the route's owner stands on its path or beside it, or
+    /// within 2 tiles of either end.
+    public static bool routeRaided(State s, Route r, City from, City to)
+    {
+        foreach (var u in s.units)
+        {
+            bool hostile = !string.IsNullOrEmpty(u.roams) || (u.owner != NEUTRAL && u.owner != r.owner && !isCivilian(u) && atWar(s, u.owner, r.owner));
+            if (!hostile) continue;
+            if (dist(s, u.x, u.y, from.x, from.y) <= 2 || dist(s, u.x, u.y, to.x, to.y) <= 2) return true;
+            foreach (int i in r.path) if (dist(s, u.x, u.y, i % s.w, i / s.w) <= 1) return true;
+        }
+        return false;
+    }
+    /// What a trade route yields each turn. At home it feeds its destination: food and production, more with a Harbour or a Forge
+    /// there, and a little gold to its origin. Abroad it earns its origin gold by the destination's Markets and Harbour, and lore
+    /// from a realm that knows more. Raiders on the way stop it.
     public static RouteYield routeYield(State s, Route r)
     {
         City? from = cityById(s, r.from), to = cityById(s, r.to);
-        if (from == null || to == null) return new RouteYield { gold = 0, lore = 0, raided = false };
-        if (s.units.Any((u) => !string.IsNullOrEmpty(u.roams) && (dist(s, u.x, u.y, from.x, from.y) <= 2 || dist(s, u.x, u.y, to.x, to.y) <= 2))) return new RouteYield { gold = 0, lore = 0, raided = true };
-        bool foreign = to.owner != r.owner;
-        double oasis = hasOasis(s, from) || hasOasis(s, to) ? 1 : 0;
-        double gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 3.0) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, "caravans") ? 1 : 0) + (hasGov(s, r.owner, "commonwealth") ? 2 : 0) + oasis;
-        if (ruleOf(s, r.owner) == "caravan") gold = Math.Floor(gold * CARAVAN_ROUTE_GOLD);
-        return new RouteYield { gold = gold, lore = foreign && to.owner != NEUTRAL ? 1 : 0, raided = false };
+        if (from == null || to == null) return new RouteYield();
+        bool domestic = to.owner == r.owner;
+        if (routeRaided(s, r, from, to)) return new RouteYield { raided = true, domestic = domestic };
+        double extra = (hasPolicy(s, r.owner, "caravans") ? 1 : 0) + (hasGov(s, r.owner, "commonwealth") ? 2 : 0) + (hasOasis(s, from) || hasOasis(s, to) ? 1 : 0);
+        var y = new RouteYield { domestic = domestic };
+        if (domestic)
+        {
+            y.gold = 1 + extra;
+            y.food = ROUTE_HOME_FOOD + (activeQuarter(to, "harbour") ? 1 : 0);
+            y.production = ROUTE_HOME_PRODUCTION + (activeQuarter(to, "forge") ? 1 : 0);
+        }
+        else
+        {
+            y.gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 4.0) + 2 * to.quarters.Count((q) => q.type == "market" && !q.pillaged) + (activeQuarter(to, "harbour") ? 1 : 0) + extra;
+            y.lore = to.owner != NEUTRAL && s.players[to.owner].techs.Count > s.players[r.owner].techs.Count ? 1 : 0;
+            if (to.owner == NEUTRAL && to.state?.kind == "lore") y.lore = 1;
+        }
+        if (ruleOf(s, r.owner) == "caravan") y.gold = Math.Floor(y.gold * CARAVAN_ROUTE_GOLD);
+        return y;
     }
     public static bool activeQuarter(City c, string type) => c.quarters.Any((q) => q.type == type && !q.pillaged);
 
@@ -461,7 +489,13 @@ public static partial class Engine
             foreach (var r in s.routes)
             {
                 if (r.from == c.id) { var ry = routeYield(s, r); add("gold", "Trade route", ry.gold); add("lore", "Trade route", ry.lore); }
-                else if (r.to == c.id && r.owner != c.owner && !routeYield(s, r).raided) add("gold", "Foreign traders", 1);
+                if (r.to == c.id)
+                {
+                    var ry = routeYield(s, r);
+                    if (ry.raided) continue;
+                    if (r.owner == c.owner) { add("food", "Trade route", ry.food); add("production", "Trade route", ry.production); }
+                    else add("gold", "Foreign traders", 1);
+                }
             }
         }
         // percentage changes

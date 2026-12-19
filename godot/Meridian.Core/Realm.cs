@@ -313,7 +313,7 @@ public static partial class Engine
     // ---------- trade routes ----------
     public static int routeCapacity(State s, int pid)
     {
-        int n = 1 + Math.Min(3, s.cities.Count((c) => c.owner == pid && activeQuarter(c, "market")));
+        int n = 1 + Math.Min(ROUTE_QUARTERS, s.cities.Where((c) => c.owner == pid).Sum((c) => (activeQuarter(c, "market") ? 1 : 0) + (activeQuarter(c, "harbour") ? 1 : 0)));
         if (hasPolicy(s, pid, "caravans")) n++;
         if (hasPolicy(s, pid, "legacy-commonwealth")) n++;
         if (hasGov(s, pid, "commonwealth")) n += 2;
@@ -328,17 +328,68 @@ public static partial class Engine
         if (to == null || to == from || to.dark) return "No such destination";
         if (!hasTech(s, pid, "trade")) return "Needs Trade";
         if (routeFrom(s, from.id) != null) return $"{from.name} already runs a route";
-        if (routesOf(s, pid).Count >= routeCapacity(s, pid)) return "No free trade route: build Markets for more";
+        if (routesOf(s, pid).Count >= routeCapacity(s, pid)) return "No free trade route: build Markets or Harbours for more";
         if (s.players[pid].explored[idx(s, to.x, to.y)] == 0) return "You have not found that city";
         if (to.owner != pid && to.owner != NEUTRAL && atWar(s, pid, to.owner)) return "You are at war with them";
         int reach = ROUTE_RANGE + (ruleOf(s, pid) == "caravan" ? CARAVAN_ROUTE_REACH : 0);
-        if (dist(s, from.x, from.y, to.x, to.y) > reach) return $"Too far: routes reach {Js.Str(reach)} tiles";
+        if (routeDist(s, pid, from, to) > reach) return $"Too far: routes reach {Js.Str(reach)} tiles, from the city or a trading post";
         return null;
     }
     public static List<City> routeTargets(State s, int pid, City from) => s.cities.Where((c) => string.IsNullOrEmpty(routeBlock(s, pid, from, c))).ToList();
+    /// How far a route must reach: from the city, or from a trading post of this realm within reach of it.
+    public static int routeDist(State s, int pid, City from, City to)
+    {
+        int reach = ROUTE_RANGE + (ruleOf(s, pid) == "caravan" ? CARAVAN_ROUTE_REACH : 0);
+        int d = dist(s, from.x, from.y, to.x, to.y);
+        foreach (var c in s.cities) if (c.posts.Contains(pid) && c != to && dist(s, from.x, from.y, c.x, c.y) <= reach) d = Math.Min(d, dist(s, c.x, c.y, to.x, to.y));
+        return d;
+    }
+    /// The way a route's caravans go: the cheapest run of tiles from one city to the other, over land and coastal water alike
+    /// (mountains and deep ocean cost more).
+    public static List<int> routePath(State s, City from, City to)
+    {
+        int n = s.w * s.h, start = idx(s, from.x, from.y), goal = idx(s, to.x, to.y);
+        var best = new double[n]; Array.Fill(best, double.MaxValue); var prev = new int[n]; Array.Fill(prev, -1);
+        var open = new PriorityQueue<int, (double, int)>();
+        best[start] = 0; open.Enqueue(start, (0, start));
+        while (open.TryDequeue(out int i, out var pr))
+        {
+            if (pr.Item1 > best[i]) continue;
+            if (i == goal) break;
+            foreach (int k in neighbors(s, i))
+            {
+                var t = s.tiles[k];
+                double step = t.terrain == "mountain" || t.terrain == "glacier" ? 4 : t.terrain == "ocean" ? 2 : t.road ? 0.6 : 1;
+                double nd = best[i] + step;
+                if (nd < best[k]) { best[k] = nd; prev[k] = i; open.Enqueue(k, (nd, k)); }
+            }
+        }
+        var path = new List<int>();
+        for (int at = goal; at != -1; at = prev[at]) path.Add(at);
+        path.Reverse();
+        return path.Count > 0 && path[0] == start ? path : new List<int> { start, goal };
+    }
     public static void openRoute(State s, int pid, City from, City to)
     {
-        s.routes.Add(new Route { owner = pid, from = from.id, to = to.id, toOwner = to.owner, until = s.turn + ROUTE_TURNS });
+        s.routes.Add(new Route { owner = pid, from = from.id, to = to.id, toOwner = to.owner, until = s.turn + ROUTE_TURNS, path = routePath(s, from, to) });
+    }
+    /// As a realm's turn begins its caravans lay road: each route paves the next unpaved land tile on its way that no realm at
+    /// war with it holds.
+    public static void routeRoads(State s, int pid)
+    {
+        foreach (var r in s.routes)
+        {
+            if (r.owner != pid) continue;
+            foreach (int i in r.path)
+            {
+                var t = s.tiles[i];
+                if (t.road || !isOpenLand(t) || t.city != null) continue;
+                var o = tileOwner(s, t);
+                if (o != null && o != pid && atWar(s, pid, o.Value)) continue;
+                t.road = true;
+                break;
+            }
+        }
     }
     /// Drops routes whose ends are gone, changed hands, or now lie across a war.
     public static void pruneRoutes(State s, bool expire = false)
@@ -352,6 +403,8 @@ public static partial class Engine
             else if (to.owner != NEUTRAL && to.owner != r.owner && atWar(s, r.owner, to.owner)) why = "cut by war";
             else if (expire && r.until <= s.turn) why = "run its course";
             if (why == "") { kept.Add(r); continue; }
+            // a route that ran its course leaves a trading post behind
+            if (why == "run its course" && to != null && !to.posts.Contains(r.owner)) to.posts.Add(r.owner);
             if (s.players[r.owner].alive && from != null && to != null) pushLog(s, $"The trade route from {from.name} to {to.name} has {(why == "lost" ? "been lost" : why == "cut by war" ? "been cut by war" : why)}", from.x, from.y, r.owner);
         }
         s.routes = kept;

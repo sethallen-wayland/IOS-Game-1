@@ -1,6 +1,7 @@
 // The lit tiles of the 3D map: selection, where a unit can go, what it can attack, where a quarter can stand, the land a city works.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Meridian.Core;
 using static Meridian.Core.Engine;
@@ -9,7 +10,7 @@ namespace Meridian.Game.Map3D;
 
 public partial class Map3DView
 {
-    MeshInstance3D hlNode = null!, hotNode = null!, routeNode = null!;
+    MeshInstance3D hlNode = null!, hotNode = null!, routeNode = null!, tradeNode = null!;
     StandardMaterial3D hlMat = null!; ShaderMaterial hotMat = null!;
     /// What can be attacked beats: the beat is in the shader (from its clock), so nothing is sent from here frame after frame,
     /// and the shader is only in use while something is lit red.
@@ -37,7 +38,8 @@ void fragment() {
         hlNode = new MeshInstance3D { Name = "Lit", MaterialOverride = hlMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         hotNode = new MeshInstance3D { Name = "Targets", MaterialOverride = hotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         routeNode = new MeshInstance3D { Name = "Route", MaterialOverride = mat(4), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        world.AddChild(hlNode); world.AddChild(hotNode); world.AddChild(routeNode);
+        tradeNode = new MeshInstance3D { Name = "Trade", MaterialOverride = mat(1), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        world.AddChild(hlNode); world.AddChild(hotNode); world.AddChild(routeNode); world.AddChild(tradeNode);
     }
 
     /// How far above a tile's ground its highlight floats (over the mounds of hills and the feet of peaks).
@@ -119,6 +121,44 @@ void fragment() {
         // enough that the nearest copy of the world could be another
         string sig = v.routeEnd == null ? "" : $"{v.routeEnd}|{v.routeUnderWay}|{(v.route != null ? string.Join(",", v.route) : "")}|{(v.routeStops != null ? string.Join(",", v.routeStops) : "")}";
         if (sig != routeSig || (sig != "" && viewMid.DistanceTo(routeAt) > 3)) BuildRoute(sig);
+        // the viewer's trade routes: their way, and where the caravan is this turn
+        string tsig = $"{s.turn}|" + string.Join(";", s.routes.Where((r) => r.owner == v.player).Select((r) => $"{r.from}>{r.to}:{r.path.Count}"));
+        if (tsig != tradeSig || viewMid.DistanceTo(tradeAt) > 3) BuildTrade(tsig);
+    }
+
+    string tradeSig = ""; Vector3 tradeAt;
+    /// A thin dashed amber thread along each of the viewer's trade routes, with the caravan, a ringed dot, one tile further along
+    /// each turn (there and back).
+    void BuildTrade(string sig)
+    {
+        tradeSig = sig; tradeAt = viewMid;
+        var s = State!; var v = View;
+        var m = new MB { Jit = 0, NoGrade = true };
+        Color amber = new Color(1f, 0.78f, 0.36f, 0.75f), dark = new Color(0.05f, 0.06f, 0.07f, 0.45f), cream = new Color(1f, 0.95f, 0.82f, 0.95f);
+        foreach (var r in s.routes)
+        {
+            if (r.owner != v.player || r.path.Count < 2) continue;
+            var pts = new List<Vector3>();
+            foreach (int i in r.path)
+            {
+                var p = LitAt(i) + new Vector3(0, 0.02f, 0);
+                if (pts.Count > 0) { var q = pts[^1]; p.X = q.X + Wrap(p.X - q.X, worldW); p.Z = q.Z + Wrap(p.Z - q.Z, worldH); }
+                else p = Near(p);
+                pts.Add(p);
+            }
+            for (int k = 1; k < pts.Count; k++)
+            {
+                Vector3 a = pts[k - 1], b = pts[k];
+                var d = b - a; d.Y = 0;
+                if (d.LengthSquared() < 1e-6f) continue;
+                var n = new Vector3(-d.Z, 0, d.X).Normalized() * 0.03f;
+                for (int j = 0; j < 2; j++) { var a1 = a.Lerp(b, (j + 0.2f) / 2f); var b1 = a.Lerp(b, (j + 0.7f) / 2f); m.Quad(a1 + n, b1 + n, b1 - n, a1 - n, amber, a1 - Vector3.Up); }
+            }
+            int lap = 2 * (pts.Count - 1), at = s.turn % lap; if (at >= pts.Count) at = lap - at;
+            var c = pts[Math.Clamp(at, 0, pts.Count - 1)] + new Vector3(0, 0.01f, 0);
+            m.Disc(c, 0.15f, 14, dark); m.Disc(c + new Vector3(0, 0.002f, 0), 0.11f, 14, amber); m.Disc(c + new Vector3(0, 0.004f, 0), 0.05f, 10, cream);
+        }
+        tradeNode.Mesh = m.V.Count > 0 ? m.Build() : null;
     }
 
     string routeSig = ""; Vector3 routeAt;

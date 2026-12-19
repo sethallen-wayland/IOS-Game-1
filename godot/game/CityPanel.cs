@@ -194,13 +194,13 @@ public partial class MatchScreen
                 var ry = routeYield(s, r); var to = cityById(s, r.to)!;
                 var end = Ui.Icon("close", "end-route", T.match.realm.endRouteTip, () => { if (act(new Act { type = "unroute", from = c.id })) refresh(); }, null, "mini");
                 end.Disabled = !mine;
-                kids.Add(QRow("route", T.match.city.routeTo(to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry.gold, ry.lore, r.until), "route", null, end));
+                kids.Add(QRow("route", T.match.city.routeTo(to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry, r.until), "route", null, end));
             }
             else
             {
-                var targets = Js.Sorted(routeTargets(s, ME, c).Select((t) => (t, y: routeYield(s, new Route { owner = ME, from = c.id, to = t.id, toOwner = t.owner, until = 0 }))), (a, b) => b.y.gold + b.y.lore - a.y.gold - a.y.lore).Take(6).ToList();
+                var targets = Js.Sorted(routeTargets(s, ME, c).Select((t) => (t, y: routeYield(s, new Route { owner = ME, from = c.id, to = t.id, toOwner = t.owner, until = 0 }))), (a, b) => b.y.gold + b.y.lore + b.y.food + b.y.production - a.y.gold - a.y.lore - a.y.food - a.y.production).Take(6).ToList();
                 if (targets.Count > 0)
-                    kids.Add(Ui.Grid(2, targets.Select((q) => (Control?)Option($"route-{q.t.id}", q.t.name, $"+{N(q.y.gold)} gold{(q.y.lore != 0 ? $", +{N(q.y.lore)} lore" : "")}",
+                    kids.Add(Ui.Grid(2, targets.Select((q) => (Control?)Option($"route-{q.t.id}", q.t.name, T.match.realm.routeGives(q.y),
                         q.t.state != null ? $"{STATE_KINDS[q.t.state.kind].name} city-state · +1 influence a turn" : raceName(q.t.owner), false,
                         () => { if (!mine) return; if (act(new Act { type = "route", from = c.id, to = q.t.id })) refresh(); }, "route")).ToArray()));
                 else kids.Add(Ui.Note(T.match.city.noRoutes));
