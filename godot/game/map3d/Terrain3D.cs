@@ -677,7 +677,7 @@ public sealed partial class TileBuilder
             }
             // the meeting place (or a spring, or a road's end)
             if (river) { float r = sides.Count == 1 ? 0.3f : 0.2f; m.Disc(hub + V(0, 0.008f, 0), r + 0.09f, 8, bank, 0.3f); m.Disc(hub + V(0, 0.016f, 0), r, 8, water, 0.3f); m.Disc(hub + V(0, 0.022f, 0), r * 0.4f, 6, core, 0.3f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
-            else { m.Disc(hub + V(0, 0.026f, 0), ROAD_W * 0.55f, 8, Pal.RoadD, 0.3f); m.Disc(hub + V(0, 0.032f, 0), ROAD_W * 0.33f, 8, Pal.Road, 0.3f); }
+            else { m.Disc(hub + V(0, 0.042f, 0), ROAD_W * 0.55f, 8, Pal.RoadD, 0.3f); m.Disc(hub + V(0, 0.048f, 0), ROAD_W * 0.33f, 8, Pal.Road, 0.3f); }
             keep.Add((hub, 0.3f));
         }
     }
@@ -696,8 +696,9 @@ public sealed partial class TileBuilder
         else
         {
             // a road is a thin track: a narrow dark edge and a lighter core
-            Ribbon(m, path, t0, t1, ROAD_W, 0.026f, Pal.RoadD, tileY);
-            Ribbon(m, path, t0, t1, ROAD_W * 0.6f, 0.032f, Pal.Road, float.NaN);
+            // laid just above a border's band (0.036), so a road runs on unbroken where it crosses one
+            Ribbon(m, path, t0, t1, ROAD_W, 0.042f, Pal.RoadD, tileY);
+            Ribbon(m, path, t0, t1, ROAD_W * 0.6f, 0.048f, Pal.Road, float.NaN);
         }
         for (int q = 0; q < path.Count; q += 2) keep.Add((path[q], river ? 0.3f : 0.14f));
     }
