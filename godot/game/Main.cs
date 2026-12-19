@@ -135,6 +135,9 @@ public partial class Main : Node, IMatchHost
             if (eq < 0) args[a[2..]] = ""; else args[a[2..eq]] = a[(eq + 1)..];
         }
         GetTree().AutoAcceptQuit = false; // closing the window saves first (see _Notification)
+        // on a phone or tablet the screen is small and dense: lay the interface out on the smallest window it is made for
+        // (960×540), so that it is stretched to a readable size rather than drawn at a desktop's
+        if (OS.HasFeature("mobile") || args.ContainsKey("handheld")) GetTree().Root.ContentScaleSize = new Vector2I(960, 540);
         try { var icon = new Image(); if (icon.LoadSvgFromString(IconSvg, 2) == Error.Ok) DisplayServer.SetIcon(icon); } catch { /* the window keeps the engine's icon */ }
         Profiles.UNLOCK_ALL = args.ContainsKey("unlocked") || OS.GetCmdlineArgs().Contains("--unlocked") || ProjectSettings.GetSetting("meridian/unlock_all", false).AsBool();
 

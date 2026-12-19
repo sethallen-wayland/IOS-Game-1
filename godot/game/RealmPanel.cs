@@ -56,18 +56,47 @@ public partial class MatchScreen
         return t;
     }
 
-    void openRealm(bool keep = false)
+    /// The Realm panel's tabs, in order: id, label, icon.
+    static readonly (string id, string label, string icon)[] REALM_TABS = { ("overview", "Overview", "star"), ("government", "Government", "government"), ("diplomacy", "Diplomacy", "opinion"), ("trade", "Trade & wonders", "route") };
+    string realmTab = "overview";
+    /// A row of tabs: the chosen one lit, each with a dot when something there wants attention.
+    Control TabStrip(string name, string current, (string id, string label, string icon)[] tabs, Func<string, bool> wants, Action<string> pick)
+    {
+        var row = Ui.Row(6); row.Name = name;
+        foreach (var (id, label, icon) in tabs)
+        {
+            bool on = id == current;
+            var t = new Tap(on ? Ui.Card2.Lerp(Ui.Lit, 0.16f) : Ui.Face, on ? Ui.Lit : Ui.Edge, 8, 10, 6, on ? 2 : 1) { Name = $"tab-{id}", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(38)) };
+            var inner = Ui.Row(6, new IconView(icon, 15, on ? Ui.Lit : Ui.Ink2, true) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, Ui.Text(label, 13, on ? Ui.Ink : Ui.Ink2, 700, false, false));
+            inner.Alignment = BoxContainer.AlignmentMode.Center;
+            if (wants(id) && !on)
+            {
+                var dot = new Panel { Name = "dot", CustomMinimumSize = new Vector2(Ui.Px(7), Ui.Px(7)), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
+                dot.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Gold, Ui.Gold, 4, 0, 0, 0));
+                inner.AddChild(dot);
+            }
+            t.AddChild(inner);
+            t.TooltipText = label;
+            t.Pressed += () => { if (!on) pick(id); };
+            row.AddChild(t);
+        }
+        return row;
+    }
+
+    void openRealm(bool keep = false, string? tab = null)
     {
         if (busy) return;
         casting = null;
         if (!keep) Sfx.tap();
+        if (tab != null) realmTab = tab; else if (!keep) realmTab = "overview";
         int scroll = keep && shell?.Kind == "realm" ? shell.Scroll.ScrollVertical : 0;
         var p = s.players[ME];
         bool mine = myTurn();
         void go(Act a) { if (!mine) return; if (act(a)) { refresh(); if (!s.over) openRealm(true); } }
         Control offBtn(string id, string label, string? why, Action press, string kind = "act") => Ui.Off(Ui.Btn(label, kind, () => { if (Y(why)) { toast(why!); return; } press(); }, id), Y(why));
         var sh = MakeShell("realm", T.match.realm.title, CloseBtn("close-realm", () => { closeOverlay(); refresh(); }), 640);
-        var kids = new List<Control?>();
+        var pages = REALM_TABS.ToDictionary((t) => t.id, (t) => new List<Control?>());
+        var kids = pages["overview"];
 
         // ways to win
         kids.Add(Ui.H4(T.match.realm.victory, 2, "star")); kids.Add(Ui.Muted(T.match.realm.victoryInfo, 13.5));
@@ -104,8 +133,9 @@ public partial class MatchScreen
         }
 
         // government: its slots, filled with cards; the governments traditions have opened, each with what it gives and costs
+        kids = pages["government"];
         var gov = govOf(s, ME);
-        kids.Add(Ui.H4($"{T.match.realm.government} · {gov.name}", 14, "government"));
+        kids.Add(Ui.H4($"{T.match.realm.government} · {gov.name}", 2, "government"));
         if (!keep) { armedGov = null; armedCard = null; }
         if (inTurmoil(s, ME)) kids.Add(Ui.Named(Ui.Row(7, new IconView("turmoil", 16, Ui.Warn, true), Ui.Text(T.match.realm.turmoilNow(p.turmoilUntil!.Value), 13.5, Ui.Warn)), "turmoil-now"));
         kids.Add(Ui.Muted($"{gov.desc}. {T.match.realm.cost(gov.cost)}", 13.5));
@@ -150,8 +180,10 @@ public partial class MatchScreen
             foreach (var x in open)
             {
                 string? why = slotBlock(s, ME, x.id);
-                cards.Add(Option($"policy-{x.id}", x.name, Y(why) ? T.match.realm.cardOf(T.match.realm.slotName[x.slot]) : T.match.realm.slotIt(T.match.realm.slotName[x.slot]), x.desc, Y(why),
-                    () => { if (Y(why)) { toast(why!); return; } go(new Act { type = "slot", policy = x.id }); }, SLOT_ICON[x.slot]));
+                var kindTag = Ui.Row(4, new IconView(SLOT_ICON[x.slot], 11, SlotColor(x.slot), true) { SizeFlagsVertical = SizeFlags.ShrinkCenter },
+                    Ui.Text(Y(why) ? T.match.realm.cardOf(T.match.realm.slotName[x.slot]) : T.match.realm.slotIt(T.match.realm.slotName[x.slot]), 12, SlotColor(x.slot), 600, false, false));
+                cards.Add(Option($"policy-{x.id}", x.name, null, x.desc, Y(why),
+                    () => { if (Y(why)) { toast(why!); return; } go(new Act { type = "slot", policy = x.id }); }, SLOT_ICON[x.slot], kindTag));
             }
             if (cards.Count > 0) { var cg = Ui.Grid(2, cards.ToArray()); cg.Name = "policies"; kids.Add(cg); }
         }
@@ -175,6 +207,7 @@ public partial class MatchScreen
             }).ToArray()));
         }
 
+        kids = pages["overview"];
         // stockpiles: what is held, what comes in and what draws on it, and how long it will last
         {
             var inc = stockIncome(s, ME); var draw = stockDraw(s, ME);
@@ -196,7 +229,8 @@ public partial class MatchScreen
         }
 
         // rivals
-        kids.Add(Ui.H4(T.match.realm.rivals, 14, "attack"));
+        kids = pages["diplomacy"];
+        kids.Add(Ui.H4(T.match.realm.rivals, 2, "attack"));
         var others = s.players.Where((o) => o.id != ME && o.alive).ToList();
         var met = others.Where((o) => hasMet(s, ME, o.id)).ToList();
         if (met.Count == 0) kids.Add(Ui.Muted(T.match.realm.noRivals, 13.5));
@@ -310,8 +344,9 @@ public partial class MatchScreen
         }
 
         // trade routes
+        kids = pages["trade"];
         var routes = routesOf(s, ME);
-        kids.Add(Ui.H4($"{T.match.realm.routes} · {T.match.realm.routeCount(routes.Count, routeCapacity(s, ME))}", 14, "route"));
+        kids.Add(Ui.H4($"{T.match.realm.routes} · {T.match.realm.routeCount(routes.Count, routeCapacity(s, ME))}", 2, "route"));
         kids.Add(Ui.Muted(T.match.realm.routeHint, 13.5));
         foreach (var r in routes)
         {
@@ -331,7 +366,18 @@ public partial class MatchScreen
             wonderList.AddChild(BoldLine(w.name, $" · {w.desc} · {(at != null ? T.match.realm.stands(seen ? at.name : "?", at.owner == ME ? T.match.realm.yours : raceName(at.owner)) : p.techs.Contains(w.tech) ? T.match.realm.unbuilt : T.match.needs(TECHS[w.tech].name))}"));
         }
         kids.Add(wonderList);
-        Ui.Fill(sh.Body, kids);
+        // the tabs, above the scrolling page; a dot where something waits for an answer
+        bool wants(string id) => id switch
+        {
+            "overview" => golden(s, ME) && p.dedication == null,
+            "government" => DeepModels.CardsIdle(s, ME),
+            "diplomacy" => s.players.Any((o) => o.id != ME && (offerFrom(s, o.id, ME) != null || pactOfferFrom(s, o.id, ME) != null || allianceOfferFrom(s, o.id, ME) != null || dealFrom(s, o.id, ME) != null)),
+            _ => false,
+        };
+        sh.Top.AddChild(TabStrip("realm-tabs", realmTab, REALM_TABS, wants, (id) => { realmTab = id; Sfx.tap(); shell!.Scroll.ScrollVertical = 0; openRealm(true, id); }));
+        Ui.Fill(sh.Body, pages[realmTab]);
+        // one height for every tab, so the panel does not jump as they change
+        sh.Wanted = new Vector2(sh.Width, Ui.Px(780));
         ShowPanel(sh);
         if (scroll != 0) { int keepAt = scroll; sh.Scroll.Fit(); Callable.From(() => { if (IsInstanceValid(sh.Scroll)) sh.Scroll.ScrollVertical = keepAt; }).CallDeferred(); }
     }

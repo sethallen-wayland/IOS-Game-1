@@ -334,3 +334,15 @@ State version 17.
 
 Balance (720 matches, small): humans 69, elves 65, dwarves 65, orcs 48, darkelves 76, lizardfolk 48, halflings 44, drakkull 64,
 seaelves 86, ashari 55, rimeborn 53, barrowed 47. Victories fame 316, league 98, lore 21, wonders 285.
+
+## Interface polish (2026-12-19)
+
+- The Realm panel, grown long with the new systems, is split into four tabs (Overview: ways to win, this age, stockpiles;
+  Government: slots, cards, governments; Diplomacy: rivals, emergencies, city-states; Trade & wonders). A gold dot marks a tab
+  with something waiting (an empty slot, an undedicated golden age, an offer). The panel keeps one height across tabs, and
+  notices open the tab they concern.
+- Policy cards not in a slot carry their kind in its own colour (Martial red, Economic gold, Civic blue, Wild violet) instead of
+  a warning red.
+- Research and Traditions share one tree renderer; nodes show their boost deed; the research tree fits 1280×800 again.
+- On phones and tablets (and with `--handheld`), the interface is laid out on 960×540 and stretched, so that it reads at a
+  comfortable size on a dense screen.

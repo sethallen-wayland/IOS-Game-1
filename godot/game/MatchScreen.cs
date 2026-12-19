@@ -503,15 +503,15 @@ public partial class MatchScreen : Control
         foreach (string k in p.@short) { int n = s.units.Count((u) => u.owner == ME && unitShort(s, u).Contains(k)); if (n > 0) list.Add(new Note { text = T.match.note.@short(RESOURCE_NAME[k], n), go = () => openRealm() }); }
         if (!Y(p.tradition) && availableTraditions(s, ME).Count > 0) list.Add(new Note { text = T.match.note.tradition, go = openTraditions, blocking = true, need = T.match.need.tradition });
         if (golden(s, ME) && p.dedication == null) list.Add(new Note { text = T.match.era.choose, go = () => openRealm() });
-        if (DeepModels.CardsIdle(s, ME)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(), blocking = true, need = T.match.need.policy });
+        if (DeepModels.CardsIdle(s, ME)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(false, "government"), blocking = true, need = T.match.need.policy });
         {
             var inc = income(s, ME);
             if (p.gold + inc.gold < 0 && inc.gold < 0) list.Add(new Note { text = T.match.note.broke(T.match.gold.ToLowerInvariant(), p.gold, inc.gold), go = closeOverlay });
             if (p.mana + inc.mana < 0 && inc.mana < 0) list.Add(new Note { text = T.match.note.broke(T.match.mana.ToLowerInvariant(), p.mana, inc.mana), go = closeOverlay });
         }
-        foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(RACES[s.players[d.from].race].name), go = () => openRealm() });
-        foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(RACES[s.players[o.from].race].name), go = () => openRealm() });
-        foreach (int o in DeepModels.PactOffers(s, ME)) list.Add(new Note { text = T.deep.notePact(RACES[s.players[o].race].name), go = () => openRealm() });
+        foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(RACES[s.players[d.from].race].name), go = () => openRealm(false, "diplomacy") });
+        foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(RACES[s.players[o.from].race].name), go = () => openRealm(false, "diplomacy") });
+        foreach (int o in DeepModels.PactOffers(s, ME)) list.Add(new Note { text = T.deep.notePact(RACES[s.players[o].race].name), go = () => openRealm(false, "diplomacy") });
         foreach (var f in p.fallen) list.Add(new Note { text = T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.Max(1, f.back - s.turn)), go = closeOverlay });
         return list;
     }
@@ -1311,6 +1311,9 @@ public partial class MatchScreen : Control
             case "spelltree": openSpellTree(); break;
             case "dread": openDread(); break;
             case "realm": openRealm(); break;
+            case "realm-government": openRealm(false, "government"); break;
+            case "realm-diplomacy": openRealm(false, "diplomacy"); break;
+            case "realm-trade": openRealm(false, "trade"); break;
             case "notes": openNotes(); break;
             case "key": openKey(); break;
             case "menu": openMenu(); break;
