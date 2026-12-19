@@ -216,8 +216,17 @@ public class SchoolDef { public string id = ""; public string name = ""; public 
 /// One of dread's thresholds: what it is called and what it does while in force.
 public class DreadStep { public int at; public string name = ""; public string effect = ""; public string rises = ""; public string falls = ""; }
 
-public class GovernmentDef { public string id = ""; public string name = ""; public string desc = ""; public string cost = ""; }
-public class PolicyDef { public string id = ""; public string name = ""; public string desc = ""; }
+/// A government: its inherent bonus and cost, the policy-card slots it gives (martial, economic, civic, wild), its tier, and the
+/// tradition that opens it (none for the Chiefdom every realm starts as).
+public class GovernmentDef
+{
+    public string id = ""; public string name = ""; public string desc = ""; public string cost = "";
+    public int tier = 1; public string? tradition;
+    public int martial, economic, civic, wild;
+}
+/// A policy card: the slot it takes (martial, economic, civic, or wild for a government's legacy), what it does, and the tradition
+/// that opens it (for a legacy card, the government whose legacy it is).
+public class PolicyDef { public string id = ""; public string name = ""; public string desc = ""; public string slot = ""; public string? tradition; public string? legacyOf; }
 
 public class WonderDef
 {
@@ -605,38 +614,96 @@ public static partial class Engine
     // ---------- the realm: governments, policies, wonders, city-states, trade ----------
     public static readonly List<GovernmentDef> GOVERNMENTS = new()
     {
-        new() { id = "monarchy", name = "Monarchy", desc = "+3 food, production, gold and culture in the capital", cost = "−1 loyalty a turn in every city more than 8 tiles from the capital" },
-        new() { id = "republic", name = "Republic", desc = "+1 gold and +1 lore in every city", cost = "Soldiers cost 10% more to train; war weariness grows half again as fast" },
-        new() { id = "warhost", name = "Warhost", desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city; war weariness grows half as fast", cost = "−1 lore in every city" },
-        new() { id = "magocracy", name = "Magocracy", desc = "+1 mana and +1 lore in every city, +1 spell cast a turn", cost = "−1 production in every city; your spells add half again as much dread" },
+        new() { id = "chiefdom", name = "Chiefdom", tier = 1, martial = 1, economic = 1, desc = "Where every realm begins: one Martial and one Economic card", cost = "No bonus of its own" },
+        new() { id = "monarchy", name = "Monarchy", tier = 2, tradition = "statecraft", martial = 2, economic = 1, civic = 1, desc = "+3 food, production, gold and culture in the capital", cost = "−1 loyalty a turn in every city more than 8 tiles from the capital" },
+        new() { id = "republic", name = "Republic", tier = 2, tradition = "statecraft", economic = 2, civic = 1, wild = 1, desc = "+1 gold and +1 lore in every city", cost = "Soldiers cost 10% more to train; war weariness grows half again as fast" },
+        new() { id = "warhost", name = "Warhost", tier = 2, tradition = "militarytraining", martial = 3, economic = 1, desc = "Soldiers cost 15% less to train; +1 food and +1 production in every city; war weariness grows half as fast", cost = "−1 lore in every city" },
+        new() { id = "magocracy", name = "Magocracy", tier = 2, tradition = "mysticism", martial = 1, economic = 1, civic = 1, wild = 1, desc = "+1 mana and +1 lore in every city, +1 spell cast a turn", cost = "−1 gold in every city; your spells add half again as much dread" },
+        new() { id = "empire", name = "Empire", tier = 3, tradition = "imperium", martial = 3, economic = 2, civic = 1, desc = "Cities lose no loyalty for distance from the capital; soldiers cost 10% less to train", cost = "−1 gold in every city" },
+        new() { id = "commonwealth", name = "Commonwealth", tier = 3, tradition = "mercantilism", martial = 1, economic = 3, civic = 1, wild = 1, desc = "+2 trade routes, and every route earns +2 gold", cost = "Soldiers cost 10% more to train" },
+        new() { id = "arcanum", name = "Arcanum", tier = 3, tradition = "higharcana", martial = 1, economic = 2, civic = 1, wild = 2, desc = "+2 mana and +1 lore in every city, +1 spell cast a turn", cost = "−1 production in every city; your spells add half again as much dread" },
     };
     /// A changed government brings this many turns of turmoil: no culture or lore, less contentment and loyalty.
-    public const int TURMOIL_TURNS = 3;
+    public const int TURMOIL_TURNS = 2;
     public const double TURMOIL_CONTENT = 2;
     public const double TURMOIL_LOYALTY = 2;
     public const double REPUBLIC_SOLDIER_COST = 10;
     public static readonly JsMap<GovernmentDef> GOVERNMENT_BY_ID = dataById(GOVERNMENTS, g => g.id);
-    public const int GOVERNMENT_AGE = 1;
     public const int GOVERNMENT_COOLDOWN = 20;
+    /// Turns a government must be held for it to leave its legacy card when the realm moves on.
+    public const int LEGACY_TURNS = 20;
+    /// Gold to take a card out of its slot, outside the turn a tradition is completed or the government changes: this plus
+    /// CARD_CHANGE_AGE for each age passed.
+    public const double CARD_CHANGE_GOLD = 20;
+    public const double CARD_CHANGE_AGE = 15;
     public static readonly List<PolicyDef> POLICIES = new()
     {
-        new() { id = "tradition", name = "Tradition", desc = "+2 food and +2 culture in the capital" },
-        new() { id = "frontier", name = "Frontier", desc = "Settlers cost 30% less" },
-        new() { id = "commerce", name = "Commerce", desc = "+2 gold in every city with a Market" },
-        new() { id = "learning", name = "Learning", desc = "+2 lore in every city with an Academy" },
-        new() { id = "discipline", name = "Discipline", desc = "+3 strength for your units inside your borders" },
-        new() { id = "masons", name = "Masons", desc = "Buildings and wonders cost 15% less" },
-        new() { id = "patronage", name = "Patronage", desc = "Influence with city-states never fades; gifts count half again" },
-        new() { id = "caravans", name = "Caravans", desc = "+1 trade route, and every route earns +1 gold" },
+        // martial
+        new() { id = "discipline", name = "Discipline", slot = "martial", tradition = "codeoflaws", desc = "+3 strength for your units inside your borders" },
+        new() { id = "levy", name = "Levy", slot = "martial", tradition = "militarytraining", desc = "Soldiers cost 20% less to train" },
+        new() { id = "veterans", name = "Veterans", slot = "martial", tradition = "militarytraining", desc = "Your units earn half again as much experience" },
+        new() { id = "garrison", name = "Garrison duty", slot = "martial", tradition = "feudalism", desc = "+6 strength for every city" },
+        new() { id = "ironwill", name = "Iron will", slot = "martial", tradition = "feudalism", desc = "War weariness grows half as fast" },
+        new() { id = "sappers", name = "Sappers", slot = "martial", tradition = "siegedoctrine", desc = "Your units do half again as much damage to walls" },
+        new() { id = "raiders", name = "Raiders", slot = "martial", tradition = "siegedoctrine", desc = "Pillaging pays twice the gold" },
+        // economic
+        new() { id = "frontier", name = "Frontier", slot = "economic", tradition = "codeoflaws", desc = "Settlers cost 30% less" },
+        new() { id = "masons", name = "Masons", slot = "economic", tradition = "craftsmanship", desc = "Buildings and wonders cost 15% less" },
+        new() { id = "granaries", name = "Granaries", slot = "economic", tradition = "craftsmanship", desc = "+1 food in every city of size 4 or less" },
+        new() { id = "caravans", name = "Caravans", slot = "economic", tradition = "foreigntrade", desc = "+1 trade route, and every route earns +1 gold" },
+        new() { id = "commerce", name = "Commerce", slot = "economic", tradition = "commercecharter", desc = "+2 gold in every city with a Market" },
+        new() { id = "harbourdues", name = "Harbour dues", slot = "economic", tradition = "commercecharter", desc = "+1 food and +2 gold in every city with a Harbour" },
+        new() { id = "guilds", name = "Guild charters", slot = "economic", tradition = "guildlaw", desc = "+2 production in every city with a Forge" },
+        new() { id = "manasprings", name = "Mana springs", slot = "economic", tradition = "mysticism", desc = "+2 mana in every city with a Sanctum" },
+        // civic
+        new() { id = "tradition", name = "Tradition", slot = "civic", tradition = "oraltradition", desc = "+2 food and +2 culture in the capital" },
+        new() { id = "festivals", name = "Festivals", slot = "civic", tradition = "oraltradition", desc = "+1 contentment in every city" },
+        new() { id = "patronage", name = "Patronage", slot = "civic", tradition = "foreigntrade", desc = "Influence with city-states never fades; gifts count half again" },
+        new() { id = "commonlaw", name = "Common law", slot = "civic", tradition = "statecraft", desc = "+2 loyalty a turn in every city" },
+        new() { id = "learning", name = "Learning", slot = "civic", tradition = "recordedhistory", desc = "+2 lore in every city with an Academy" },
+        new() { id = "scholars", name = "Scholars", slot = "civic", tradition = "recordedhistory", desc = "+1 lore in every city" },
+        new() { id = "pageantry", name = "Pageantry", slot = "civic", tradition = "dramapoetry", desc = "+2 culture in every city with a Plaza" },
+        // legacies: each government held long enough leaves one, for a wild slot
+        new() { id = "legacy-monarchy", name = "Monarchic legacy", slot = "wild", legacyOf = "monarchy", desc = "+2 food and +2 production in the capital" },
+        new() { id = "legacy-republic", name = "Republican legacy", slot = "wild", legacyOf = "republic", desc = "+1 gold in every city" },
+        new() { id = "legacy-warhost", name = "Warhost legacy", slot = "wild", legacyOf = "warhost", desc = "Soldiers cost 10% less to train" },
+        new() { id = "legacy-magocracy", name = "Magocratic legacy", slot = "wild", legacyOf = "magocracy", desc = "+1 mana in every city" },
+        new() { id = "legacy-empire", name = "Imperial legacy", slot = "wild", legacyOf = "empire", desc = "+1 loyalty a turn in every city; +2 strength for your units inside your borders" },
+        new() { id = "legacy-commonwealth", name = "Commonwealth legacy", slot = "wild", legacyOf = "commonwealth", desc = "+1 trade route" },
+        new() { id = "legacy-arcanum", name = "Arcane legacy", slot = "wild", legacyOf = "arcanum", desc = "+1 mana and +1 lore in every city" },
     };
     public static readonly JsMap<PolicyDef> POLICY_BY_ID = dataById(POLICIES, x => x.id);
-    /// Opposed policies: adopting one closes the other for the rest of the match.
-    public static readonly List<(string a, string b)> POLICY_PAIRS = new() { ("tradition", "frontier"), ("commerce", "learning"), ("discipline", "masons"), ("patronage", "caravans") };
-    public static string? policyOpposite(string id)
+    public static readonly string[] SLOT_KINDS = { "martial", "economic", "civic", "wild" };
+
+    // ---------- traditions: the second tree, studied with culture ----------
+    public static readonly List<TechDef> TRADITION_LIST = new()
     {
-        foreach (var (a, b) in POLICY_PAIRS) { if (a == id) return b; if (b == id) return a; }
-        return null;
-    }
+        t("codeoflaws", "Code of Laws", 1, new string[] { }, "Discipline and Frontier cards"),
+        t("craftsmanship", "Craftsmanship", 1, new[] { "codeoflaws" }, "Masons and Granaries cards"),
+        t("oraltradition", "Oral Tradition", 1, new[] { "codeoflaws" }, "Tradition and Festivals cards"),
+        t("foreigntrade", "Foreign Trade", 1, new[] { "codeoflaws" }, "Caravans and Patronage cards"),
+        t("statecraft", "Statecraft", 2, new[] { "craftsmanship", "oraltradition" }, "Monarchy and Republic; Common law card"),
+        t("militarytraining", "Military Training", 2, new[] { "codeoflaws" }, "Warhost; Levy and Veterans cards"),
+        t("mysticism", "Mysticism", 2, new[] { "oraltradition" }, "Magocracy; Mana springs card"),
+        t("commercecharter", "Commerce Charter", 2, new[] { "foreigntrade" }, "Commerce and Harbour dues cards"),
+        t("recordedhistory", "Recorded History", 2, new[] { "oraltradition" }, "Learning and Scholars cards"),
+        t("feudalism", "Feudalism", 3, new[] { "militarytraining" }, "Garrison duty and Iron will cards"),
+        t("siegedoctrine", "Siege Doctrine", 3, new[] { "militarytraining" }, "Sappers and Raiders cards"),
+        t("guildlaw", "Guild Law", 3, new[] { "craftsmanship", "commercecharter" }, "Guild charters card"),
+        t("dramapoetry", "Drama and Poetry", 3, new[] { "recordedhistory" }, "Pageantry card"),
+        t("diplomaticservice", "Diplomatic Service", 3, new[] { "statecraft", "foreigntrade" }, "+1 Civic slot in every government"),
+        t("imperium", "Imperium", 4, new[] { "statecraft", "feudalism" }, "Empire"),
+        t("mercantilism", "Mercantilism", 4, new[] { "guildlaw" }, "Commonwealth"),
+        t("higharcana", "High Arcana", 4, new[] { "mysticism", "dramapoetry" }, "Arcanum"),
+        t("bureaucracy", "Bureaucracy", 4, new[] { "diplomaticservice" }, "+1 Wild slot in every government"),
+        t("grandstrategy", "Grand Strategy", 5, new[] { "imperium" }, "+1 Martial slot in every government"),
+        t("enlightenment", "Enlightenment", 5, new[] { "mercantilism", "higharcana" }, "+1 Economic slot in every government; +15 Fame"),
+    };
+    public static readonly JsMap<TechDef> TRADITIONS = dataById(TRADITION_LIST, x => x.id);
+    public static readonly SortedDictionary<int, double> TRADITION_COST = new() { [1] = 25, [2] = 45, [3] = 75, [4] = 110, [5] = 150 };
+    /// Extra slots in every government that traditions give, by slot kind.
+    public static readonly List<(string tradition, string slot)> TRADITION_SLOTS = new() { ("diplomaticservice", "civic"), ("bureaucracy", "wild"), ("grandstrategy", "martial"), ("enlightenment", "economic") };
+    public const double ENLIGHTENMENT_FAME = 15;
 
     // ---------- loyalty ----------
     public const double LOYALTY_MAX = 100;
@@ -657,8 +724,8 @@ public static partial class Engine
     /// Orcs: loyalty gained while a unit has fought lately, and lost otherwise.
     public const double ORC_LOYALTY = 2;
     public const double ORC_IDLE = 1;
-    public static double policyCost(double n) => 5 * n * n + 25 * n + 30;
-    public const double POLICY_FAME = 4;
+    /// Fame for each tradition completed.
+    public const double TRADITION_FAME = 2;
 
     public static readonly List<WonderDef> WONDERS = new()
     {

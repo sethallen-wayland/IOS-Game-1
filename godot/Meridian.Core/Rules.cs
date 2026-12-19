@@ -327,6 +327,7 @@ public static partial class Engine
         if (illSupplied(s, a)) push("Ill-supplied", -Js.Round((l[0].Item2 * ILL_SUPPLIED) / 100));
         heroLines(s, a, ad, push);
         if (hasPolicy(s, a.owner, "discipline") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Discipline", 3);
+        if (hasPolicy(s, a.owner, "legacy-empire") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Imperial legacy", 2);
         if (ruleOf(s, a.owner) == "hidden") push("Hollish", -3);
         push("Promotions", promoSum(a, "attack") + (targetCity != null ? promoSum(a, "vsCity") : promoSum(a, "vsUnits"))
             + (targetUnit != null && targetUnit.hp < 100 ? promoSum(a, "vsWounded") : 0));
@@ -353,6 +354,7 @@ public static partial class Engine
         if (illSupplied(s, d)) push("Ill-supplied", -Js.Round((dd.strength * ILL_SUPPLIED) / 100));
         heroLines(s, d, dd, push);
         if (hasPolicy(s, d.owner, "discipline") && tileOwner(s, t) == d.owner) push("Discipline", 3);
+        if (hasPolicy(s, d.owner, "legacy-empire") && tileOwner(s, t) == d.owner) push("Imperial legacy", 2);
         if (ruleOf(s, d.owner) == "hidden") push("Hollish", -3);
         if (aDef?.cls != "arcane" && isRough(t)) push("Rough ground", 3);
         if (!aRanged && aFromI != null && t.river && !s.tiles[aFromI.Value].river) push("Behind a river", 5);
@@ -399,9 +401,10 @@ public static partial class Engine
         {
             double @base = unitDef(s, g).strength;
             double gs = @base + wounded(g.hp) - (illSupplied(s, g) ? Js.Round((@base * ILL_SUPPLIED) / 100) : 0);
-            if (gs > own) { l.Add(($"Garrison: {unitDef(s, g).name}", gs)); return more(); }
+            if (gs > own) { l.Add(($"Garrison: {unitDef(s, g).name}", gs)); if (hasPolicy(s, c.owner, "garrison")) l.Add(("Garrison duty", 6)); return more(); }
         }
         l.Add(($"{c.name} (size {Js.Str(c.size)})", own));
+        if (hasPolicy(s, c.owner, "garrison")) l.Add(("Garrison duty", 6));
         return more();
     }
     public static Preview previewCityAttack(State s, Unit a, City c)
@@ -417,6 +420,7 @@ public static partial class Engine
         {
             // standing walls take the blow: siege engines batter them at full strength, missiles at half, blades hardly at all
             double share = ad.cls == "siege" ? 1 : ranged ? WALL_SHARE_RANGED : WALL_SHARE_MELEE;
+            if (hasPolicy(s, a.owner, "sappers")) share *= 1.5;
             double toWalls = Math.Min(c.walls, Math.Max(1, Js.Round(damage(attStr - defStr) * share)));
             return new Preview { toDefender = 0, toWalls = toWalls, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = false, dies = dies };
         }

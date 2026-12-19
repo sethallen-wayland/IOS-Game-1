@@ -31,6 +31,31 @@ public partial class MatchScreen
         return l;
     }
 
+    static readonly Dictionary<string, string> SLOT_ICON = new() { ["martial"] = "attack", ["economic"] = "gold", ["civic"] = "culture", ["wild"] = "star" };
+    static Color SlotColor(string kind) => kind switch { "martial" => Ui.C("#c8664f"), "economic" => Ui.Gold, "civic" => Ui.C("#5f9bd0"), _ => Ui.C("#a57fd6") };
+    /// One policy slot: a band of its kind's colour, the card in it (or that it stands empty), and what the card does.
+    Control SlotCard(string kind, string? card, bool armed, Action press, double fee)
+    {
+        Color tint = SlotColor(kind);
+        var t = new Tap(card != null ? Ui.Face : Ui.Well, armed ? Ui.Warn : card != null ? tint.Lerp(Ui.PanelBg, 0.35f) : Ui.Line, 8, 9, 7, armed ? 2 : 1)
+            { Name = card != null ? $"slot-{card}" : $"slot-{kind}-empty", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, Ui.Px(56)) };
+        var band = new Panel { CustomMinimumSize = new Vector2(Ui.Px(4), 0), SizeFlagsVertical = SizeFlags.Fill, MouseFilter = MouseFilterEnum.Ignore };
+        band.AddThemeStyleboxOverride("panel", Ui.Box(tint, tint, 2, 0, 0, 0));
+        var head = Ui.Row(5, new IconView(SLOT_ICON[kind], 12, tint, true) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, Ui.Text(T.match.realm.slotName[kind].ToUpperInvariant(), 10.5, tint, 700, false, false));
+        var words = Ui.Col(1, head);
+        if (card != null)
+        {
+            var d = POLICY_BY_ID[card];
+            words.AddChild(Ui.Text(d.name, 13.5, Ui.Ink, 700));
+            words.AddChild(Ui.Text(armed ? (fee > 0 ? T.match.realm.unslotConfirm(fee) : T.match.realm.unslotFree) : d.desc, 12, armed ? Ui.Warn : Ui.Ink2));
+        }
+        else words.AddChild(Ui.Text(T.match.realm.emptySlot, 13, Ui.Ink2, 600));
+        words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        t.AddChild(Ui.Row(9, band, words));
+        t.Pressed += press;
+        return t;
+    }
+
     void openRealm(bool keep = false)
     {
         if (busy) return;
@@ -59,21 +84,69 @@ public partial class MatchScreen
         }
         kids.Add(victories);
 
-        // government
-        kids.Add(Ui.H4($"{T.match.realm.government} · {(Y(p.government) ? GOVERNMENTS.First((g) => g.id == p.government).name : T.match.realm.noGovernment)}", 14, "government"));
-        if (age(s) < GOVERNMENT_AGE) kids.Add(Ui.Muted(T.match.realm.governLater, 13.5));
-        else
+        // government: its slots, filled with cards; the governments traditions have opened, each with what it gives and costs
+        var gov = govOf(s, ME);
+        kids.Add(Ui.H4($"{T.match.realm.government} · {gov.name}", 14, "government"));
+        if (!keep) { armedGov = null; armedCard = null; }
+        if (inTurmoil(s, ME)) kids.Add(Ui.Named(Ui.Row(7, new IconView("turmoil", 16, Ui.Warn, true), Ui.Text(T.match.realm.turmoilNow(p.turmoilUntil!.Value), 13.5, Ui.Warn)), "turmoil-now"));
+        kids.Add(Ui.Muted($"{gov.desc}. {T.match.realm.cost(gov.cost)}", 13.5));
         {
-            if (!keep) armedGov = null;
-            // each government shows what it gives and what it costs; a change of government warns of turmoil and asks twice
-            if (inTurmoil(s, ME)) kids.Add(Ui.Named(Ui.Row(7, new IconView("turmoil", 16, Ui.Warn, true), Ui.Text(T.match.realm.turmoilNow(p.turmoilUntil!.Value), 13.5, Ui.Warn)), "turmoil-now"));
-            else if (Y(p.government)) kids.Add(Ui.Named(Ui.Muted(T.match.realm.turmoilWarn(TURMOIL_TURNS), 13.5), "turmoil-warn"));
-            kids.Add(Ui.Grid(2, GOVERNMENTS.Select((g) =>
+            // the slots, in their colours; a filled one shows its card and, tapped twice, puts it away
+            var slots = slotsOf(s, ME);
+            var placed = new Dictionary<string, List<string>> { ["martial"] = new(), ["economic"] = new(), ["civic"] = new(), ["wild"] = new() };
+            foreach (var id in p.policies)
             {
-                bool current = p.government == g.id;
+                string k = POLICY_BY_ID[id].slot;
+                if (k != "wild" && placed[k].Count < slots[k]) placed[k].Add(id); else placed["wild"].Add(id);
+            }
+            double fee = unslotCost(s, ME);
+            kids.Add(Ui.Muted(fee == 0 ? T.match.realm.swapFree : T.match.realm.swapCost(fee), 13));
+            var grid = new List<Control?>();
+            foreach (string k in SLOT_KINDS)
+                for (int n = 0; n < slots[k]; n++)
+                {
+                    string? card = n < placed[k].Count ? placed[k][n] : null;
+                    grid.Add(SlotCard(k, card, card != null && armedCard == card, () =>
+                    {
+                        if (!mine || card == null) return;
+                        string? why = unslotBlock(s, ME, card);
+                        if (Y(why)) { toast(why!); return; }
+                        if (armedCard != card) { armedCard = card; Sfx.tap(); openRealm(true); return; }
+                        armedCard = null; go(new Act { type = "unslot", policy = card });
+                    }, fee));
+                }
+            var slotGrid = Ui.Grid(2, grid.ToArray()); slotGrid.Name = "slots";
+            kids.Add(slotGrid);
+        }
+
+        // cards open to the realm and not in a slot, by kind
+        {
+            var open = POLICIES.Where((x) => cardOpen(s, ME, x.id) && !p.policies.Contains(x.id)).ToList();
+            kids.Add(Ui.H4(T.match.realm.policies, 14, "policy"));
+            int closed = POLICIES.Count((x) => x.legacyOf == null && !cardOpen(s, ME, x.id));
+            kids.Add(Ui.Row(8, Ui.Expand(Ui.Muted(open.Count == 0 ? T.match.realm.noCards : T.match.realm.cardsInfo, 13.5)),
+                closed > 0 ? Ui.Btn(T.match.realm.moreCards(closed), "quiet", openTraditions, "open-traditions") : null));
+            if (open.Count > 0 && open.All((x) => Y(slotBlock(s, ME, x.id)))) kids.Add(Ui.Named(Ui.Muted(T.match.realm.slotsFull, 13.5), "slots-full"));
+            var cards = new List<Control?>();
+            foreach (var x in open)
+            {
+                string? why = slotBlock(s, ME, x.id);
+                cards.Add(Option($"policy-{x.id}", x.name, Y(why) ? T.match.realm.cardOf(T.match.realm.slotName[x.slot]) : T.match.realm.slotIt(T.match.realm.slotName[x.slot]), x.desc, Y(why),
+                    () => { if (Y(why)) { toast(why!); return; } go(new Act { type = "slot", policy = x.id }); }, SLOT_ICON[x.slot]));
+            }
+            if (cards.Count > 0) { var cg = Ui.Grid(2, cards.ToArray()); cg.Name = "policies"; kids.Add(cg); }
+        }
+
+        // governments
+        {
+            kids.Add(Ui.H4(T.match.realm.governments, 14, "realm"));
+            if (Y(p.government) && p.government != "chiefdom" && !inTurmoil(s, ME)) kids.Add(Ui.Named(Ui.Muted(T.match.realm.turmoilWarn(TURMOIL_TURNS), 13.5), "turmoil-warn"));
+            kids.Add(Ui.Grid(2, GOVERNMENTS.Where((g) => g.id != "chiefdom").Select((g) =>
+            {
+                bool current = gov.id == g.id;
                 string? why = current ? T.match.realm.current : governBlock(s, ME, g.id);
                 bool armed = armedGov == g.id && !Y(why);
-                return (Control?)Option($"gov-{g.id}", g.name, armed ? T.match.realm.turmoilConfirm : why ?? "", g.desc, Y(why) && !current, () =>
+                return (Control?)Option($"gov-{g.id}", g.name, armed ? T.match.realm.turmoilConfirm : why ?? T.match.realm.slotsOf(g.martial, g.economic, g.civic, g.wild), g.desc, Y(why) && !current, () =>
                 {
                     if (Y(why)) { toast(why!); return; }
                     if (!mine) return;
@@ -102,30 +175,6 @@ public partial class MatchScreen
                 kids.Add(list);
             }
         }
-
-        // policies: opposed pairs side by side; the one closed by a choice stays in view, struck out
-        var left = policiesLeft(s, ME);
-        kids.Add(Ui.H4(T.match.realm.policies, 14, "policy"));
-        kids.Add(Ui.Muted(left.Count > 0 ? T.match.realm.culture(Math.Floor(p.culture), policyCost(p.policies.Count), income(s, ME).culture) : T.match.realm.allPolicies, 13.5));
-        kids.Add(Ui.Muted(T.match.realm.pairs, 13.5));
-        var pairs = Ui.Col(6); pairs.Name = "policies";
-        Control policy(PolicyDef x, PolicyDef opp)
-        {
-            bool has = p.policies.Contains(x.id), closed = p.policies.Contains(opp.id);
-            string? why = has ? T.match.realm.adopted : closed ? T.match.realm.closedBy(opp.name) : adoptBlock(s, ME, x.id);
-            var b = Option($"policy-{x.id}", x.name, has ? T.match.realm.adopted : closed ? T.match.realm.closedBy(opp.name) : Y(why) ? "" : T.match.realm.ready, x.desc, closed || (Y(why) && !has),
-                () => { if (Y(why)) { toast(why!); return; } go(new Act { type = "adopt", policy = x.id }); }, has ? "check" : closed ? "closed" : "policy", null,
-                has || closed ? null : T.match.realm.closes(opp.name), has, closed);
-            b.SizeFlagsVertical = SizeFlags.Fill;
-            return b;
-        }
-        foreach (var (a, b) in POLICY_PAIRS)
-        {
-            var pa = POLICIES.First((x) => x.id == a); var pb = POLICIES.First((x) => x.id == b);
-            var or = Ui.Text(T.match.realm.versus, 12, Ui.Ink2, 600, false, false); or.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            pairs.AddChild(Ui.Row(7, policy(pa, pb), or, policy(pb, pa)));
-        }
-        kids.Add(pairs);
 
         // rivals
         kids.Add(Ui.H4(T.match.realm.rivals, 14, "attack"));

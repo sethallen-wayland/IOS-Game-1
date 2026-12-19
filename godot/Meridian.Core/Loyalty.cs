@@ -61,7 +61,9 @@ public static partial class Engine
         if (activeQuarter(c, "plaza")) add("Plaza", 1);
         var cap = capitalOf(s, pid);
         int far = cap != null ? dist(s, cap.x, cap.y, c.x, c.y) : 0;
-        add("Far from the capital", -distanceLoss(far));
+        if (!hasGov(s, pid, "empire")) add("Far from the capital", -distanceLoss(far));
+        if (hasPolicy(s, pid, "commonlaw")) add("Common law", 2);
+        if (hasPolicy(s, pid, "legacy-empire")) add("Imperial legacy", 1);
         if (far > LOYAL_REACH && hasGov(s, pid, "monarchy")) add("Monarchy: far from the throne", -1);
         double mine = cultureOf(s, c, cache);
         foreach (var o in s.cities)

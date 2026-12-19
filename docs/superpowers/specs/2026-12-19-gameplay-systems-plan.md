@@ -207,3 +207,27 @@ Balance, 720 computer matches, the same seeds, fair share 60 of 240:
 
 No match in either run ended in a conquest victory; walls make that rarer still. Taking cities is a question for
 the later phases (siege support units, the tradition that opens them).
+
+## Phase 2, as built (2026-12-19)
+
+State version 12.
+
+- **Traditions**: a second tree of 20 nodes in five tiers, studied with culture as research is with lore (costs 25 / 45 / 75 / 110 / 150).
+  Completing one opens its cards or government, gives 2 Fame, and makes card changes free for the rest of that turn. Diplomatic
+  Service, Bureaucracy, Grand Strategy and Enlightenment each add a slot to every government (Enlightenment also +15 Fame).
+- **Governments are slot layouts.** Every realm starts as a Chiefdom (1 Martial, 1 Economic). Monarchy, Republic (Statecraft),
+  Warhost (Military Training) and Magocracy (Mysticism) are tier 2; Empire (Imperium), Commonwealth (Mercantilism) and Arcanum
+  (High Arcana) are tier 3. Leaving the Chiefdom is free; any later change brings 2 turns of turmoil and must wait 20 turns.
+  A government held 20 turns leaves a legacy card for a Wild slot. Magocracy's cost is now −1 gold a city (it was −1 production).
+- **Policy cards** (22 plus 7 legacies) fill slots of their kind, or Wild. Filling an empty slot is free; taking a card out costs
+  20 gold + 15 an age, except on a free turn. Cards that no longer fit a new government are put away, the latest first.
+- Opposed policy pairs and the age gate on governments are gone. Old saves keep their government and cards, with the traditions
+  behind them granted.
+- Computer players choose traditions by what they open (with a lead toward the race's habitual government), governments by bonus
+  plus slot value, and cards by a per-card score, swapping only on free turns.
+- UI: Traditions tree (the research tree's renderer, now shared), a Traditions button beside Research in the bottom bar (key T),
+  government slots shown as coloured cards in the Realm panel, open cards below, governments with their slot layouts.
+
+Balance (720 matches, small): humans 70, elves 56, dwarves 53, orcs 59, darkelves 62, lizardfolk 57, halflings 56, drakkull 65,
+seaelves 85, ashari 62, rimeborn 54, barrowed 41 (of 240; fair 60). Victories fame 305, league 77, wonders 338. Barrowed (lost the
+most from eight permanent policies becoming four slots) and Sea Elves are the ones to watch in the final pass.

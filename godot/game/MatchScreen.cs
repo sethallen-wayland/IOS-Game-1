@@ -75,7 +75,7 @@ public partial class MatchScreen : Control
     /// What the numbers on the placement spots count: a yield, or "strength" (a Garrison). Null for spell targets.
     string? spotsKind;
     /// The government whose button has been pressed once, where the change brings turmoil (the realm panel asks twice).
-    string? armedGov;
+    string? armedGov, armedCard;
     HashSet<int>? worked;
     bool busy, skipAI, alive = true;
     readonly HashSet<int> skipped = new();
@@ -501,8 +501,8 @@ public partial class MatchScreen : Control
             if (u.owner == ME && promoChoices(s, u).Count > 0)
                 list.Add(new Note { text = T.match.note.promo(unitDef(s, u).name), go = () => { closeOverlay(); centre(u.x, u.y); select(Sel.Unit(u.id)); }, blocking = true, need = T.match.need.promo });
         foreach (string k in p.@short) { int n = s.units.Count((u) => u.owner == ME && unitShort(s, u).Contains(k)); if (n > 0) list.Add(new Note { text = T.match.note.@short(RESOURCE_NAME[k], n), go = () => openRealm() }); }
-        if (policiesLeft(s, ME).Count > 0 && p.culture >= policyCost(p.policies.Count)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(), blocking = true, need = T.match.need.policy });
-        if (!Y(p.government) && age(s) >= GOVERNMENT_AGE) list.Add(new Note { text = T.match.note.government, go = () => openRealm(), blocking = true, need = T.match.need.government });
+        if (!Y(p.tradition) && availableTraditions(s, ME).Count > 0) list.Add(new Note { text = T.match.note.tradition, go = openTraditions, blocking = true, need = T.match.need.tradition });
+        if (DeepModels.CardsIdle(s, ME)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(), blocking = true, need = T.match.need.policy });
         {
             var inc = income(s, ME);
             if (p.gold + inc.gold < 0 && inc.gold < 0) list.Add(new Note { text = T.match.note.broke(T.match.gold.ToLowerInvariant(), p.gold, inc.gold), go = closeOverlay });
@@ -844,19 +844,30 @@ public partial class MatchScreen : Control
         }
         Ui.Fill(elStats, kids);
 
-        bool needsTech = !Y(p.research) && availableTechs(s, ME).Count > 0;
-        double perTurn = Math.Max(1, inc.lore);
-        string techText = Y(p.research) ? $"{TECHS[p.research!].name} · {T.match.turns(Math.Max(1, Math.Ceiling((techCost(p.research!) - p.lore) / perTurn)))}" : needsTech ? T.match.chooseTech : T.match.techNone;
-        bool nudge = needsTech && myTurn();
-        var btnTech = new Tap(Ui.Face, nudge ? Ui.Lit : Ui.Edge, 10, 9, 4, nudge ? 2 : 1) { Name = "tech", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.35f, CustomMinimumSize = new Vector2(0, Ui.Px(48)), TooltipText = T.match.tip.tech };
-        Color techInk = nudge ? Ui.Lit : Ui.Ink;
-        var tl = Ui.Text(T.match.tech.ToUpperInvariant(), 10, Ui.Ink2, 600, false, false);
-        var tb = Ui.Clip(techText, 13, techInk, 700);
-        var tcol = Ui.Col(0, tl, tb); tcol.Alignment = BoxContainer.AlignmentMode.Center; tcol.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        if (Y(p.research)) tcol.AddChild(Ui.Margin(new Bar(p.lore / Math.Max(1, techCost(p.research!)), Ui.C(Icons.ICONS["lore"].color), 0, 4), 0, 2, 0, 0));
-        btnTech.AddChild(Ui.Row(9, new IconView(Y(p.research) && Icons.TECH_ICON.TryGetValue(p.research!, out var ti) ? ti : "flask", 22, techInk, true), tcol));
-        btnTech.Pressed += openTech;
-        Ui.Off(btnTech, busy);
+        // the two trees, side by side: research paid with lore, traditions with culture
+        Tap treeBtn(bool trad)
+        {
+            string? cur = trad ? p.tradition : p.research;
+            bool needs = !Y(cur) && (trad ? availableTraditions(s, ME).Count : availableTechs(s, ME).Count) > 0;
+            double bank = trad ? p.culture : p.lore, per = Math.Max(1, trad ? inc.culture : inc.lore);
+            double cost = Y(cur) ? (trad ? traditionCost(cur!) : techCost(cur!)) : 1;
+            string name = Y(cur) ? (trad ? TRADITIONS[cur!].name : TECHS[cur!].name) : "";
+            // compact: the bar holds both trees beside the end of turn, so the name of what is studied goes in the tooltip
+            string text = Y(cur) ? T.match.turns(Math.Max(1, Math.Ceiling((cost - bank) / per))) : needs ? (trad ? T.match.chooseTrad : T.match.chooseTech) : (trad ? T.match.tradNone : T.match.techNone);
+            bool nudge = needs && myTurn();
+            var btn = new Tap(Ui.Face, nudge ? Ui.Lit : Ui.Edge, 10, 9, 4, nudge ? 2 : 1) { Name = trad ? "traditions" : "tech", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 0.8f, CustomMinimumSize = new Vector2(0, Ui.Px(48)), TooltipText = (Y(cur) ? name + "\n" : "") + (trad ? T.match.tip.traditions : T.match.tip.tech) };
+            Color ink = nudge ? Ui.Lit : Ui.Ink;
+            var head = Ui.Text((trad ? T.match.traditions : T.match.tech).ToUpperInvariant(), 10, Ui.Ink2, 600, false, false);
+            var body = Ui.Clip(text, 13, ink, 700);
+            var col = Ui.Col(0, head, body); col.Alignment = BoxContainer.AlignmentMode.Center; col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            if (Y(cur)) col.AddChild(Ui.Margin(new Bar(bank / Math.Max(1, cost), Ui.C(Icons.ICONS[trad ? "culture" : "lore"].color), 0, 4), 0, 2, 0, 0));
+            string icon = Y(cur) ? (trad ? Icons.TRADITION_ICON.GetValueOrDefault(cur!, "records") : Icons.TECH_ICON.GetValueOrDefault(cur!, "flask")) : trad ? "records" : "flask";
+            btn.AddChild(Ui.Row(7, new IconView(icon, 20, ink, true), col));
+            btn.Pressed += trad ? openTraditions : openTech;
+            Ui.Off(btn, busy);
+            return btn;
+        }
+        var btnTech = treeBtn(false); var btnTrad = treeBtn(true);
 
         var list = myTurn() ? notes() : new List<Note>();
         btnNotes.Badge = list.Count > 0 ? list.Count.ToString() : null;
@@ -869,10 +880,10 @@ public partial class MatchScreen : Control
         Button? btnNext = null;
         if (need != null)
         {
-            btnNext = Ui.Icon("skip", "end-anyway", T.match.tip.endAnyway, () => endTurn(true), T.match.endAnyway, "tile");
+            btnNext = Ui.Icon("skip", "end-anyway", T.match.tip.endAnyway, () => endTurn(true), null, "tile");
             btnNext.CustomMinimumSize = new Vector2(btnNext.CustomMinimumSize.X, Ui.Px(48)); btnNext.Disabled = busy;
         }
-        Ui.Fill(bottomBar, new Control?[] { btnTech, btnNext, btnEnd });
+        Ui.Fill(bottomBar, new Control?[] { btnTech, btnTrad, btnNext, btnEnd });
 
         // the realm (and spells, once any is known), a divider, then the three lenses of the map
         var lensKids = new List<Control?> { Ui.Icon("realm", "realm", T.match.lensTip.realm, () => openRealm(), null, "round", "quiet") };
@@ -1262,6 +1273,7 @@ public partial class MatchScreen : Control
         else if (key == Godot.Key.Enter || key == Godot.Key.KpEnter) endTurn(shift);
         else if (key == Godot.Key.N) selectNext(true);
         else if (key == Godot.Key.R) openTech();
+        else if (key == Godot.Key.T) openTraditions();
         else if (key == Godot.Key.F) { var u = sel?.kind == "unit" ? unitById(s, sel.id) : null; if (u != null && u.owner == ME && !u.asleep) sleepUnit(u, !isCivilian(u)); }
         else return false;
         return true;
@@ -1275,6 +1287,7 @@ public partial class MatchScreen : Control
         {
             case "city": { var c = (sel?.kind == "city" ? cityById(s, sel.id) : null) ?? s.cities.FirstOrDefault((x) => x.owner == ME && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == ME); if (c != null) { centre(c.x, c.y); openCity(c.id); } break; }
             case "tech": openTech(); break;
+            case "traditions": openTraditions(); break;
             case "spells": openSpells(); break;
             case "spelltree": openSpellTree(); break;
             case "dread": openDread(); break;

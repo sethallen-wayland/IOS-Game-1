@@ -258,7 +258,7 @@ public static partial class Engine
         if (s.units.Any((u) => !string.IsNullOrEmpty(u.roams) && (dist(s, u.x, u.y, from.x, from.y) <= 2 || dist(s, u.x, u.y, to.x, to.y) <= 2))) return new RouteYield { gold = 0, lore = 0, raided = true };
         bool foreign = to.owner != r.owner;
         double oasis = hasOasis(s, from) || hasOasis(s, to) ? 1 : 0;
-        double gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 3.0) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, "caravans") ? 1 : 0) + oasis;
+        double gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 3.0) + (foreign ? 2 : 0) + (hasPolicy(s, r.owner, "caravans") ? 1 : 0) + (hasGov(s, r.owner, "commonwealth") ? 2 : 0) + oasis;
         if (ruleOf(s, r.owner) == "caravan") gold = Math.Floor(gold * CARAVAN_ROUTE_GOLD);
         return new RouteYield { gold = gold, lore = foreign && to.owner != NEUTRAL ? 1 : 0, raided = false };
     }
@@ -304,6 +304,7 @@ public static partial class Engine
                 if ((d.contentment ?? 0) != 0 && (string.IsNullOrEmpty(d.quarter) || activeQuarter(c, d.quarter))) lines.Add(new Line(d.name, d.contentment!.Value));
             }
             if (inTurmoil(s, pid)) lines.Add(new Line("Turmoil", -TURMOIL_CONTENT));
+            if (hasPolicy(s, pid, "festivals")) lines.Add(new Line("Festivals", 1));
             if (untainted) lines.Add(new Line("Untainted by dread", 1));
             double supply = lines.Aggregate(0.0, (n, l) => n + l.n);
             res[c.id] = new Content { need = need, supply = supply, balance = supply - need, lines = lines };
@@ -425,11 +426,23 @@ public static partial class Engine
             // government, policies, wonders
             if (hasGov(s, c.owner, "monarchy") && c.capital) { foreach (var k in new[] { "food", "production", "gold", "culture" }) add(k, "Monarchy", 3); }
             if (hasGov(s, c.owner, "republic")) { add("gold", "Republic", 1); add("lore", "Republic", 1); }
-            if (hasGov(s, c.owner, "magocracy")) { add("mana", "Magocracy", 1); add("lore", "Magocracy", 1); add("production", "Magocracy", -1); }
+            if (hasGov(s, c.owner, "magocracy")) { add("mana", "Magocracy", 1); add("lore", "Magocracy", 1); add("gold", "Magocracy", -1); }
             if (hasGov(s, c.owner, "warhost")) { add("food", "Warhost", 1); add("production", "Warhost", 1); add("lore", "Warhost", -1); }
             if (c.capital && hasPolicy(s, c.owner, "tradition")) { add("food", "Tradition", 2); add("culture", "Tradition", 2); }
             if (hasPolicy(s, c.owner, "commerce") && activeQuarter(c, "market")) add("gold", "Commerce", 2);
             if (hasPolicy(s, c.owner, "learning") && activeQuarter(c, "academy")) add("lore", "Learning", 2);
+            if (hasGov(s, c.owner, "empire")) add("gold", "Empire", -1);
+            if (hasGov(s, c.owner, "arcanum")) { add("mana", "Arcanum", 2); add("lore", "Arcanum", 1); add("production", "Arcanum", -1); }
+            if (hasPolicy(s, c.owner, "granaries") && c.size <= 4) add("food", "Granaries", 1);
+            if (hasPolicy(s, c.owner, "harbourdues") && activeQuarter(c, "harbour")) { add("food", "Harbour dues", 1); add("gold", "Harbour dues", 2); }
+            if (hasPolicy(s, c.owner, "guilds") && activeQuarter(c, "forge")) add("production", "Guild charters", 2);
+            if (hasPolicy(s, c.owner, "manasprings") && activeQuarter(c, "sanctum")) add("mana", "Mana springs", 2);
+            if (hasPolicy(s, c.owner, "scholars")) add("lore", "Scholars", 1);
+            if (hasPolicy(s, c.owner, "pageantry") && activeQuarter(c, "plaza")) add("culture", "Pageantry", 2);
+            if (hasPolicy(s, c.owner, "legacy-monarchy") && c.capital) { add("food", "Monarchic legacy", 2); add("production", "Monarchic legacy", 2); }
+            if (hasPolicy(s, c.owner, "legacy-republic")) add("gold", "Republican legacy", 1);
+            if (hasPolicy(s, c.owner, "legacy-magocracy")) add("mana", "Magocratic legacy", 1);
+            if (hasPolicy(s, c.owner, "legacy-arcanum")) { add("mana", "Arcane legacy", 1); add("lore", "Arcane legacy", 1); }
             foreach (var id in c.wonders ?? new List<string>()) { var wd = WONDER_BY_ID[id]; foreach (var kv in wd.yields) add(kv.Key, wd.name, kv.Value); }
             if (c.wonders != null && c.wonders.Contains("cloudforge") && nearVolcano(s, c)) add("production", "Cloud Forge by a volcano", 2);
             if (c.wonders != null && c.wonders.Contains("beacon")) add("gold", "Sea Beacon reefs", 2 * Math.Min(3, cityTiles(s, c).Count((i) => s.tiles[i].feature == "reef")));
@@ -487,7 +500,7 @@ public static partial class Engine
 
     public static int growthNeeded(City c) => 8 + 4 * c.size;
     /// How fast this realm grows weary of war: a Republic half again as fast, a Warhost half as fast.
-    public static double wearyRate(State s, int pid) => hasGov(s, pid, "republic") ? 1.5 : hasGov(s, pid, "warhost") ? 0.5 : 1;
+    public static double wearyRate(State s, int pid) => (hasGov(s, pid, "republic") ? 1.5 : hasGov(s, pid, "warhost") ? 0.5 : 1) * (hasPolicy(s, pid, "ironwill") ? 0.5 : 1);
     /// War weariness as a realm's turn begins: more for each war it is in, less in peace.
     public static void wearyRound(State s, int pid)
     {
@@ -648,7 +661,7 @@ public static partial class Engine
             awards = p.bonusFame,
             wonders = WONDER_FAME * cities.Aggregate(0, (n, c) => n + (c.wonders ?? new List<string>()).Where((id) => id != "greatwork").Count()),
             allies = ALLY_FAME * s.cities.Where((c) => standing(s, c, pid) == "ally").Count(),
-            policies = POLICY_FAME * p.policies.Count,
+            policies = TRADITION_FAME * p.traditions.Count,
             shadow = 0,
         };
         double sum = b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.wonders + b.allies + b.policies;

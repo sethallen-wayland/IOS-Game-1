@@ -13,6 +13,15 @@ public static partial class Engine
         if (item.kind == "wonder") return WONDER_BY_ID[item.id].name;
         return $"Repair {QUARTERS[item.id].name}";
     }
+    /// Percent off a soldier's cost from government and cards (negative costs more).
+    public static double soldierCut(State s, int pid)
+    {
+        if (pid == NEUTRAL) return 0;
+        double n = hasGov(s, pid, "warhost") ? 15 : hasGov(s, pid, "empire") ? 10 : hasGov(s, pid, "republic") || hasGov(s, pid, "commonwealth") ? -REPUBLIC_SOLDIER_COST : 0;
+        if (hasPolicy(s, pid, "levy")) n += 20;
+        if (hasPolicy(s, pid, "legacy-warhost")) n += 10;
+        return n;
+    }
     public static double itemCost(State s, City c, QueueItem item)
     {
         var race = raceOf(s, c.owner);
@@ -23,7 +32,7 @@ public static partial class Engine
             var d = unitDefFor(race, item.id);
             if (item.id == "settler") return cut(d.cost, hasPolicy(s, c.owner, "frontier") ? 30 : 0);
             bool soldier = d.cls != "civilian" && !d.hero;
-            return cut(d.cost, soldier && hasGov(s, c.owner, "warhost") ? 15 : soldier && hasGov(s, c.owner, "republic") ? -REPUBLIC_SOLDIER_COST : 0);
+            return cut(d.cost, soldier ? soldierCut(s, c.owner) : 0);
         }
         if (item.kind == "building") return cut(buildingDefFor(race, item.id).cost, masons);
         if (item.kind == "wonder") return cut(WONDER_BY_ID[item.id].cost, masons);

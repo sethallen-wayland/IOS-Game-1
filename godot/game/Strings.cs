@@ -78,11 +78,11 @@ public static class T
 
     public static class match
     {
-        public const string gold = "Gold", lore = "Lore", mana = "Mana", fame = "Fame", tech = "Research", next = "Next unit", endTurn = "End Turn", endAnyway = "End anyway";
+        public const string gold = "Gold", lore = "Lore", mana = "Mana", fame = "Fame", tech = "Research", traditions = "Traditions", next = "Next unit", endTurn = "End Turn", endAnyway = "End anyway";
         public static class need
         {
             public const string unit = "Unit needs orders", research = "Choose research", queue = "Choose production", strike = "City can strike",
-                promo = "Promotion ready", policy = "Choose a policy", government = "Choose government";
+                promo = "Promotion ready", policy = "Fill a policy slot", government = "Choose government", tradition = "Choose a tradition";
         }
         public static class status
         {
@@ -133,7 +133,7 @@ public static class T
             public const string explore = "Explore unknown land by itself each turn.", swap = "Pick the next unit or the city on this tile.";
             public const string end = "End your turn.", endNeed = "Go to the next thing that needs you.", endAnyway = "End the turn and leave the rest as they are.";
             // the picture buttons of the redesigned bars: what each one does
-            public const string turn = "The age of the world and the turn.", tech = "Open the research tree (R).";
+            public const string turn = "The age of the world and the turn.", tech = "Open the research tree (R).", traditions = "Open the traditions tree (T): culture opens policy cards and governments.";
             public static string stat(string name, double have, double per) => $"{name}: {N(have)} · {signed(per)} a turn";
             public static string statFame(string name, double have) => $"{name}: {N(have)}";
             public static string swapMore(double n) => $"Pick the next unit or the city on this tile ({N(n)} more).";
@@ -182,7 +182,7 @@ public static class T
         public static string swap(double n) => $"Swap · {N(n)} more";
         public const string makingIdle = "Choose production";
         public static string making(string what, int? turns) => turns == null ? what : $"{what} · {turns} turn{(turns == 1 ? "" : "s")}";
-        public const string chooseTech = "Choose now", techNone = "All known";
+        public const string chooseTech = "Choose now", techNone = "All known", chooseTrad = "Choose now", tradNone = "All completed";
         public static string turn(string age, double turn) => $"{age} · Turn {N(turn)}";
         public static string thinking(string race) => $"The {race} are moving…";
         public const string skip = "Skip";
@@ -272,14 +272,18 @@ public static class T
             public static string turmoilWarn(double n) => $"Changing your government brings {N(n)} turns of turmoil: no culture or lore, −2 contentment and −2 loyalty a turn in every city.";
             public const string turmoilConfirm = "Tap again: turmoil follows";
             public static string turmoilNow(double until) => $"In turmoil through turn {N(until)}: no culture or lore, −2 contentment and −2 loyalty a turn in every city.";
-            public const string pairs = "Policies come in opposed pairs. Adopting one closes the other for the rest of the match.";
-            public static string closedBy(string name) => $"Closed by {name}";
-            public static string closes(string name) => $"Closes {name}";
-            public const string versus = "or";
-            public const string policies = "Policies", stockpiles = "Stockpiles";
-            public static string culture(double have, double cost, double per) => $"Culture {N(have)}/{N(cost)} · {signed(per)} a turn";
-            public const string allPolicies = "Every policy is adopted.";
-            public const string adopted = "Adopted", ready = "Ready to adopt";
+            public const string policies = "Policy cards", stockpiles = "Stockpiles", governments = "Governments";
+            public static readonly Dictionary<string, string> slotName = new() { ["martial"] = "Martial", ["economic"] = "Economic", ["civic"] = "Civic", ["wild"] = "Wild" };
+            public const string emptySlot = "Empty: choose a card below", unslotFree = "Tap again to put it away", noCards = "Every card you hold is in a slot. Traditions open more.";
+            public const string cardsInfo = "A card goes in a slot of its kind, or in a Wild slot.";
+            public const string swapFree = "This turn cards can be taken out for free: a tradition was completed or the government changed.";
+            public static string swapCost(double n) => $"Filling an empty slot is free. Taking a card out costs {N(n)} gold, except on the turn a tradition is completed or the government changes.";
+            public static string unslotConfirm(double n) => $"Tap again to put it away for {N(n)} gold";
+            public static string slotIt(string kind) => $"Into a {kind} slot";
+            public static string cardOf(string kind) => $"{kind} card";
+            public const string slotsFull = "Every slot that could take these is full. Tap a card in a slot twice to put it away and make room.";
+            public static string moreCards(int n) => $"{n} more in Traditions";
+            public static string slotsOf(int m, int e, int c, int w) => string.Join(" · ", new[] { (m, "Martial"), (e, "Economic"), (c, "Civic"), (w, "Wild") }.Where((x) => x.Item1 > 0).Select((x) => $"{x.Item1} {x.Item2}"));
             public static class trade
             {
                 public const string title = "Trade", linked = "a trade route joins you: fair prices", unlinked = "no trade route between you: prices are a quarter worse";
@@ -365,7 +369,7 @@ public static class T
             public static string @short(string res, double n) => $"No {res.ToLowerInvariant()} left: {N(n)} unit{(n == 1 ? " is" : "s are")} ill-supplied";
             public static string attacked(string c) => $"{c} was attacked";
             public static string strike(string c) => $"{c} can strike an enemy";
-            public const string policy = "A new policy can be adopted", government = "Choose a government";
+            public const string policy = "A policy slot is empty and a card can fill it", government = "Choose a government", tradition = "Choose a tradition to follow";
             public static string offer(string race) => $"The {race} offer peace";
             public static string deal(string race) => $"The {race} offer a trade";
             public static string broke(string what, double have, double per) => $"Running out of {what} ({N(have)}, {N(per)} a turn): units will disband. Disband some yourself or raise your income.";
@@ -379,6 +383,10 @@ public static class T
         }
 
         public const string techTitle = "Research";
+        public const string tradTitle = "Traditions", tradDone = "Completed", following = "Following", tradOpen = "Ready to follow", tradLocked = "Needs earlier traditions";
+        public const string tradInfo = "Culture completes traditions. Each opens policy cards or a government; a completed tradition lets you change cards for free that turn.";
+        public static string tradProgress(double have, double per) => $"{N(have)} culture banked · {signed(per)} a turn";
+        public static string tradCostTip(double cost) => $"Each of these costs {N(cost)} culture.";
         public static string techProgress(double have, double per) => $"{N(have)} lore banked · {signed(per)} a turn";
         public const string known = "Known", researching = "Researching";
         public static string queued(double n) => $"Queued {N(n)}";

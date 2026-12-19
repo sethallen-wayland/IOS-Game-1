@@ -356,6 +356,13 @@ public static class Icons
         ["balanced"] = "scales", ["study"] = "sage", ["wonder"] = "greatwork", ["policy"] = "records", ["government"] = "realm", ["state"] = "city", ["defence"] = "shield",
     };
     /// What stands for each research: the most telling of the things it opens (a picture of its own where none of them would do).
+    public static readonly Dictionary<string, string> TRADITION_ICON = new()
+    {
+        ["codeoflaws"] = "scales", ["craftsmanship"] = "workshop", ["oraltradition"] = "monument", ["foreigntrade"] = "route", ["statecraft"] = "realm",
+        ["militarytraining"] = "barracks", ["mysticism"] = "sanctum", ["commercecharter"] = "market", ["recordedhistory"] = "records", ["feudalism"] = "walls",
+        ["siegedoctrine"] = "catapult", ["guildlaw"] = "forge", ["dramapoetry"] = "theatre", ["diplomaticservice"] = "pact", ["imperium"] = "greathall",
+        ["mercantilism"] = "countinghouse", ["higharcana"] = "spire", ["bureaucracy"] = "library", ["grandstrategy"] = "target", ["enlightenment"] = "star",
+    };
     public static readonly Dictionary<string, string> TECH_ICON = new()
     {
         ["farming"] = "farm", ["herding"] = "pasture", ["mining"] = "mine", ["foraging"] = "game", ["sailing"] = "boats", ["runes"] = "runes", ["woodcraft"] = "lumbercamp", ["rites"] = "sanctum",

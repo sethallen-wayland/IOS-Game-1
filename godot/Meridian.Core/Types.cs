@@ -178,7 +178,16 @@ public class Player
     public List<FallenHero> fallen = new();
     public int casts;
     public double culture;
+    /// Policy cards in the government's slots.
     public List<string> policies = new();
+    /// Traditions completed, the one being followed (null when none), and those queued after it.
+    public List<string> traditions = new();
+    public string? tradition;
+    public List<string> tradPath = new();
+    /// Legacy cards earned by governments held long enough.
+    public List<string> legacies = new();
+    /// The turn cards may be taken out for nothing: when a tradition was completed or the government changed.
+    public int swapTurn = -1;
     public string? government;
     public int govTurn;
     /// A changed government: turmoil lasts through this turn. Null when calm.
@@ -309,6 +318,7 @@ public class Act
     public Bundle? get;
     public string? policy;
     public string? government;
+    public string? tradition;
     /// giftGold: how much gold is sent.
     public int gold;
 }
@@ -319,6 +329,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 11;
+    public const int STATE_VERSION = 12;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

@@ -75,9 +75,28 @@ public static partial class Engine
                 c.walls = c.buildings.Contains("walls") ? Math.Clamp(c.hp - 200, 0, WALL_HP) : 0;
                 c.hp = Math.Min(c.hp, 200);
             }
-            return true;
         }
-        return false;
+        // version 12 brought traditions, and made governments slots for policy cards. A realm keeps its government and the
+        // cards it had, with the traditions (and those before them) that open them; cards that do not fit are put away.
+        if (s.version == 11)
+        {
+            s.version = 12;
+            foreach (var p in s.players)
+            {
+                if (p.id == NEUTRAL) continue;
+                p.traditions ??= new(); p.tradPath ??= new(); p.legacies ??= new();
+                var want = p.policies.Where((x) => POLICY_BY_ID.ContainsKey(x)).Select((x) => POLICY_BY_ID[x].tradition!).ToList();
+                if (string.IsNullOrEmpty(p.government)) p.government = "chiefdom";
+                else if (GOVERNMENT_BY_ID[p.government].tradition is string gt) want.Add(gt);
+                void grant(string t) { if (p.traditions.Contains(t)) return; foreach (var r in TRADITIONS[t].requires) grant(r); p.traditions.Add(t); }
+                foreach (var t in want) grant(t);
+                var had = p.policies.Where((x) => POLICY_BY_ID.ContainsKey(x)).ToList();
+                p.policies = new();
+                var slots = slotsOf(s, p.id);
+                foreach (var x in had) if (cardsFit(slots, p.policies.Append(x))) p.policies.Add(x);
+            }
+        }
+        return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
 

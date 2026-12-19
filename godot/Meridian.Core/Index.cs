@@ -28,7 +28,7 @@ public static partial class Engine
                 id = id, race = p.race, ai = p.ai, difficulty = p.difficulty, gold = 50, lore = 0, mana = 0, research = null, path = new List<string>(),
                 // the Nerethi know Sailing from the start
                 techs = RACES[p.race].rule == "tidal" ? new List<string> { "sailing" } : new List<string>(),
-                stock = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, owed = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, @short = new List<string>(), alive = true, bonusFame = 0, explored = blank(), citiesFounded = 0, foughtTurn = 0, fallen = new List<FallenHero>(), casts = 0, culture = 0, policies = new List<string>(), government = null, govTurn = 0,
+                stock = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, owed = new JsMap<double> { ["horses"] = 0, ["iron"] = 0, ["starmetal"] = 0, ["crystal"] = 0 }, @short = new List<string>(), alive = true, bonusFame = 0, explored = blank(), citiesFounded = 0, foughtTurn = 0, fallen = new List<FallenHero>(), casts = 0, culture = 0, policies = new List<string>(), government = "chiefdom", govTurn = 0,
                 spells = new List<string>(), study = null, studyPts = 0, cooldown = new JsMap<int>(), taint = 0, mood = config.players.Select((_) => 0).ToList(),
             });
         }

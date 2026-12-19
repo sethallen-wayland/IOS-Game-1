@@ -10,7 +10,8 @@ public static partial class Engine
     {
         if (u.owner == NEUTRAL) return;
         int before = levelEarned(u);
-        u.xp += u.drilled ? Math.Ceiling(n * 1.25) : n;
+        if (hasPolicy(s, u.owner, "veterans")) n *= 1.5;
+        u.xp += u.drilled ? Math.Ceiling(n * 1.25) : Math.Ceiling(n);
         if (levelEarned(u) > before && PROMOS.ContainsKey(unitDef(s, u).cls))
             pushCounted(s, u.owner, PROMOTION_NOTICE, $"{unitDef(s, u).name} has earned a promotion", (k) => $"{k} units have earned promotions", u.x, u.y);
     }

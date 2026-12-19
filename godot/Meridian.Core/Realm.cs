@@ -179,38 +179,135 @@ public static partial class Engine
         addInfluence(s, c, pid, giftInfluence(s, pid));
     }
 
-    // ---------- governments and policies ----------
-    public static string? adoptBlock(State s, int pid, string id)
+    // ---------- traditions, governments and policy cards ----------
+    public static GovernmentDef govOf(State s, int pid) => GOVERNMENT_BY_ID.TryGetValue(s.players[pid].government ?? "chiefdom", out var g) && g != null ? g : GOVERNMENT_BY_ID["chiefdom"];
+    /// The card slots a player's government gives, with those that traditions add: martial, economic, civic, wild.
+    public static JsMap<int> slotsOf(State s, int pid)
+    {
+        var g = govOf(s, pid); var p = s.players[pid];
+        var m = new JsMap<int> { ["martial"] = g.martial, ["economic"] = g.economic, ["civic"] = g.civic, ["wild"] = g.wild };
+        foreach (var (t, k) in TRADITION_SLOTS) if (p.traditions.Contains(t)) m[k]++;
+        return m;
+    }
+    /// True when these cards fit the slots: each in a slot of its kind, the rest (and every legacy) in wild slots.
+    public static bool cardsFit(JsMap<int> slots, IEnumerable<string> cards)
+    {
+        int over = 0;
+        foreach (var k in new[] { "martial", "economic", "civic" })
+            over += Math.Max(0, cards.Count((c) => POLICY_BY_ID[c].slot == k) - slots[k]);
+        over += cards.Count((c) => POLICY_BY_ID[c].slot == "wild");
+        return over <= slots["wild"];
+    }
+    /// True when a card is open to a player: its tradition completed, or for a legacy, earned.
+    public static bool cardOpen(State s, int pid, string id)
+    {
+        var d = POLICY_BY_ID[id]; var p = s.players[pid];
+        return d.legacyOf != null ? p.legacies.Contains(id) : d.tradition != null && p.traditions.Contains(d.tradition);
+    }
+    public static bool freeSwap(State s, int pid) => s.players[pid].swapTurn == s.turn;
+    /// Gold to take a card out of its slot now: nothing on the turn a tradition is completed or the government changes.
+    public static double unslotCost(State s, int pid) => freeSwap(s, pid) ? 0 : CARD_CHANGE_GOLD + CARD_CHANGE_AGE * age(s);
+    public static string? slotBlock(State s, int pid, string id)
     {
         var p = s.players[pid];
         if (id == null || !POLICY_BY_ID.ContainsKey(id)) return "No such policy";
-        if (p.policies.Contains(id)) return "Already adopted";
-        var opp = policyOpposite(id);
-        if (!string.IsNullOrEmpty(opp) && p.policies.Contains(opp)) return $"Closed: your realm chose {POLICY_BY_ID[opp].name}";
-        double cost = policyCost(p.policies.Count);
-        return p.culture < cost ? $"Needs {Js.Str(cost)} culture (have {Js.Str(Math.Floor(p.culture))})" : null;
+        if (p.policies.Contains(id)) return "Already in a slot";
+        if (!cardOpen(s, pid, id)) return POLICY_BY_ID[id].tradition is string t ? $"Needs {TRADITIONS[t].name}" : "Not earned";
+        if (!cardsFit(slotsOf(s, pid), p.policies.Append(id))) return "No free slot for it";
+        return null;
+    }
+    public static string? unslotBlock(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        if (id == null || !p.policies.Contains(id)) return "Not in a slot";
+        double cost = unslotCost(s, pid);
+        return p.gold < cost ? $"Needs {Js.Str(cost)} gold" : null;
+    }
+    public static void unslot(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        p.gold -= unslotCost(s, pid);
+        p.policies.Remove(id);
+    }
+    public static double traditionCost(string id) => TRADITION_COST[TRADITIONS[id].tier];
+    public static List<string> traditionPath(State s, int pid, string goal)
+    {
+        var known = s.players[pid].traditions;
+        var @out = new List<string>();
+        void visit(string id)
+        {
+            if (known.Contains(id) || @out.Contains(id)) return;
+            foreach (var r in TRADITIONS[id].requires) visit(r);
+            @out.Add(id);
+        }
+        visit(goal);
+        return @out;
+    }
+    public static List<string> availableTraditions(State s, int pid) =>
+        TRADITION_LIST.Where((t) => !s.players[pid].traditions.Contains(t.id) && t.requires.All((r) => s.players[pid].traditions.Contains(r))).Select((t) => t.id).ToList();
+    public static string? traditionBlock(State s, int pid, string id)
+    {
+        if (id == null || !TRADITIONS.ContainsKey(id)) return "No such tradition";
+        return s.players[pid].traditions.Contains(id) ? "Already completed" : null;
+    }
+    public static void chooseTradition(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        var path = traditionPath(s, pid, id);
+        p.tradition = path.Count > 0 ? path[0] : null; p.tradPath = Js.Slice(path, 1);
+    }
+    /// Culture goes to the tradition being followed; each one completed opens its cards and governments, and lets cards be
+    /// changed freely this turn.
+    public static void traditionRound(State s, int pid)
+    {
+        var p = s.players[pid];
+        for (int guard = 0; guard < 3; guard++)
+        {
+            if (string.IsNullOrEmpty(p.tradition))
+            {
+                if (p.tradPath.Count > 0) { p.tradition = p.tradPath[0]; p.tradPath.RemoveAt(0); } else return;
+            }
+            if (p.traditions.Contains(p.tradition)) { p.tradition = null; continue; }
+            double cost = traditionCost(p.tradition);
+            if (p.culture < cost) return;
+            p.culture -= cost;
+            p.traditions.Add(p.tradition);
+            p.swapTurn = s.turn;
+            pushLog(s, $"Tradition completed: {TRADITIONS[p.tradition].name}. Unlocks {TRADITIONS[p.tradition].unlocks}", null, null, pid);
+            if (p.tradition == "enlightenment") p.bonusFame += ENLIGHTENMENT_FAME;
+            if (p.tradPath.Count > 0) { p.tradition = p.tradPath[0]; p.tradPath.RemoveAt(0); } else p.tradition = null;
+        }
     }
     public static string? governBlock(State s, int pid, string id)
     {
         var p = s.players[pid];
         if (id == null || !GOVERNMENT_BY_ID.ContainsKey(id)) return "No such government";
-        if (p.government == id) return "Already your government";
-        if (age(s) < GOVERNMENT_AGE) return "Governments come with the age of Kingdoms";
-        if (!string.IsNullOrEmpty(p.government) && s.turn - p.govTurn < GOVERNMENT_COOLDOWN) return $"Your government can change again on turn {Js.Str(p.govTurn + GOVERNMENT_COOLDOWN)}";
+        if ((p.government ?? "chiefdom") == id) return "Already your government";
+        var g = GOVERNMENT_BY_ID[id];
+        if (g.tradition == null) return "A realm cannot go back to a Chiefdom";
+        if (!p.traditions.Contains(g.tradition)) return $"Needs {TRADITIONS[g.tradition].name}";
+        if (bringsTurmoil(s, pid, id) && s.turn - p.govTurn < GOVERNMENT_COOLDOWN) return $"Your government can change again on turn {Js.Str(p.govTurn + GOVERNMENT_COOLDOWN)}";
         return null;
     }
-    /// Policies still open to a player: not adopted, and not closed by the one opposed to them.
-    public static List<PolicyDef> policiesLeft(State s, int pid) => POLICIES.Where((x) => !s.players[pid].policies.Contains(x.id) && !s.players[pid].policies.Contains(policyOpposite(x.id) ?? "")).ToList();
-    /// True when taking this government now would be a change, and so bring turmoil.
-    public static bool bringsTurmoil(State s, int pid, string id) => !string.IsNullOrEmpty(s.players[pid].government) && s.players[pid].government != id;
-    /// Sets a player's government. A change from an earlier one brings turmoil.
+    /// True when taking this government now would be a change from an earlier one (not the Chiefdom), and so bring turmoil.
+    public static bool bringsTurmoil(State s, int pid, string id) => !string.IsNullOrEmpty(s.players[pid].government) && s.players[pid].government != "chiefdom" && s.players[pid].government != id;
+    /// Sets a player's government. A change from an earlier one brings turmoil; one held long enough leaves its legacy card.
+    /// Cards that no longer fit the new slots are taken out, the latest first, and cards may be changed freely this turn.
     public static void setGovernment(State s, int pid, string id)
     {
         var p = s.players[pid];
         bool changed = bringsTurmoil(s, pid, id);
-        p.government = id; p.govTurn = s.turn;
+        var old = p.government;
+        if (changed && old != null && s.turn - p.govTurn >= LEGACY_TURNS && POLICY_BY_ID.ContainsKey("legacy-" + old) && !p.legacies.Contains("legacy-" + old))
+        {
+            p.legacies.Add("legacy-" + old);
+            pushLog(s, $"The {GOVERNMENT_BY_ID[old].name} leaves its mark: {POLICY_BY_ID["legacy-" + old].name} can now fill a Wild slot", null, null, pid);
+        }
+        p.government = id; p.govTurn = s.turn; p.swapTurn = s.turn;
         pushLog(s, $"Your realm is now a {GOVERNMENT_BY_ID[id].name}", null, null, pid);
         if (changed) { p.turmoilUntil = s.turn + TURMOIL_TURNS; pushLog(s, $"The old order falls: {TURMOIL_TURNS} turns of turmoil", null, null, pid); }
+        var slots = slotsOf(s, pid);
+        while (p.policies.Count > 0 && !cardsFit(slots, p.policies)) p.policies.RemoveAt(p.policies.Count - 1);
     }
 
     // ---------- trade routes ----------
@@ -218,6 +315,8 @@ public static partial class Engine
     {
         int n = 1 + Math.Min(3, s.cities.Count((c) => c.owner == pid && activeQuarter(c, "market")));
         if (hasPolicy(s, pid, "caravans")) n++;
+        if (hasPolicy(s, pid, "legacy-commonwealth")) n++;
+        if (hasGov(s, pid, "commonwealth")) n += 2;
         if (hasWonder(s, pid, "grandbazaar")) n++;
         return n;
     }

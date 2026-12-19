@@ -1074,61 +1074,119 @@ public static partial class Ai
                 // food and production everywhere and cheaper soldiers; a lore lost in every city
                 v += 6.5 * n - 3.5 * n + (warlike ? 2 * n : 0.8 * n) + 2;
                 break;
-            default:
+            case "magocracy":
                 // mana, lore and a cast; a production lost in every city
-                v += n * (p.race == "darkelves" ? 3 : 1.2) + (p.race == "darkelves" ? 7 : 3);
+                v += n * (p.race == "darkelves" || p.race == "barrowed" ? 3 : 1.2) + (p.race == "darkelves" || p.race == "barrowed" ? 7 : 3);
                 break;
+            case "empire":
+                {
+                    // no loyalty lost for distance, cheaper soldiers; a gold lost in every city
+                    var far = cap != null ? mine.Count((c) => dist(s, cap.x, cap.y, c.x, c.y) > LOYAL_REACH) : 0;
+                    v += 6 * far + (warlike ? 2 * n : 0.8 * n) - 1.5 * n + 4;
+                    break;
+                }
+            case "commonwealth":
+                v += 6 + 3 * (routesOf(s, pid).Count + 2) - (warlike ? 1.5 * n : 0.5 * n);
+                break;
+            case "arcanum":
+                v += n * (p.race == "darkelves" || p.race == "barrowed" ? 4 : 2) + 5;
+                break;
+            default: break;
         }
+        // the slots it gives are worth what can be put in them
+        var gd = GOVERNMENT_BY_ID[g];
+        v += (warlike ? 4 : 2.5) * gd.martial + 4 * (gd.economic + gd.civic) + 5 * gd.wild;
         return v;
     }
-    /// What a policy is worth to this player now.
+    /// What a policy card is worth to this player now.
     static double policyScore(State s, int pid, string id)
     {
         var p = s.players[pid];
         var mine = s.cities.Where((c) => c.owner == pid).ToList();
         double n = mine.Count;
+        bool war = s.wars.Any((w) => w.a == pid || w.b == pid);
         int lean = POLICY_ORDER.TryGetValue(p.race, out var po) ? Array.IndexOf(po, id) : -1;
         double v = lean >= 0 ? 3 - lean * 0.5 : 0;
+        int with(string q) => mine.Count((c) => activeQuarter(c, q));
         switch (id)
         {
             case "tradition": v += 9; break;
             case "frontier": v += age(s) < 2 ? 1 * Math.Max(0, cityTarget(s) - n) : 0; break;
-            case "commerce": v += 2 + 5 * mine.Count((c) => activeQuarter(c, "market")) + (income(s, pid).gold < 3 ? 8 : 0); break;
-            case "learning": v += 2 + 7 * mine.Count((c) => activeQuarter(c, "academy")); break;
-            case "discipline": v += 6 + (s.wars.Any((w) => w.a == pid || w.b == pid) ? 4 : 0); break;
+            case "commerce": v += 2 + 5 * with("market") + (income(s, pid).gold < 3 ? 8 : 0); break;
+            case "learning": v += 2 + 7 * with("academy"); break;
+            case "discipline": v += 3 + (war ? 6 : 0); break;
             case "masons": v += 8 + 2 * mine.Aggregate(0.0, (k, c) => k + (c.wonders?.Count ?? 0)); break;
             case "patronage": v += 3 + 3 * cityStates(s).Count((c) => standing(s, c, pid) != "none"); break;
             case "caravans": v += 4 + 2.5 * (routesOf(s, pid).Count + 1); break;
-            default: break;
+            case "levy": v += 2 + (war ? 8 : 0) + (p.race == "orcs" || p.race == "drakkull" ? 3 : 0); break;
+            case "veterans": v += 3 + (war ? 5 : 0); break;
+            case "garrison": v += 3 + (war ? 6 : 1); break;
+            case "ironwill": v += p.weariness / 4 + (war ? 3 : 0); break;
+            case "sappers": v += war ? 7 : 0; break;
+            case "raiders": v += war ? 4 : 0; break;
+            case "granaries": v += 2.5 * mine.Count((c) => c.size <= 4); break;
+            case "harbourdues": v += 5 * with("harbour"); break;
+            case "guilds": v += 2 + 5 * with("forge"); break;
+            case "manasprings": v += 1 + 4 * with("sanctum") * (p.race == "darkelves" || p.race == "barrowed" ? 1.5 : 1); break;
+            case "festivals": v += 2 + 2.5 * mine.Count((c) => c.loyalty < 80) + n; break;
+            case "commonlaw": v += 2 + 3 * mine.Count((c) => c.loyalty < 70); break;
+            case "scholars": v += 3 * n; break;
+            case "pageantry": v += 2 + 5 * with("plaza"); break;
+            default: v += 10 + n; break; // legacies
         }
         return v;
+    }
+    /// What following a tradition is worth: the best card it opens, the government it opens, and any slot it adds.
+    static double traditionScore(State s, int pid, string id)
+    {
+        var p = s.players[pid];
+        double v = 0;
+        foreach (var c in POLICIES.Where((x) => x.tradition == id)) v = Math.Max(v, policyScore(s, pid, c.id));
+        foreach (var g in GOVERNMENTS.Where((x) => x.tradition == id)) v = Math.Max(v, govScore(s, pid, g.id) - govScore(s, pid, p.government ?? "chiefdom"));
+        if (TRADITION_SLOTS.Any((t) => t.tradition == id)) v = Math.Max(v, 16);
+        // the way to the realm's habitual government is worth a lead
+        if (GOV_OF.TryGetValue(p.race, out var habit) && habit != p.government && traditionPath(s, pid, GOVERNMENT_BY_ID[habit].tradition!).Contains(id)) v += 10;
+        // the way to a better tradition counts for something
+        foreach (var t in TRADITION_LIST.Where((x) => x.requires.Contains(id))) v += 2;
+        return v - TRADITIONS[id].tier;
+    }
+    /// The cards this player would hold if it could choose them all afresh: the best that fit, best first.
+    static List<string> bestCards(State s, int pid)
+    {
+        var slots = slotsOf(s, pid);
+        var pick = new List<string>();
+        var open = POLICIES.Where((x) => cardOpen(s, pid, x.id)).Select((x) => (v: policyScore(s, pid, x.id), x: x.id)).ToList();
+        Js.Sort(open, (a, b) => b.v - a.v);
+        foreach (var (_, x) in open) if (cardsFit(slots, pick.Append(x))) pick.Add(x);
+        return pick;
     }
     static Act? realmPhase(State s, Memo m)
     {
         if (m.realmed) return null;
         int pid = s.current; var p = s.players[pid];
         Act? ok(Act a) => Tr(canDo(s, a)) ? null : a;
-        if (age(s) >= GOVERNMENT_AGE && !inTurmoil(s, pid) && (!Tr(p.government) || s.turn - p.govTurn >= GOVERNMENT_COOLDOWN))
+        if (string.IsNullOrEmpty(p.tradition) && p.tradPath.Count == 0)
         {
-            var list = GOVERNMENTS.Select((g) => (v: govScore(s, pid, g.id), x: g.id)).ToList();
+            var list = availableTraditions(s, pid).Select((t) => (v: traditionScore(s, pid, t), x: t)).ToList();
             Js.Sort(list, (a, b) => b.v - a.v);
-            int nowAt = list.FindIndex((g) => g.x == p.government);
-            // a change brings turmoil: only for a clear gain, in peace, with every city steady
+            if (list.Count > 0) return new Act { type = "tradition", tradition = list[0].x };
+        }
+        if (!inTurmoil(s, pid))
+        {
+            var list = GOVERNMENTS.Where((g) => string.IsNullOrEmpty(governBlock(s, pid, g.id)) || g.id == (p.government ?? "chiefdom")).Select((g) => (v: govScore(s, pid, g.id), x: g.id)).ToList();
+            Js.Sort(list, (a, b) => b.v - a.v);
+            int nowAt = list.FindIndex((g) => g.x == (p.government ?? "chiefdom"));
+            // leaving the Chiefdom costs nothing; any later change brings turmoil: only for a clear gain, in peace, with every city steady
             bool calm = !s.wars.Any((w) => w.a == pid || w.b == pid) && s.cities.All((c) => c.owner != pid || c.loyalty >= 70);
-            if ((nowAt < 0 || (calm && list[0].v >= list[nowAt].v + 14)) && list[0].x != p.government && !Tr(governBlock(s, pid, list[0].x))) return new Act { type = "govern", government = list[0].x };
+            bool free = (p.government ?? "chiefdom") == "chiefdom";
+            if (list.Count > 0 && list[0].x != (p.government ?? "chiefdom") && (free || nowAt < 0 || (calm && list[0].v >= list[nowAt].v + 14))) return new Act { type = "govern", government = list[0].x };
         }
         {
-            // of each opposed pair still open, the better half; then the best of those
-            var open = new HashSet<string>(policiesLeft(s, pid).Select((x) => x.id));
-            var list = new List<(double v, string x)>();
-            foreach (var (a, b) in POLICY_PAIRS)
-            {
-                if (!open.Contains(a) || !open.Contains(b)) continue;
-                double va = policyScore(s, pid, a), vb = policyScore(s, pid, b);
-                list.Add(va >= vb ? (va, a) : (vb, b));
-            }
-            Js.Sort(list, (a, b) => b.v - a.v);
-            if (list.Count > 0 && !Tr(adoptBlock(s, pid, list[0].x))) return new Act { type = "adopt", policy = list[0].x };
+            // cards: fill an empty slot with the best that fits; on a free turn, swap out what the best set would not keep
+            var best = bestCards(s, pid);
+            if (freeSwap(s, pid)) { var drop = p.policies.FirstOrDefault((x) => !best.Contains(x)); if (drop != null) return new Act { type = "unslot", policy = drop }; }
+            var add = best.FirstOrDefault((x) => !p.policies.Contains(x) && string.IsNullOrEmpty(slotBlock(s, pid, x)));
+            if (add != null) return new Act { type = "slot", policy = add };
         }
         // war: declared when the army has picked a rival's city
         var target = pickTarget(s, m);

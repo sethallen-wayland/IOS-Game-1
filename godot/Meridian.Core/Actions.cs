@@ -298,7 +298,9 @@ public static partial class Engine
             case "giftGold": return giftGoldBlock(s, s.current, a.player, a.gold);
             case "pact": return pactBlock(s, s.current, a.player);
             case "pactAnswer": return pactAnswerBlock(s, a.player, s.current);
-            case "adopt": return adoptBlock(s, s.current, a.policy ?? "");
+            case "slot": return slotBlock(s, s.current, a.policy ?? "");
+            case "unslot": return unslotBlock(s, s.current, a.policy ?? "");
+            case "tradition": return traditionBlock(s, s.current, a.tradition ?? "");
             case "govern": return governBlock(s, s.current, a.government ?? "");
             case "route": return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
             case "unroute": { var c = ownCity(s, a.from, out why); if (c == null) return why; return routeFrom(s, c.id) != null ? null : "No route to end"; }
@@ -411,7 +413,7 @@ public static partial class Engine
                 u.hp = Math.Min(100, u.hp + 25);
                 fought(s, u.owner, tileOwner(s, t)!.Value);
                 // the spoils: gold for what was burned (and the Gorrakh Raider's own 50 on top)
-                p.gold += !string.IsNullOrEmpty(t.quarter) ? PILLAGE_QUARTER_GOLD : PILLAGE_GOLD;
+                p.gold += (!string.IsNullOrEmpty(t.quarter) ? PILLAGE_QUARTER_GOLD : PILLAGE_GOLD) * (hasPolicy(s, s.current, "raiders") ? 2 : 1);
                 if (d.freePillage) p.gold += 50; else { u.moves = 0; u.moved = true; }
                 break;
             }
@@ -495,12 +497,9 @@ public static partial class Engine
             case "giftGold": giftGold(s, s.current, a.player, a.gold); break;
             case "pact": offerPact(s, s.current, a.player); break;
             case "pactAnswer": answerPact(s, a.player, s.current, a.accept); break;
-            case "adopt":
-                p.culture -= policyCost(p.policies.Count);
-                p.policies.Add(a.policy!);
-                pushLog(s, $"Policy adopted: {POLICY_BY_ID[a.policy!].name}", null, null, s.current);
-                { var opp = policyOpposite(a.policy!); if (!string.IsNullOrEmpty(opp)) pushLog(s, $"{POLICY_BY_ID[opp].name} is now closed to your realm", null, null, s.current); }
-                break;
+            case "slot": p.policies.Add(a.policy!); break;
+            case "unslot": unslot(s, s.current, a.policy!); break;
+            case "tradition": chooseTradition(s, s.current, a.tradition!); break;
             case "govern": setGovernment(s, s.current, a.government!); break;
             case "route": openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;
             case "unroute": s.routes = s.routes.Where((r) => r.from != a.from).ToList(); break;

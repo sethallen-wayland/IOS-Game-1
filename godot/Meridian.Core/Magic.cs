@@ -143,7 +143,7 @@ public static partial class Engine
     {
         int n = 1;
         foreach (var c in s.cities) if (c.owner == pid && activeQuarter(c, "sanctum")) n++;
-        if (hasGov(s, pid, "magocracy")) n++;
+        if (hasGov(s, pid, "magocracy") || hasGov(s, pid, "arcanum")) n++;
         if (hasWonder(s, pid, "moonwell")) n++;
         return Math.Min(4, n);
     }
@@ -156,7 +156,7 @@ public static partial class Engine
     public static double spellDread(State s, int pid, string spell)
     {
         double n = SPELL_BY_ID[spell].dread;
-        return hasGov(s, pid, "magocracy") ? Math.Ceiling(n * MAGOCRACY_DREAD) : n;
+        return hasGov(s, pid, "magocracy") || hasGov(s, pid, "arcanum") ? Math.Ceiling(n * MAGOCRACY_DREAD) : n;
     }
     static bool inReach(State s, int pid, int x, int y)
     {

@@ -188,7 +188,8 @@ public static partial class Engine
         p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
         p.casts = 0;
         p.culture += culture;
-        if (policiesLeft(s, pid).Count > 0 && p.culture >= policyCost(p.policies.Count)) pushLog(s, "Your people are ready for a new policy", null, null, pid);
+        traditionRound(s, pid);
+        if (string.IsNullOrEmpty(p.tradition) && p.traditions.Count < TRADITION_LIST.Count) pushLog(s, "Choose a tradition to follow", null, null, pid);
         returnHeroes(s, pid);
         // stocks: income comes in, and everything that needs a resource draws 1 of it every 5 turns
         JsMap<double> inc = stockIncome(s, pid), draw = stockDraw(s, pid);

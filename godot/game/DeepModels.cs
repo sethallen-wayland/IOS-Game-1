@@ -136,6 +136,8 @@ public static class DeepModels
             (id) => act(new Act { type = "study", spell = id }));
     }
     /// Whether the player should be asked to choose a spell to study. Asked every time the bars are drawn.
+    /// True when a policy slot stands empty and an open card would fill it.
+    public static bool CardsIdle(State s, int me) => POLICIES.Any((x) => !s.players[me].policies.Contains(x.id) && slotBlock(s, me, x.id) == null);
     public static bool StudyIdle(State s, int me)
     {
         if (sample != null) return SampleSpells(s, me).Idle;
