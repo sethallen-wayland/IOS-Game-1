@@ -365,7 +365,7 @@ public static class Icons
     };
     public static readonly Dictionary<string, string> TECH_ICON = new()
     {
-        ["farming"] = "farm", ["herding"] = "pasture", ["mining"] = "mine", ["foraging"] = "game", ["sailing"] = "boats", ["runes"] = "runes", ["woodcraft"] = "lumbercamp", ["rites"] = "sanctum",
+        ["farming"] = "farm", ["wheel"] = "road", ["herding"] = "pasture", ["mining"] = "mine", ["foraging"] = "game", ["sailing"] = "boats", ["runes"] = "runes", ["woodcraft"] = "lumbercamp", ["rites"] = "sanctum",
         ["bronze"] = "spearman", ["archery"] = "archer", ["masonry"] = "walls", ["trade"] = "market", ["riding"] = "horseman", ["storytelling"] = "monument", ["shipbuilding"] = "galley", ["irrigation"] = "irrigation",
         ["ironworking"] = "swordsman", ["engineering"] = "aqueduct", ["guilds"] = "workshop", ["scholarship"] = "library", ["enchanting"] = "mage", ["drill"] = "garrison", ["cartography"] = "explore", ["brewing"] = "tavern",
         ["steel"] = "knight", ["siegecraft"] = "trebuchet", ["crossbows"] = "crossbowman", ["banking"] = "countinghouse", ["academies"] = "college", ["starmetal"] = "starmetal", ["navigation"] = "warship", ["theatre"] = "theatre",

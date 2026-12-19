@@ -150,7 +150,7 @@ public static partial class Ai
     // ---------- research ----------
     static readonly Dictionary<string, double> TECH_WEIGHT = new()
     {
-        { "farming", 3.2 }, { "mining", 2.6 }, { "runes", 2.6 }, { "herding", 1.6 }, { "foraging", 1.6 }, { "woodcraft", 1.3 }, { "sailing", 0.8 }, { "rites", 1.5 },
+        { "farming", 3.2 }, { "wheel", 1.2 }, { "mining", 2.6 }, { "runes", 2.6 }, { "herding", 1.6 }, { "foraging", 1.6 }, { "woodcraft", 1.3 }, { "sailing", 0.8 }, { "rites", 1.5 },
         { "bronze", 3 }, { "archery", 3 }, { "masonry", 2.2 }, { "trade", 2.8 }, { "riding", 2.4 }, { "storytelling", 2.2 }, { "shipbuilding", 0.7 }, { "irrigation", 2.8 },
         { "ironworking", 3.4 }, { "engineering", 3 }, { "guilds", 3.2 }, { "scholarship", 3.6 }, { "enchanting", 1.8 }, { "drill", 1.6 }, { "cartography", 0.5 }, { "brewing", 2.8 },
         { "steel", 3.4 }, { "siegecraft", 2.4 }, { "crossbows", 3 }, { "banking", 3 }, { "academies", 3.6 }, { "starmetal", 2 }, { "navigation", 0.4 }, { "theatre", 2.2 },
@@ -193,7 +193,7 @@ public static partial class Ai
             }
             // a realm hemmed in on its shore, with land to settle or take across the sea, learns to build and sail ships
             if (ferryWanted(s, p.id) && (id == "sailing" || id == "shipbuilding" || id == "cartography")) w += 3;
-            list.Add((w / Math.Pow(techCost(id), 0.75), id));
+            list.Add((w / Math.Pow(techCostFor(s, p.id, id), 0.75), id));
         }
         return choose(s, m, list);
     }
@@ -1148,7 +1148,7 @@ public static partial class Ai
         if (GOV_OF.TryGetValue(p.race, out var habit) && habit != p.government && traditionPath(s, pid, GOVERNMENT_BY_ID[habit].tradition!).Contains(id)) v += 10;
         // the way to a better tradition counts for something
         foreach (var t in TRADITION_LIST.Where((x) => x.requires.Contains(id))) v += 2;
-        return v - TRADITIONS[id].tier;
+        return v - TRADITIONS[id].tier + (boosted(s, pid, id) ? 3 : 0);
     }
     /// The cards this player would hold if it could choose them all afresh: the best that fit, best first.
     static List<string> bestCards(State s, int pid)

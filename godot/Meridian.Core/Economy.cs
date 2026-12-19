@@ -431,6 +431,8 @@ public static partial class Engine
             if (c.capital && hasPolicy(s, c.owner, "tradition")) { add("food", "Tradition", 2); add("culture", "Tradition", 2); }
             if (hasPolicy(s, c.owner, "commerce") && activeQuarter(c, "market")) add("gold", "Commerce", 2);
             if (hasPolicy(s, c.owner, "learning") && activeQuarter(c, "academy")) add("lore", "Learning", 2);
+            if (hasTech(s, c.owner, "academies") && c.buildings.Contains("college") && activeQuarter(c, "academy")) add("lore", "Academies", 2);
+            if (hasTech(s, c.owner, "starmetal") && activeQuarter(c, "forge")) add("production", "Starmetal", 1);
             if (hasGov(s, c.owner, "empire")) add("gold", "Empire", -1);
             if (hasGov(s, c.owner, "arcanum")) { add("mana", "Arcanum", 2); add("lore", "Arcanum", 1); add("production", "Arcanum", -1); }
             if (hasPolicy(s, c.owner, "granaries") && c.size <= 4) add("food", "Granaries", 1);

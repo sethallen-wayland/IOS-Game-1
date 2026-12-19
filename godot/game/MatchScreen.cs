@@ -850,7 +850,7 @@ public partial class MatchScreen : Control
             string? cur = trad ? p.tradition : p.research;
             bool needs = !Y(cur) && (trad ? availableTraditions(s, ME).Count : availableTechs(s, ME).Count) > 0;
             double bank = trad ? p.culture : p.lore, per = Math.Max(1, trad ? inc.culture : inc.lore);
-            double cost = Y(cur) ? (trad ? traditionCost(cur!) : techCost(cur!)) : 1;
+            double cost = Y(cur) ? (trad ? traditionCostFor(s, ME, cur!) : techCostFor(s, ME, cur!)) : 1;
             string name = Y(cur) ? (trad ? TRADITIONS[cur!].name : TECHS[cur!].name) : "";
             // compact: the bar holds both trees beside the end of turn, so the name of what is studied goes in the tooltip
             string text = Y(cur) ? T.match.turns(Math.Max(1, Math.Ceiling((cost - bank) / per))) : needs ? (trad ? T.match.chooseTrad : T.match.chooseTech) : (trad ? T.match.tradNone : T.match.techNone);

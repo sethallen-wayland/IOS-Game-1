@@ -96,6 +96,17 @@ public static partial class Engine
                 foreach (var x in had) if (cardsFit(slots, p.policies.Append(x))) p.policies.Add(x);
             }
         }
+        // version 13 brought boosts (Player.boosts) and The Wheel. A realm that could build roads keeps that.
+        if (s.version == 12)
+        {
+            s.version = 13;
+            foreach (var p in s.players)
+            {
+                p.boosts ??= new();
+                if (RACE_BOOST.TryGetValue(p.race, out var rb) && !p.techs.Contains(rb)) p.boosts.Add(rb);
+                if (p.techs.Contains("engineering") && !p.techs.Contains("wheel")) p.techs.Add("wheel");
+            }
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

@@ -268,7 +268,7 @@ public static partial class Engine
                 if (p.tradPath.Count > 0) { p.tradition = p.tradPath[0]; p.tradPath.RemoveAt(0); } else return;
             }
             if (p.traditions.Contains(p.tradition)) { p.tradition = null; continue; }
-            double cost = traditionCost(p.tradition);
+            double cost = traditionCostFor(s, pid, p.tradition);
             if (p.culture < cost) return;
             p.culture -= cost;
             p.traditions.Add(p.tradition);

@@ -15,7 +15,7 @@ public static partial class Engine
         if (job == "repair") return !string.IsNullOrEmpty(t.improvement) && t.pillaged ? null : "Nothing to repair";
         if (job == "road")
         {
-            if (!hasTech(s, pid, "engineering")) return "Needs Engineering";
+            if (!hasTech(s, pid, "wheel")) return "Needs The Wheel";
             if (!isOpenLand(t)) return "Roads need open land";
             return t.road ? "Already a road" : null;
         }

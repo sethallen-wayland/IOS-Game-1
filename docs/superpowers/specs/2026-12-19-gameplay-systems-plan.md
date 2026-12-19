@@ -231,3 +231,22 @@ State version 12.
 Balance (720 matches, small): humans 70, elves 56, dwarves 53, orcs 59, darkelves 62, lizardfolk 57, halflings 56, drakkull 65,
 seaelves 85, ashari 62, rimeborn 54, barrowed 41 (of 240; fair 60). Victories fame 305, league 77, wonders 338. Barrowed (lost the
 most from eight permanent policies becoming four slots) and Sea Elves are the ones to watch in the final pass.
+
+## Phase 3, as built (2026-12-19)
+
+State version 13.
+
+- **Boosts**: every tech (insight) and tradition (inspiration) has a deed that takes 40% off its cost once done. Deeds are read from
+  the world as a realm's turn begins (cities held, improvements, quarters, buildings, soldiers, spells known, routes, wonders), so no
+  event counters are kept. Each race starts with one tech boosted (Ardeni Trade, Sylvaren Archery, Durn Masonry, Gorrakh Bronze,
+  Nyxari Enchanting, Sszathi Irrigation, Hollin Brewing, Drakkull Riding, Nerethi Shipbuilding, Ashari Guilds, Rimeborn Drill,
+  Barrowed Rites). Boosts are told as one Insight or Inspiration notice a turn.
+- **Lore tree order**: The Wheel (tier 1) opens roads (Engineering gives river lumber camps instead); the Library comes with Runes
+  beside the Academy quarter; Scholarship opens the College; Academies adds +2 lore to every College; Starmetal adds +1 production
+  in Forge cities; Lore of Ages names the Great Work it already opened.
+- Old saves gain their race's boost, and The Wheel if they had Engineering.
+- UI: each node of both trees shows its deed (bolt) or "Boosted: 40% off" (check); a race's own unit or building takes the place of
+  the unlocks line, which stays in the tooltip. The research tree fits a 1280×800 window again.
+
+Balance (720 matches, small): humans 60, elves 64, dwarves 61, orcs 67, darkelves 58, lizardfolk 52, halflings 58, drakkull 61,
+seaelves 75, ashari 59, rimeborn 56, barrowed 49. Victories fame 309, league 98, lore 23 (the first lore victories), wonders 290.

@@ -57,7 +57,7 @@ public partial class MatchScreen
         var LIST = trad ? TRADITION_LIST : TECH_LIST;
         var BYID = trad ? TRADITIONS : TECHS;
         var COST = trad ? TRADITION_COST : TECH_COST;
-        double costOf(string id) => trad ? traditionCost(id) : techCost(id);
+        double costOf(string id) => trad ? traditionCostFor(s, ME, id) : techCostFor(s, ME, id);
         var knownList = trad ? p.traditions : p.techs;
         string? curId = trad ? p.tradition : p.research;
         double bank = trad ? p.culture : p.lore;
@@ -101,7 +101,7 @@ public partial class MatchScreen
         // the cards are sized so that the whole tree fits a desktop window; on a smaller one it scrolls
         float PAD = Ui.Px(10), TOP = Ui.Px(30), GAP = Ui.Px(26);
         float CW = Math.Clamp((Size.X - Ui.Px(14) * 2 - Ui.Px(16) * 2 - Ui.Px(22) - PAD) / TIERS, Ui.Px(232), Ui.Px(300));
-        float RH = Math.Clamp((Size.Y - Ui.Px(14) * 2 - Ui.Px(150) - TOP) / rows, Ui.Px(78), Ui.Px(90));
+        float RH = Math.Clamp((Size.Y - Ui.Px(14) * 2 - Ui.Px(150) - TOP) / rows, Ui.Px(68), Ui.Px(90));
         float nodeW = CW - GAP, nodeH = RH - Ui.Px(10);
         var pos = new Dictionary<string, Vector2>();
         foreach (var t in LIST) pos[t.id] = new Vector2((t.tier - 1) * CW + PAD, (float)rowOf[t.id] * RH + TOP);
@@ -168,10 +168,13 @@ public partial class MatchScreen
             col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             var tips = new List<string> { t.name, label, T.match.techUnlocks(t.unlocks) };
             own.TryGetValue(t.id, out var mine);
-            var what = Ui.Text(t.unlocks, 11.5, quiet); what.MaxLinesVisible = mine != null ? 1 : 2; what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; what.AddThemeConstantOverride("line_spacing", 0);
+            // the deed that boosts it, until it is known: lit once done
+            bool boost = !known && BOOST_BY_ID.ContainsKey(t.id), done = boost && boosted(s, ME, t.id);
+            var what = Ui.Text(t.unlocks, 11.5, quiet); what.MaxLinesVisible = boost ? 1 : 2; what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; what.AddThemeConstantOverride("line_spacing", 0);
             what.CustomMinimumSize = new Vector2(Ui.Px(40), (float)Math.Ceiling(what.GetThemeFont("font").GetHeight(Ui.Px(11.5)) * what.MaxLinesVisible));
-            col.AddChild(what);
-            if (mine != null)
+            // what only this race gets stands in place of the unlocks line (which stays in the tooltip)
+            if (mine == null || known) col.AddChild(what);
+            if (mine != null && !known)
                 foreach (var o in mine)
                 {
                     var line = Ui.Row(4, new IconView("star", 11, mark2, true) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, Ui.Text(o.name, 11.5, mark2, 700, false, false), Ui.Clip(o.note, 11.5, quiet));
@@ -179,6 +182,14 @@ public partial class MatchScreen
                     col.AddChild(line);
                     tips.Add($"{T.match.techOnly(race.name)} {o.name}: {o.note}");
                 }
+            if (boost)
+            {
+                Color bc = done ? UiTheme.Legible(Ui.Good, 4.6, bg) : quiet;
+                var bl = Ui.Row(4, new IconView(done ? "check" : "bolt", 11, bc, true) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, Ui.Clip(done ? T.match.boosted : BOOST_BY_ID[t.id].text, 11.5, bc));
+                bl.Name = "boost"; bl.GetChild<Control>(1).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                col.AddChild(bl);
+                tips.Add(done ? T.match.boostedTip(trad) : T.match.boostTip(BOOST_BY_ID[t.id].text, trad));
+            }
             if (t.requires.Count > 0) tips.Add(T.match.techNeeds(t.requires.Select((r) => BYID[r].name)));
             var body = Ui.Row(9, well, col);
             if (cur)

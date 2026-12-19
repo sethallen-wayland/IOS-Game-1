@@ -383,6 +383,9 @@ public static class T
         }
 
         public const string techTitle = "Research";
+        public const string boosted = "Boosted: 40% off";
+        public static string boostTip(string deed, bool trad) => $"{(trad ? "Inspiration" : "Insight")}: {deed} to take 40% off its cost.";
+        public static string boostedTip(bool trad) => $"{(trad ? "Inspiration" : "Insight")} earned: it costs 40% less.";
         public const string tradTitle = "Traditions", tradDone = "Completed", following = "Following", tradOpen = "Ready to follow", tradLocked = "Needs earlier traditions";
         public const string tradInfo = "Culture completes traditions. Each opens policy cards or a government; a completed tradition lets you change cards for free that turn.";
         public static string tradProgress(double have, double per) => $"{N(have)} culture banked · {signed(per)} a turn";

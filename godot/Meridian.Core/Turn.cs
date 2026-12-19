@@ -33,7 +33,7 @@ public static partial class Engine
                 if (p.path.Count > 0) { p.research = p.path[0]; p.path.RemoveAt(0); } else return;
             }
             if (p.techs.Contains(p.research)) { p.research = null; continue; }
-            double cost = techCost(p.research);
+            double cost = techCostFor(s, pid, p.research);
             if (p.lore < cost) return;
             p.lore -= cost;
             p.techs.Add(p.research);
@@ -239,6 +239,7 @@ public static partial class Engine
                 pushLog(s, $"{unitDef(s, u).name} disbanded: no {key} left to pay its upkeep", u.x, u.y, pid, true);
             }
         }
+        boostRound(s, pid);
         research(s, pid);
         if (string.IsNullOrEmpty(p.research) && p.techs.Count < TECHS.Count) pushLog(s, "Choose what to research", null, null, pid);
         // study: the mana that came in this turn, before upkeep, also counts toward the spell being studied
