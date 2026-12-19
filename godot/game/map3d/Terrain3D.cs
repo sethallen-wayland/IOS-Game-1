@@ -677,10 +677,12 @@ public sealed partial class TileBuilder
             }
             // the meeting place (or a spring, or a road's end)
             if (river) { float r = sides.Count == 1 ? 0.3f : 0.2f; m.Disc(hub + V(0, 0.008f, 0), r + 0.09f, 8, bank, 0.3f); m.Disc(hub + V(0, 0.016f, 0), r, 8, water, 0.3f); m.Disc(hub + V(0, 0.022f, 0), r * 0.4f, 6, core, 0.3f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
-            else { m.Disc(hub + V(0, 0.026f, 0), 0.19f, 8, Pal.RoadD, 0.3f); m.Disc(hub + V(0, 0.032f, 0), 0.14f, 8, Pal.Road, 0.3f); }
+            else { m.Disc(hub + V(0, 0.026f, 0), ROAD_W * 0.55f, 8, Pal.RoadD, 0.3f); m.Disc(hub + V(0, 0.032f, 0), ROAD_W * 0.33f, 8, Pal.Road, 0.3f); }
             keep.Add((hub, 0.3f));
         }
     }
+    /// How wide a road is drawn, in tile units (a tile is about 2 across).
+    const float ROAD_W = 0.13f;
     /// Lays a river or a road along a path (points on the ground, already at their heights).
     void Lay(List<Vector3> path, Vector3 t0, Vector3 t1, bool river, float tileY)
     {
@@ -693,10 +695,11 @@ public sealed partial class TileBuilder
         }
         else
         {
-            Ribbon(m, path, t0, t1, 0.34f, 0.026f, Pal.RoadD, tileY);
-            Ribbon(m, path, t0, t1, 0.23f, 0.032f, Pal.Road, float.NaN);
+            // a road is a thin track: a narrow dark edge and a lighter core
+            Ribbon(m, path, t0, t1, ROAD_W, 0.026f, Pal.RoadD, tileY);
+            Ribbon(m, path, t0, t1, ROAD_W * 0.6f, 0.032f, Pal.Road, float.NaN);
         }
-        for (int q = 0; q < path.Count; q += 2) keep.Add((path[q], river ? 0.3f : 0.22f));
+        for (int q = 0; q < path.Count; q += 2) keep.Add((path[q], river ? 0.3f : 0.14f));
     }
     static void Ribbon(MB m, List<Vector3> pts, Vector3 t0, Vector3 t1, float w, float lift, Color col, float skirtTo)
     {
@@ -732,7 +735,7 @@ public sealed partial class TileBuilder
         var at = pt + Hub(i, true);
         // the bridge sits where the road meets the river: on the road's line, nearest the river's middle
         var along = hubR + d * Mathf.Clamp((at - hubR).Dot(d), -0.2f, 0.5f);
-        using var scope = k.At(along, yaw, 0.62f); var m = k.S;
+        using var scope = k.At(along, yaw, 0.42f); var m = k.S;
         m.Box(V(0, 0.1f, 0), V(0.5f, 0.05f, 0.42f), Pal.Stone);
         foreach (float sx in new[] { -1f, 1f })
         {
