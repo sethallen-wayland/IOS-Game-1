@@ -150,7 +150,7 @@ public static partial class Engine
     public static Pact? pactOf(State s, int a, int b) => s.pacts.FirstOrDefault((x) => (x.a == a && x.b == b) || (x.a == b && x.b == a));
     /// The turn a pact between the two holds until, or 0.
     public static int pactUntil(State s, int a, int b) { var x = pactOf(s, a, b); return x != null && x.until > s.turn ? x.until : 0; }
-    public static Offer? pactOfferFrom(State s, int from, int to) => s.pactOffers.FirstOrDefault((o) => o.from == from && o.to == to && !o.refused);
+    public static Offer? pactOfferFrom(State s, int from, int to) => s.pactOffers.FirstOrDefault((o) => o.from == from && o.to == to && !o.refused && o.kind == null);
     /// Why `a` cannot offer `b` a pact now, or null. The other realm must think well enough of the one who asks.
     public static string? pactBlock(State s, int a, int b)
     {
@@ -158,14 +158,14 @@ public static partial class Engine
         if (atWar(s, a, b)) return "You are at war with them";
         if (pactUntil(s, a, b) != 0) return $"A pact holds until turn {pactUntil(s, a, b)}";
         if (pactOfferFrom(s, b, a) != null) return null;
-        var mine = s.pactOffers.FirstOrDefault((o) => o.from == a && o.to == b);
+        var mine = s.pactOffers.FirstOrDefault((o) => o.from == a && o.to == b && o.kind == null);
         if (mine != null) return mine.refused ? "They refused: ask again in a few turns" : "They have your offer already";
         double n = opinion(s, b, a);
         return n < PACT_AT ? $"They do not think well enough of you: a pact needs +{Js.Str(PACT_AT)} (now {Js.Str(n)})" : null;
     }
     /// Why the pact `from` has offered cannot be answered by `to`, or null.
     public static string? pactAnswerBlock(State s, int from, int to) =>
-        from >= 0 && from < s.players.Count && from != to && s.players[from].alive && pactOfferFrom(s, from, to) != null && !atWar(s, from, to) ? null : "No offer from them";
+        from >= 0 && from < s.players.Count && from != to && s.players[from].alive && (pactOfferFrom(s, from, to) != null || allianceOfferFrom(s, from, to) != null) && !atWar(s, from, to) ? null : "No offer from them";
     public static void signPact(State s, int a, int b)
     {
         var old = pactOf(s, a, b);
@@ -184,6 +184,14 @@ public static partial class Engine
     }
     public static void answerPact(State s, int from, int to, bool accept)
     {
+        var al = pactOfferFrom(s, from, to) == null ? allianceOfferFrom(s, from, to) : null;
+        if (al != null)
+        {
+            if (accept) { formAlliance(s, to, from, al.kind!); return; }
+            al.refused = true;
+            pushNamed(s, from, "", " refuse your offer of an alliance", to);
+            return;
+        }
         if (accept) { signPact(s, to, from); return; }
         foreach (var o in s.pactOffers) if (o.from == from && o.to == to) o.refused = true;
         pushNamed(s, from, "", " refuse your offer of a pact", to);

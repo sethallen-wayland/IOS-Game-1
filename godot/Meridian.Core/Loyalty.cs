@@ -124,6 +124,7 @@ public static partial class Engine
         {
             c.owner = NEUTRAL; c.loyalty = LOYALTY_MAX;
             c.state = new CityState { kind = KINDS_Loyalty[c.id % KINDS_Loyalty.Length], influence = s.players.Select((p) => 0.0).ToList(), met = s.players.Where((p) => p.alive && p.explored[here] != 0).Select((p) => p.id).ToList() };
+            c.state.bonus = stateBonus(c);
             makeUnit(s, NEUTRAL, "warrior", c.x, c.y).fortified = 2;
             pushLog(s, $"{c.name} has broken away and stands alone as a city-state", c.x, c.y, old, true);
         }

@@ -181,6 +181,11 @@ public partial class MatchScreen
         var others = s.players.Where((o) => o.id != ME && o.alive).ToList();
         var met = others.Where((o) => hasMet(s, ME, o.id)).ToList();
         if (met.Count == 0) kids.Add(Ui.Muted(T.match.realm.noRivals, 13.5));
+        // emergencies called on a realm for taking a capital
+        foreach (var e in s.emergencies.Where((e) => e.until >= s.turn && e.target != ME && hasMet(s, ME, e.target)))
+            kids.Add(Ui.Named(Ui.Row(7, new IconView("target", 16, Ui.Warn, true), Ui.Text(T.match.realm.emergency(raceName(e.target), e.until, atWar(s, ME, e.target)), 13, Ui.Warn)), $"emergency-{e.target}"));
+        if (s.emergencies.Any((e) => e.until >= s.turn && e.target == ME))
+            kids.Add(Ui.Named(Ui.Row(7, new IconView("target", 16, Ui.Warn, true), Ui.Text(T.match.realm.emergencyOnYou(s.emergencies.First((e) => e.target == ME).until), 13, Ui.Warn)), "emergency-me"));
         foreach (var o in met)
         {
             var w = warOf(s, ME, o.id); int tr = truceUntil(s, ME, o.id); var offer = offerFrom(s, o.id, ME);
@@ -206,6 +211,24 @@ public partial class MatchScreen
                 Ui.Flow(row.ToArray()) };
             if (w == null)
             {
+                // cause for war, or the cost of a surprise
+                string? cause = casusBelli(s, ME, o.id);
+                block.Insert(2, Ui.Named(Ui.Row(7, new IconView(cause != null ? "target" : "opinion", 14, cause != null ? Ui.Good : Ui.Ink2, true), Ui.Text(cause != null ? T.match.realm.cause(cause) : T.match.realm.noCause, 12.5, cause != null ? Ui.Good : Ui.Ink2)), $"cause-{o.id}"));
+                // alliances: one standing, one offered to us, or the three that may be offered under a pact
+                var al = allianceOf(s, ME, o.id);
+                var alOffer = allianceOfferFrom(s, o.id, ME);
+                if (al != null)
+                    block.Add(Ui.Named(Ui.Row(7, new IconView("pact", 15, Ui.Good, true), Ui.Text(T.match.realm.allied(ALLIANCE_KINDS[al.kind].name, allianceLevel(s, al), ALLIANCE_KINDS[al.kind].desc), 12.5, Ui.Good)), $"alliance-{o.id}"));
+                else if (alOffer != null)
+                    block.Add(Ui.Named(Ui.Col(6, Ui.Tip(T.match.realm.allianceOffered(ALLIANCE_KINDS[alOffer.kind!].name, ALLIANCE_KINDS[alOffer.kind!].desc), true), Ui.Flow(
+                        Ui.Btn(T.match.realm.accept, "primary", () => go(new Act { type = "pactAnswer", player = o.id, accept = true }), $"ally-yes-{o.id}"),
+                        Ui.Btn(T.match.realm.decline, "act", () => go(new Act { type = "pactAnswer", player = o.id, accept = false }), $"ally-no-{o.id}"))), $"alliance-offer-{o.id}"));
+                else if (pactUntil(s, ME, o.id) != 0)
+                {
+                    var abtns = ALLIANCE_KINDS.Select((kv) => (Control?)Ui.Tipped(offBtn($"ally-{kv.Key}-{o.id}", kv.Value.name, allianceBlock(s, ME, o.id, kv.Key), () => go(new Act { type = "ally", player = o.id, job = kv.Key })), kv.Value.desc)).ToArray();
+                    var arow = Ui.Flow(abtns); arow.Name = $"alliances-{o.id}";
+                    block.Add(arow);
+                }
                 // trade in gold and stockpiled resources
                 string good(Bundle b) => b.kind == "gold" ? T.match.realm.trade.gold(b.n) : T.match.realm.trade.res(b.n, RESOURCE_NAME[b.kind]);
                 var deal = dealFrom(s, o.id, ME);
@@ -259,8 +282,10 @@ public partial class MatchScreen
             var ally = s.players.FirstOrDefault((o) => o.alive && standing(s, c, o.id) == "ally");
             string? why = giftBlock(s, ME, c);
             string line = $"{T.match.realm.influence(c.state.influence[ME])} · {T.match.realm.standing[st]}{(st != "none" ? $" ({(st == "ally" ? k.ally : k.friend)})" : "")}{(ally != null && ally.id != ME ? $" · {T.match.realm.allyOf(RACES[ally.race].name)}" : "")}";
+            var bonus = STATE_BONUSES.TryGetValue(c.state.bonus, out var bd) ? bd : null;
             kids.Add(Ui.Margin(RivalBox($"state-{c.id}",
-                Ui.Col(1, Ui.Text($"{c.name} · {k.name}", 15, Ui.Ink, 700), Ui.Text(line, 12.5, Ui.Ink2)),
+                Ui.Col(1, Ui.Text($"{c.name} · {k.name}", 15, Ui.Ink, 700), Ui.Text(line, 12.5, Ui.Ink2),
+                    bonus != null ? Ui.Row(6, new IconView("star", 12, st == "ally" ? Ui.Good : Ui.Gold, true), Ui.Text(T.match.realm.suzerain(bonus.name, bonus.desc, st == "ally"), 12.5, st == "ally" ? Ui.Good : Ui.Gold)) : null),
                 Ui.Flow(offBtn($"gift-{c.id}", T.match.realm.gift(giftCost(age(s)), giftInfluence(s, ME)), why, () => go(new Act { type = "gift", city = c.id })),
                     Ui.Btn(T.match.realm.show, "act", () => { closeOverlay(); centre(c.x, c.y); select(Sel.City(c.id)); }, $"show-{c.id}"))), 0, 2, 0, 2));
         }

@@ -893,7 +893,7 @@ public partial class TestDriver : Node
                     }
                     break;
                 case "scroll":
-                    foreach (var sc in screen.FindChildren("body", "ScrollContainer", true, false).OfType<ScrollContainer>()) sc.ScrollVertical = int.Parse(arg);
+                    foreach (var sc in screen.FindChildren("body", "", true, false).OfType<ScrollContainer>()) sc.ScrollVertical = int.Parse(arg);
                     break;
                 case "explorer":
                 {

@@ -599,6 +599,37 @@ public static partial class Engine
     public const double OPINION_SWAY = -10;
     public const double OPINION_BLIGHT = -15;
     public const double OPINION_FEAR = -25;
+    /// A war declared without cause: what every realm that knows the one who declares it thinks of it, and the weariness it brings.
+    public const double OPINION_SURPRISE = -15;
+    public const double WEARY_SURPRISE = 15;
+    public const double OPINION_EMERGENCY = -15;
+    public const int EMERGENCY_TURNS = 30;
+    public const double EMERGENCY_STRENGTH = 3;
+    public const double EMERGENCY_FAME = 12;
+    public const double ALLIANCE_AT = 35;
+    public const int ALLIANCE_STEP = 15;
+    /// Strength a defender gains for each soldier of a military ally beside it.
+    public const double ALLY_SUPPORT = 3;
+    public class AllianceDef { public string name = ""; public string desc = ""; }
+    public static readonly JsMap<AllianceDef> ALLIANCE_KINDS = new()
+    {
+        ["research"] = new() { name = "Research alliance", desc = "+2 lore in the capital for each level; from level 2, boosts for whatever the ally knows" },
+        ["trade"] = new() { name = "Trade alliance", desc = "+2 gold in the capital for each level; routes to the ally earn +2 gold" },
+        ["military"] = new() { name = "Military alliance", desc = "+3 for each allied soldier beside yours when defending; +1 strength for each level against a common enemy" },
+    };
+    public class StateBonusDef { public string id = ""; public string name = ""; public string desc = ""; }
+    public static readonly List<StateBonusDef> STATE_BONUS_LIST = new()
+    {
+        new() { id = "harbourmasters", name = "Harbourmasters", desc = "+1 trade route" },
+        new() { id = "smiths", name = "Smiths", desc = "Soldiers cost 10% less to train" },
+        new() { id = "sages", name = "Sages", desc = "+1 lore in every city with an Academy" },
+        new() { id = "seers", name = "Seers", desc = "+1 spell cast a turn" },
+        new() { id = "stonecutters", name = "Stonecutters", desc = "Wonders cost 10% less" },
+        new() { id = "herders", name = "Herders", desc = "+2 food in the capital" },
+        new() { id = "pilgrims", name = "Pilgrims", desc = "+2 culture in the capital" },
+        new() { id = "mercenaries", name = "Mercenaries", desc = "+3 strength for your units inside your borders" },
+    };
+    public static readonly JsMap<StateBonusDef> STATE_BONUSES = dataById(STATE_BONUS_LIST, x => x.id);
     /// A realm is feared when its Fame is this many times the next highest (and at least FEAR_FAME).
     public const double FEAR_LEAD = 1.5;
     public const double FEAR_FAME = 80;
@@ -610,7 +641,7 @@ public static partial class Engine
     public const double TRADE_OPINION = -20;
     /// How each kind of memory reads in the list of what makes up an opinion, in the order the lines are shown.
     public static readonly JsMap<string> MEMORY_LABEL = dataStrings(("war", "Declared war"), ("broke", "Broke a pact"), ("faith", "Known to break pacts"), ("took", "Took a city"), ("settled", "Settled by the border"),
-        ("ally", "Won over a city-state"), ("sway", "Swayed a city"), ("blight", "Blighted a city"), ("trade", "Trade"), ("gift", "Gifts of gold"));
+        ("ally", "Won over a city-state"), ("sway", "Swayed a city"), ("blight", "Blighted a city"), ("trade", "Trade"), ("gift", "Gifts of gold"), ("surprise", "Made war without cause"), ("emergency", "Took a capital"));
     public const string OPINION_ENEMY_LABEL = "At war with a common enemy";
     public const string OPINION_FEAR_LABEL = "Feared as the leader";
     public const int SPELL_RANGE = 4;
@@ -771,8 +802,8 @@ public static partial class Engine
     /// A route at home gives its destination this much food and production (one more of each with a Harbour, or a Forge, there).
     public const double ROUTE_HOME_FOOD = 2;
     public const double ROUTE_HOME_PRODUCTION = 1;
-    /// Routes may run this many quarters' worth of extra routes: one for each Market and each Harbour.
-    public const int ROUTE_QUARTERS = 4;
+    /// Extra routes from quarters: one for each Market quarter, up to this many, and one for the realm's first Harbour.
+    public const int ROUTE_QUARTERS = 3;
     public const int ROUTE_RANGE = 12;
     public const int TRUCE_TURNS = 10;
     public const int PEACE_AFTER = 5;
@@ -1007,7 +1038,7 @@ public static partial class Engine
                 ["galley"] = new() { name = "Wavecutter", strength = 34, move = 5, sight = 3, note = "Galley with strength 34, 5 moves and sight 3" },
                 ["spearman"] = new() { name = "Reefguard", shoreDefence = 6, wetHeal = 10, note = "Spearman: +6 defending beside water, heals 10 more on the coast" },
             },
-            building = new() { replaces = "lighthouse", name = "Tidehall", desc = "+1 food on coast tiles, +2 food, +2 gold, +1 mana, +1 housing", yields = dataNums(("food", 2), ("gold", 2), ("mana", 1)) },
+            building = new() { replaces = "lighthouse", name = "Tidehall", desc = "+1 food on coast tiles, +2 food, +1 gold, +1 housing", yields = dataNums(("food", 2), ("gold", 1)) },
             cities = new() { "Nerethis", "Coralhythe", "Saltmere", "Ithalassa", "Pearlwatch", "Varennor", "Tidesong", "Shellhaven", "Aelmara", "Driftholm", "Wavecrest", "Lirion" },
         },
         new()

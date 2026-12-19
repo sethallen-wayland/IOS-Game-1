@@ -98,6 +98,8 @@ public class CityState
     public List<int> met = new();
     public int? ally;
     public SortedDictionary<int, int>? struck;
+    /// What it gives its ally (STATE_BONUSES).
+    public string bonus = "";
 }
 
 public class City
@@ -147,7 +149,12 @@ public class Truce { public int a; public int b; public int until; }
 /// kind: gold | horses | iron | starmetal | crystal.
 public class Bundle { public string kind = ""; public double n; }
 public class Deal { public int from; public int to; public Bundle give = new(); public Bundle get = new(); public int turn; }
-public class Offer { public int from; public int to; public int turn; public bool refused; }
+/// An offer of peace (in `offers`) or of a pact or alliance (in `pactOffers`; `kind` names the alliance, null for a pact).
+public class Offer { public int from; public int to; public int turn; public bool refused; public string? kind; }
+/// An alliance: research, trade or military. It grows closer with time (allianceLevel) and ends with war between them.
+public class Alliance { public int a; public int b; public string kind = ""; public int since; }
+/// An emergency called on `target` for taking `victim`'s capital, until a turn; `cities` is what it held then.
+public class Emergency { public int target; public int victim; public int until; public int cities; }
 /// A pact of non-aggression between two realms, until a turn. Declaring war while it holds breaks it.
 public class Pact { public int a; public int b; public int until; }
 /// Something `holder` remembers `of` doing on `turn`: worth `n` to its opinion then, fading by 1 a turn.
@@ -274,6 +281,8 @@ public class State
     /// What players remember of each other: the dated entries that make up opinion.
     public List<Memory> memories = new();
     public List<Pact> pacts = new();
+    public List<Alliance> alliances = new();
+    public List<Emergency> emergencies = new();
     /// Pacts offered to a person and not yet answered (or refused, and remembered for 8 turns).
     public List<Offer> pactOffers = new();
     /// Flame walls burning on the map.
@@ -336,6 +345,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 15;
+    public const int STATE_VERSION = 16;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

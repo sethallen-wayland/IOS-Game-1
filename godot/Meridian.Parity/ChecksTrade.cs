@@ -65,12 +65,14 @@ public static partial class Checks
             True(b.posts.Contains(0) && s.routes.Count == 0, "the route ended and left a post");
             Eq(routeBlock(s, 0, a, far), null, "from the post the far city is in reach");
         });
-        Test("trade: Markets and Harbours each add a route, up to four", () =>
+        Test("trade: each Market adds a route (up to three), and the first Harbour one more", () =>
         {
             var s = Traders(); var a = C(s, 0, 4, 10);
             Eq(routeCapacity(s, 0), 1, "one to begin with");
             a.quarters.Add(new CityQuarter { type = "market", x = 5, y = 10 }); a.quarters.Add(new CityQuarter { type = "harbour", x = 3, y = 10 });
             Eq(routeCapacity(s, 0), 3, "a Market and a Harbour");
+            var b = C(s, 0, 20, 10); b.quarters.Add(new CityQuarter { type = "harbour", x = 21, y = 10 });
+            Eq(routeCapacity(s, 0), 3, "a second Harbour adds none");
         });
     }
 }

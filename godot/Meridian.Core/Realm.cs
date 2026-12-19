@@ -32,8 +32,12 @@ public static partial class Engine
     }
     public static void declareWar(State s, int a, int b)
     {
+        // a war without cause is a surprise: everyone who knows you thinks less of you, and your people weary of it sooner
+        string? cause = casusBelli(s, a, b);
+        endAlliance(s, a, b);
         // war on a realm you have a pact with breaks it: they will not forget, and everyone who knows you thinks less of you
         bool broke = breakPact(s, a, b);
+        if (cause == null) surpriseWar(s, a, b);
         remember(s, b, a, "war", OPINION_WAR);
         s.wars.Add(new War { a = a, b = b, since = s.turn });
         s.offers = s.offers.Where((o) => !((o.from == a && o.to == b) || (o.from == b && o.to == a))).ToList();
@@ -46,7 +50,7 @@ public static partial class Engine
         }
         else
         {
-            realmNews(s, a, b, $"You declared war on the {raceName(s, b)}");
+            realmNews(s, a, b, cause != null ? $"You declared war on the {raceName(s, b)}, with cause: {cause}" : $"You declared war on the {raceName(s, b)} without cause: a surprise war that every realm that knows you holds against you");
             realmNews(s, b, a, $"The {raceName(s, a)} have declared war on you", true);
         }
     }
@@ -102,7 +106,7 @@ public static partial class Engine
     {
         int start = randInt(s, KINDS.Length);
         int n = 0;
-        foreach (var c in s.cities) if (c.owner == NEUTRAL && !c.dark) c.state = new CityState { kind = KINDS[(start + n++) % KINDS.Length], influence = s.players.Select((_) => 0.0).ToList(), met = new List<int>() };
+        foreach (var c in s.cities) if (c.owner == NEUTRAL && !c.dark) { c.state = new CityState { kind = KINDS[(start + n++) % KINDS.Length], influence = s.players.Select((_) => 0.0).ToList(), met = new List<int>() }; c.state.bonus = stateBonus(c); }
     }
     public static List<City> cityStates(State s) => s.cities.Where((c) => c.state != null && c.owner == NEUTRAL).ToList();
     /// Keeps the incumbent ally through a tie; with no incumbent among those tied, the first seat takes it.
@@ -313,9 +317,10 @@ public static partial class Engine
     // ---------- trade routes ----------
     public static int routeCapacity(State s, int pid)
     {
-        int n = 1 + Math.Min(ROUTE_QUARTERS, s.cities.Where((c) => c.owner == pid).Sum((c) => (activeQuarter(c, "market") ? 1 : 0) + (activeQuarter(c, "harbour") ? 1 : 0)));
+        int n = 1 + Math.Min(ROUTE_QUARTERS, s.cities.Count((c) => c.owner == pid && activeQuarter(c, "market"))) + (s.cities.Any((c) => c.owner == pid && activeQuarter(c, "harbour")) ? 1 : 0);
         if (hasPolicy(s, pid, "caravans")) n++;
         if (hasPolicy(s, pid, "legacy-commonwealth")) n++;
+        if (hasStateBonus(s, pid, "harbourmasters")) n++;
         if (hasGov(s, pid, "commonwealth")) n += 2;
         if (hasWonder(s, pid, "grandbazaar")) n++;
         return n;
@@ -328,7 +333,7 @@ public static partial class Engine
         if (to == null || to == from || to.dark) return "No such destination";
         if (!hasTech(s, pid, "trade")) return "Needs Trade";
         if (routeFrom(s, from.id) != null) return $"{from.name} already runs a route";
-        if (routesOf(s, pid).Count >= routeCapacity(s, pid)) return "No free trade route: build Markets or Harbours for more";
+        if (routesOf(s, pid).Count >= routeCapacity(s, pid)) return "No free trade route: build Markets for more";
         if (s.players[pid].explored[idx(s, to.x, to.y)] == 0) return "You have not found that city";
         if (to.owner != pid && to.owner != NEUTRAL && atWar(s, pid, to.owner)) return "You are at war with them";
         int reach = ROUTE_RANGE + (ruleOf(s, pid) == "caravan" ? CARAVAN_ROUTE_REACH : 0);
@@ -532,6 +537,7 @@ public static partial class Engine
         s.offers = s.offers.Where((o) => o.turn >= s.turn - 8 && s.players[o.from].alive && s.players[o.to].alive).ToList();
         if (s.deals != null) s.deals = s.deals.Where((d) => d.turn >= s.turn - 1 && s.players[d.from].alive && s.players[d.to].alive && !atWar(s, d.from, d.to)).ToList();
         pruneRoutes(s, true);
+        emergencyRound(s);
         opinionRound(s);
         foreach (var c in cityStates(s))
         {

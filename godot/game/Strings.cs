@@ -277,6 +277,13 @@ public static class T
             public static string turmoilWarn(double n) => $"Changing your government brings {N(n)} turns of turmoil: no culture or lore, −2 contentment and −2 loyalty a turn in every city.";
             public const string turmoilConfirm = "Tap again: turmoil follows";
             public static string turmoilNow(double until) => $"In turmoil through turn {N(until)}: no culture or lore, −2 contentment and −2 loyalty a turn in every city.";
+            public static string cause(string why) => $"Cause for war: {why}";
+            public const string noCause = "No cause for war: declaring one is a surprise war, which every realm that knows you holds against you, and your people weary of it at once.";
+            public static string allied(string kind, int level, string desc) => $"{kind} · level {level} of 3: {desc}";
+            public static string allianceOffered(string kind, string desc) => $"They offer a {kind.ToLowerInvariant()}: {desc}.";
+            public static string emergency(string race, int until, bool joined) => joined ? $"Emergency on the {race}: you have joined, at +3 strength against them, through turn {until}" : $"Emergency on the {race}: they took a capital. Go to war on them by turn {until} to fight at +3 and share the Fame if they lose a city.";
+            public static string emergencyOnYou(int until) => $"An emergency is called on you for taking a capital: every realm has cause for war on you through turn {until}.";
+            public static string suzerain(string name, string desc, bool mine) => mine ? $"Your ally's gift: {name}, {desc.ToLowerInvariant()}" : $"Its ally gets {name}: {desc.ToLowerInvariant()}";
             public const string policies = "Policy cards", stockpiles = "Stockpiles", governments = "Governments";
             public static readonly Dictionary<string, string> slotName = new() { ["martial"] = "Martial", ["economic"] = "Economic", ["civic"] = "Civic", ["wild"] = "Wild" };
             public const string emptySlot = "Empty: choose a card below", unslotFree = "Tap again to put it away", noCards = "Every card you hold is in a slot. Traditions open more.";
@@ -320,7 +327,7 @@ public static class T
             public const string show = "Show";
             public const string routes = "Trade routes";
             public static string routeCount(double have, double cap) => $"{N(have)} of {N(cap)} in use";
-            public const string routeHint = "Open a route from a city’s panel. Routes at home send food and production to the city they reach; routes abroad earn gold by its Markets and Harbour. Caravans lay road on their way, and a route that runs its course leaves a trading post that extends your reach. Markets and Harbours add routes.";
+            public const string routeHint = "Open a route from a city’s panel. Routes at home send food and production to the city they reach; routes abroad earn gold by its Markets and Harbour. Caravans lay road on their way, and a route that runs its course leaves a trading post that extends your reach. Each Market adds a route (up to three), and your first Harbour one more.";
             public static string routeLine(string from, string to) => $"{from} → {to}";
             public static string routeGives(RouteYield y) => y.domestic
                 ? $"+{N(y.food)} food, +{N(y.production)} production there · +{N(y.gold)} gold"

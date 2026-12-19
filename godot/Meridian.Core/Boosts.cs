@@ -124,7 +124,7 @@ public static partial class Engine
     public static readonly Dictionary<string, string> RACE_BOOST = new()
     {
         ["humans"] = "trade", ["elves"] = "archery", ["dwarves"] = "masonry", ["orcs"] = "bronze", ["darkelves"] = "enchanting", ["lizardfolk"] = "irrigation",
-        ["halflings"] = "brewing", ["drakkull"] = "riding", ["seaelves"] = "shipbuilding", ["ashari"] = "guilds", ["rimeborn"] = "drill", ["barrowed"] = "rites",
+        ["halflings"] = "brewing", ["drakkull"] = "riding", ["seaelves"] = "cartography", ["ashari"] = "guilds", ["rimeborn"] = "drill", ["barrowed"] = "rites",
     };
     public static bool boosted(State s, int pid, string id) => pid != NEUTRAL && s.players[pid].boosts.Contains(id);
     /// Lore a tech costs this realm: 40% less once boosted.
@@ -144,6 +144,13 @@ public static partial class Engine
             if (!test(x)) continue;
             p.boosts.Add(id);
             (trad ? trads : techs).Add(trad ? TRADITIONS[id].name : TECHS[id].name);
+        }
+        // a research ally of long standing shares what it knows
+        foreach (var (o, lv) in alliesOf(s, pid, "research"))
+        {
+            if (lv < 2) continue;
+            foreach (var t in s.players[o].techs)
+                if (!p.techs.Contains(t) && !p.boosts.Contains(t) && TECHS.ContainsKey(t)) { p.boosts.Add(t); techs.Add(TECHS[t].name); }
         }
         if (techs.Count > 0) pushLog(s, $"Insight: {string.Join(", ", techs)} {(techs.Count == 1 ? "costs" : "cost")} 40% less lore", null, null, pid);
         if (trads.Count > 0) pushLog(s, $"Inspiration: {string.Join(", ", trads)} {(trads.Count == 1 ? "costs" : "cost")} 40% less culture", null, null, pid);

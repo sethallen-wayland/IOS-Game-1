@@ -13,7 +13,7 @@ public static partial class Checks
             Eq(BOOSTS.Count, TECH_LIST.Count + TRADITION_LIST.Count, "no boost for anything else");
             foreach (var r in RACE_LIST) True(RACE_BOOST.ContainsKey(r) && TECHS.ContainsKey(RACE_BOOST[r]), $"{r} has its own");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "seaelves", ai = true }, new() { race = "dwarves", ai = true } } });
-            True(boosted(s, 0, "shipbuilding") && boosted(s, 1, "masonry"), "given at the start");
+            True(boosted(s, 0, "cartography") && boosted(s, 1, "masonry"), "given at the start");
         });
         Test("boosts: a deed done takes 40% off, once, and is told", () =>
         {

@@ -290,3 +290,28 @@ State version 15.
 
 Balance (720 matches, small): humans 60, elves 62, dwarves 62, orcs 78, darkelves 48, lizardfolk 53, halflings 55, drakkull 57,
 seaelves 86, ashari 50, rimeborn 59, barrowed 50. Victories fame 337, league 80, lore 19, wonders 284.
+
+## Phase 6, as built (2026-12-19)
+
+State version 16.
+
+- **Casus belli**: war is a **surprise war** unless the target gave cause, read from remembered wrongs (broke a pact, took a city
+  of yours or of a city-state you were allied to, blighted or swayed your land, made war on you) or an emergency called on it. A
+  surprise war costs −15 regard with every realm that knows the declarer and adds 15 weariness at once. The Realm panel says, for
+  each rival, whether you have cause.
+- **Alliances** (research, trade, military) grow from a pact when the other thinks +35 of you; they level up every 15 turns (to 3)
+  and keep the pact while they stand. Research: +2 lore a level in the capital, and from level 2 boosts for whatever the ally
+  knows. Trade: +2 gold a level in the capital, and +2 on routes to the ally. Military: +3 for each allied soldier beside a
+  defender, +1 a level against a common enemy. War between allies ends it (and breaks the pact).
+- **Emergencies**: taking a capital calls one on the taker for 30 turns. Everyone has cause for war on it; those at war with it
+  fight its units at +3 ("Coalition") and share 12 Fame if it ends holding fewer cities. Computer players join when they dislike
+  the target and have an army to send.
+- **City-states** each have a bonus of their own for their ally: Harbourmasters (+1 route), Smiths (soldiers 10% cheaper), Sages
+  (+1 lore with an Academy), Seers (+1 cast), Stonecutters (wonders 10% cheaper), Herders (+2 food in the capital), Pilgrims
+  (+2 culture in the capital), Mercenaries (+3 strength in your borders). Shown on each city-state's row.
+- Trade capacity trimmed: one route per Market (up to three) and one for the first Harbour. Nerethi trimmed: the Tidehall loses
+  its mana and a gold, and their own boost moves from Shipbuilding (they start with Sailing) to Cartography.
+
+Balance (720 matches, small): humans 63, elves 76, dwarves 66, orcs 52, darkelves 62, lizardfolk 51, halflings 53, drakkull 57,
+seaelves 82, ashari 53, rimeborn 54, barrowed 51. Victories fame 345, league 86, lore 14, wonders 275. Computer realms rarely
+reach pacts (about one alliance in 720 matches); alliances are mostly for the player for now.

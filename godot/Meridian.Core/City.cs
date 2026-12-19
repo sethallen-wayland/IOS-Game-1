@@ -20,6 +20,7 @@ public static partial class Engine
         double n = hasGov(s, pid, "warhost") ? 15 : hasGov(s, pid, "empire") ? 10 : hasGov(s, pid, "republic") || hasGov(s, pid, "commonwealth") ? -REPUBLIC_SOLDIER_COST : 0;
         if (hasPolicy(s, pid, "levy")) n += 20;
         if (hasPolicy(s, pid, "legacy-warhost")) n += 10;
+        if (hasStateBonus(s, pid, "smiths")) n += 10;
         return n;
     }
     public static double itemCost(State s, City c, QueueItem item)
@@ -27,6 +28,7 @@ public static partial class Engine
         var race = raceOf(s, c.owner);
         double cut(double n, double pct) => Math.Max(1, Js.Round((n * (100 - pct)) / 100));
         double masons = hasPolicy(s, c.owner, "masons") ? 15 : 0;
+        double stone = item.kind == "wonder" && hasStateBonus(s, c.owner, "stonecutters") ? 10 : 0;
         if (item.kind == "unit")
         {
             var d = unitDefFor(race, item.id);
@@ -35,7 +37,7 @@ public static partial class Engine
             return cut(d.cost, soldier ? soldierCut(s, c.owner) : 0);
         }
         if (item.kind == "building") return cut(buildingDefFor(race, item.id).cost, masons);
-        if (item.kind == "wonder") return cut(WONDER_BY_ID[item.id].cost, masons);
+        if (item.kind == "wonder") return cut(WONDER_BY_ID[item.id].cost, masons + stone);
         if (item.kind == "quarter") return QUARTERS[item.id].cost;
         return Js.Round(QUARTERS[item.id].cost / 4.0);
     }
@@ -398,9 +400,12 @@ public static partial class Engine
     public static void captureCity(State s, City c, Unit by)
     {
         int old = c.owner;
+        bool wasCapital = c.capital;
         foreach (var u in s.units.Where((x) => x.x == c.x && x.y == c.y).ToList()) { removeUnit(s, u); unitSlain(s, u, by.owner); }
         if (c.state != null)
         {
+            // its ally will not forget who took it
+            if (c.state.ally is int was && by.owner != NEUTRAL && was != by.owner) remember(s, was, by.owner, "took", OPINION_TOOK);
             c.state = null;
             foreach (var o in s.cities) if (o.state != null)
             {
@@ -430,6 +435,7 @@ public static partial class Engine
         // a city taken by force feeds the dread, and its old owner will not forget
         addDread(s, DREAD_CAPTURE, by.owner, c.x, c.y);
         if (old != NEUTRAL && by.owner != old && by.owner != NEUTRAL) remember(s, old, by.owner, "took", OPINION_TOOK);
+        if (wasCapital && old != NEUTRAL && by.owner != NEUTRAL && by.owner != old) callEmergency(s, by.owner, old);
         c.sanctuaryUntil = null; c.blightedUntil = null;
         if (old != NEUTRAL) { ensureCapital(s, old); checkEliminated(s, old); }
     }

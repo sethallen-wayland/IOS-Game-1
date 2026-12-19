@@ -330,6 +330,12 @@ public static partial class Engine
         if (hasPolicy(s, a.owner, "legacy-empire") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Imperial legacy", 2);
         if (ruleOf(s, a.owner) == "hidden") push("Hollish", -3);
         push(a.corps == 2 ? "Army" : "Corps", corpsStrength(a));
+        if (hasStateBonus(s, a.owner, "mercenaries") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Mercenaries", 3);
+        {
+            int foe = targetUnit?.owner ?? targetCity?.owner ?? NEUTRAL;
+            if (inEmergencyOn(s, a.owner, foe)) push("Coalition", EMERGENCY_STRENGTH);
+            if (foe != NEUTRAL && a.owner != NEUTRAL) push("Military alliance", alliesOf(s, a.owner, "military").Where((x) => atWar(s, x.other, foe)).Select((x) => (double)x.level).DefaultIfEmpty(0).Max());
+        }
         push("Promotions", promoSum(a, "attack") + (targetCity != null ? promoSum(a, "vsCity") : promoSum(a, "vsUnits"))
             + (targetUnit != null && targetUnit.hp < 100 ? promoSum(a, "vsWounded") : 0));
         if ((ad.forestBonus ?? 0) != 0 && isWoods(s.tiles[idx(s, a.x, a.y)])) push("In forest", ad.forestBonus!.Value);
@@ -358,6 +364,8 @@ public static partial class Engine
         if (hasPolicy(s, d.owner, "legacy-empire") && tileOwner(s, t) == d.owner) push("Imperial legacy", 2);
         if (ruleOf(s, d.owner) == "hidden") push("Hollish", -3);
         push(d.corps == 2 ? "Army" : "Corps", corpsStrength(d));
+        if (hasStateBonus(s, d.owner, "mercenaries") && tileOwner(s, t) == d.owner) push("Mercenaries", 3);
+        if (aFromI != null && s.units.FirstOrDefault((x) => idx(s, x.x, x.y) == aFromI.Value && !isCivilian(x)) is Unit att && inEmergencyOn(s, d.owner, att.owner)) push("Coalition", EMERGENCY_STRENGTH);
         if (aDef?.cls != "arcane" && isRough(t)) push("Rough ground", 3);
         if (!aRanged && aFromI != null && t.river && !s.tiles[aFromI.Value].river) push("Behind a river", 5);
         push("Fortified", d.fortified * 3);
@@ -372,6 +380,12 @@ public static partial class Engine
             foreach (int n in neighbors(s, i))
                 foreach (var o in s.units) if (o != d && o.owner == d.owner && !isCivilian(o) && o.carrier == null && !o.embarked && idx(s, o.x, o.y) == n) support += SUPPORT_BONUS;
             push("Support", promoSpecial(d, "phalanx") ? support * 2 : support);
+            // soldiers of a military ally beside it hold the line too
+            double allied = 0;
+            if (d.owner != NEUTRAL)
+                foreach (int n in neighbors(s, i))
+                    foreach (var o in s.units) if (o.owner != d.owner && o.owner != NEUTRAL && !isCivilian(o) && o.carrier == null && !o.embarked && idx(s, o.x, o.y) == n && allianceOf(s, d.owner, o.owner)?.kind == "military") allied += ALLY_SUPPORT;
+            push("Allied support", allied);
         }
         if (dd.cls == "naval" && t.feature == "reef") push("Behind the reef", REEF_DEFENCE);
         if ((dd.shoreDefence ?? 0) != 0 && (isWater(t) || neighbors(s, i).Any((n) => isWater(s.tiles[n])))) push("Holding the shore", dd.shoreDefence!.Value);

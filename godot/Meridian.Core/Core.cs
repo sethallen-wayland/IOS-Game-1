@@ -116,6 +116,13 @@ public static partial class Engine
         }
         // version 15 brought promotion trees (old promotions keep their ids) and corps (Unit.corps, 0 in an older save).
         if (s.version == 14) s.version = 15;
+        // version 16 brought casus belli, alliances, emergencies and the city-states' own bonuses.
+        if (s.version == 15)
+        {
+            s.version = 16;
+            s.alliances ??= new(); s.emergencies ??= new();
+            foreach (var c in s.cities) if (c.state != null && string.IsNullOrEmpty(c.state.bonus)) c.state.bonus = stateBonus(c);
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

@@ -283,7 +283,7 @@ public static partial class Engine
         }
         else
         {
-            y.gold = 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 4.0) + 2 * to.quarters.Count((q) => q.type == "market" && !q.pillaged) + (activeQuarter(to, "harbour") ? 1 : 0) + extra;
+            y.gold = (to.owner != NEUTRAL && allianceOf(s, r.owner, to.owner)?.kind == "trade" ? 2 : 0) + 2 + Math.Floor(dist(s, from.x, from.y, to.x, to.y) / 4.0) + 2 * to.quarters.Count((q) => q.type == "market" && !q.pillaged) + (activeQuarter(to, "harbour") ? 1 : 0) + extra;
             y.lore = to.owner != NEUTRAL && s.players[to.owner].techs.Count > s.players[r.owner].techs.Count ? 1 : 0;
             if (to.owner == NEUTRAL && to.state?.kind == "lore") y.lore = 1;
         }
@@ -459,6 +459,11 @@ public static partial class Engine
             if (c.capital && hasPolicy(s, c.owner, "tradition")) { add("food", "Tradition", 2); add("culture", "Tradition", 2); }
             if (hasPolicy(s, c.owner, "commerce") && activeQuarter(c, "market")) add("gold", "Commerce", 2);
             if (hasPolicy(s, c.owner, "learning") && activeQuarter(c, "academy")) add("lore", "Learning", 2);
+            if (c.capital) foreach (var (_, lv) in alliesOf(s, c.owner, "research")) add("lore", "Research alliance", 2 * lv);
+            if (c.capital) foreach (var (_, lv) in alliesOf(s, c.owner, "trade")) add("gold", "Trade alliance", 2 * lv);
+            if (hasStateBonus(s, c.owner, "sages") && activeQuarter(c, "academy")) add("lore", "Sages", 1);
+            if (c.capital && hasStateBonus(s, c.owner, "herders")) add("food", "Herders", 2);
+            if (c.capital && hasStateBonus(s, c.owner, "pilgrims")) add("culture", "Pilgrims", 2);
             if (hasTech(s, c.owner, "academies") && c.buildings.Contains("college") && activeQuarter(c, "academy")) add("lore", "Academies", 2);
             if (hasTech(s, c.owner, "starmetal") && activeQuarter(c, "forge")) add("production", "Starmetal", 1);
             if (hasGov(s, c.owner, "empire")) add("gold", "Empire", -1);

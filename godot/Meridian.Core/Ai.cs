@@ -1188,6 +1188,14 @@ public static partial class Ai
             var add = best.FirstOrDefault((x) => !p.policies.Contains(x) && string.IsNullOrEmpty(slotBlock(s, pid, x)));
             if (add != null) return new Act { type = "slot", policy = add };
         }
+        // an emergency on a realm this one does not like, with an army to send: join it
+        foreach (var e in s.emergencies)
+        {
+            if (e.until < s.turn || e.target == pid || atWar(s, pid, e.target) || !hasMet(s, pid, e.target) || regard(s, m, e.target) >= 0) continue;
+            if (s.units.Count((u) => u.owner == pid && !isCivilian(u)) < 4 || armyStrength(s, pid) < 0.6 * armyStrength(s, e.target)) continue;
+            var a = ok(new Act { type = "declareWar", player = e.target });
+            if (a != null) return a;
+        }
         // war: declared when the army has picked a rival's city
         var target = pickTarget(s, m);
         if (target != null && target.owner != NEUTRAL && !atWar(s, pid, target.owner))
@@ -1297,6 +1305,14 @@ public static partial class Ai
                 // a pact serves when they are no weaker than us, or when we are busy elsewhere; never with a leader we fear
                 if (s.feared.Contains(o.id) || !(warring || armyStrength(s, o.id) >= 0.8 * mineArmy)) continue;
                 var a = ok(new Act { type = "pact", player = o.id });
+                if (a != null) return a;
+            }
+            // an alliance with a realm under pact that thinks well of us: military in war, research with one that knows more, else trade
+            foreach (var o in peers)
+            {
+                if (pactUntil(s, pid, o.id) == 0 || allianceOf(s, pid, o.id) != null || regard(s, m, o.id) < 20 || s.feared.Contains(o.id)) continue;
+                string kind = warring ? "military" : s.players[o.id].techs.Count > p.techs.Count ? "research" : "trade";
+                var a = ok(new Act { type = "ally", player = o.id, job = kind });
                 if (a != null) return a;
             }
             if (!m.gifted && inc.gold >= 3 && p.gold >= AI_GIFT_PURSE)

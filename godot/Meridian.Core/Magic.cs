@@ -145,6 +145,7 @@ public static partial class Engine
         foreach (var c in s.cities) if (c.owner == pid && activeQuarter(c, "sanctum")) n++;
         if (hasGov(s, pid, "magocracy") || hasGov(s, pid, "arcanum")) n++;
         if (hasWonder(s, pid, "moonwell")) n++;
+        if (hasStateBonus(s, pid, "seers")) n++;
         return Math.Min(4, n);
     }
     public static double spellCost(State s, int pid, string spell)
