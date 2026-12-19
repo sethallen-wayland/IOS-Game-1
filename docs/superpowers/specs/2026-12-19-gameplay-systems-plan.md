@@ -271,3 +271,22 @@ State version 14.
 Balance (720 matches, small): humans 67, elves 66, dwarves 56, orcs 73, darkelves 58, lizardfolk 46, halflings 52, drakkull 56,
 seaelves 88, ashari 59, rimeborn 48, barrowed 51. Victories fame 311, league 97, lore 25, wonders 287. Nerethi (Harbours now add
 routes) to watch.
+
+## Phase 5, as built (2026-12-19)
+
+State version 15.
+
+- **Promotion trees**: seven a class. Two at level 1; two after each of those at level 2 (the old third and fourth promotions
+  each follow one first-level choice, beside a new one); a capstone at level 3 in place of the old passed-over pick. Capstones:
+  Juggernaut (melee, +7 attacking and defending), Phalanx (anti-cavalry, support counts double, +5 defending), Marksman (ranged,
+  +7 attacking), Hit and run (cavalry, can move on after attacking, +5), Breacher (siege, walls take double, +5 against cities),
+  Shadow (scout, +10 defending, +1 move), Archon (arcane, +7 attacking, +1 range), Admiral (naval, +7 both). Old promotions keep
+  their ids.
+- **Corps and armies**: two soldiers of one type side by side join as a corps (Drill, +8 strength); a third makes an army
+  (Tactics, +14). Health is averaged, the better experience and promotions kept, upkeep paid for each unit inside. Not for ships,
+  heroes or civilians. Computer players join hale soldiers when they have three or more of a type (about 8 joins a match).
+- UI: the unit sheet names corps and armies, counts their strength, offers "Form corps" / "Form army" when a partner stands beside,
+  and labels promotion choices by level (a star for the capstone).
+
+Balance (720 matches, small): humans 60, elves 62, dwarves 62, orcs 78, darkelves 48, lizardfolk 53, halflings 55, drakkull 57,
+seaelves 86, ashari 50, rimeborn 59, barrowed 50. Victories fame 337, league 80, lore 19, wonders 284.

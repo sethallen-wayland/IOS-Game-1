@@ -42,6 +42,8 @@ public class Unit
     public int? carrier;
     public double xp;
     public List<string> promos = new();
+    /// 0 for one unit; 1 for a corps (two merged); 2 for an army (three).
+    public int corps;
     public int fortified;
     public bool asleep;
     public bool exploring;
@@ -334,6 +336,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 14;
+    public const int STATE_VERSION = 15;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

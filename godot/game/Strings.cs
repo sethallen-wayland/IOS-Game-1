@@ -128,6 +128,7 @@ public static class T
         }
         public static class tip
         {
+            public static string merge(string name, bool army) => army ? $"Join the {name} corps beside it to make an army: +{N(Engine.ARMY_STRENGTH)} strength, one unit, the upkeep of three." : $"Join the {name} beside it to make a corps: +{N(Engine.CORPS_STRENGTH)} strength, one unit, the upkeep of both.";
             public const string sleep = "Stay here every turn until you wake it, even if enemies come near.", fortify = "Dig in and hold this post. Wakes when an enemy comes within two tiles.", wake = "Wake this unit so it asks for orders again.";
             public const string skip = "Do nothing this turn only.", rest = "Stay put and heal each turn until back to full health.";
             public const string explore = "Explore unknown land by itself each turn.", swap = "Pick the next unit or the city on this tile.";
@@ -158,6 +159,7 @@ public static class T
         public static class act
         {
             public const string upgrade = "Upgrade", stopExplore = "Stop", skip = "Skip", swap = "Swap", confirm = "Confirm?";
+            public const string corps = "Form corps", army = "Form army";
         }
         /// The tooltips of the row of picture buttons at the top right.
         public static class lensTip
@@ -233,6 +235,9 @@ public static class T
         public const string pillage = "Pillage";
         public static string upgrade(string name, double cost) => $"Upgrade to {name} · {N(cost)} gold";
         public const string promote = "Choose a promotion";
+        public static string promoteLevel(int n) => n >= 3 ? "Choose a promotion · capstone" : $"Choose a promotion · level {n} of 3";
+        public static string corps(string name) => $"{name} corps";
+        public static string army(string name) => $"{name} army";
         public const string builderHint = "Move onto a tile inside your borders to improve it.";
         public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["blight"] = "Sour the land", ["repair"] = "Repair" };
         public const string attack = "Attack", strike = "Strike", cancel = "Cancel";

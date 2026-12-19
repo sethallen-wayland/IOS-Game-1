@@ -329,6 +329,7 @@ public static partial class Engine
         if (hasPolicy(s, a.owner, "discipline") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Discipline", 3);
         if (hasPolicy(s, a.owner, "legacy-empire") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Imperial legacy", 2);
         if (ruleOf(s, a.owner) == "hidden") push("Hollish", -3);
+        push(a.corps == 2 ? "Army" : "Corps", corpsStrength(a));
         push("Promotions", promoSum(a, "attack") + (targetCity != null ? promoSum(a, "vsCity") : promoSum(a, "vsUnits"))
             + (targetUnit != null && targetUnit.hp < 100 ? promoSum(a, "vsWounded") : 0));
         if ((ad.forestBonus ?? 0) != 0 && isWoods(s.tiles[idx(s, a.x, a.y)])) push("In forest", ad.forestBonus!.Value);
@@ -356,6 +357,7 @@ public static partial class Engine
         if (hasPolicy(s, d.owner, "discipline") && tileOwner(s, t) == d.owner) push("Discipline", 3);
         if (hasPolicy(s, d.owner, "legacy-empire") && tileOwner(s, t) == d.owner) push("Imperial legacy", 2);
         if (ruleOf(s, d.owner) == "hidden") push("Hollish", -3);
+        push(d.corps == 2 ? "Army" : "Corps", corpsStrength(d));
         if (aDef?.cls != "arcane" && isRough(t)) push("Rough ground", 3);
         if (!aRanged && aFromI != null && t.river && !s.tiles[aFromI.Value].river) push("Behind a river", 5);
         push("Fortified", d.fortified * 3);
@@ -369,7 +371,7 @@ public static partial class Engine
             double support = 0;
             foreach (int n in neighbors(s, i))
                 foreach (var o in s.units) if (o != d && o.owner == d.owner && !isCivilian(o) && o.carrier == null && !o.embarked && idx(s, o.x, o.y) == n) support += SUPPORT_BONUS;
-            push("Support", support);
+            push("Support", promoSpecial(d, "phalanx") ? support * 2 : support);
         }
         if (dd.cls == "naval" && t.feature == "reef") push("Behind the reef", REEF_DEFENCE);
         if ((dd.shoreDefence ?? 0) != 0 && (isWater(t) || neighbors(s, i).Any((n) => isWater(s.tiles[n])))) push("Holding the shore", dd.shoreDefence!.Value);
@@ -421,6 +423,7 @@ public static partial class Engine
             // standing walls take the blow: siege engines batter them at full strength, missiles at half, blades hardly at all
             double share = ad.cls == "siege" ? 1 : ranged ? WALL_SHARE_RANGED : WALL_SHARE_MELEE;
             if (hasPolicy(s, a.owner, "sappers")) share *= 1.5;
+            if (promoSpecial(a, "breach")) share *= 2;
             double toWalls = Math.Min(c.walls, Math.Max(1, Js.Round(damage(attStr - defStr) * share)));
             return new Preview { toDefender = 0, toWalls = toWalls, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = false, dies = dies };
         }

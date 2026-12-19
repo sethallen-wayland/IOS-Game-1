@@ -159,6 +159,11 @@ public class UnitOverride
 public class PromoDef
 {
     public string id = "";
+    /// Its level in the class's tree (1, 2, or 3 for the capstone), the level-1 promotion it follows (null at levels 1 and 3),
+    /// and any rule of its own: moveAfter | breach | phalanx.
+    public int tier = 1;
+    public string? after;
+    public string? special;
     public string name = "";
     public string desc = "";
     public double? attack;
@@ -799,32 +804,51 @@ public static partial class Engine
     public const int BUILDER_CHARGES = 3;
     public static readonly List<double> XP_LEVELS = new() { 15, 45, 90 };
 
-    static PromoDef P(string id, string name, string desc, Action<PromoDef> e)
+    static PromoDef P(string id, string name, string desc, int tier, string? after, Action<PromoDef> e)
     {
-        var d = new PromoDef { id = id, name = name, desc = desc };
+        var d = new PromoDef { id = id, name = name, desc = desc, tier = tier, after = after };
         e(d);
         return d;
     }
-    /// Four promotions per class: the first pair is offered at level 1, the second at level 2, and a passed-over one at level 3.
+    /// Seven promotions per class, as a tree: two at level 1; two after each of those at level 2; a capstone at level 3.
     public static readonly JsMap<List<PromoDef>> PROMOS = new()
     {
-        ["melee"] = new() { P("shieldwall", "Shield wall", "+7 defending against ranged attacks", d => d.vsRanged = 7), P("battlecry", "Battle cry", "+5 when attacking", d => d.attack = 5),
-            P("tortoise", "Tortoise", "+5 when defending", d => d.defend = 5), P("stormer", "Stormer", "+7 against cities", d => d.vsCity = 7) },
-        ["anticav"] = new() { P("thrust", "Thrust", "+5 when attacking", d => d.attack = 5), P("holdfast", "Hold fast", "+7 when defending", d => d.defend = 7),
-            P("square", "Square", "+7 defending against ranged attacks", d => d.vsRanged = 7), P("quickstep", "Quick step", "+1 move", d => d.move = 1) },
-        ["ranged"] = new() { P("volley", "Volley", "+5 against units", d => d.vsUnits = 5), P("bulwark", "Bulwark", "+7 when defending", d => d.defend = 7),
-            P("deadeye", "Dead eye", "+7 against wounded units", d => d.vsWounded = 7), P("longshot", "Long shot", "+1 range", d => d.range = 1) },
-        ["cavalry"] = new() { P("charge", "Charge", "+5 when attacking", d => d.attack = 5), P("barding", "Barding", "+7 defending against ranged attacks", d => d.vsRanged = 7),
-            P("pursuit", "Pursuit", "+1 move", d => d.move = 1), P("rout", "Rout", "+7 against wounded units", d => d.vsWounded = 7) },
-        ["siege"] = new() { P("grapeshot", "Grapeshot", "+7 against units", d => d.vsUnits = 7), P("crew", "Crew shields", "+7 when defending", d => d.defend = 7),
-            P("shatter", "Shatter", "+7 against cities", d => d.vsCity = 7), P("spotter", "Spotter", "+1 range", d => d.range = 1) },
-        ["scout"] = new() { P("pathfinder", "Pathfinder", "+1 move", d => d.move = 1), P("farsight", "Far sight", "+1 sight", d => d.sight = 1),
-            P("sentry", "Sentry", "+7 when defending", d => d.defend = 7), P("ambush", "Ambush", "+10 when attacking", d => d.attack = 10) },
-        ["arcane"] = new() { P("focus", "Focus", "+5 when attacking", d => d.attack = 5), P("ward", "Ward", "+7 when defending", d => d.defend = 7),
-            P("surge", "Surge", "+1 range", d => d.range = 1), P("mend", "Mend", "Heals 10 more each turn", d => d.heal = 10) },
-        ["naval"] = new() { P("helmsman", "Helmsman", "+1 move", d => d.move = 1), P("ram", "Ram", "+5 when attacking", d => d.attack = 5),
-            P("hull", "Reinforced hull", "+7 when defending", d => d.defend = 7), P("boarding", "Boarding", "+7 against wounded units", d => d.vsWounded = 7) },
+        ["melee"] = new() { P("shieldwall", "Shield wall", "+7 defending against ranged attacks", 1, null, d => d.vsRanged = 7), P("battlecry", "Battle cry", "+5 when attacking", 1, null, d => d.attack = 5),
+            P("tortoise", "Tortoise", "+5 when defending", 2, "shieldwall", d => d.defend = 5), P("veteran", "Veteran", "Heals 10 more each turn", 2, "shieldwall", d => d.heal = 10),
+            P("stormer", "Stormer", "+7 against cities", 2, "battlecry", d => d.vsCity = 7), P("cleave", "Cleave", "+7 against wounded units", 2, "battlecry", d => d.vsWounded = 7),
+            P("juggernaut", "Juggernaut", "+7 when attacking and when defending", 3, null, d => { d.attack = 7; d.defend = 7; }) },
+        ["anticav"] = new() { P("thrust", "Thrust", "+5 when attacking", 1, null, d => d.attack = 5), P("holdfast", "Hold fast", "+7 when defending", 1, null, d => d.defend = 7),
+            P("quickstep", "Quick step", "+1 move", 2, "thrust", d => d.move = 1), P("lancebreaker", "Lancebreaker", "+7 against wounded units", 2, "thrust", d => d.vsWounded = 7),
+            P("square", "Square", "+7 defending against ranged attacks", 2, "holdfast", d => d.vsRanged = 7), P("brace", "Brace", "+5 when defending", 2, "holdfast", d => d.defend = 5),
+            P("phalanx", "Phalanx", "Each friend beside it gives twice the support; +5 when defending", 3, null, d => { d.defend = 5; d.special = "phalanx"; }) },
+        ["ranged"] = new() { P("volley", "Volley", "+5 against units", 1, null, d => d.vsUnits = 5), P("bulwark", "Bulwark", "+7 when defending", 1, null, d => d.defend = 7),
+            P("deadeye", "Dead eye", "+7 against wounded units", 2, "volley", d => d.vsWounded = 7), P("arrowstorm", "Arrow storm", "+5 when attacking", 2, "volley", d => d.attack = 5),
+            P("longshot", "Long shot", "+1 range", 2, "bulwark", d => d.range = 1), P("entrench", "Entrench", "+7 defending against ranged attacks", 2, "bulwark", d => d.vsRanged = 7),
+            P("marksman", "Marksman", "+7 when attacking", 3, null, d => d.attack = 7) },
+        ["cavalry"] = new() { P("charge", "Charge", "+5 when attacking", 1, null, d => d.attack = 5), P("barding", "Barding", "+7 defending against ranged attacks", 1, null, d => d.vsRanged = 7),
+            P("rout", "Rout", "+7 against wounded units", 2, "charge", d => d.vsWounded = 7), P("lances", "Lances", "+7 against units", 2, "charge", d => d.vsUnits = 7),
+            P("pursuit", "Pursuit", "+1 move", 2, "barding", d => d.move = 1), P("outrider", "Outrider", "+1 sight", 2, "barding", d => d.sight = 1),
+            P("hitandrun", "Hit and run", "Can move on after attacking; +5 when attacking", 3, null, d => { d.attack = 5; d.special = "moveAfter"; }) },
+        ["siege"] = new() { P("grapeshot", "Grapeshot", "+7 against units", 1, null, d => d.vsUnits = 7), P("crew", "Crew shields", "+7 when defending", 1, null, d => d.defend = 7),
+            P("shatter", "Shatter", "+7 against cities", 2, "grapeshot", d => d.vsCity = 7), P("rangefinder", "Rangefinder", "+5 when attacking", 2, "grapeshot", d => d.attack = 5),
+            P("spotter", "Spotter", "+1 range", 2, "crew", d => d.range = 1), P("mantlets", "Mantlets", "+7 defending against ranged attacks", 2, "crew", d => d.vsRanged = 7),
+            P("breacher", "Breacher", "Walls take twice the damage from it; +5 against cities", 3, null, d => { d.vsCity = 5; d.special = "breach"; }) },
+        ["scout"] = new() { P("pathfinder", "Pathfinder", "+1 move", 1, null, d => d.move = 1), P("farsight", "Far sight", "+1 sight", 1, null, d => d.sight = 1),
+            P("ambush", "Ambush", "+10 when attacking", 2, "pathfinder", d => d.attack = 10), P("swiftfoot", "Swift foot", "+1 move", 2, "pathfinder", d => d.move = 1),
+            P("sentry", "Sentry", "+7 when defending", 2, "farsight", d => d.defend = 7), P("spyglass", "Spyglass", "+1 sight", 2, "farsight", d => d.sight = 1),
+            P("shadow", "Shadow", "+10 when defending, +1 move", 3, null, d => { d.defend = 10; d.move = 1; }) },
+        ["arcane"] = new() { P("focus", "Focus", "+5 when attacking", 1, null, d => d.attack = 5), P("ward", "Ward", "+7 when defending", 1, null, d => d.defend = 7),
+            P("surge", "Surge", "+1 range", 2, "focus", d => d.range = 1), P("channel", "Channel", "+7 against units", 2, "focus", d => d.vsUnits = 7),
+            P("mend", "Mend", "Heals 10 more each turn", 2, "ward", d => d.heal = 10), P("aegis", "Aegis", "+7 defending against ranged attacks", 2, "ward", d => d.vsRanged = 7),
+            P("archon", "Archon", "+7 when attacking, +1 range", 3, null, d => { d.attack = 7; d.range = 1; }) },
+        ["naval"] = new() { P("helmsman", "Helmsman", "+1 move", 1, null, d => d.move = 1), P("ram", "Ram", "+5 when attacking", 1, null, d => d.attack = 5),
+            P("hull", "Reinforced hull", "+7 when defending", 2, "helmsman", d => d.defend = 7), P("tradewinds", "Trade winds", "+1 move", 2, "helmsman", d => d.move = 1),
+            P("boarding", "Boarding", "+7 against wounded units", 2, "ram", d => d.vsWounded = 7), P("broadside", "Broadside", "+7 against cities", 2, "ram", d => d.vsCity = 7),
+            P("admiral", "Admiral", "+7 when attacking and when defending", 3, null, d => { d.attack = 7; d.defend = 7; }) },
     };
+    /// Corps (two units of a type) and armies (three) fight as one, this much stronger.
+    public const double CORPS_STRENGTH = 8;
+    public const double ARMY_STRENGTH = 14;
     public static readonly JsMap<PromoDef> PROMO_BY_ID = dataById(PROMOS.Values.SelectMany(l => l), p => p.id);
 
     // ---------- quarters and buildings ----------

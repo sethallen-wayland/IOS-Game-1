@@ -114,6 +114,8 @@ public static partial class Engine
             foreach (var c in s.cities) c.posts ??= new();
             foreach (var r in s.routes) { var a = cityById(s, r.from); var b = cityById(s, r.to); r.path = a != null && b != null ? routePath(s, a, b) : new(); }
         }
+        // version 15 brought promotion trees (old promotions keep their ids) and corps (Unit.corps, 0 in an older save).
+        if (s.version == 14) s.version = 15;
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
@@ -172,11 +174,40 @@ public static partial class Engine
     {
         if (!promoOwed(u)) return new List<PromoDef>();
         if (!PROMOS.TryGetValue(unitDef(s, u).cls, out var set) || set == null) return new List<PromoDef>();
+        // the next level of the tree: at level 2, what follows a promotion already taken
         int n = u.promos.Count;
-        if (n == 0) return set.Take(2).ToList();
-        if (n == 1) return set.Skip(2).Take(2).ToList();
-        return set.Where((p) => !u.promos.Contains(p.id)).ToList();
+        return set.Where((p) => p.tier == n + 1 && !u.promos.Contains(p.id) && (p.after == null || u.promos.Contains(p.after))).ToList();
     }
+    public static double corpsStrength(Unit u) => u.corps == 2 ? ARMY_STRENGTH : u.corps == 1 ? CORPS_STRENGTH : 0;
+    /// Why `u` may not join `into` to make a corps (Drill) or an army (Tactics), or null: two units of one type, side by side,
+    /// the joiner with a move left and not itself a corps.
+    public static string? mergeBlock(State s, Unit? u, Unit? into)
+    {
+        if (u == null || into == null || u == into || u.owner != into.owner) return "Choose a unit of yours to join";
+        if (u.type != into.type) return "Only units of one type can join";
+        var d = unitDef(s, u);
+        if (isCivilian(u) || d.hero || d.cls == "naval") return "Only soldiers can form a corps";
+        if (u.corps > 0) return "A corps cannot join another";
+        if (into.corps >= 2) return "Already an army";
+        if (into.corps == 1 && !hasTech(s, u.owner, "tactics")) return "Armies need Tactics";
+        if (into.corps == 0 && !hasTech(s, u.owner, "drill")) return "Corps need Drill";
+        if (u.carrier != null || into.carrier != null || u.embarked || into.embarked) return "Not at sea";
+        if (dist(s, u.x, u.y, into.x, into.y) > 1) return "Must stand beside it";
+        if (u.moves <= 0) return "No moves left";
+        return null;
+    }
+    /// `u` joins `into`: one unit, stronger, with the better experience, their health shared and their upkeep both.
+    public static void merge(State s, Unit u, Unit into)
+    {
+        into.corps++;
+        into.hp = Math.Round((u.hp + into.hp) / 2);
+        into.xp = Math.Max(u.xp, into.xp);
+        if (u.promos.Count > into.promos.Count) into.promos = new List<string>(u.promos);
+        into.fortified = 0;
+        removeUnit(s, u);
+        pushLog(s, $"{unitDef(s, into).name} {(into.corps == 2 ? "army" : "corps")} formed", into.x, into.y, into.owner);
+    }
+    public static bool promoSpecial(Unit u, string key) => u.promos.Any((id) => PROMO_BY_ID.TryGetValue(id, out var p) && p != null && p.special == key);
     public static double promoSum(Unit u, string key)
     {
         double n = 0;

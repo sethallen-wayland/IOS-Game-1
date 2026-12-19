@@ -1001,7 +1001,7 @@ public partial class MatchScreen : Control
         var figs = Figures(Health("heart", u.hp, 100, $"{T.match.hp} {N(u.hp)}/100"));
         if (d.cls != "civilian")
         {
-            figs.AddChild(Fig("strength", N(d.strength), $"{T.match.strength} {N(d.strength)}"));
+            figs.AddChild(Fig("strength", N(d.strength + corpsStrength(u)), $"{T.match.strength} {N(d.strength + corpsStrength(u))}"));
             if (d.ranged > 0) figs.AddChild(Fig("ranged", N(d.ranged), T.match.tip.rangedFig(d.ranged, unitRange(s, u))));
         }
         if (u.owner == ME) figs.AddChild(Fig("moves", $"{N(u.moves)}/{N(u.embarked ? 3 : d.move + promoSum(u, "move"))}", T.match.moves, u.moves > 0 ? null : Ui.Ink2));
@@ -1010,7 +1010,7 @@ public partial class MatchScreen : Control
         var carrier = carrierOf(s, u);
         if (carrier != null) figs.AddChild(Fig("boats", T.match.ship.aboardFig, T.match.ship.aboard(unitDef(s, carrier).name), Ui.Ink2));
         if (d.capacity > 0 && (u.owner == ME || canSeeUnit(s, ME, u))) { int n = cargoCount(s, u); figs.AddChild(Ui.Named(Fig("boats", T.match.ship.hold(n, d.capacity), T.match.ship.holdTip(n, d.capacity), n > 0 ? null : Ui.Ink2), "ship-hold")); }
-        kids.Add(Head(d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs));
+        kids.Add(Head(u.corps == 2 ? T.match.army(d.name) : u.corps == 1 ? T.match.corps(d.name) : d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs));
         if (u.owner == ME && mine)
         {
             string? tip = u.carrier != null ? (u.moves > 0 ? T.match.status.aboard : T.match.status.aboardSpent)
@@ -1070,11 +1070,11 @@ public partial class MatchScreen : Control
             foreach (var c in choices)
             {
                 var chip = new Tap(Ui.Face, Ui.Lit, 10, 10, 5) { Name = $"promo-{c.id}" };
-                chip.AddChild(Ui.Row(8, new IconView("promote", 18, Ui.Lit, true), Ui.Col(0, Ui.Text(c.name, 13.5, Ui.Ink, 700, false, false), Ui.Text(c.desc, 11.5, Ui.Ink2, 400, false, false))));
+                chip.AddChild(Ui.Row(8, new IconView(c.tier == 3 ? "star" : "promote", 18, Ui.Lit, true), Ui.Col(0, Ui.Text(c.name, 13.5, Ui.Ink, 700, false, false), Ui.Text(c.desc, 11.5, Ui.Ink2, 400, false, false))));
                 chip.Pressed += () => { if (act(new Act { type = "promote", unit = u.id, promo = c.id })) refresh(); };
                 strip.AddChild(chip);
             }
-            kids.Add(Ui.Margin(Ui.Col(4, Ui.Text(T.match.promote.ToUpperInvariant(), 11, Ui.Trim, 600), strip), 0, 4, 0, 2));
+            kids.Add(Ui.Margin(Ui.Col(4, Ui.Text(T.match.promoteLevel(u.promos.Count + 1).ToUpperInvariant(), 11, Ui.Trim, 600), strip), 0, 4, 0, 2));
         }
         var row = new List<Control?>();
         if (u.type == "settler")
@@ -1098,6 +1098,13 @@ public partial class MatchScreen : Control
             }
             if (jobs.Count == 0 && u.moves > 0) kids.Add(Ui.Note(T.match.builderHint));
         }
+        // join a unit of the same type beside it, to make a corps or an army
+        var join = s.units.Where((o) => mergeBlock(s, u, o) == null).OrderByDescending((o) => o.corps).FirstOrDefault();
+        if (join != null)
+            row.Add(Order("people", "merge", join.corps == 1 ? T.match.act.army : T.match.act.corps, T.match.tip.merge(unitDef(s, join).name, join.corps == 1), () =>
+            {
+                if (act(new Act { type = "merge", unit = u.id, target = join.id })) { sel = Sel.Unit(join.id); refresh(); }
+            }, "primary"));
         if (!Y(pillageBlock(s, u))) row.Add(Order("pillage", "pillage", T.match.pillage, T.match.tip.pillage, () => { if (act(new Act { type = "pillage", unit = u.id })) refresh(); }));
         var next = d.upgradesTo != null && !isCivilian(u) ? unitDefFor(p.race, d.upgradesTo) : null;
         string? up = next != null ? upgradeBlock(s, u) : null;

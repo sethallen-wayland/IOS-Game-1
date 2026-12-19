@@ -301,6 +301,7 @@ public static partial class Engine
             case "slot": return slotBlock(s, s.current, a.policy ?? "");
             case "unslot": return unslotBlock(s, s.current, a.policy ?? "");
             case "tradition": return traditionBlock(s, s.current, a.tradition ?? "");
+            case "merge": { var u = ownUnit(s, a.unit, out why); if (u == null) return why; return mergeBlock(s, u, unitById(s, a.target)); }
             case "govern": return governBlock(s, s.current, a.government ?? "");
             case "route": return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
             case "unroute": { var c = ownCity(s, a.from, out why); if (c == null) return why; return routeFrom(s, c.id) != null ? null : "No route to end"; }
@@ -500,6 +501,7 @@ public static partial class Engine
             case "slot": p.policies.Add(a.policy!); break;
             case "unslot": unslot(s, s.current, a.policy!); break;
             case "tradition": chooseTradition(s, s.current, a.tradition!); break;
+            case "merge": merge(s, unitById(s, a.unit)!, unitById(s, a.target)!); break;
             case "govern": setGovernment(s, s.current, a.government!); break;
             case "route": openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;
             case "unroute": s.routes = s.routes.Where((r) => r.from != a.from).ToList(); break;

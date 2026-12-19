@@ -23,6 +23,8 @@ public static partial class Engine
     {
         u.attacked = true; u.fortified = 0; u.asleep = false; u.guard = false;
         u.attacksLeft--;
+        // a rider schooled in hit and run may go on after a blow; anyone else's turn of moving ends with it
+        if (d.ranged == 0 && promoSpecial(u, "moveAfter")) { u.moves = Math.Max(0, u.moves - 1); return; }
         if (u.attacksLeft <= 0 || d.ranged == 0) u.moves = u.attacksLeft > 0 ? Math.Max(0, u.moves - 1) : 0;
     }
     /// Puts a unit on a tile: sight, capture of enemy civilians there, and whatever the tile holds.

@@ -1581,6 +1581,20 @@ public static partial class Ai
 
 
     /// One legal action for the player whose turn it is; `endTurn` when there is nothing better to do.
+    /// Corps and armies: two soldiers of a type standing together, both hale, join when the realm has three or more of that type.
+    static Act? mergePhase(State s, int pid)
+    {
+        if (!hasTech(s, pid, "drill")) return null;
+        var mine = s.units.Where((u) => u.owner == pid && !isCivilian(u) && u.carrier == null && !u.embarked && u.hp >= 70).ToList();
+        foreach (var g in mine.GroupBy((u) => u.type))
+        {
+            if (s.units.Count((u) => u.owner == pid && u.type == g.Key) < 3) continue;
+            foreach (var u in g.Where((x) => x.corps == 0 && x.moves > 0))
+                foreach (var into in g.OrderByDescending((x) => x.corps).ThenByDescending((x) => x.xp))
+                    if (into != u && mergeBlock(s, u, into) == null) return new Act { type = "merge", unit = u.id, target = into.id };
+        }
+        return null;
+    }
     public static Act aiNextAction(State s)
     {
         var m = getMemo(s);
@@ -1602,6 +1616,8 @@ public static partial class Ai
             var c = promoChoices(s, u);
             if (c.Count > 0) return new Act { type = "promote", unit = u.id, promo = c[p.difficulty == "easy" ? (int)Math.Floor(aiRand(m) * c.Count) : 0].id };
         }
+        var ma = mergePhase(s, pid);
+        if (ma != null) return ma;
         var ca = cityPhase(s, m);
         if (ca != null) return ca;
         var ra = realmPhase(s, m);
