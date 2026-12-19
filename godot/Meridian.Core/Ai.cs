@@ -418,8 +418,10 @@ public static partial class Ai
             if (inc.gold < 4 && ylGold != 0) v *= 2;
             if (v > 0) list.Add(((v / d.cost) * 100, item));
         }
-        // a wonder for the city best placed to raise it
-        if (y.total["production"] >= 8 && !mine.Any((x) => x != c && cityYields(s, x).total["production"] > y.total["production"]))
+        // a wonder for the city best placed to raise it, of those that hold none yet (one wonder to a city)
+        bool canHold(City x) => !(x.wonders ?? new List<string>()).Any((w) => w != GREAT_WORK.id) && !x.queue.Any((q) => q.kind == "wonder" && q.id != GREAT_WORK.id);
+        // (the two best producers among them may each raise one at once)
+        if (y.total["production"] >= 7 && canHold(c) && mine.Count((x) => x != c && canHold(x) && cityYields(s, x).total["production"] > y.total["production"]) < 2)
         {
             foreach (var w in WONDERS)
             {
@@ -577,7 +579,7 @@ public static partial class Ai
             }
             // the Great Work wins the match: it goes to the front of the best city's queue
             var gw = new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = GREAT_WORK.id }, front = true };
-            if (!Tr(canDo(s, gw)) && !mine.Any((x) => x != c && cityYields(s, x).total["production"] > cityYields(s, c).total["production"])) return gw;
+            if (!Tr(canDo(s, gw)) && !mine.Any((x) => x != c && !Tr(canDo(s, new Act { type = "queue", city = x.id, item = new QueueItem { kind = "wonder", id = GREAT_WORK.id }, front = true })) && cityYields(s, x).total["production"] > cityYields(s, c).total["production"])) return gw;
             if (c.queue.Count < 2)
             {
                 var item = chooseBuild(s, m, c);

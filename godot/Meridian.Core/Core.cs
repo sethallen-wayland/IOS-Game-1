@@ -125,6 +125,15 @@ public static partial class Engine
         }
         // version 17 brought momentum and golden and lean ages (every realm begins in a normal one).
         if (s.version == 16) { s.version = 17; foreach (var p in s.players) p.era ??= "normal"; }
+        // version 18 put wonders on tiles of their own (Tile.wonder), one to a city. Wonders already raised are given a tile each
+        // where one is free (a city that holds several keeps them), and wonders in a queue take one as they are finished.
+        if (s.version == 17)
+        {
+            s.version = 18;
+            foreach (var c in s.cities)
+                foreach (var id in c.wonders ?? new List<string>())
+                    if (c.owner != NEUTRAL && bestWonderSpot(s, c, id) is int wi) s.tiles[wi].wonder = id;
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

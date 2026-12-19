@@ -11,6 +11,7 @@ public static partial class Engine
         if (tileOwner(s, t) != pid) return "Outside your borders";
         if (cityAtI(s, i) != null) return "This is the city centre";
         if (!string.IsNullOrEmpty(t.quarter)) return "A quarter stands here";
+        if (!string.IsNullOrEmpty(t.wonder)) return "A wonder stands here";
         bool elf = ruleOf(s, pid) == "forest";
         if (job == "repair") return !string.IsNullOrEmpty(t.improvement) && t.pillaged ? null : "Nothing to repair";
         if (job == "road")
@@ -453,6 +454,8 @@ public static partial class Engine
                 var item = src.kind == "quarter"
                     ? new QueueItem { kind = src.kind, id = src.id, x = idx(s, src.x ?? 0, src.y ?? 0) % s.w, y = (int)Math.Floor(idx(s, src.x ?? 0, src.y ?? 0) / (double)s.w) }
                     : new QueueItem { kind = src.kind, id = src.id, x = src.x, y = src.y };
+                // a wonder queued without a tile takes the city's least useful open one
+                if (item.kind == "wonder" && (item.x == null || item.y == null) && bestWonderSpot(s, c, item.id) is int wi) { item.x = wi % s.w; item.y = wi / s.w; }
                 if (a.front) c.queue.Insert(0, item); else c.queue.Add(item);
                 break;
             }

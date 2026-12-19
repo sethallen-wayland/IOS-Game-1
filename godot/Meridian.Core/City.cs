@@ -75,7 +75,7 @@ public static partial class Engine
             capital = first, hp = 200, hitTurn = -1, struck = false, bestRanged = 0, loyalty = LOYALTY_MAX,
         };
         if (!(isWoods(t) && ruleOf(s, owner) == "forest")) t.feature = null;
-        t.improvement = null; t.pillaged = false; t.quarter = null; t.ruin = false; t.lair = false;
+        t.improvement = null; t.pillaged = false; t.quarter = null; t.wonder = null; t.ruin = false; t.lair = false;
         t.city = c.id;
         foreach (int n in neighbors(s, i)) if (s.tiles[n].city == null) s.tiles[n].city = c.id;
         if (owner != NEUTRAL && s.players[owner].citiesFounded == 1) c.seat = owner;
@@ -91,6 +91,7 @@ public static partial class Engine
         if (!isOpenLand(t)) return "Cities need open land";
         if (t.city != null && cityById(s, t.city.Value)?.owner != owner) return "Inside another realm";
         if (!string.IsNullOrEmpty(t.quarter)) return "A quarter stands here";
+        if (!string.IsNullOrEmpty(t.wonder)) return "A wonder stands here";
         foreach (var c in s.cities) if (dist(s, c.x, c.y, x, y) < 4) return $"Too close to {c.name}";
         return null;
     }
@@ -122,9 +123,35 @@ public static partial class Engine
         if (t.city != c.id || i == idx(s, c.x, c.y) || !string.IsNullOrEmpty(t.quarter) || !string.IsNullOrEmpty(t.improvement)) return false;
         if (dist(s, c.x, c.y, i % s.w, i / s.w) > 3) return false;
         if (!string.IsNullOrEmpty(t.resource) && resourceVisible(s, c.owner, t)) return false;
+        if (!string.IsNullOrEmpty(t.wonder) || c.queue.Any((q) => q.kind == "wonder" && q.x != null && q.y != null && idx(s, q.x.Value, q.y.Value) == i)) return false;
         // a queued quarter without a tile gives NaN in the TypeScript, which equals nothing
         if (c.queue.Any((q) => q.kind == "quarter" && q.x != null && q.y != null && idx(s, q.x.Value, q.y.Value) == i && q.id != type)) return false;
         return type == "harbour" ? t.terrain == "coast" : isOpenLand(t);
+    }
+    /// True when a wonder may be raised on tile `i`: the city's own open land within 3 tiles, not its centre, a quarter or another
+    /// wonder, with no resource showing, and for a coastal wonder beside the water. An improvement there is cleared for it.
+    public static bool wonderSpotOk(State s, City c, string id, int i)
+    {
+        var t = s.tiles[i];
+        if (t.city != c.id || i == idx(s, c.x, c.y) || !string.IsNullOrEmpty(t.quarter) || !string.IsNullOrEmpty(t.wonder)) return false;
+        if (!isOpenLand(t) || dist(s, c.x, c.y, i % s.w, i / s.w) > 3) return false;
+        if (!string.IsNullOrEmpty(t.resource) && resourceVisible(s, c.owner, t)) return false;
+        if (c.queue.Any((q) => q.x != null && q.y != null && idx(s, q.x.Value, q.y.Value) == i && !(q.kind == "wonder" && q.id == id))) return false;
+        if (WONDER_BY_ID.TryGetValue(id, out var d) && d != null && d.coastal && !neighbors(s, i).Any((n) => isWater(s.tiles[n]))) return false;
+        return true;
+    }
+    public static List<int> wonderSpots(State s, City c, string id) => within(s, c.x, c.y, 3).Where((i) => wonderSpotOk(s, c, id, i)).ToList();
+    /// The tile a wonder takes when none was chosen: the one that would give the least if worked, nearest the city on a tie.
+    public static int? bestWonderSpot(State s, City c, string id)
+    {
+        int? best = null; double bv = double.MaxValue;
+        foreach (int i in wonderSpots(s, c, id))
+        {
+            var y = tileYieldAt(s, c.owner, i);
+            double v = y["food"] + y["production"] + y["gold"] + y["mana"] + (string.IsNullOrEmpty(s.tiles[i].improvement) ? 0 : 2) + 0.01 * dist(s, c.x, c.y, i % s.w, i / s.w);
+            if (v < bv) { bv = v; best = i; }
+        }
+        return best;
     }
     public static List<int> quarterSpots(State s, City c, string type) => within(s, c.x, c.y, 3).Where((i) => quarterSpotOk(s, c, type, i)).ToList();
 
@@ -178,7 +205,14 @@ public static partial class Engine
         if (d.volcano && !nearVolcano(s, c)) return "Needs a volcano within 2 tiles";
             if (others.Any((q) => q.kind == "wonder" && q.id == item.id)) return "Already in the queue";
             var other = s.cities.FirstOrDefault((o) => o != c && o.owner == c.owner && o.queue.Any((q) => q.kind == "wonder" && q.id == item.id));
-            return other != null ? $"Already being built in {other.name}" : null;
+            if (other != null) return $"Already being built in {other.name}";
+            // one wonder to a city, on a tile of its own (the Great Work, which ends the match, is not held to it)
+            bool great = item.id == GREAT_WORK.id;
+            if (!great && (c.wonders ?? new List<string>()).Any((w) => w != GREAT_WORK.id)) return $"{c.name} already holds a wonder: a city may hold only one";
+            if (!great && others.Any((q) => q.kind == "wonder" && q.id != GREAT_WORK.id)) return "Another wonder is in the queue: a city may hold only one";
+            if (item.x == null || item.y == null) return wonderSpots(s, c, item.id).Count > 0 ? null : d.coastal ? "Needs an open tile of the city's beside the water" : "Needs an open tile of the city's, not its centre or a quarter";
+            if (!wonderSpotOk(s, c, item.id, idx(s, item.x.Value, item.y.Value))) return d.coastal ? "Needs an open tile of the city's beside the water" : "Needs an open tile of the city's, not its centre or a quarter";
+            return null;
         }
         if (item.kind == "building")
         {
@@ -305,6 +339,13 @@ public static partial class Engine
         else if (item.kind == "wonder")
         {
             (c.wonders ??= new List<string>()).Add(item.id);
+            int? wi = item.x != null && item.y != null ? idx(s, item.x.Value, item.y.Value) : bestWonderSpot(s, c, item.id);
+            if (wi != null)
+            {
+                var wt = s.tiles[wi.Value];
+                wt.wonder = item.id; wt.improvement = null; wt.pillaged = false;
+                if (!(isWoods(wt) && ruleOf(s, c.owner) == "forest")) wt.feature = null;
+            }
             addMomentum(s, c.owner, MOMENTUM_WONDER);
             // rivals racing for it get their work back as gold
             refundWonder(s, item.id, c);

@@ -188,7 +188,7 @@ public static partial class Engine
     public static void citadelFalls(State s, City c, Unit by)
     {
         foreach (var u in s.units.Where((x) => (x.x == c.x && x.y == c.y && x != by) || x.roams == "thrall").ToList()) removeUnit(s, u);
-        foreach (var t in s.tiles) if (t.city == c.id) { t.city = null; t.quarter = null; }
+        foreach (var t in s.tiles) if (t.city == c.id) { t.city = null; t.quarter = null; t.wonder = null; }
         Js.Splice(s.cities, s.cities.IndexOf(c), 1);
         s.dark.fallen = true; s.dark.city = null;
         clearBlightAround(s, c.x, c.y, 3);

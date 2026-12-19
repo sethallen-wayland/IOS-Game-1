@@ -346,3 +346,17 @@ seaelves 86, ashari 55, rimeborn 53, barrowed 47. Victories fame 316, league 98,
 - Research and Traditions share one tree renderer; nodes show their boost deed; the research tree fits 1280×800 again.
 - On phones and tablets (and with `--handheld`), the interface is laid out on 960×540 and stretched, so that it reads at a
   comfortable size on a dense screen.
+
+## Wonders on their own tiles (2026-12-19)
+
+State version 18.
+
+- A wonder is raised on a tile of its own: the city's open land within 3 tiles, not its centre, a quarter or another wonder, and
+  not a tile with a visible resource (a coastal wonder beside the water). An improvement there is cleared. The tile is no longer
+  worked. The player picks the tile (as for a quarter); one queued without a tile takes the city's least useful.
+- A city may hold only one wonder, built or queued. The Great Work, which ends the match, is exempt (it still takes a tile).
+- Old saves give each raised wonder a tile where one is free (a city holding several keeps them).
+- The 3D map draws each wonder on its tile, in a paved court, in scaffolding while it is built.
+- Balance (720 matches, small): humans 71, elves 68, dwarves 50, orcs 46, darkelves 84, lizardfolk 45, halflings 53, drakkull 57,
+  seaelves 89, ashari 62, rimeborn 45, barrowed 50. Victories fame 514, league 113, lore 38, wonders 55 (was about 285: holding
+  five wonders now takes five cities).

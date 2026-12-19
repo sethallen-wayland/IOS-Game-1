@@ -44,7 +44,7 @@ public sealed class MapCtx
         foreach (var c in s.cities)
         {
             cityAt[idx(s, c.x, c.y)] = c; owners[c.id] = c.owner; byId[c.id] = c;
-            foreach (var q in c.queue) if (q.kind == "quarter" && q.x != null && q.y != null) queued[idx(s, q.x.Value, q.y.Value)] = (q.id, c.owner);
+            foreach (var q in c.queue) if ((q.kind == "quarter" || q.kind == "wonder") && q.x != null && q.y != null) queued[idx(s, q.x.Value, q.y.Value)] = (q.kind == "wonder" ? $"wonder:{q.id}" : q.id, c.owner);
         }
     }
     readonly Dictionary<int, City> byId = new();
@@ -84,7 +84,8 @@ public sealed class MapCtx
         h.Add(t.terrain); h.Add(t.hills); h.Add(t.feature); h.Add(t.river); h.Add(t.road); h.Add(t.ruin); h.Add(t.lair); h.Add(t.pillaged);
         h.Add(Seen(i));
         h.Add(v.lens.resources && resourceVisible(s, v.player, t) ? t.resource : null);
-        h.Add(veiled ? null : t.improvement); h.Add(veiled ? null : t.quarter);
+        h.Add(veiled ? null : t.improvement); h.Add(veiled ? null : t.quarter); h.Add(t.wonder);
+        if (t.wonder != null) h.Add(OwnerAt(i) ?? -2);
         h.Add(v.lens.borders ? OwnerAt(i) ?? -2 : -3);
         h.Add(!veiled && cityAt.ContainsKey(i));
         if (!veiled && t.quarter != null) { h.Add(OwnerAt(i) ?? -2); h.Add(QuarterBits(i)); }

@@ -40,8 +40,9 @@ public static partial class Cities
         var sb = new StringBuilder();
         sb.Append(race).Append('|').Append(col).Append('|').Append(Tier(c.size)).Append(c.capital ? 'C' : 'c').Append(c.id % 3).Append('|');
         foreach (string b in CORE) sb.Append(c.buildings.Contains(b) ? '1' : '0');
-        if (c.wonders != null) foreach (string w in c.wonders) sb.Append('|').Append(w);
-        if (WonderInHand(c) is string hand) sb.Append("|+").Append(hand);
+        // wonders stand on tiles of their own now; only the gallery of pictures puts them round the city
+        if (Gallery && c.wonders != null) foreach (string w in c.wonders) sb.Append('|').Append(w);
+        if (Gallery && WonderInHand(c) is string hand) sb.Append("|+").Append(hand);
         if (Gallery) sb.Append("|G");
         return sb.ToString();
     }
@@ -58,8 +59,8 @@ public static partial class Cities
             var team = free ? Hex("#a89c84") : Pal.Team(RACES[s.players[c.owner].race].color);
             Town(k, free ? "free" : s.players[c.owner].race, team, Tier(c.size), new HashSet<string>(c.buildings), c.capital, c.id % 3);
             if (Mood.Cur.Torches) { Torch(k, V(-0.5f, 0, 0.8f), 1.15f); Torch(k, V(0.5f, 0, 0.8f), 1.15f); if (Tier(c.size) >= 2) { Torch(k, V(-0.88f, 0, 0.1f)); Torch(k, V(0.88f, 0, 0.1f)); } }
-            var all = new List<string>(c.wonders ?? new List<string>());
-            string? hand = WonderInHand(c);
+            var all = Gallery ? new List<string>(c.wonders ?? new List<string>()) : new List<string>();
+            string? hand = Gallery ? WonderInHand(c) : null;
             for (int n = 0; n < all.Count + (hand != null ? 1 : 0) && n < Slots.Length; n++)
             {
                 float a = Mathf.DegToRad(Slots[n]); float r = 0.9f;

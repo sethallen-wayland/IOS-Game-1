@@ -544,7 +544,8 @@ public partial class MatchScreen : Control
             {
                 string type = placing.Value.type;
                 placing = null;
-                act(new Act { type = "queue", city = c.id, item = new QueueItem { kind = "quarter", id = type, x = i % s.w, y = i / s.w } });
+                bool wonder = type.StartsWith("wonder:");
+                act(new Act { type = "queue", city = c.id, item = new QueueItem { kind = wonder ? "wonder" : "quarter", id = wonder ? type[7..] : type, x = i % s.w, y = i / s.w } });
                 openCity(c.id);
             }
             else { int id = placing.Value.city; placing = null; openCity(id); }
@@ -765,7 +766,8 @@ public partial class MatchScreen : Control
         if (placing != null)
         {
             var c = cityById(s, placing.Value.city);
-            if (c != null) { spots = new Dictionary<int, double>(); foreach (int i in quarterSpots(s, c, placing.Value.type)) { var qp = quarterPreview(s, c, placing.Value.type, i); spots[i] = qp.n; spotsKind = qp.key; } }
+            if (c != null && placing.Value.type.StartsWith("wonder:")) { spots = new Dictionary<int, double>(); spotsKind = null; foreach (int i in wonderSpots(s, c, placing.Value.type[7..])) spots[i] = -1; }
+            else if (c != null) { spots = new Dictionary<int, double>(); foreach (int i in quarterSpots(s, c, placing.Value.type)) { var qp = quarterPreview(s, c, placing.Value.type, i); spots[i] = qp.n; spotsKind = qp.key; } }
         }
         if (casting != null && placing == null)
         {
@@ -983,7 +985,9 @@ public partial class MatchScreen : Control
         }
         else if (placing != null)
         {
-            kids.Add(Ui.Row(8, new IconView(Icons.ForItem("quarter", placing.Value.type), 18, Ui.Lit, true), Ui.Text(T.match.city.placing(QUARTERS[placing.Value.type].name))));
+            bool wonderPlace = placing.Value.type.StartsWith("wonder:");
+            string placeName = wonderPlace ? (WONDER_BY_ID.TryGetValue(placing.Value.type[7..], out var wd) && wd != null ? wd.name : GREAT_WORK.name) : QUARTERS[placing.Value.type].name;
+            kids.Add(Ui.Row(8, new IconView(wonderPlace ? Icons.ForItem("wonder", placing.Value.type[7..]) : Icons.ForItem("quarter", placing.Value.type), 18, Ui.Lit, true), Ui.Text(wonderPlace ? T.match.city.placingWonder(placeName) : T.match.city.placing(placeName))));
             if (spots != null && spots.Count > 0 && spotsKind != null)
             {
                 // what the numbers on the map count, and how far apart the best and the worst tile are

@@ -411,7 +411,7 @@ public static partial class Engine
             {
                 var t = s.tiles[i];
                 if (t.improvement == "mine" && !t.pillaged) mines++;
-                if (i == centreI || !string.IsNullOrEmpty(t.quarter)) continue;
+                if (i == centreI || !string.IsNullOrEmpty(t.quarter) || !string.IsNullOrEmpty(t.wonder)) continue;
                 var y = tileYieldAt(s, c.owner, i);
                 if (lighthouse && t.terrain == "coast") y["food"] += 1;
                 double v = y["food"] * w["food"] + y["production"] * w["production"] + y["gold"] * w["gold"] + y["mana"] * w["mana"];

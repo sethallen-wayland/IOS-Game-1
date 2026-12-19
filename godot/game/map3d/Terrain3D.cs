@@ -142,7 +142,7 @@ public sealed partial class TileBuilder
         Body(p, y, top, side, soil, nbTop);
 
         // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here
-        bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.ruin || t.lair || c.QueuedAt(i) != null;
+        bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.wonder != null || t.ruin || t.lair || c.QueuedAt(i) != null;
         keep.Add((pt, built ? 0.74f : 0.4f));
         bool resource = t.resource != null && c.v.lens.resources && resourceVisible(s, c.v.player, t);
         if (resource) keep.Add((pt + ResourceAt, 0.3f));
@@ -157,7 +157,9 @@ public sealed partial class TileBuilder
 
         if (city == null)
         {
-            if (!veiled && t.quarter != null && owner != null) Quarter(t, owner.Value);
+            if (t.wonder != null) WonderAt(t.wonder, owner, false);
+            else if (!veiled && t.quarter != null && owner != null) Quarter(t, owner.Value);
+            else if (c.QueuedAt(i) is { } wq && wq.type.StartsWith("wonder:")) WonderAt(wq.type[7..], wq.owner, true);
             else if (c.QueuedAt(i) is { } qd) QuarterWorks(qd.type, qd.owner);
             else if (!veiled && t.improvement != null) Improvement(t, i, owner);
             if (t.ruin) Ruin(); else if (t.lair) Lair();

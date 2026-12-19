@@ -259,6 +259,16 @@ public sealed partial class TileBuilder
         k.G.Frustum(p, sz, 0, sz * 2.6f, 5, Hex("#ff9a2e"));
         k.G.Frustum(p + V(sz * 0.2f, 0, sz * 0.1f), sz * 0.6f, 0, sz * 1.6f, 4, Hex("#ffd45a"));
     }
+    /// A wonder on a tile of its own: a paved court with the landmark in the middle (half-raised in scaffolding while it is built).
+    void WonderAt(string id, int? owner, bool building)
+    {
+        var team = owner is int o && o != Meridian.Core.Engine.NEUTRAL ? Pal.Team(c.ColorOf(o)) : Hex("#a89c84");
+        using var _ = k.At(pt, 0);
+        Paved(0.86f, Hex("#d8cba6"));
+        k.S.Disc(V(0, 0.016f, 0), 0.7f, 6, Hex("#e6dcbc"), Mathf.Pi / 6);
+        using var __ = k.At(V(0, 0.016f, 0.05f), 0, 1.75f);
+        if (building) Wonders.Scaffold(k, id, team); else Wonders.Build(k, id, team);
+    }
     void Paved(float r, Color col) => k.S.Disc(V(0, 0.012f, 0), r, 6, col, Mathf.Pi / 6);
 
     // ---------- improvements ----------

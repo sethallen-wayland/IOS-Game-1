@@ -17,6 +17,8 @@ public class Tile
     /// Id of the city whose borders hold this tile.
     public int? city;
     public string? quarter;
+    /// A wonder standing on this tile (its id), beside the city it belongs to.
+    public string? wonder;
     public bool ruin;
     public bool lair;
     /// Regrowth spell: +1 food here through this turn.
@@ -349,6 +351,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 17;
+    public const int STATE_VERSION = 18;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

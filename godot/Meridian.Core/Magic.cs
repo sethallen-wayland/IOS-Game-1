@@ -283,7 +283,7 @@ public static partial class Engine
             }
             case "ownTile":
             {
-                if (tileOwner(s, t) != pid || cityAtI(s, i) != null || !string.IsNullOrEmpty(t.quarter) || !isOpenLand(t)) return "Choose open land inside your borders";
+                if (tileOwner(s, t) != pid || cityAtI(s, i) != null || !string.IsNullOrEmpty(t.quarter) || !string.IsNullOrEmpty(t.wonder) || !isOpenLand(t)) return "Choose open land inside your borders";
                 if ((t.regrown ?? 0) >= s.turn) return "Already regrown";
                 return t.feature == "blightmoor" || (!string.IsNullOrEmpty(t.improvement) && t.pillaged) || (string.IsNullOrEmpty(t.improvement) && string.IsNullOrEmpty(t.feature)) ? null : "Nothing to mend, heal or regrow here";
             }

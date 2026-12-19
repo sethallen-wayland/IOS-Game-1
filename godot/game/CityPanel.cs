@@ -181,9 +181,29 @@ public partial class MatchScreen
         bool hasWonders = c.wonders != null && c.wonders.Count > 0;
         if (wonders.Count > 0 || hasWonders)
         {
+            // one wonder to a city, on a tile of its own: once one stands (or is queued) the rest are left to other cities
             kids.Add(Ui.H4(T.match.city.wonders, 14, "wonder"));
-            if (hasWonders) kids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.wonders!.Select((id) => WONDER_BY_ID[id].name))}", 13.5));
-            if (wonders.Count > 0) kids.Add(Ui.Grid(2, wonders.Select((w) => (Control?)option(new QueueItem { kind = "wonder", id = w.id }, w.desc, $"build-{w.id}")).ToArray()));
+            bool full = (c.wonders ?? new List<string>()).Any((w) => w != GREAT_WORK.id) || c.queue.Any((x) => x.kind == "wonder" && x.id != GREAT_WORK.id);
+            if (hasWonders) kids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.wonders!.Select((id) => WONDER_BY_ID[id].name))}{(full ? $" · {T.match.city.oneWonder}" : "")}", 13.5));
+            else if (full) kids.Add(Ui.Muted(T.match.city.oneWonder, 13.5));
+            // a city that holds its wonder may still raise the Great Work
+            if (full) wonders = wonders.Where((w) => w.id == GREAT_WORK.id).ToList();
+            if (wonders.Count > 0)
+            {
+                if (!full) kids.Add(Ui.Muted(T.match.city.wonderTile, 13.5));
+                kids.Add(Ui.Grid(2, wonders.Select((w) =>
+                {
+                    var free = wonderSpots(s, c, w.id);
+                    var item = new QueueItem { kind = "wonder", id = w.id, x = free.Count > 0 ? free[0] % s.w : null, y = free.Count > 0 ? free[0] / s.w : null };
+                    return (Control?)option(item, w.desc, $"build-{w.id}", () =>
+                    {
+                        placing = (c.id, $"wonder:{w.id}"); casting = null;
+                        int keep = c.id;
+                        closeOverlay(); sel = Sel.City(keep); centre(c.x, c.y);
+                        refresh();
+                    });
+                }).ToArray()));
+            }
         }
         if (p.techs.Contains("trade"))
         {
