@@ -1,0 +1,173 @@
+# Gameplay systems: review against Civilization VI, and a plan
+
+Date: 2026-12-19 · Status: proposal, nothing built · Applies to the Godot game (`godot/Meridian.Core`)
+
+## Why
+
+The game has grown a lot of systems (biomes, magic, dread, heroes, twelve races), but the core strategy systems
+underneath are still thin. One research tree of single unlocks, eight permanent policies chosen once, four flat
+governments, and trade that is a menu of city pairs. Civilization VI is the closest model: our quarters, adjacency,
+loyalty, contentment and housing, city-states and combat formula already follow it. This document compares each
+core system with Civ VI, says what to take and what to leave, and orders the work.
+
+### Principles
+
+1. **Decisions, not bookkeeping.** This is a phone game first. Add choices a player weighs every few turns. Don't
+   add per-turn chores (no trader units to escort, no religion to spread unit by unit).
+2. **Every system feeds another.** A tradition unlocks policy cards; cards change what quarters yield; quarters
+   decide what trade routes pay; trade routes build roads that armies use.
+3. **Keep what is ours.** Combat stays deterministic, with an exact preview. Magic, dread, heroes and biomes stay;
+   they fill the role Civ VI gives to religion, great people and natural disasters.
+4. **Measure everything.** Each change is judged by the C# rule checks and the balance simulation
+   (`Meridian.Parity -- balance`), the same way the race review was.
+
+## Where each system stands
+
+| System | Today | Civ VI | Gap |
+|---|---|---|---|
+| Combat formula | `30 × 1.04^diff`, deterministic, 100 health, −1 per 10 health lost | `≈30 × e^(diff/25)` with ±20–25% random | None worth closing; ours is exact and previewable |
+| Combat modifiers | Flanking +2 per adjacent friend (attacker), fortify +3/level, rough ground +3, behind a river +5, anti-cavalry +10, ranged and siege −17 | Same, plus **support** (+2 per adjacent friend for the defender) | No support; defence is weaker than attack |
+| Promotions | 4 flat picks per class, any order | A tree of 7 per class: branches, then a capstone | Shallow; no build-up of veteran identity |
+| Cities in war | Walls: +100 health and a ranged strike | Walls are a separate **outer defence** layer: melee does 15% to it, ranged 50%, siege units full | Siege units barely matter; walls are just more health |
+| Unit stacking | One unit per tile | **Corps / armies**: merge 2–3 units into one stronger unit | Late-game clutter on small screens |
+| Research | One tree: 40 techs in 5 tiers, mostly one unlock each, paid in lore | **Two trees**: technologies (science) and civics (culture), each with **boosts** (Eureka / Inspiration, about 40%) for doing things in play | No reason to play toward a tech; culture has no tree |
+| Governments | 4, each a flat bonus and cost; unlocked in age 1 | Tiered governments that are **slot layouts** for policy cards, with an inherent bonus and a legacy | Government choice is one number; no growth through the match |
+| Policies | 8 permanent picks in 4 opposed pairs, paid with culture | ~100 **policy cards** in military, economic, diplomatic and wildcard slots, swapped for free on each new civic | Choices are made once and never revisited |
+| Trade | Pick a city pair; gold by distance, +foreign bonus; raided by nearby roamers | Trader units; **domestic routes** send food and production, **international** send gold; yields set by the destination's districts; routes **build roads** and **trading posts** extend range | Trade ignores quarters, never feeds growth, and roads come late |
+| Diplomacy | Opinion with memories, pacts, gifts, resource deals, league of city-states | Grievances and **casus belli**, alliance types that level up, emergencies, World Congress | Wars have no reasons or costs beyond opinion |
+| City-states | Influence; friend and ally bonuses by kind | Envoys; type bonuses at 1/3/6 envoys; a unique **suzerain** bonus per city-state | Every city-state of a kind is the same |
+| War cost | Republic only: −1 contentment in a war you declared | **War weariness** for everyone, worse when far from home | Endless war is free for most |
+| Eras | 5 ages with awards | Golden and dark ages from era score, with dedications | Ages pass without the player shaping them |
+
+What we already do well, and keep: quarters and adjacency, loyalty, contentment and housing, strategic stocks,
+heroes and artifacts, magic schools, dread and the Citadel, biomes, deterministic combat previews, and race
+identity.
+
+## The proposals
+
+Ordered by how much they add for the work. The sizes are rough: S is days, M a week or two, L several weeks
+(the computer player is the larger part of every one).
+
+### 1. Two research trees with boosts (L) — the biggest win
+
+- **Lore tree** (technologies): keep about 40 nodes in the 5 ages, but give each 2–3 unlocks instead of one, and
+  fix the order:
+  - Roads come with **The Wheel** in age 1, not Engineering in age 3.
+  - The Library moves next to the Academy quarter (both early); Scholarship opens the College instead.
+  - Techs that only reveal something (Starmetal) or give a flat +10% (Lore of Ages) gain real unlocks.
+- **Traditions tree** (new, paid in culture): about 24 nodes. It opens governments, policy cards, the Plaza and its
+  buildings, pacts and alliances, extra trade routes and city-state levers. Culture today only buys policies; this
+  gives it a full tree of its own.
+- **Boosts**: each node of both trees has an *insight* (lore) or *inspiration* (culture), worth **40%** of its cost,
+  for doing something in play. Examples that tie into what exists:
+  - Sailing: found a city on the coast. Cartography: meet a realm across the ocean.
+  - Navigation: chart 20 ocean tiles (the explore fix makes ships do this).
+  - Masonry: build a quarry. Bronze: work an iron tile. Archery: kill a unit with an archer.
+  - Enchanting: cast 5 spells. Siegecraft: take a city with walls.
+  - Each race gets one boost of its own (the Nerethi on Shipbuilding, the Durn on Masonry).
+- The interface shows each boost's condition on the node, so players plan toward it.
+
+### 2. Governments as slot layouts, policies as cards (M)
+
+- **Slots**: Martial, Economic, Civic and Wild (a Wild slot takes any card).
+- **Governments in three tiers**, opened by traditions:
+  - Tier 1: **Chiefdom** (1 Martial, 1 Economic). Everyone starts here, so the choice starts small.
+  - Tier 2: **Monarchy** (2 Martial, 1 Economic, 1 Civic), **Republic** (2 Economic, 1 Civic, 1 Wild),
+    **Warhost** (3 Martial, 1 Economic), **Magocracy** (1 Martial, 1 Economic, 1 Civic, 1 Wild).
+  - Tier 3 (age 4): three more, each with 6 slots and a strong inherent bonus.
+- Each government keeps one inherent bonus (today's bonuses, trimmed) and leaves a **legacy card** once you have
+  held it for 20 turns, so changing government is a gain as well as a loss.
+- **Cards** (about 30): today's 8 policies become cards, with no opposed pairs and none permanent. Add new ones
+  that bend the other systems: +1 trade route; settlers cost less; +2 support for units in your land; quarters'
+  adjacency +1; spells cost less; units heal more in enemy land; city-state influence decays slower.
+- Cards change for free whenever a tradition completes, otherwise for gold. Players revisit their choices through
+  the whole match.
+- Turmoil on a government change stays, but shorter (2 turns).
+
+### 3. Trade that builds the empire (M)
+
+- Keep routes as an order, not a unit to escort (phones). But show the caravan travelling its path on the map.
+- **Domestic routes** send food and production to the destination (a new city grows faster), by the destination's
+  quarters (+1 food per Harbour, +1 production per Forge, and so on).
+- **Foreign routes** send gold to the origin by the destination's quarters (Market, Harbour), plus 1 lore when the
+  destination knows more techs. The destination gets a little gold too, so routes are welcome.
+- **Routes build roads** along their path. Roads stop being a late, builder-only job.
+- **Trading posts**: a completed route leaves a post in the destination, which extends route range from there.
+- **Raiding**: a hostile unit or raider standing on the path stops the route's yield, not only one near the ends.
+  Protecting trade gives armies something to do in peace.
+- Capacity: one per Market quarter and one per Harbour quarter, plus cards and the Grand Bazaar.
+
+### 4. Combat depth without clutter (M)
+
+- **Support**: +2 when defending for each adjacent friendly soldier (the mirror of flanking). Lines become worth
+  holding.
+- **City walls as a layer**: walls have their own health that must fall before the city's. Melee does 15% to walls,
+  ranged 50%, siege units full. Siege engines and the Stonehurler finally have a job. Today's +100 health becomes
+  the wall layer.
+- **Promotion trees**: per class, 2 first-level choices, each leading to 2 second-level, then a capstone (7 in all,
+  like Civ VI). Today's 4 promotions per class become the first two levels. Capstones give identity (for example a
+  cavalry capstone: move after attacking).
+- **Corps**: from the Tactics tradition, merge two units of a type into a corps at +8 strength; armies (three) at
+  +14 later. Fewer units on the map, which matters on a phone.
+- **War weariness** for every realm: each turn at war and each soldier lost costs contentment, more for wars far
+  from home and for wars you declared. Replaces the Republic's special rule. Peace treaties clear it over time.
+- Pillaging gives gold and heals the pillager (today it only harms).
+
+### 5. Reasons for war, and alliances (M)
+
+- **Casus belli**: declaring war is a **surprise war** (big opinion and weariness penalty) unless the target gave
+  you a reason: it broke a pact, took your city, blighted your land, or holds a city-state you were allied to.
+  The opinion memories already record these events.
+- **Alliances** in three kinds (research, trade, military), each levelling up over 30 turns. A research alliance
+  shares part of the lore of boosts; a military one gives +3 support beside an ally's units.
+- **Emergencies**: when one realm takes another's capital or nears a victory, others may join a temporary
+  coalition with a reward. The "feared leader" logic already does part of this.
+
+### 6. City-states with character (S)
+
+- Each city-state gets a **suzerain bonus** of its own (not just by kind): a unique unit, a tile improvement, or a
+  rule, given to whoever is its ally.
+- Keep influence, but show the thresholds (friend 30, ally 60) and the suzerain bonus on the city-state's panel.
+
+### 7. Ages the player shapes (S–M, later)
+
+- Each age, **momentum** from milestones (first to a quarter, a wonder, a city taken, a spell school mastered)
+  decides whether the next age is a **golden age** (a choice of one of three bonuses) or a **lean age** (loyalty
+  falls, but momentum earns more next time). Builds on the existing age awards.
+
+## What not to take from Civ VI
+
+- **Random combat rolls.** Exact previews are part of this game's feel, and they help the computer player.
+- **Religion.** Magic, dread and the spell schools already fill this role.
+- **Great people as a separate economy.** Heroes cover it; a later step could let quarters earn hero points.
+- **Espionage, climate change, tourism and World Congress.** Too much for a phone match of 120–250 turns.
+- **Trader units.** Escort chores; routes stay orders.
+
+## Order of work
+
+| Phase | What | Why first |
+|---|---|---|
+| 1 | Support bonus, wall layer, war weariness, pillage gold (parts of §4) | Small, fixes how war feels, and gives the trees below something to unlock |
+| 2 | Traditions tree, governments as slots, policy cards (§1 civics half, §2) | Culture gets a purpose; choices become repeatable |
+| 3 | Boosts on both trees, lore tree clean-up (§1) | Turns research from waiting into goals |
+| 4 | Trade rework (§3) | Ties quarters, growth and roads together |
+| 5 | Promotion trees and corps (§4) | Late-game depth and less clutter |
+| 6 | Casus belli, alliances, emergencies, city-state suzerains (§5, §6) | Diplomacy with stakes |
+| 7 | Ages with momentum (§7) | Once the rest is stable |
+
+Each phase:
+
+- bumps the state version, with a `migrate` step for saves;
+- teaches the computer player the new system (the bulk of the work every time);
+- adds rule checks;
+- runs 720-match balance simulations before and after, as in the race review, and notes the results in that
+  phase's design document.
+
+## Open questions
+
+1. **Match length.** Two trees and cards add choices. Should the turn limits (120–250 by map size) grow, or should
+   costs fall so a match plays in the same time?
+2. **Trader units after all?** Routes as orders are kinder on a phone. Some players like moving caravans; we
+   could offer both.
+3. **Corps.** They cut clutter but change how combat looks. Worth it, or keep one unit per tile?
+4. **Where to start.** Phase 1 is the smallest, and Phase 2 the biggest change in feel.
