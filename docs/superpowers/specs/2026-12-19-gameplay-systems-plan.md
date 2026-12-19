@@ -315,3 +315,22 @@ State version 16.
 Balance (720 matches, small): humans 63, elves 76, dwarves 66, orcs 52, darkelves 62, lizardfolk 51, halflings 53, drakkull 57,
 seaelves 82, ashari 53, rimeborn 54, barrowed 51. Victories fame 345, league 86, lore 14, wonders 275. Computer realms rarely
 reach pacts (about one alliance in 720 matches); alliances are mostly for the player for now.
+
+## Phase 7, as built (2026-12-19)
+
+State version 17.
+
+- **Momentum** is gathered in each age from milestones: a quarter (3 for the first of its kind in the world, else 1), a wonder (4),
+  a city founded (1) or taken (3), a tech (½), a tradition (1), a mastered school (3).
+- As each new age begins, momentum decides it: **golden** at or above the age's mark (9, 17, 18, 21 for ages 1–4; about the top
+  quarter of what computer realms gather), **lean** below its floor (6, 11, 10, 11), otherwise normal. Momentum then starts again.
+- **Golden age**: +2 loyalty a turn and +1 contentment in every city, and a **dedication** of the realm's choosing: Free Inquiry
+  (+15% lore), Prosperity (+15% gold), Exodus (settlers 30% cheaper, +1 food a city), Glory (+3 strength), Monumentality
+  (buildings and wonders 15% cheaper). **Lean age**: −2 loyalty a turn in every city, but momentum counts half again.
+- Computer players dedicate by circumstance (war → Glory, room to settle → Exodus, lore races → Free Inquiry, wonders in hand →
+  Monumentality, else Prosperity).
+- UI: a Golden/Lean age pill in the top bar (opens Realm); a "This age" section in Realm with the momentum bar and its marks, and
+  the dedications to choose; a notice while a golden age has none.
+
+Balance (720 matches, small): humans 69, elves 65, dwarves 65, orcs 48, darkelves 76, lizardfolk 48, halflings 44, drakkull 64,
+seaelves 86, ashari 55, rimeborn 53, barrowed 47. Victories fame 316, league 98, lore 21, wonders 285.

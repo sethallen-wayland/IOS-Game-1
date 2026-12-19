@@ -84,6 +84,25 @@ public partial class MatchScreen
         }
         kids.Add(victories);
 
+        // this age: how much momentum, what it will make of the next age, and a golden age's dedication
+        {
+            int a = age(s);
+            kids.Add(Ui.H4(T.match.era.title(p.era), 14, p.era == "golden" ? "star" : "turns"));
+            if (a < 4)
+            {
+                double g = goldenAt(a), l = leanBelow(a);
+                kids.Add(Ui.Muted(T.match.era.momentum(p.momentum, g, l, p.era == "lean"), 13.5));
+                var bar = new Bar(Math.Min(1, p.momentum / g), p.momentum >= g ? Ui.Gold : p.momentum < l ? Ui.Warn : Ui.Lit, 0, 6) { Name = "momentum" };
+                kids.Add(Ui.Margin(bar, 0, 2, 0, 4));
+            }
+            if (p.era == "golden")
+            {
+                if (p.dedication != null) kids.Add(Ui.Named(Ui.Row(7, new IconView("star", 14, Ui.Gold, true), Ui.Text(T.match.era.dedicated(DEDICATIONS[p.dedication].name, DEDICATIONS[p.dedication].desc), 13, Ui.Gold)), "dedication"));
+                else kids.Add(Ui.Grid(2, DEDICATION_LIST.Select((d) => (Control?)Option($"dedicate-{d.id}", d.name, T.match.era.dedicate, d.desc, false,
+                    () => go(new Act { type = "dedicate", job = d.id }), "star")).ToArray()));
+            }
+        }
+
         // government: its slots, filled with cards; the governments traditions have opened, each with what it gives and costs
         var gov = govOf(s, ME);
         kids.Add(Ui.H4($"{T.match.realm.government} · {gov.name}", 14, "government"));

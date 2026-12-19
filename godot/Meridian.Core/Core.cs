@@ -123,6 +123,8 @@ public static partial class Engine
             s.alliances ??= new(); s.emergencies ??= new();
             foreach (var c in s.cities) if (c.state != null && string.IsNullOrEmpty(c.state.bonus)) c.state.bonus = stateBonus(c);
         }
+        // version 17 brought momentum and golden and lean ages (every realm begins in a normal one).
+        if (s.version == 16) { s.version = 17; foreach (var p in s.players) p.era ??= "normal"; }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

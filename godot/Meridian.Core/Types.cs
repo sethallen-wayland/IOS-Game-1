@@ -200,6 +200,10 @@ public class Player
     public List<string> legacies = new();
     /// Techs and traditions boosted by a deed done (or by the race's own way in): each costs 40% less.
     public List<string> boosts = new();
+    /// Momentum gathered in this age; the kind of age this realm is in (golden, lean or normal); and a golden age's dedication.
+    public double momentum;
+    public string era = "normal";
+    public string? dedication;
     /// The turn cards may be taken out for nothing: when a tradition was completed or the government changed.
     public int swapTurn = -1;
     public string? government;
@@ -345,6 +349,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 16;
+    public const int STATE_VERSION = 17;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

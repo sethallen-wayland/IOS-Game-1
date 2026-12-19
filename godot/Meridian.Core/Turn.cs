@@ -37,6 +37,7 @@ public static partial class Engine
             if (p.lore < cost) return;
             p.lore -= cost;
             p.techs.Add(p.research);
+            addMomentum(s, pid, MOMENTUM_TECH);
             pushLog(s, $"Researched {TECHS[p.research].name}", null, null, pid);
             if (p.path.Count > 0) { p.research = p.path[0]; p.path.RemoveAt(0); } else p.research = null;
         }
@@ -296,7 +297,7 @@ public static partial class Engine
             u.hp = Math.Min(100, u.hp + 10); u.fortified = 2; u.attacksLeft = 1;
             if (steel && u.type == "warrior") u.type = "spearman";
         }
-        if ((s.turn - 1) % ageLength(s) == 0 && s.turn > 1 && s.turn - 1 <= 5 * ageLength(s)) ageAwards(s);
+        if ((s.turn - 1) % ageLength(s) == 0 && s.turn > 1 && s.turn - 1 <= 5 * ageLength(s)) { ageAwards(s); if (s.turn - 1 < 5 * ageLength(s)) eraRound(s, (s.turn - 2) / ageLength(s)); }
         if (s.turn > (s.endless ? TURN_CAP : s.maxTurns))
         {
             s.over = true; s.victory = "fame";

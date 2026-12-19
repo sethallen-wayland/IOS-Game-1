@@ -607,6 +607,27 @@ public static partial class Engine
     public const double EMERGENCY_STRENGTH = 3;
     public const double EMERGENCY_FAME = 12;
     public const double ALLIANCE_AT = 35;
+    // ---------- ages: momentum, golden and lean ----------
+    /// Momentum needed in each age (0 to 4) for the next to be golden, and below which it is lean: about the top quarter and the
+    /// bottom fifth of what computer realms gather.
+    public static readonly double[] GOLDEN_AT = { 9, 17, 18, 21, 24 };
+    public static readonly double[] LEAN_BELOW = { 6, 11, 10, 11, 12 };
+    public const double LEAN_MOMENTUM = 1.5;
+    public const double GOLDEN_LOYALTY = 2;
+    public const double LEAN_LOYALTY = 2;
+    /// Momentum for each milestone.
+    public const double MOMENTUM_QUARTER = 1, MOMENTUM_FIRST_QUARTER = 3, MOMENTUM_WONDER = 4, MOMENTUM_CITY = 1, MOMENTUM_CAPTURE = 3,
+        MOMENTUM_TECH = 0.5, MOMENTUM_TRADITION = 1, MOMENTUM_MASTERY = 3;
+    public class DedicationDef { public string id = ""; public string name = ""; public string desc = ""; }
+    public static readonly List<DedicationDef> DEDICATION_LIST = new()
+    {
+        new() { id = "inquiry", name = "Free Inquiry", desc = "+15% lore" },
+        new() { id = "prosperity", name = "Prosperity", desc = "+15% gold" },
+        new() { id = "exodus", name = "Exodus", desc = "Settlers cost 30% less; +1 food in every city" },
+        new() { id = "glory", name = "Glory", desc = "+3 strength for your units" },
+        new() { id = "monumentality", name = "Monumentality", desc = "Buildings and wonders cost 15% less" },
+    };
+    public static readonly JsMap<DedicationDef> DEDICATIONS = dataById(DEDICATION_LIST, x => x.id);
     public const int ALLIANCE_STEP = 15;
     /// Strength a defender gains for each soldier of a military ally beside it.
     public const double ALLY_SUPPORT = 3;

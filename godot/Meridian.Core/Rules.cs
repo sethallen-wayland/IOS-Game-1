@@ -330,6 +330,7 @@ public static partial class Engine
         if (hasPolicy(s, a.owner, "legacy-empire") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Imperial legacy", 2);
         if (ruleOf(s, a.owner) == "hidden") push("Hollish", -3);
         push(a.corps == 2 ? "Army" : "Corps", corpsStrength(a));
+        if (dedicated(s, a.owner, "glory")) push("Glory", 3);
         if (hasStateBonus(s, a.owner, "mercenaries") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Mercenaries", 3);
         {
             int foe = targetUnit?.owner ?? targetCity?.owner ?? NEUTRAL;
@@ -364,6 +365,7 @@ public static partial class Engine
         if (hasPolicy(s, d.owner, "legacy-empire") && tileOwner(s, t) == d.owner) push("Imperial legacy", 2);
         if (ruleOf(s, d.owner) == "hidden") push("Hollish", -3);
         push(d.corps == 2 ? "Army" : "Corps", corpsStrength(d));
+        if (dedicated(s, d.owner, "glory")) push("Glory", 3);
         if (hasStateBonus(s, d.owner, "mercenaries") && tileOwner(s, t) == d.owner) push("Mercenaries", 3);
         if (aFromI != null && s.units.FirstOrDefault((x) => idx(s, x.x, x.y) == aFromI.Value && !isCivilian(x)) is Unit att && inEmergencyOn(s, d.owner, att.owner)) push("Coalition", EMERGENCY_STRENGTH);
         if (aDef?.cls != "arcane" && isRough(t)) push("Rough ground", 3);

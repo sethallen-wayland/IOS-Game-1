@@ -89,6 +89,7 @@ public static partial class Engine
         string ready = d.crystal > have ? $"it needs {d.crystal} crystal to cast and you hold {(have > 0 ? Js.Str(have) : "none")}" : "it can now be cast";
         if (d.mastery)
         {
+            addMomentum(s, pid, MOMENTUM_MASTERY);
             string school = SCHOOL_BY_ID[d.school].name;
             pushLog(s, $"You have mastered the school of {school}: {d.name} is yours, and {ready}", null, null, pid, true);
             foreach (var o in s.players) if (o.alive && o.id != pid && hasMet(s, o.id, pid)) pushNamed(s, o.id, "", $" have mastered the school of {school}", pid);

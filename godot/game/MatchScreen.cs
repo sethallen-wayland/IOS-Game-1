@@ -502,6 +502,7 @@ public partial class MatchScreen : Control
                 list.Add(new Note { text = T.match.note.promo(unitDef(s, u).name), go = () => { closeOverlay(); centre(u.x, u.y); select(Sel.Unit(u.id)); }, blocking = true, need = T.match.need.promo });
         foreach (string k in p.@short) { int n = s.units.Count((u) => u.owner == ME && unitShort(s, u).Contains(k)); if (n > 0) list.Add(new Note { text = T.match.note.@short(RESOURCE_NAME[k], n), go = () => openRealm() }); }
         if (!Y(p.tradition) && availableTraditions(s, ME).Count > 0) list.Add(new Note { text = T.match.note.tradition, go = openTraditions, blocking = true, need = T.match.need.tradition });
+        if (golden(s, ME) && p.dedication == null) list.Add(new Note { text = T.match.era.choose, go = () => openRealm() });
         if (DeepModels.CardsIdle(s, ME)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(), blocking = true, need = T.match.need.policy });
         {
             var inc = income(s, ME);
@@ -834,6 +835,17 @@ public partial class MatchScreen : Control
         foreach (string k in STRATEGICS) if (p.stock.Get(k, 0) != 0 || si.Get(k, 0) != 0 || sd.Get(k, 0) != 0) kids.Add(stockStat(k, p, si.Get(k, 0), sd.Get(k, 0)));
         kids.Add(stat("fame", T.match.fame, fame(s, ME)));
         kids.Add(DreadMeter(DeepModels.Dread(s, ME)));
+        if (p.era != "normal")
+        {
+            // a golden or lean age: what it brings, in the tooltip; a golden one without a dedication glows to ask for one
+            bool gold = p.era == "golden";
+            Color ec = gold ? Ui.Gold : Ui.Warn;
+            var pill = new Tap(new Color(ec, 0.14f), ec, 12, 8, 2) { Name = "era", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            pill.AddChild(Ui.Row(5, new IconView(gold ? "star" : "turns", 13, ec, true), Ui.Text(gold ? T.match.era.golden : T.match.era.lean, 12.5, ec, 700, false, false)));
+            pill.TooltipText = gold ? T.match.era.goldenTip(p.dedication != null ? DEDICATIONS[p.dedication].name : null) : T.match.era.leanTip;
+            pill.Pressed += () => openRealm();
+            kids.Add(pill);
+        }
         if (inTurmoil(s, ME))
         {
             // the government is changing hands: how long it lasts, and in the tooltip what it costs meanwhile
