@@ -18,6 +18,53 @@ public static partial class Checks
 
     static void Ships()
     {
+        Test("ships: a ship told to explore sails off into unknown water, and keeps going turn after turn", () =>
+        {
+            var s = Sea((0, 0, 9, 23));
+            C(s, 0, 4, 10); C(s, 1, 4, 3);
+            Tech(s, 0, "sailing", "shipbuilding", "cartography");
+            var p = s.players[0];
+            for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 0;
+            var g = U(s, 0, "galley", 10, 10);
+            int Known() => p.explored.Count((v) => v != 0);
+            int before = Known();
+            for (int turn = 0; turn < 6; turn++)
+            {
+                for (int step = 0; step < 8; step++)
+                {
+                    var a = Ai.exploreStep(s, g);
+                    if (a == null) break;
+                    Eq(canDo(s, a), null, $"turn {turn}: the explore step is a legal move");
+                    True(isWater(s.tiles[idx(s, a.x, a.y)]), "a ship keeps to the water");
+                    applyAction(s, a);
+                }
+                g.moves = unitDef(s, g).move;
+            }
+            True(Known() > before + 30, $"it has charted new water (known tiles {before} -> {Known()})");
+        });
+        Test("ships: without Cartography an exploring ship keeps to the coast", () =>
+        {
+            var s = Sea((0, 0, 9, 23));
+            for (int y = 0; y < 24; y++) T(s, 10, y).terrain = "coast";
+            C(s, 0, 4, 10); C(s, 1, 4, 3);
+            Tech(s, 0, "sailing", "shipbuilding");
+            var p = s.players[0];
+            for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 0;
+            var g = U(s, 0, "galley", 10, 10);
+            int moved = 0;
+            for (int turn = 0; turn < 4; turn++)
+            {
+                for (int step = 0; step < 8; step++)
+                {
+                    var a = Ai.exploreStep(s, g);
+                    if (a == null) break;
+                    Eq(s.tiles[idx(s, a.x, a.y)].terrain, "coast", "only coast");
+                    applyAction(s, a); moved++;
+                }
+                g.moves = unitDef(s, g).move;
+            }
+            True(moved > 0, "it moves along the coast");
+        });
         Test("ships: a land unit boards its ship by moving onto it, for one move, and takes no room there", () =>
         {
             var s = Sea((0, 0, 9, 23));

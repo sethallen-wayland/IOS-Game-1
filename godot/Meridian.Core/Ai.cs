@@ -1402,7 +1402,7 @@ public static partial class Ai
         var d = unitDef(s, u);
         int sight = unitSight(s, u), here = idx(s, u.x, u.y), N = s.tiles.Count;
         string walk = walkOf(s, u.owner);
-        bool scout = d.cls == "scout";
+        bool scout = d.cls == "scout", naval = d.cls == "naval";
         // known hostile soldiers and beasts' lairs are given room
         // (a tile it could step up to and strike is a long way round; the tile it stands on is no way at all)
         // (a city-state's guards and a lair's keepers stay put and are no danger to pass; nobody walks into another's city or through
@@ -1427,10 +1427,12 @@ public static partial class Ai
             {
                 var t = s.tiles[n];
                 if (e[n] == 0) continue;
-                bool ok = d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
+                // (a ship sails the water its owner can sail, and nothing else)
+                bool ok = naval ? sailable(s, u.owner, t)
+                    : d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
                     || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok || held.Contains(n)) continue;
-                double step = d.flying ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : t.feature == "blightmoor" ? 2 : 1;
+                double step = d.flying || naval ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : t.feature == "blightmoor" ? 2 : 1;
                 // (by boat: a turn's slow going to board, then a tile a move)
                 if (sea && isWater(t) && !isWater(s.tiles[c])) step = moves;
                 double nc = cc + step + (danger.Contains(n) ? 4 : 0);
@@ -1470,9 +1472,11 @@ public static partial class Ai
             return goal < 0 ? null : stepToward(s, m, u, goal, occ);
         }
         if (goal < 0) return null;
-        // the way there: the reachable tile nearest the goal by walking (no boats), the one that already shows most on a tie
+        // the way there: the reachable tile nearest the goal by walking (no boats), or for a ship by sailing, the one that already
+        // shows most on a tie
         var e = s.players[u.owner].explored;
-        short[]? f = d.flying ? null : field(s, m, goal, walkOf(s, u.owner));
+        bool naval = d.cls == "naval";
+        short[]? f = d.flying ? null : naval ? seaField(s, goal, u.owner) : field(s, m, goal, walkOf(s, u.owner));
         int here = idx(s, u.x, u.y), gx = goal % s.w, gy = goal / s.w;
         int Far(int i) { int r = f != null ? f[i] : dist(s, i % s.w, i / s.w, gx, gy); return r < 0 ? 9999 : r; }
         // (ending a move where a foe can reach it costs as much as a long way round)
@@ -1481,7 +1485,7 @@ public static partial class Ai
         foreach (var kv in reachable(s, u, occ))
         {
             int i = kv.Key;
-            if (!d.flying && isWater(s.tiles[i]) && !(walkOf(s, u.owner) == "lizard" && s.tiles[i].terrain == "coast")) continue;
+            if (naval ? !isWater(s.tiles[i]) : !d.flying && isWater(s.tiles[i]) && !(walkOf(s, u.owner) == "lizard" && s.tiles[i].terrain == "coast")) continue;
             if (boards(s, occ, u, i)) continue;
             int fi = Far(i) + Threat(i % s.w, i / s.w);
             if (fi > bf) continue;
@@ -1490,6 +1494,20 @@ public static partial class Ai
             best = i; bf = fi; bt = tie;
         }
         return best == here ? null : new Act { type = "move", unit = u.id, x = best % s.w, y = best / s.w };
+    }
+
+    /// Steps by sea from every tile to `goal` over the water `pid` can sail; -1 where a ship cannot get there.
+    static short[] seaField(State s, int goal, int pid)
+    {
+        var f = new short[s.w * s.h]; Array.Fill(f, (short)-1); f[goal] = 0;
+        var q = new Queue<int>(); q.Enqueue(goal);
+        while (q.Count > 0)
+        {
+            int c = q.Dequeue();
+            foreach (int n in neighbors(s, c))
+                if (f[n] < 0 && sailable(s, pid, s.tiles[n])) { f[n] = (short)(f[c] + 1); q.Enqueue(n); }
+        }
+        return f;
     }
 
     /// Where a unit exploring on its own is headed now, or -1.
