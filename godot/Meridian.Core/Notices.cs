@@ -19,7 +19,7 @@ public static partial class Engine
         ("tradition", rx("^tradition completed|choose a tradition")),
         ("government", rx("realm is now a|turmoil|leaves its mark|policy|government|dedicated to")),
         ("era", rx("golden age|lean age|new age begins|age award|momentum")),
-        ("dread", rx("dread|citadel|taint|thrall|blightmoor|omens")),
+        ("dread", rx("dread|citadel|taint|thrall|blight|omens")),
         ("spell", rx("^studied |choose a spell|mastered the school|study")),
         ("magic", rx("meteor|withered|swayed|blighted by|hallowed|spell|mana")),
         ("disaster", rx("volcano|erupt|ash and fire")),

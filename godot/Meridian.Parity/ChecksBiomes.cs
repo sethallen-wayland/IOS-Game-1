@@ -54,13 +54,11 @@ public static partial class Checks
             var o = y(t => { t.terrain = "desert"; t.feature = "oasis"; }); Eq((o["food"], o["gold"]), (3.0, 1.0), "oasis");
             var a = y(t => t.feature = "ashfield"); Eq((a["food"], a["production"]), (0.0, 2.0), "ashfield");
             var r = y(t => { t.terrain = "coast"; t.feature = "reef"; }); Eq((r["food"], r["gold"], r["production"]), (1.0, 1.0, 1.0), "reef");
-            var b = y(t => t.feature = "blightmoor"); Eq((b["food"], b["production"], b["mana"]), (0.0, 0.0, 1.0), "blightmoor");
-            Eq(y(t => { t.feature = "blightmoor"; t.improvement = "farm"; })["food"], 0.0, "a farm on blightmoor");
             Eq(y(t => { t.terrain = "mountain"; t.volcano = true; })["production"], 3.0, "a volcano");
             var g = y(t => t.terrain = "glacier"); Eq(g["food"] + g["production"] + g["gold"], 0.0, "glacier");
             Eq(tileYield(World(new[] { "dwarves", "humans" }), 0, new Tile { terrain = "mountain", volcano = true })["production"], 4.0, "a volcano worked by Dwarves");
         });
-        Test("biomes: glacier and pack ice block, jungle and blightmoor slow, an oasis does not", () =>
+        Test("biomes: glacier and pack ice block, jungle slows, an oasis does not", () =>
         {
             var s = World();
             var w = U(s, 0, "warrior", 5, 5); var d = unitDef(s, w); int from = idx(s, 5, 5), to = idx(s, 6, 5);
@@ -69,7 +67,6 @@ public static partial class Checks
             Eq(canDo(s, new Act { type = "move", unit = w.id, x = 6, y = 5 }), "No one can cross a glacier on foot", "the reason");
             T(s, 6, 5).terrain = "grassland"; T(s, 6, 5).feature = "jungle";
             Eq(stepCost(s, w, d, from, to)!.cost, 2.0, "jungle");
-            T(s, 6, 5).feature = "blightmoor"; Eq(stepCost(s, w, d, from, to)!.cost, 2.0, "blightmoor");
             T(s, 6, 5).feature = "oasis"; Eq(stepCost(s, w, d, from, to)!.cost, 1.0, "oasis");
             var f = World(new[] { "drakkull", "humans" }); var r = U(f, 0, "drakerider", 5, 5);
             T(f, 6, 5).terrain = "glacier";
@@ -103,7 +100,7 @@ public static partial class Checks
             T(s, 11, 10).terrain = "desert"; T(s, 11, 10).feature = "oasis";
             True(!previewAttack(s, a, b).defLines.Any(l => l.Item1 == "Rough ground"), "an oasis is not");
         });
-        Test("biomes: quarters gain from volcano, glacier, blightmoor and oasis", () =>
+        Test("biomes: quarters gain from volcano, glacier, marsh and oasis", () =>
         {
             var s = World();
             var c = C(s, 0, 8, 8, 6);
@@ -114,8 +111,8 @@ public static partial class Checks
             Eq(adjacency(s, c, "forge", at), 6, "Forge by three volcanoes");
             ring(t => { t.terrain = "glacier"; t.volcano = false; });
             Eq(adjacency(s, c, "academy", at), 3, "Academy by three glaciers");
-            ring(t => { t.terrain = "grassland"; t.feature = "blightmoor"; });
-            Eq(adjacency(s, c, "sanctum", at), 3, "Sanctum by three blightmoors");
+            ring(t => { t.terrain = "grassland"; t.feature = "marsh"; });
+            Eq(adjacency(s, c, "sanctum", at), 3, "Sanctum by three marshes");
             ring(t => { t.terrain = "desert"; t.feature = "oasis"; });
             Eq(adjacency(s, c, "market", at), 3, "Market by three oases");
         });
@@ -144,7 +141,7 @@ public static partial class Checks
             c.wonders = new List<string> { "mirror" };
             True(visibleTiles(s, 0)[idx(s, 13, 8)] == 1, "the Mirror's city sees 5 tiles");
         });
-        Test("biomes: builders clear jungle but not oasis, reef, ash or blightmoor", () =>
+        Test("biomes: builders clear jungle but not oasis, reef or ash", () =>
         {
             var s = World();
             C(s, 0, 8, 8, 3);
@@ -155,21 +152,17 @@ public static partial class Checks
             Eq(jobBlock(s, 0, i, "lumbercamp"), null, "lumber camp in jungle");
             t.feature = "oasis"; Eq(jobBlock(s, 0, i, "clear"), "An oasis cannot be cleared", "clear an oasis");
             Eq(jobBlock(s, 0, i, "farm"), "An oasis cannot be built on", "farm an oasis");
-            t.feature = "blightmoor"; Eq(jobBlock(s, 0, i, "clear"), "Only Regrowth heals blightmoor", "clear blightmoor");
-            Eq(jobBlock(s, 0, i, "farm"), "Blightmoor smothers anything built here", "farm blightmoor");
             t.feature = "ashfield"; Eq(jobBlock(s, 0, i, "clear"), "Ash cannot be cleared", "clear ash");
             Eq(jobBlock(s, 0, i, "farm"), null, "farm on ash");
         });
-        Test("biomes: jungle fever abroad (not at home, not for Elves), blightmoor harm that never kills", () =>
+        Test("biomes: jungle fever abroad (not at home, not for Elves), harm that never kills", () =>
         {
             var s = World(new[] { "humans", "elves" });
             C(s, 0, 4, 4, 3);
             var abroad = U(s, 0, "warrior", 14, 14); var home = U(s, 0, "warrior", 5, 4); var elf = U(s, 1, "warrior", 16, 14);
             foreach (var u in new[] { abroad, home, elf }) T(s, u.x, u.y).feature = "jungle";
             Eq((groundHarm(s, abroad), groundHarm(s, home), groundHarm(s, elf)), (5.0, 0.0, 0.0), "fever");
-            var v = U(s, 0, "warrior", 20, 10); T(s, 20, 10).feature = "blightmoor";
-            Eq(groundHarm(s, v), 5.0, "blightmoor");
-            v.hp = 3; Eq(groundHarm(s, v), 2.0, "never below 1 health");
+            abroad.hp = 3; Eq(groundHarm(s, abroad), 2.0, "never below 1 health");
         });
         Test("biomes: a volcano erupts, hurting units, wrecking improvements and spreading ash", () =>
         {
@@ -191,20 +184,24 @@ public static partial class Checks
             }
             throw new Fail("never erupted");
         });
-        Test("biomes: blightmoor spreads as dread crosses a threshold and heals as it ebbs", () =>
+        Test("blight: each dread threshold blights the largest city of the most tainted realm, once, and never the Barrowed", () =>
         {
-            var s = World();
-            T(s, 10, 10).lair = true;
+            var s = World(new[] { "humans", "barrowed" });
+            var small = C(s, 0, 4, 4, 3); var big = C(s, 0, 12, 4, 6); var bar = C(s, 1, 20, 12, 8);
+            s.players[1].taint = 50; s.players[0].taint = 5;
             s.dark.dread = 30; s.dark.band = 1;
             biomeRound(s);
-            Eq(s.tiles.Count(t => t.feature == "blightmoor"), 2, "two tiles sour");
+            True((big.blightedUntil ?? -1) >= s.turn && small.blightedUntil == null, "the largest city is blighted");
+            Eq(bar.blightedUntil, (int?)null, "the Barrowed are never blighted");
+            True(cityYields(s, big).lines["food"].Any(l => l.label == "Blight"), "half its food is lost");
+            big.blightedUntil = null;
             biomeRound(s);
-            Eq(s.tiles.Count(t => t.feature == "blightmoor"), 2, "only once per threshold");
-            s.dark.dread = 10;
-            biomeRound(s);
-            Eq(s.tiles.Count(t => t.feature == "blightmoor"), 1, "one heals");
+            Eq(big.blightedUntil, (int?)null, "only once per threshold");
+            True(!s.tiles.Any(t => t.feature == "blightmoor"), "no land is soured");
+            s.version = 20; T(s, 6, 6).feature = "blightmoor";
+            True(migrate(s) && T(s, 6, 6).feature == null, "an old save's blightmoor becomes bare ground");
         });
-        Test("biomes: Wither turns land to blightmoor and Regrowth heals it", () =>
+        Test("biomes: Wither ruins an improvement and Regrowth mends it", () =>
         {
             var s = World(new[] { "darkelves", "elves" });
             C(s, 0, 4, 4, 3); C(s, 1, 9, 4, 3);
@@ -212,7 +209,7 @@ public static partial class Checks
             Mage(s, 0, "wither");
             Eq(castBlock(s, 0, "wither", 8, 4), null, "Wither may be cast");
             castSpell(s, 0, "wither", 8, 4);
-            Eq(enemy.feature, "blightmoor", "the land sours");
+            Eq((enemy.feature, enemy.pillaged), ((string?)null, true), "the farm is ruined, the land unchanged");
             Mage(s, 1, "regrowth");
             Eq(castBlock(s, 1, "regrowth", 8, 4), null, "Regrowth may be cast");
             castSpell(s, 1, "regrowth", 8, 4);
@@ -237,12 +234,11 @@ public static partial class Checks
             var h = tileYield(s, 1, new Tile { terrain = "grassland", feature = "jungle" });
             Eq(h["production"], 0.0, "jungle for anyone else");
         });
-        Test("races and biomes: Orcs take no fever and no blight", () =>
+        Test("races and biomes: Orcs take no fever", () =>
         {
             var s = World(new[] { "orcs", "humans" });
             var a = U(s, 0, "warrior", 10, 10); T(s, 10, 10).feature = "jungle";
-            var b = U(s, 0, "warrior", 12, 10); T(s, 12, 10).feature = "blightmoor";
-            Eq((groundHarm(s, a), groundHarm(s, b)), (0.0, 0.0), "no harm");
+            Eq(groundHarm(s, a), 0.0, "no harm");
         });
         Test("races and biomes: an eruption passes over a Drake rider", () =>
         {

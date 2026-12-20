@@ -1,4 +1,4 @@
-// Biomes that act: volcanoes erupt, jungle fevers, and blightmoor spreads with dread and heals as it falls.
+// Biomes that act: volcanoes erupt and jungle fevers; and blight falls on cities as dread deepens.
 namespace Meridian.Core;
 
 public static partial class Engine
@@ -11,60 +11,29 @@ public static partial class Engine
         if (!string.IsNullOrEmpty(t.resource) && t.resource != "iron" && t.resource != "starmetal") t.resource = null;
     }
 
-    /// True for open land that blight can take: not a city centre, not already blighted.
-    static bool blightable(State s, int i)
+    /// A blight falls on a city: half its food is lost for BLIGHT_TURNS turns. The Barrowed are never blighted. Returns false when
+    /// the city could not be (already blighted, a Barrowed city, the Citadel, a city-state's).
+    public static bool blightCity(State s, City c, string why)
     {
-        var t = s.tiles[i];
-        return isOpenLand(t) && t.feature != "blightmoor" && cityAtI(s, i) == null;
-    }
-    /// Turns tile i to blightmoor, if it can be.
-    public static bool blight(State s, int i)
-    {
-        if (!blightable(s, i)) return false;
-        s.tiles[i].feature = "blightmoor";
+        if (c.owner == NEUTRAL || c.dark || ruleOf(s, c.owner) == "undying" || (c.blightedUntil ?? -1) >= s.turn) return false;
+        c.blightedUntil = s.turn + BLIGHT_TURNS;
+        pushLog(s, $"{c.name} is blighted {why}: half its food is lost for {BLIGHT_TURNS} turns", c.x, c.y, c.owner, true, "dread");
         return true;
     }
-    /// Heals blightmoor at tile i, leaving bare ground.
-    public static bool unblight(State s, int i)
-    {
-        if (s.tiles[i].feature != "blightmoor") return false;
-        s.tiles[i].feature = null;
-        return true;
-    }
-    public static void blightAround(State s, int x, int y, int r) { foreach (int i in within(s, x, y, r)) blight(s, i); }
-    public static void clearBlightAround(State s, int x, int y, int r) { foreach (int i in within(s, x, y, r)) unblight(s, i); }
+    /// The city a dread blight takes in a realm: its largest city that can be blighted, the capital first on a tie.
+    static City? blightTarget(State s, int pid) =>
+        s.cities.Where((c) => c.owner == pid && !c.dark && (c.blightedUntil ?? -1) < s.turn).OrderByDescending((c) => c.size).ThenByDescending((c) => c.capital).ThenBy((c) => c.id).FirstOrDefault();
 
-    /// Spreads blightmoor by n tiles, each beside existing blightmoor or a raider lair.
-    static List<int> spreadBlight(State s, int n)
-    {
-        var @out = new List<int>();
-        for (int k = 0; k < n; k++)
-        {
-            var edge = new List<int>();
-            for (int i = 0; i < s.tiles.Count; i++)
-            {
-                var t = s.tiles[i];
-                if (t.feature != "blightmoor" && !t.lair) continue;
-                foreach (int nb in neighbors(s, i)) if (blightable(s, nb) && !edge.Contains(nb)) edge.Add(nb);
-            }
-            if (edge.Count == 0) break;
-            int at = edge[randInt(s, edge.Count)];
-            blight(s, at); @out.Add(at);
-        }
-        return @out;
-    }
-
-    /// What the land itself does to a unit as its owner's turn begins: jungle fever, the touch of blightmoor. Never kills.
+    /// What the land itself does to a unit as its owner's turn begins: jungle fever. Never kills.
     public static double groundHarm(State s, Unit u)
     {
         if (u.owner == NEUTRAL || isCivilian(u)) return 0;
         var t = s.tiles[idx(s, u.x, u.y)];
         double harm = 0;
         var rule = ruleOf(s, u.owner);
-        // Orcs shrug off both, the Barrowed are at home on blightmoor, and Elves and Lizardfolk in jungle
-        if (rule == "restless" || rule == "undying" && t.feature == "blightmoor") return 0;
+        // Orcs shrug it off, and Elves and Lizardfolk are at home in jungle
+        if (rule == "restless") return 0;
         if (t.feature == "jungle" && tileOwner(s, t) != u.owner && rule != "forest" && rule != "amphibious") harm += JUNGLE_FEVER;
-        if (t.feature == "blightmoor") harm += BLIGHT_HARM;
         return Math.Min(harm, u.hp - 1);
     }
 
@@ -72,40 +41,27 @@ public static partial class Engine
     public static void biomeRound(State s)
     {
         erupt(s);
-        // thralls take strength from blightmoor
-        foreach (var u in s.units) if (u.roams == "thrall" && s.tiles[idx(s, u.x, u.y)].feature == "blightmoor") u.hp = Math.Min(100, u.hp + BLIGHT_THRALL_HEAL);
-        // each dread threshold reached sours two more tiles
+        // each dread threshold reached blights a city of the most tainted realm (or, with no taint anywhere, of the realm with
+        // the most Fame): the dark finds the proud and the reckless first
         int band = s.dark.band;
         int seen = s.dark.blighted ?? 0;
-        if (band > seen)
+        if (band > seen && !s.dark.fallen)
             for (int b = seen; b < band; b++)
             {
-                var at = spreadBlight(s, 2);
-                foreach (var p in s.players)
-                    if (p.alive && at.Any((i) => tileOwner(s, s.tiles[i]) == p.id))
-                        pushLog(s, "Blightmoor spreads into your land as dread deepens", at[0] % s.w, at[0] / s.w, p.id, true);
+                var alive = s.players.Where((p) => p.alive && ruleOf(s, p.id) != "undying").ToList();
+                if (alive.Count == 0) break;
+                var worst = alive.OrderByDescending((p) => p.taint).ThenByDescending((p) => fame(s, p.id)).ThenBy((p) => p.id).First();
+                var c = blightTarget(s, worst.id);
+                if (c != null) blightCity(s, c, "as dread deepens");
             }
-        s.dark.blighted = band;
+        s.dark.blighted = Math.Max(seen, band);
         // the most tainted realm rots from within
         if (!s.dark.fallen && s.turn % TAINT_BLIGHT_EVERY == 0)
         {
-            int worst = NEUTRAL; double most = 0;
-            foreach (var p in s.players) if (p.alive && p.taint > most) { most = p.taint; worst = p.id; }
-            if (worst != NEUTRAL)
-            {
-                var own = new List<int>();
-                for (int i = 0; i < s.tiles.Count; i++) if (tileOwner(s, s.tiles[i]) == worst && blightable(s, i)) own.Add(i);
-                if (own.Count > 0)
-                {
-                    int i = own[randInt(s, own.Count)];
-                    blight(s, i);
-                    pushLog(s, "Your taint has turned your own land to blightmoor", i % s.w, i / s.w, worst, true);
-                }
-            }
+            int worst = NEUTRAL; double most = TAINT_BLIGHT_MIN;
+            foreach (var p in s.players) if (p.alive && p.taint >= most && ruleOf(s, p.id) != "undying") { most = p.taint; worst = p.id; }
+            if (worst != NEUTRAL && blightTarget(s, worst) is City c) blightCity(s, c, "by your own taint");
         }
-        // as dread ebbs, the land mends
-        if (s.dark.fallen || s.dark.dread < BLIGHT_HEALS_BELOW)
-            for (int i = 0; i < s.tiles.Count; i++) if (s.tiles[i].feature == "blightmoor") { unblight(s, i); break; }
     }
 
     /// Each volcano may erupt: units beside it are hurt, improvements wrecked, and the land around turns to ash.

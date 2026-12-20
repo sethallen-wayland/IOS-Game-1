@@ -588,8 +588,8 @@ public static partial class Engine
         sp("mend", "Mend", "life", 1, 15, "ownUnit", "Heal one of your units by 40"),
         sp("harvest", "Harvest blessing", "life", 2, 30, "ownCity", "+50% food in a city for 8 turns"),
         sp("bless", "Bless", "life", 2, 25, "ownUnit", "One of your units fights at +5 and heals 15, for 3 turns"),
-        sp("purify", "Purify", "life", 3, 35, "ownCity", "Clears blightmoor from a city’s land and lifts a blight on it"),
-        sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Heal blightmoor or mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
+        sp("purify", "Purify", "life", 3, 35, "ownCity", "Lifts a blight from one of your cities"),
+        sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
         sp("sanctuary", "Sanctuary", "life", 4, 50, "ownCity", "For 8 turns a city cannot lose loyalty and heals your units in and beside it by 20 a turn"),
         sp("hallow", "Hallow", "life", 4, 60, "realm", "Dread falls by 10 and your taint by 15", d => { d.mastery = true; d.cooldown = 20; }),
         sp("firebolt", "Firebolt", "flame", 1, 25, "enemyUnit", "30 damage to an enemy unit outside a city"),
@@ -606,12 +606,12 @@ public static partial class Engine
         sp("scry", "Scry", "sight", 3, 30, "rivalSeen", "Choose a rival city you have found: for 10 turns you see that realm’s stocks, study and opinions"),
         sp("sway", "Sway", "sight", 4, 50, "rivalCity", "A rival city in reach loses 15 loyalty", d => { d.cooldown = 5; }),
         sp("foresight", "Foresight", "sight", 4, 60, "realm", "For 10 turns you see what every rival is building and studying and every hidden unit, and your units defend at +3", d => { d.mastery = true; d.cooldown = 10; }),
-        sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land and turn it to blightmoor; +1 dread", d => { d.dread = 1; }),
+        sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land; +1 dread", d => { d.dread = 1; }),
         sp("banish", "Banish", "shadow", 2, 35, "roamer", "Destroy a raider or thrall outright"),
         sp("curse", "Curse", "shadow", 2, 25, "enemyUnit", "An enemy unit fights at −7 for 3 turns"),
         sp("drain", "Drain", "shadow", 3, 35, "enemyUnit", "20 damage to an enemy unit; your unit beside it heals as much"),
         sp("raisethrall", "Raise thrall", "shadow", 3, 40, "tile", "A thrall rises on open ground and fights for you for 10 turns; +3 dread", d => { d.dread = 3; }),
-        sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns, and one of its tiles turns to blightmoor; +5 dread", d => { d.dread = 5; }),
+        sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns (the Barrowed are never blighted); +5 dread", d => { d.dread = 5; }),
         sp("dominion", "Dominion", "shadow", 4, 80, "tile", "Up to 3 thralls within 3 tiles of a spot fight for you for 5 turns, then crumble; +8 dread", d => { d.mastery = true; d.dread = 8; d.cooldown = 15; }),
     };
     public static readonly JsMap<SpellDef> SPELL_BY_ID = dataById(SPELLS, x => x.id);
@@ -634,18 +634,16 @@ public static partial class Engine
     public const double REEF_DEFENCE = 5;
     /// Health a soldier loses for ending its turn in jungle outside its own borders.
     public const double JUNGLE_FEVER = 5;
-    /// Health a living unit loses for ending its turn on blightmoor; thralls there heal this much instead.
-    public const double BLIGHT_HARM = 5;
-    public const double BLIGHT_THRALL_HEAL = 10;
-    /// Thralls on blightmoor fight at this much more.
-    public const double BLIGHT_THRALL_STRENGTH = 3;
     /// Each volcano erupts with a chance of 1 in this many each round.
     public const double ERUPTION_ODDS = 60;
     public const double ERUPTION_DAMAGE = 30;
-    /// Each this many turns, one tile in the borders of the most tainted player turns to blightmoor.
-    public const int TAINT_BLIGHT_EVERY = 10;
-    /// Below this dread, one blightmoor tile heals each round.
-    public const double BLIGHT_HEALS_BELOW = 25;
+    /// Each this many turns, a city of the most tainted player (with at least TAINT_BLIGHT_MIN taint) is blighted.
+    public const int TAINT_BLIGHT_EVERY = 15;
+    /// Cities this close to the Citadel are blighted as it rises.
+    public const int CITADEL_BLIGHT_REACH = 5;
+    public const double TAINT_BLIGHT_MIN = 10;
+    /// What marsh and tundra give the Barrowed, on top of their yield.
+    public const double BARROW_MOOR_PRODUCTION = 1, BARROW_MOOR_MANA = 1;
 
     // ---------- dread ----------
     public const double DREAD_MAX = 100;
@@ -1028,7 +1026,7 @@ public static partial class Engine
         new() { id = "academy", name = "Academy", cost = 60, tech = "runes", @base = dataNums(("lore", 2)), yieldKey = "lore", adjacency = "+1 per mountain and glacier (+1½ in a range), +½ per forest and jungle (+1 in deep wood)" },
         new() { id = "market", name = "Market", cost = 60, tech = "trade", @base = dataNums(("gold", 1)), yieldKey = "gold", adjacency = "+1 per river tile, oasis and Harbour, +½ per other quarter" },
         new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+2 per volcano, +1 per mine, quarry and ashfield, +½ per hills and range mountain" },
-        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh, jungle, blightmoor and crystal, +½ per forest (+1 in deep wood)" },
+        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh, jungle and crystal, +½ per forest (+1 in deep wood)" },
         new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter, the city centre and wonder beside it" },
         new() { id = "garrison", name = "Garrison", cost = 60, tech = "drill", @base = dataNums(), yieldKey = null, adjacency = "+2 city strength per hills or mountain" },
         new() { id = "harbour", name = "Harbour", cost = 60, tech = "shipbuilding", @base = dataNums(("gold", 1), ("food", 1)), yieldKey = "gold", adjacency = "+1 per fish, pearls, reef and the city centre" },
@@ -1118,7 +1116,7 @@ public static partial class Engine
         new()
         {
             id = "orcs", name = "Gorrakh", adjective = "Gorrakhi", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fever or take harm from blightmoor.",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fevermoor.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Wyvern Rider", strength = 54, note = "Flier: hits hardest of the fliers" },
@@ -1222,7 +1220,7 @@ public static partial class Engine
         new()
         {
             id = "barrowed", name = "Barrowed", adjective = "Barrowed", color = "#3d3d4a", ink = "#b8e0c0", free = false, rule = "undying",
-            ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on blightmoor or beside a Mage. Cities grow on a quarter less food. Builders may sour land to blightmoor, which their cities work for 1 food, 1 production and 1 mana, and which never harms their units.",
+            ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on marsh or tundra, or beside a Mage. Cities grow on a quarter less food. Marsh and tundra, their misty moorland, give them +1 production and +1 mana, and their cities are never blighted.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Bone Vulture", strength = 44, killHeal = 15, note = "Heals 15 on a kill" },

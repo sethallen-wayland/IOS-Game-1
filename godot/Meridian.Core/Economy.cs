@@ -70,14 +70,14 @@ public static partial class Engine
             case "oasis": y["food"] = 3; y["production"] = 0; y["gold"] += 1; break; // (the Ashari already took +1 gold for the desert)
             case "ashfield": y["food"] = 0; y["production"] = 2; break;
             case "reef": y["production"] += 1; if (rule == "amphibious") y["food"] += 1; break;
-            case "blightmoor": y["food"] = rule == "undying" ? 1 : 0; y["production"] = rule == "undying" ? 1 : 0; y["mana"] += 1; break;
             default: break;
         }
         if (t.hills) y["production"] += 1;
         if (t.river) y["gold"] += 1;
+        // the Barrowed work their misty moorland, marsh and tundra, the better
+        if (rule == "undying" && (t.feature == "marsh" || t.terrain == "tundra")) { y["production"] += BARROW_MOOR_PRODUCTION; y["mana"] += BARROW_MOOR_MANA; }
         if ((t.regrown ?? 0) >= s.turn) y["food"] += 1;
-        // blightmoor smothers whatever was built on it
-        if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged && t.feature != "blightmoor")
+        if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged)
         {
             var imp = IMPROVEMENTS[t.improvement].yields;
             foreach (var kv in imp) y[kv.Key] += kv.Value;
@@ -149,7 +149,7 @@ public static partial class Engine
                     if (isRange(s, ni)) n += RANGE_BONUS;
                     break;
                 case "sanctum":
-                    if (t.feature == "marsh" || t.feature == "jungle" || t.feature == "blightmoor" || t.resource == "crystal") n += 1;
+                    if (t.feature == "marsh" || t.feature == "jungle" || t.resource == "crystal") n += 1;
                     else if (t.feature == "forest") n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0);
                     break;
                 case "plaza":

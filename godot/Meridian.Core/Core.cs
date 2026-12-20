@@ -144,6 +144,12 @@ public static partial class Engine
             foreach (var p in s.players) { p.metRealms = s.players.Where((o) => o.id != p.id && hasMet(s, p.id, o.id)).Select((o) => o.id).ToList(); }
             foreach (var l in s.log) l.kind ??= noticeKind(l.text);
         }
+        // version 21 took blightmoor off the map (blight now falls on cities): any left becomes bare ground.
+        if (s.version == 20)
+        {
+            s.version = 21;
+            foreach (var t in s.tiles) if (t.feature == "blightmoor") t.feature = null;
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
@@ -161,7 +167,7 @@ public static partial class Engine
     /// Forest and jungle: woodland for lumber, hiding and the Elves' rule.
     public static bool isWoods(Tile t) => t.feature == "forest" || t.feature == "jungle";
     /// Ground that slows a march and shelters a defender.
-    public static bool isRough(Tile t) => t.hills || t.feature == "forest" || t.feature == "jungle" || t.feature == "marsh" || t.feature == "blightmoor";
+    public static bool isRough(Tile t) => t.hills || t.feature == "forest" || t.feature == "jungle" || t.feature == "marsh";
 
     public static bool resourceVisible(State s, int owner, Tile t)
     {

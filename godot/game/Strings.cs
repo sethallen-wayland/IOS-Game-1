@@ -162,7 +162,7 @@ public static class T
             public static string improve(string name, IEnumerable<string> yields) { var l = yields.ToList(); return l.Count > 0 ? $"Build a {name.ToLowerInvariant()}: {string.Join(", ", l)}." : $"Build a {name.ToLowerInvariant()}."; }
             public static readonly Dictionary<string, string> jobs = new()
             {
-                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest, jungle or marsh from this tile.", ["blight"] = "Sour this land to blightmoor: your cities work it for 1 food, 1 production and 1 mana.", ["repair"] = "Repair what was pillaged here.",
+                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest, jungle or marsh from this tile.", ["repair"] = "Repair what was pillaged here.",
             };
             public const string close = "Close (Esc)";
             public const string queueUp = "Build this sooner.", queueDown = "Build this later.", queueRemove = "Take this out of the queue.";
@@ -195,6 +195,7 @@ public static class T
         public const string sleep = "Sleep", wake = "Wake";
         public static string swap(double n) => $"Swap · {N(n)} more";
         public const string makingIdle = "Choose production";
+        public static string blighted(int turns) => $"Blighted {turns}t";
         public static string making(string what, int? turns) => turns == null ? what : $"{what} · {turns} turn{(turns == 1 ? "" : "s")}";
         public const string chooseTech = "Choose now", techNone = "All known", chooseTrad = "Choose now", tradNone = "All completed";
         public static string turn(string age, double turn) => $"{age} · Turn {N(turn)}";
@@ -251,7 +252,7 @@ public static class T
         public static string corps(string name) => $"{name} corps";
         public static string army(string name) => $"{name} army";
         public const string builderHint = "Move onto a tile inside your borders to improve it.";
-        public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["blight"] = "Sour the land", ["repair"] = "Repair" };
+        public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["repair"] = "Repair" };
         public const string attack = "Attack", strike = "Strike", cancel = "Cancel";
         public static string preview(double deal, double take) => $"You deal {N(deal)}{(take != 0 ? $", take {N(take)}" : ", take none")}";
         /// Against standing walls: they take the blow, not the city.
@@ -430,7 +431,7 @@ public static class T
                 ["seaelves"] = "The Nerethi of the eastern isles are a people of the tide, as much at home on the waves as on land.",
                 ["ashari"] = "Desert wanderers of the southern sands, the Ashari raise cities around oases and call up djinn from the dunes.",
                 ["rimeborn"] = "Hardy folk of the frozen north, the Rimeborn thrive where snow and tundra kill others, and ride armoured bears to war.",
-                ["barrowed"] = "The Barrowed rise from the misty northern moors: the dead who would not rest, at home where the land itself sickens.",
+                ["barrowed"] = "The Barrowed rise from the misty northern moors: the dead who would not rest, at home in marsh and frozen fen.",
             };
             public static readonly Dictionary<string, string> home = new()
             {
@@ -465,7 +466,7 @@ public static class T
         public const string volcano = "Volcano";
         public static readonly Dictionary<string, string> feature = new()
         {
-            ["forest"] = "Forest", ["marsh"] = "Marsh", ["jungle"] = "Jungle", ["oasis"] = "Oasis", ["ashfield"] = "Ashfield", ["reef"] = "Reef", ["blightmoor"] = "Blightmoor",
+            ["forest"] = "Forest", ["marsh"] = "Marsh", ["jungle"] = "Jungle", ["oasis"] = "Oasis", ["ashfield"] = "Ashfield", ["reef"] = "Reef",
         };
         /// What each biome does, shown on the tile's panel.
         public static readonly Dictionary<string, string> biomeNote = new()
@@ -477,7 +478,6 @@ public static class T
             ["oasis"] = "An oasis. Fresh water for a city beside it, and gold for its trade routes.",
             ["ashfield"] = "Ashfield. Rich in ore and good for Forges, but nothing grows.",
             ["reef"] = "A reef. Boats that enter stop here until their owner knows Navigation; ships on it defend at +5.",
-            ["blightmoor"] = "Blightmoor. Units lose 5 health a turn here, improvements do not work, and thralls grow stronger. Regrowth heals it.",
         };
         public static readonly Dictionary<string, string> yieldName = new()
         {

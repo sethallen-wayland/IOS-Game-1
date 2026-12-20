@@ -108,7 +108,6 @@ public static partial class Engine
         if (isWoods(t) && !scout) cost = 2;
         if (t.hills && !scout) cost = 2;
         if (t.feature == "marsh" && rule != "amphibious") cost = 2;
-        if (t.feature == "blightmoor") cost = 2;
         if (t.road && f.road) cost = 0.5;
         bool river = t.river && !f.river && !t.road;
         return new StepCost(cost, (wasAfloat && !tidal) || river);
@@ -319,7 +318,6 @@ public static partial class Engine
         // dread: raiders under dark omens, thralls in fury; and a realm's Warcall
         if (u.roams == "raider" && omens(s)) push("Dark omens", OMEN_STRENGTH);
         if (u.roams == "thrall" && thrallFury(s)) push("Fury of dread", FURY_STRENGTH);
-        if (u.roams == "thrall" && s.tiles[idx(s, u.x, u.y)].feature == "blightmoor") push("On blightmoor", BLIGHT_THRALL_STRENGTH);
         if (u.owner != NEUTRAL && (s.players[u.owner].warcallUntil ?? 0) >= s.turn) push("Warcall", WARCALL_STRENGTH);
         if (d.hero) push("Hero level", HERO_LEVEL_STRENGTH * levelEarned(u));
         if (d.cls == "naval" && u.owner != NEUTRAL && hasWonder(s, u.owner, "admiralty")) push("Grand Admiralty", ADMIRALTY_STRENGTH);

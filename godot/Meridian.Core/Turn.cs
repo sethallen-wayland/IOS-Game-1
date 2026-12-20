@@ -64,8 +64,8 @@ public static partial class Engine
         if ((d.wetHeal ?? 0) != 0 && d.cls == "naval" && isWater(t) && t.terrain != "coast") amount += d.wetHeal!.Value;
         if (s.cities.Any((k) => k.owner == u.owner && k.buildings.Contains("apothecary") && dist(s, k.x, k.y, u.x, u.y) <= 1)) amount += APOTHECARY_HEAL;
         if ((d.wetHeal ?? 0) != 0 && (t.feature == "marsh" || t.terrain == "coast")) amount += d.wetHeal!.Value;
-        // the Barrowed mend only at home, on blightmoor or beside a Mage
-        if (ruleOf(s, u.owner) == "undying" && where == "field" && t.feature != "blightmoor"
+        // the Barrowed mend only at home, on their moorland (marsh or tundra) or beside a Mage
+        if (ruleOf(s, u.owner) == "undying" && where == "field" && t.feature != "marsh" && t.terrain != "tundra"
             && !s.units.Any((o) => o.owner == u.owner && o != u && unitDef(s, o).cls == "arcane" && dist(s, o.x, o.y, u.x, u.y) <= 1)) amount = 0;
         // an ill-supplied unit does not heal
         if (illSupplied(s, u)) amount = 0;
@@ -137,7 +137,7 @@ public static partial class Engine
             else { u.fortified = 0; u.healed = null; }
             // a Sanctuary heals the units in and beside it, whatever they did
             if (u.hp < 100 && havens.Any((c) => dist(s, c.x, c.y, u.x, u.y) <= 1)) { double before = u.hp; u.hp = Math.Min(100, u.hp + SANCTUARY_HEAL); u.healed = (u.healed ?? 0) + u.hp - before; }
-            // jungle fever and blightmoor
+            // jungle fever
             double harm = groundHarm(s, u);
             if (harm > 0) { u.hp -= harm; u.healed = null; }
             if (u.resting && u.hp >= 100) { u.resting = false; u.asleep = false; u.guard = false; pushLog(s, $"{unitDef(s, u).name} has been healed", u.x, u.y, pid, false, "unit"); }

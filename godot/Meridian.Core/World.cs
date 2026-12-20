@@ -181,7 +181,8 @@ public static partial class Engine
         var g = makeUnit(s, NEUTRAL, THRALL_BY_AGE[age(s)], x, y);
         g.fortified = 2;
         foreach (var p in s.players) if (p.alive) markExplored(s, p.id, x, y, 1);
-        blightAround(s, x, y, 2);
+        // the dark falls first on the cities nearest it
+        foreach (var c in s.cities.Where((o) => !o.dark && dist(s, o.x, o.y, x, y) <= CITADEL_BLIGHT_REACH).ToList()) blightCity(s, c, "as the Citadel rises nearby");
         everyone(s, $"{CITADEL_NAME} has risen. While it stands, all Fame is cut by a tenth.", x, y);
     }
     /// A player storms the Citadel: it is thrown down, not held.
@@ -191,7 +192,8 @@ public static partial class Engine
         foreach (var t in s.tiles) if (t.city == c.id) { t.city = null; t.quarter = null; t.wonder = null; }
         Js.Splice(s.cities, s.cities.IndexOf(c), 1);
         s.dark.fallen = true; s.dark.city = null;
-        clearBlightAround(s, c.x, c.y, 3);
+        // every blight lifts
+        foreach (var o in s.cities) o.blightedUntil = null;
         s.dark.dread = 0; s.dark.band = 0; s.dark.losses = 0;
         var p = s.players[by.owner];
         p.bonusFame += CITADEL_FAME; p.gold += 150;

@@ -515,12 +515,6 @@ public static partial class Ai
             return (0, null);
         }
         if (!Tr(jobBlock(s, pid, i, "farm"))) return (3 + synergy(s, pid, i, "farm"), "farm");
-        // the Barrowed sour poor ground: blightmoor gives them 1 food, 1 production and 1 mana
-        if (!Tr(jobBlock(s, pid, i, "blight")))
-        {
-            var y = tileYield(s, pid, t);
-            if (y["food"] + y["production"] + y["gold"] + y["mana"] < 3) return (2.5, "blight");
-        }
         if (!Tr(jobBlock(s, pid, i, "mine"))) return (3 + synergy(s, pid, i, "mine"), "mine");
         if (!Tr(jobBlock(s, pid, i, "lumbercamp"))) return (2 + synergy(s, pid, i, "lumbercamp"), "lumbercamp");
         return (0, null);
@@ -639,8 +633,7 @@ public static partial class Ai
             var ty = tileYield(s, pid, tk);
             v += ty["food"] + ty["production"] + ty["gold"] * 0.5;
             if (Tr(tk.resource) && resourceVisible(s, pid, tk)) v += RESOURCE_KIND[tk.resource!] == "luxury" ? 3 : 2;
-            // blightmoor is dead land that hurts; a volcano next door may bury the fields
-            if (tk.feature == "blightmoor") v -= 2;
+            // a volcano next door may bury the fields
             if (tk.volcano && dist(s, x, y, k % s.w, k / s.w) <= 1) v -= 4;
         }
         var t = s.tiles[i];
@@ -1422,7 +1415,7 @@ public static partial class Ai
         foreach (var c in mine)
         {
             Act? a = c.queue.Count > 0 && c.queue[0].kind == "wonder" ? can("kindle", c.x, c.y, 30) : null;
-            a ??= (c.blightedUntil ?? -1) >= s.turn || cityTiles(s, c).Count((k) => s.tiles[k].feature == "blightmoor") >= 2 && ruleOf(s, pid) != "undying" ? can("purify", c.x, c.y, 20) : null;
+            a ??= (c.blightedUntil ?? -1) >= s.turn ? can("purify", c.x, c.y, 20) : null;
             if (a != null) return a;
         }
         // a city whose loyalty is draining is given sanctuary
@@ -1470,12 +1463,12 @@ public static partial class Ai
                 var a = can("wither", i % s.w, i / s.w, 40);
                 if (a != null) return a;
             }
-            // heal blightmoor first, then mend what was pillaged
-            if (known.Contains("regrowth")) foreach (bool blightFirst in new[] { true, false }) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
+            // mend what was pillaged
+            if (known.Contains("regrowth")) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
             {
                 var t = s.tiles[i];
                 if (tileOwner(s, t) != pid) continue;
-                if (blightFirst ? t.feature != "blightmoor" : !(Tr(t.improvement) && t.pillaged)) continue;
+                if (!(Tr(t.improvement) && t.pillaged)) continue;
                 var a = can("regrowth", i % s.w, i / s.w, 20);
                 if (a != null) return a;
             }
@@ -1545,7 +1538,7 @@ public static partial class Ai
                     : d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast") || (walk == "giant" && t.terrain == "glacier")
                     || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok || held.Contains(n)) continue;
-                double step = d.flying || naval ? 1 : t.terrain == "mountain" ? 3 : t.terrain == "glacier" ? 2 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : t.feature == "blightmoor" ? 2 : 1;
+                double step = d.flying || naval ? 1 : t.terrain == "mountain" ? 3 : t.terrain == "glacier" ? 2 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : 1;
                 // (by boat: a turn's slow going to board, then a tile a move)
                 if (sea && isWater(t) && !isWater(s.tiles[c])) step = moves;
                 double nc = cc + step + (danger.Contains(n) ? 4 : 0);
