@@ -32,6 +32,9 @@ public interface IMatchHost
     /// profile.settings.mood: the look of the world (Mood.cs). Setting it rebuilds the map, and the screen in the mood's tint.
     string MoodId { get; }
     void SetMood(string id);
+    /// profile.settings.textures: the texture set and textured models, in any mood.
+    bool Textures { get; }
+    void SetTextures(bool on);
 }
 
 /// What is selected: a unit or city (by id) or a tile (by index).

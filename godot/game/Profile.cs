@@ -146,6 +146,8 @@ public class ProfileSettings
     public bool showFps;
     /// The look of the 3D world: "bright" | "grim" | "dusk" | "blighted" (Mood.cs).
     public string mood = Mood.Default;
+    /// The texture set and the textured models, in whichever mood (Mood.TexturesOn); off: the old flat-coloured models.
+    public bool textures = true;
 }
 public class Profile
 {
