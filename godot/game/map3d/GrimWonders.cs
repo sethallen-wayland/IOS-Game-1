@@ -1,4 +1,4 @@
-// Potential Graphic Change (a sample): the wonders rebuilt for the "Grim (textured)" mood. Each is heavier, older and more
+// Potential Graphic Change (a sample): the wonders rebuilt for every mood. Each is heavier, older and more
 // worn than its bright counterpart in Wonders.cs (which the other moods keep): weathered marble and megaliths, gilt rubbed
 // through to the bronze, verdigris, soot and fire. Every part says what it is made of, so the texture set lands where it
 // belongs whatever the realm's own building materials are. Four materials are the wonders' own (ids 77 to 80, at the top

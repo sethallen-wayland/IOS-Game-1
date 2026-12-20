@@ -53,7 +53,7 @@ public static class PropMeshes
         return farCache[(int)kind] = m.Build();
         } finally { MB.MatMap = null; }
     }
-    /// Potential Graphic Change: fuller trees, rocks and plants for the "Grim (textured)" mood, each part of its own material.
+    /// Potential Graphic Change: fuller trees, rocks and plants in every mood, each part of its own material.
     static bool GrimProp(MB m, Prop kind)
     {
         var g = new Rng(5, (int)kind);

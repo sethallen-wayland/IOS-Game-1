@@ -13,7 +13,7 @@ public static class Wonders
 
     public static void Build(Kit k, string id, Color team)
     {
-        if (Mood.Cur.Textured && GrimWonders.Build(k, id, team)) return;   // the "Grim (textured)" mood has its own models
+        if (Mood.Cur.Textured && GrimWonders.Build(k, id, team)) return;   // the textured models, in every mood
         var m = k.S; Color marble = Hex("#efeadc"), marbleD = Hex("#d3ccba");
         m.Frustum(V(0, 0, 0), 0.34f, 0.32f, 0.03f, 8, Hex("#cfc6ae"));
         switch (id)

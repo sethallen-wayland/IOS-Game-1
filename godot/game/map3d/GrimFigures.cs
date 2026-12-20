@@ -1,4 +1,4 @@
-// Grim (textured): the troops built life-like. In the textured mood a figure keeps its race, its kit and its moves (the same rig,
+// Textured models: the troops built life-like. In the textured mood a figure keeps its race, its kit and its moves (the same rig,
 // the same pivots for legs, arms, head and cape), but its body is made the way the new towns are: true proportions (a smaller head
 // on a neck), legs with thigh, knee, shin and boot, a torso that narrows at the waist, layered armour (mail skirt, breastplate,
 // lamed pauldrons, gorget), belts and pouches, arms bent at the elbow with bracers and fists, faces with brow, nose and jaw,

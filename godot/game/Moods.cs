@@ -54,12 +54,12 @@ public static class Moods
         UiShade = H("#191b1c"), UiShadeAmount = 0.2f, UiGrey = 0.35f,
     };
 
-    /// A sample of a grimmer, more realistic direction (Potential Graphic Change): the Grim look, darker and heavier, with real
+    /// The Grim mood: a grimmer, more realistic direction (Potential Graphic Change): the Grim look, darker and heavier, with real
     /// textures on the ground and on the Gorrakh's figures and towns, torches at the gates and thicker mist.
     public static Mood GrimReal()
     {
         var m = Grim();
-        m.Id = "grimreal"; m.Name = "Grim (textured)"; m.Textured = true;
+        m.Id = "grim"; m.Name = "Grim";
         m.Grass = H("#545f45"); m.Plains = H("#77704f"); m.Forest = H("#3a4a38"); m.Hill = H("#5f6849"); m.HillPlains = H("#716a4e");
         m.Marsh = H("#3d4a40"); m.Soil = H("#4a3b2d"); m.SoilDeep = H("#33291f"); m.Desert = H("#8f7f63");
         m.Saturation = 0.55f; m.Tint = new Color(0.8f, 0.82f, 0.84f); m.ToneAmount = 0.1f;

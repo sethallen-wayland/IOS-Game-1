@@ -1,5 +1,5 @@
 // Potential Graphic Change (a sample): new, more detailed town models for the Ardeni (humans) and the Drakkull, built for the
-// "Grim (textured)" mood. Each part says what it is made of (MB.Force), so the texture set lands where it belongs.
+// every mood. Each part says what it is made of (MB.Force), so the texture set lands where it belongs.
 using System;
 using Godot;
 using static Meridian.Game.Map3D.GrimTex;

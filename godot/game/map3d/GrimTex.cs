@@ -1,4 +1,4 @@
-// Potential Graphic Change (a sample, not the game's look): real textures on the 3D map in the "Grim (textured)" mood.
+// Potential Graphic Change (a sample, not the game's look): real textures on the 3D map in every mood.
 // Twelve materials made by a script (see art/grim/README.md), each an albedo with roughness in its alpha (_ar) and a normal map
 // with metalness in its alpha (_nm). They are laid on the flat-shaded, vertex-coloured meshes by triplanar projection, so the
 // meshes need no UVs: the ground by terrain (Terrain3D), and the Gorrakh's figures and towns by matching their colours.

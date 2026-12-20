@@ -31,7 +31,7 @@ namespace Meridian.Game;
 ///   --fast           the computer players get more time per frame and do not pause (for unattended runs)
 ///   --shot=/abs/path.png [--frames=N]   save a picture and quit: N frames after the start, or after --do / --autoplay have finished
 ///   --map=2d|3d      which map to show (3d unless told)
-///   --mood=bright|grim|dusk|blighted   the look of the 3D world (as the setting "World mood")
+///   --mood=bright|grim|dusk|blighted   the look of the 3D world (as the setting "World mood")   --textures=off   the old flat-coloured models (for before/after pictures)
 ///   --gfx=low|medium|high|auto   graphics quality (straight-to-a-match runs use high unless told)   --scale=F   the 3D picture's share of the resolution
 ///   --adapter=NAME   pretend the graphics adapter is called this (for Auto)   --f3   show the diagnostics overlay   --rest   let the game rest when idle, as outside tests
 ///   --dump=/abs/state.json   --maponly [--demo]   the bare map as before (with every highlight lit, for --demo)
@@ -165,6 +165,7 @@ public partial class Main : Node, IMatchHost
         if (args.ContainsKey("fresh")) { kv.Remove(Profiles.PROFILE_KEY); kv.Remove(Profiles.MATCH_KEY); }
         var loaded = Profiles.loadProfile(kv);
         if (args.TryGetValue("mood", out var moodArg) && Mood.Find(moodArg) != null) loaded.settings.mood = moodArg;
+        if (args.TryGetValue("textures", out var texArg)) Mood.TexturesOn = texArg != "off";
         Mood.Use(loaded.settings.mood);
         if (args.TryGetValue("map", out var mv)) loaded.settings.map3d = mv != "2d";
         else if (direct) loaded.settings.map3d = true;
