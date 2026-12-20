@@ -143,8 +143,11 @@ public static partial class Engine
     };
     public static bool boosted(State s, int pid, string id) => pid != NEUTRAL && s.players[pid].boosts.Contains(id);
     /// Lore a tech costs this realm: 40% less once boosted.
-    public static double techCostFor(State s, int pid, string id) => Js.Round(techCost(id) * (boosted(s, pid, id) ? 1 - BOOST_SHARE : 1));
-    public static double traditionCostFor(State s, int pid, string id) => Js.Round(traditionCost(id) * (boosted(s, pid, id) ? 1 - BOOST_SHARE : 1));
+    /// What a boost takes off: half with the Hall of Records.
+    public static double boostShare(State s, int pid) => hasWonder(s, pid, "records") ? RECORDS_BOOST_SHARE : BOOST_SHARE;
+    public static double techCostFor(State s, int pid, string id) => Js.Round(techCost(id) * (boosted(s, pid, id) ? 1 - boostShare(s, pid) : 1));
+    public static double traditionCostFor(State s, int pid, string id) => Js.Round(traditionCost(id) * (boosted(s, pid, id) ? 1 - boostShare(s, pid) : 1));
+    public const double RECORDS_BOOST_SHARE = 0.5;
     /// As a realm's turn begins: every deed done for a tech or tradition not yet known boosts it.
     public static void boostRound(State s, int pid)
     {

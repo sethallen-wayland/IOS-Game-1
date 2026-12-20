@@ -51,7 +51,7 @@ public static partial class Engine
             id = s.nextId++, owner = owner, type = type, x = x, y = y, hp = 100, moves = d.move, attacksLeft = d.attacks ?? 1,
             moved = false, attacked = false, embarked = false, xp = 0, promos = new List<string>(), fortified = 0,
         };
-        if (type == "builder") u.charges = (int)BUILDER_CHARGES;
+        if (type == "builder") u.charges = (int)BUILDER_CHARGES + (owner != NEUTRAL && hasWonder(s, owner, "sunpyramid") ? 1 : 0);
         u.embarked = embarksOn(s, u, d, s.tiles[idx(s, x, y)]);
         s.units.Add(u);
         if (owner != NEUTRAL) markExplored(s, owner, x, y, d.sight);
@@ -88,7 +88,9 @@ public static partial class Engine
     public static string? foundBlock(State s, int owner, int x, int y)
     {
         var t = s.tiles[idx(s, x, y)];
-        if (!isOpenLand(t)) return "Cities need open land";
+        // the Rimeborn build on the ice itself
+        bool ice = t.terrain == "glacier" && owner != NEUTRAL && ruleOf(s, owner) == "giants";
+        if (!isOpenLand(t) && !ice) return t.terrain == "glacier" ? "Only the Rimeborn can settle on a glacier" : "Cities need open land";
         if (t.city != null && cityById(s, t.city.Value)?.owner != owner) return "Inside another realm";
         if (!string.IsNullOrEmpty(t.quarter)) return "A quarter stands here";
         if (!string.IsNullOrEmpty(t.wonder)) return "A wonder stands here";
@@ -363,6 +365,8 @@ public static partial class Engine
                 if (p.race == "orcs") u.xp = 15;
                 else if (p.race != "drakkull") u.drilled = true;
             }
+            // the Hall of Heroes: soldiers raised in its city start a promotion along
+            if (d.cls != "civilian" && !d.hero && c.wonders != null && c.wonders.Contains("heroeshall")) u.xp = Math.Max(u.xp, HEROES_HALL_XP);
             if (d.ranged > c.bestRanged) c.bestRanged = d.ranged;
         }
         else if (item.kind == "building")
@@ -381,6 +385,8 @@ public static partial class Engine
                 if (!(isWoods(wt) && ruleOf(s, c.owner) == "forest")) wt.feature = null;
             }
             addMomentum(s, c.owner, MOMENTUM_WONDER);
+            // the Starfall Observatory charts the whole world
+            if (item.id == "starfall") for (int k = 0; k < s.tiles.Count; k++) p.explored[k] = 1;
             // rivals racing for it get their work back as gold
             refundWonder(s, item.id, c);
             foreach (var q in s.players) if (q.alive && q.id != c.owner) pushLog(s, $"The {RACES[p.race].name} have raised {(name.StartsWith("The ", StringComparison.Ordinal) ? name : $"the {name}")}", null, null, q.id);

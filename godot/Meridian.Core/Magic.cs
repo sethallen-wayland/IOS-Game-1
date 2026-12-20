@@ -148,13 +148,15 @@ public static partial class Engine
         foreach (var c in s.cities) if (c.owner == pid && activeQuarter(c, "sanctum")) n++;
         if (hasGov(s, pid, "magocracy") || hasGov(s, pid, "arcanum")) n++;
         if (hasWonder(s, pid, "moonwell")) n++;
+        if (hasWonder(s, pid, "arcanenexus")) n++;
         if (hasStateBonus(s, pid, "seers")) n++;
         return Math.Min(4, n);
     }
     public static double spellCost(State s, int pid, string spell)
     {
         bool cheap = s.units.Any((u) => u.owner == pid && UNITS[u.type].cheapSpells);
-        return cheap ? Math.Ceiling(SPELL_BY_ID[spell].cost * 0.75) : SPELL_BY_ID[spell].cost;
+        double k = (cheap ? 0.75 : 1) * (hasWonder(s, pid, "moonwell") ? 1 - MOONWELL_CHEAPER : 1) * (hasWonder(s, pid, "arcanenexus") ? 1 - NEXUS_CHEAPER : 1);
+        return k < 1 ? Math.Ceiling(SPELL_BY_ID[spell].cost * k) : SPELL_BY_ID[spell].cost;
     }
     /// Dread a cast of this spell adds: half again as much under a Magocracy.
     public static double spellDread(State s, int pid, string spell)

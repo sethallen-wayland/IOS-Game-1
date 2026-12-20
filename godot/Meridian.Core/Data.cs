@@ -882,19 +882,33 @@ public static partial class Engine
     /// Fame for each tradition completed.
     public const double TRADITION_FAME = 2;
 
+    /// The wonders, as in Civilization: each unique in the world, each with an ability of its own besides its yields, in every age.
+    /// Costs rise with the age of the tech that brings them.
     public static readonly List<WonderDef> WONDERS = new()
     {
-        new() { id = "gardens", name = "Terraced Gardens", cost = 160, tech = "irrigation", yields = dataNums(("food", 4)), housing = 2, fields = true, desc = "+4 food, +2 housing" },
-        new() { id = "records", name = "Hall of Records", cost = 180, tech = "scholarship", yields = dataNums(("lore", 5)), quarter = "academy", desc = "+5 lore" },
-        new() { id = "beacon", name = "Sea Beacon", cost = 180, tech = "cartography", yields = dataNums(("gold", 6)), coastal = true, quarter = "harbour", desc = "+6 gold, +2 per reef in its borders up to 3 (coastal city)" },
-        new() { id = "anvil", name = "Anvil of Ages", cost = 200, tech = "guilds", yields = dataNums(("production", 5)), quarter = "forge", desc = "+5 production" },
-        new() { id = "moonwell", name = "Moonwell", cost = 200, tech = "enchanting", yields = dataNums(("mana", 5)), quarter = "sanctum", desc = "+5 mana, +1 spell cast a turn" },
-        new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 3)), quarter = "garrison", desc = "+3 culture; fallen heroes return in half the time" },
-        new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture, +2 production more by a volcano (city within 2 tiles of a mountain)" },
-        new() { id = "mirror", name = "Mirror of the Sands", cost = 180, tech = "trade", yields = dataNums(("gold", 4), ("culture", 2)), oasis = true, desc = "+4 gold, +2 culture; the city sees 2 tiles farther (city with an oasis in its borders)" },
-        new() { id = "emberthrone", name = "Ember Throne", cost = 220, tech = "ironworking", yields = dataNums(("production", 4), ("mana", 2)), volcano = true, desc = "+4 production, +2 mana; eruptions spare this city (city within 2 tiles of a volcano)" },
-        new() { id = "grandbazaar", name = "Grand Bazaar", cost = 260, tech = "banking", yields = dataNums(("gold", 4)), quarter = "market", desc = "+4 gold, +1 trade route" },
-        new() { id = "skyspire", name = "Sky Spire", cost = 320, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), quarter = "plaza", desc = "+4 lore, +4 culture" },
+        // Dawn
+        new() { id = "standingstones", name = "Standing Stones", cost = 120, tech = "rites", yields = dataNums(("culture", 1), ("mana", 2)), desc = "+1 culture, +2 mana; +1 culture in every city of yours" },
+        new() { id = "sunpyramid", name = "Sun Pyramid", cost = 120, tech = "mining", yields = dataNums(("production", 2)), desc = "+2 production; your Builders have 1 more use" },
+        // Kingdoms
+        new() { id = "gardens", name = "Terraced Gardens", cost = 170, tech = "irrigation", yields = dataNums(("food", 3)), housing = 2, fields = true, desc = "+3 food, +2 housing; your cities need 15% less food to grow" },
+        new() { id = "mirror", name = "Mirror of the Sands", cost = 170, tech = "trade", yields = dataNums(("gold", 3), ("culture", 2)), oasis = true, desc = "+3 gold, +2 culture; the city sees 2 tiles farther; desert your cities work gives +1 gold (city with an oasis in its borders)" },
+        // Steel
+        new() { id = "records", name = "Hall of Records", cost = 220, tech = "scholarship", yields = dataNums(("lore", 3)), quarter = "academy", desc = "+3 lore; boosts take half off a tech or tradition, not 40%" },
+        new() { id = "beacon", name = "Sea Beacon", cost = 220, tech = "cartography", yields = dataNums(("gold", 4)), coastal = true, quarter = "harbour", desc = "+4 gold, +2 per reef in its borders up to 3; your ships have +1 move (coastal city)" },
+        new() { id = "anvil", name = "Anvil of Ages", cost = 220, tech = "guilds", yields = dataNums(("production", 4)), quarter = "forge", desc = "+4 production; every Forge quarter of yours gives +2 production" },
+        new() { id = "moonwell", name = "Moonwell", cost = 220, tech = "enchanting", yields = dataNums(("mana", 3)), quarter = "sanctum", desc = "+3 mana; +1 spell cast a turn; spells cost 15% less" },
+        new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 2)), quarter = "garrison", desc = "+2 culture; fallen heroes return in half the time; soldiers trained in this city start with a promotion's experience" },
+        new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture, +2 production more by a volcano; every city of yours within 2 tiles of a mountain gives +1 production (city within 2 tiles of a mountain)" },
+        new() { id = "emberthrone", name = "Ember Throne", cost = 220, tech = "ironworking", yields = dataNums(("production", 4), ("mana", 2)), volcano = true, desc = "+4 production, +2 mana; eruptions spare this city; ash fields your cities work give +1 production (city within 2 tiles of a volcano)" },
+        // Lore
+        new() { id = "grandbazaar", name = "Grand Bazaar", cost = 290, tech = "banking", yields = dataNums(("gold", 4)), quarter = "market", desc = "+4 gold, +1 trade route; every Market quarter of yours gives +2 gold" },
+        new() { id = "skyspire", name = "Sky Spire", cost = 300, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), quarter = "plaza", desc = "+4 lore, +4 culture; +1 wild card slot" },
+        new() { id = "starfall", name = "Starfall Observatory", cost = 290, tech = "astronomy", yields = dataNums(("lore", 5)), quarter = "academy", desc = "+5 lore; when finished, the whole map is revealed to you" },
+        new() { id = "ironbastion", name = "Iron Bastion", cost = 290, tech = "bastions", yields = dataNums(("culture", 2), ("production", 2)), quarter = "garrison", desc = "+2 culture, +2 production; the walls of all your cities have +50 health" },
+        // Legends
+        new() { id = "arcanenexus", name = "Arcane Nexus", cost = 370, tech = "arcana", yields = dataNums(("mana", 6)), quarter = "sanctum", desc = "+6 mana; +1 spell cast a turn; spells cost 25% less" },
+        new() { id = "eternalforum", name = "Eternal Forum", cost = 370, tech = "greathalls", yields = dataNums(("culture", 6)), quarter = "plaza", desc = "+6 culture; +15% Fame from everything" },
+        new() { id = "admiralty", name = "Grand Admiralty", cost = 370, tech = "admiralty", yields = dataNums(("production", 4), ("gold", 4)), coastal = true, quarter = "harbour", desc = "+4 production, +4 gold; your ships have +1 move and +5 strength (coastal city)" },
     };
     /// The last project of a realm that knows everything: finishing it wins the match. Any number of realms may race for it.
     /// The Lore victory: the Great Work needs every tech but this many (any the realm chose to pass over).
@@ -903,6 +917,9 @@ public static partial class Engine
     public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = $"Needs {TECH_LIST.Count - LORE_SPARE} techs, Lore of Ages among them. Finishing it wins the match." };
     public static readonly JsMap<WonderDef> WONDER_BY_ID = dataById(WONDERS.Append(GREAT_WORK), x => x.id);
     public const double WONDER_FAME = 12;
+    /// Wonder abilities.
+    public const double GARDENS_GROWTH = 0.15, MOONWELL_CHEAPER = 0.15, NEXUS_CHEAPER = 0.25, FORUM_FAME = 0.15, IRON_BASTION_WALLS = 50, ADMIRALTY_STRENGTH = 5;
+    public const int HEROES_HALL_XP = 15;
 
     public static readonly JsMap<StateKindDef> STATE_KINDS = new()
     {
@@ -1192,7 +1209,7 @@ public static partial class Engine
         new()
         {
             id = "rimeborn", name = "Rimeborn", adjective = "Rimeborn", color = "#9fc4dc", ink = "#12324a", free = false, rule = "giants",
-            ruleText = "Melee and spear soldiers have +6 strength but cost a fifth more. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier.",
+            ruleText = "Melee and spear soldiers have +6 strength but cost a fifth more. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier, and settlers can found cities on it.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Frost Owl", strength = 46, sight = 4, note = "Flier with sight 4" },

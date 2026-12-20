@@ -214,6 +214,8 @@ public class Player
     public double momentum;
     /// Realms this one has met (each is told once, when it happens).
     public List<int> metRealms = new();
+    /// The turn each realm was first met, by its player id (for the first-contact notice and introduction).
+    public JsMap<int> metOn = new();
     public string era = "normal";
     public string? dedication;
     /// The turn cards may be taken out for nothing: when a tradition was completed or the government changed.

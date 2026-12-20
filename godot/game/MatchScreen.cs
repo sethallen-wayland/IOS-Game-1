@@ -910,6 +910,7 @@ public partial class MatchScreen : Control
         btnNotes.Badge = list.Count > 0 ? list.Count.ToString() : null;
         btnNotes.Set("bell", null, list.Any((n) => n.blocking) ? "armed" : "plain");
         RefreshNotices(list);
+        IntroduceContacts();
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);
@@ -1337,6 +1338,7 @@ public partial class MatchScreen : Control
             case "traditions": openTraditions(); break;
             case "spells": openSpells(); break;
             case "spelltree": openSpellTree(); break;
+            case "intro": { var o = s.players.FirstOrDefault((q) => q.id != ME && q.alive); if (o != null) openIntro(o.id); break; }
             case "dread": openDread(); break;
             case "realm": openRealm(); break;
             case "realm-government": openRealm(false, "government"); break;

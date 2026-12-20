@@ -191,6 +191,7 @@ public static partial class Engine
         var g = govOf(s, pid); var p = s.players[pid];
         var m = new JsMap<int> { ["martial"] = g.martial, ["economic"] = g.economic, ["civic"] = g.civic, ["wild"] = g.wild };
         foreach (var (t, k) in TRADITION_SLOTS) if (p.traditions.Contains(t)) m[k]++;
+        if (hasWonder(s, pid, "skyspire")) m["wild"]++;
         return m;
     }
     /// True when these cards fit the slots: each in a slot of its kind, the rest (and every legacy) in wild slots.

@@ -411,6 +411,35 @@ public static class T
 
         public const string techTitle = "Research";
         public static string noticesMore(int n) => $"+{n} more";
+        /// First contact: the introduction to a newly met people.
+        public static class intro
+        {
+            public const string title = "First contact", greet = "Greet them", seeCapital = "Show their capital", met = "Met on turn";
+            public static string heading(string name) => $"You have met the {name}";
+            public const string homeland = "Homeland", rival = "Their leader watches you closely: what they think of you starts here.";
+            public static readonly Dictionary<string, string> who = new()
+            {
+                ["humans"] = "Restless builders and traders of the green heartlands, the Ardeni raise crowded cities and fill them with guilds and quarters.",
+                ["elves"] = "The Sylvaren are an old people of the great forest. They build within the woods and never fell a tree.",
+                ["dwarves"] = "The Durn carve their halls under the mountains, deep-mining stone and iron and walking the high passes others cannot cross.",
+                ["orcs"] = "Clans of the eastern steppe, the Gorrakh live for the fight and grow sullen when too long at peace.",
+                ["darkelves"] = "The Nyxari of the dark wooded hills pay their way in mana as readily as in gold, and their sorcerers rule.",
+                ["lizardfolk"] = "Cold-blooded and patient, the Sszathi glide through the southern marshes and jungles as if they were open road.",
+                ["halflings"] = "Small folk of the western hills, the Hollin keep their burrows hidden and their pantries full.",
+                ["drakkull"] = "Drake-riders of the southern fire hills, the Drakkull nest by volcanoes and fly where others march.",
+                ["seaelves"] = "The Nerethi of the eastern isles are a people of the tide, as much at home on the waves as on land.",
+                ["ashari"] = "Desert wanderers of the southern sands, the Ashari raise cities around oases and call up djinn from the dunes.",
+                ["rimeborn"] = "Hardy folk of the frozen north, the Rimeborn thrive where snow and tundra kill others, and ride armoured bears to war.",
+                ["barrowed"] = "The Barrowed rise from the misty northern moors: the dead who would not rest, at home where the land itself sickens.",
+            };
+            public static readonly Dictionary<string, string> home = new()
+            {
+                ["humans"] = "the grasslands at the heart of the central continent", ["elves"] = "the great forest of the central continent",
+                ["dwarves"] = "the mountains below the frozen north", ["orcs"] = "the eastern steppe", ["darkelves"] = "the dark wooded hills of the south-centre",
+                ["lizardfolk"] = "the marshes and jungles of the southern continent", ["halflings"] = "the western hills", ["drakkull"] = "the volcanic fire hills of the south-east",
+                ["seaelves"] = "the eastern isles", ["ashari"] = "the southern desert", ["rimeborn"] = "the frozen north", ["barrowed"] = "the northern moors",
+            };
+        }
         public static string specialUnit(string note) => $"special unit, at most {Meridian.Core.Engine.SPECIAL_LIMIT} at once. {note}";
         public const string noticeHint = "(Right-click to put this away for the turn.)", noticesClear = "Put every notification away for this turn.";
         public const string sheetHide = "Minimize", sheetShow = "Details", sheetHideTip = "Fold this panel down to its bar of buttons.", sheetShowTip = "Open this panel again.";

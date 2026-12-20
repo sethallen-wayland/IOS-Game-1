@@ -13,6 +13,9 @@ public static partial class Ai
         public int keyTurn;
         public int keyCurrent;
         public string keyTag = "";
+        /// Policy cards slotted or taken out this turn: none is moved twice, so a card whose worth shifts as it moves cannot
+        /// go in and out for ever.
+        public HashSet<string> cardsMoved = new();
         public uint rng;
         public HashSet<int> done = new();
         public HashSet<int> moved = new();
@@ -90,7 +93,7 @@ public static partial class Ai
     }
 
     // ---------- path distance ----------
-    static string walkOf(State s, int pid) => ruleOf(s, pid) == "mountains" ? "dwarf" : ruleOf(s, pid) == "amphibious" ? "lizard" : "land";
+    static string walkOf(State s, int pid) => ruleOf(s, pid) == "mountains" ? "dwarf" : ruleOf(s, pid) == "amphibious" ? "lizard" : ruleOf(s, pid) == "giants" ? "giant" : "land";
     /// Steps from every tile to `target` over ground this race can walk (with `sea`, and coastal water a land unit may embark on:
     /// never the ocean, which is crossed only aboard a ship); -1 where it cannot.
     static short[] field(State s, Memo m, int target, string walk, bool sea = false)
@@ -108,7 +111,7 @@ public static partial class Ai
             {
                 if (f[n] >= 0) continue;
                 var t = s.tiles[n];
-                bool ok = isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
+                bool ok = isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast") || (walk == "giant" && t.terrain == "glacier")
                     || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok) continue;
                 f[n] = unchecked((short)(f[c] + 1)); next.Add(n);
@@ -1198,9 +1201,9 @@ public static partial class Ai
         {
             // cards: fill an empty slot with the best that fits; on a free turn, swap out what the best set would not keep
             var best = bestCards(s, pid);
-            if (freeSwap(s, pid)) { var drop = p.policies.FirstOrDefault((x) => !best.Contains(x)); if (drop != null) return new Act { type = "unslot", policy = drop }; }
-            var add = best.FirstOrDefault((x) => !p.policies.Contains(x) && string.IsNullOrEmpty(slotBlock(s, pid, x)));
-            if (add != null) return new Act { type = "slot", policy = add };
+            if (freeSwap(s, pid)) { var drop = p.policies.FirstOrDefault((x) => !best.Contains(x) && !m.cardsMoved.Contains(x)); if (drop != null) { m.cardsMoved.Add(drop); return new Act { type = "unslot", policy = drop }; } }
+            var add = best.FirstOrDefault((x) => !p.policies.Contains(x) && !m.cardsMoved.Contains(x) && string.IsNullOrEmpty(slotBlock(s, pid, x)));
+            if (add != null) { m.cardsMoved.Add(add); return new Act { type = "slot", policy = add }; }
         }
         // an emergency on a realm this one does not like, with an army to send: join it
         foreach (var e in s.emergencies)
@@ -1539,10 +1542,10 @@ public static partial class Ai
                 if (e[n] == 0) continue;
                 // (a ship sails the water its owner can sail, and nothing else)
                 bool ok = naval ? sailable(s, u.owner, t)
-                    : d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
+                    : d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast") || (walk == "giant" && t.terrain == "glacier")
                     || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok || held.Contains(n)) continue;
-                double step = d.flying || naval ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : t.feature == "blightmoor" ? 2 : 1;
+                double step = d.flying || naval ? 1 : t.terrain == "mountain" ? 3 : t.terrain == "glacier" ? 2 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : t.feature == "blightmoor" ? 2 : 1;
                 // (by boat: a turn's slow going to board, then a tile a move)
                 if (sea && isWater(t) && !isWater(s.tiles[c])) step = moves;
                 double nc = cc + step + (danger.Contains(n) ? 4 : 0);

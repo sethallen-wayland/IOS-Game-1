@@ -151,7 +151,7 @@ public static partial class Engine
             u.moved = false; u.attacked = false;
             if (u.asleep && u.guard && s.units.Any((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { u.asleep = false; u.guard = false; u.resting = false; }
             u.attacksLeft = d.attacks ?? 1;
-            u.moves = u.embarked ? EMBARKED_MOVE + (ruleOf(s, pid) == "tidal" ? TIDAL_SEA_MOVE : 0) : d.move + promoSum(u, "move");
+            u.moves = u.embarked ? EMBARKED_MOVE + (ruleOf(s, pid) == "tidal" ? TIDAL_SEA_MOVE : 0) : d.move + promoSum(u, "move") + (d.cls == "naval" ? shipMoveBonus(s, pid) : 0);
             // Logistics: a land unit that begins its turn in its own land has a move more
             if (!u.embarked && d.cls != "naval" && !d.flying && hasTech(s, pid, "logistics") && tileOwner(s, s.tiles[idx(s, u.x, u.y)]) == pid) u.moves++;
             // a web holds it this turn

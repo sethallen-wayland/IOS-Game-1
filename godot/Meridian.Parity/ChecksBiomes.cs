@@ -6,6 +6,23 @@ public static partial class Checks
 {
     static void Biomes()
     {
+        Test("glacier: only the Rimeborn found cities on it, and anyone may march into a city standing there", () =>
+        {
+            var s = World(new[] { "rimeborn", "humans" }, 30, 24, true);
+            T(s, 10, 10).terrain = "glacier"; T(s, 20, 10).terrain = "glacier";
+            var rime = U(s, 0, "settler", 10, 10);
+            s.current = 1;
+            var man = U(s, 1, "settler", 20, 10);
+            Refused(s, new Act { type = "found", unit = man.id }, "Only the Rimeborn can settle on a glacier");
+            s.current = 0;
+            applyAction(s, new Act { type = "found", unit = rime.id });
+            var c = s.cities.Single((x) => x.owner == 0);
+            Eq((c.x, c.y), (10, 10), "a Rimeborn city on the ice");
+            var w = U(s, 1, "warrior", 11, 10);
+            True(stepCost(s, w, unitDef(s, w), idx(s, 11, 10), idx(s, 10, 10)) != null, "the city's tile can be entered");
+            T(s, 12, 12).terrain = "glacier";
+            Eq(stepCost(s, w, unitDef(s, w), idx(s, 11, 11), idx(s, 12, 12)), (StepCost?)null, "open glacier is still closed to others");
+        });
         Test("true start: the known world is the same in every match, and each people starts in its own homeland", () =>
         {
             State make(long seed, List<string> races) => createGame(new GameConfig { seed = seed, size = "small", map = "truestart", players = races.Select(r => new PlayerConfig { race = r, ai = true }).ToList() });

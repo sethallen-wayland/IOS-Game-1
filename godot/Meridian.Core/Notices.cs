@@ -26,6 +26,7 @@ public static partial class Engine
         ("wonder", rx("have raised|stands elsewhere|wonder")),
         ("emergency", rx("emergency")),
         ("war", rx("declared war|declare war|surprise war|broken their pact|broke your pact|gone to war|pact-breakers")),
+        ("contact", rx("^first contact")),
         ("diplomacy", rx("offer|pact|alliance|peace|truce|refuse|have met|feared|turned hostile|turned friendly|feel strongly|think well|gift of|gifts of gold")),
         ("trade", rx("trade route|^trade with|caravan")),
         ("citystate", rx("counts you|city-state|sends you soldiers|no longer counts")),
@@ -56,7 +57,11 @@ public static partial class Engine
         {
             if (o.id == pid || !o.alive || p.metRealms.Contains(o.id) || !hasMet(s, pid, o.id)) continue;
             p.metRealms.Add(o.id);
-            pushNamed(s, pid, "You have met ", "", o.id);
+            p.metOn[Js.Str(o.id)] = s.turn;
+            // first contact: told on its own, at their capital if it can be seen
+            var cap = s.cities.FirstOrDefault((c) => c.owner == o.id && c.capital);
+            bool seen = cap != null && s.players[pid].explored[idx(s, cap.x, cap.y)] == 1;
+            pushLog(s, $"First contact: you have met the {RACES[o.race].name}", seen ? cap!.x : null, seen ? cap!.y : null, pid, false, "contact");
         }
         var threatened = s.cities.Where((c) => c.owner == pid && s.units.Any((u) => hostile(s, u.owner, pid) && !isCivilian(u) && u.carrier == null && canSeeUnit(s, pid, u) && dist(s, u.x, u.y, c.x, c.y) <= 2)).ToList();
         pushGroup(s, pid, threatened, (n) => $"Enemies near {n}", (k, list) => $"Enemies near {k} of your cities: {list}");
