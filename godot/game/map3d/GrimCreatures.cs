@@ -481,11 +481,11 @@ public static partial class Figures
     // ---------- the drakkull's Ember Wyrmling ----------
     static void GEmberWyrmling(Kit k, Color team, RaceLook L)
     {
-        var s = k.S; var col = Hex("#8a3422"); var colD = Hex("#5a2016"); var belly = Hex("#c8985a"); var horn = Hex("#d8ccb0"); var fire = Hex("#ff7a1a");
+        var s = k.S; var col = Hex("#b83a2a"); var colD = Hex("#6e1e16"); var belly = Hex("#c8985a"); var horn = Hex("#d8ccb0"); var fire = Hex("#ff7a1a");
         float y = 0.34f, len = 0.24f, gir = 0.12f;
         var mid = V(0, y, 0);
         using var beast = k.Group(Rg.Beast, mid, y);
-        using (new ForceMat(GrimTex.Scales))
+        using (new ForceMat(GrimTex.Redscale))
         {
             GBeastBody(k, "drake", col, y, len, gir, 0.04f, mid);
             for (int q = 0; q < 5; q++) s.Frustum(V(0, y - gir * 0.62f, len * (0.55f - 0.25f * q)), gir * 0.62f, gir * 0.62f, 0.012f, 8, Pal.Dk(belly, 0.9f), 0, null, 1.3f, 0);
@@ -497,7 +497,7 @@ public static partial class Figures
         var mouth = hd + V(0, -0.05f, 0.2f);
         using (k.Part(Rg.Neck, chest))
         {
-            using (new ForceMat(GrimTex.Scales))
+            using (new ForceMat(GrimTex.Redscale))
             {
                 Loft(s, new[] { chest, chest.Lerp(n1, 0.5f), n1, n1.Lerp(hd, 0.5f), hd + V(0, 0, -0.02f) }, new[] { E(0.075f, 0.075f), E(0.068f, 0.068f), E(0.06f, 0.06f), E(0.056f, 0.056f), E(0.052f, 0.052f) }, new[] { col }, 9, 0.03f, 181, false);
                 s.Blob(hd, V(0.064f, 0.056f, 0.075f), col, 7, 3, 0.03f, 4);
@@ -517,12 +517,12 @@ public static partial class Figures
             Shoots(k, 5, "spell", mouth + V(0, 0, 0.05f), false, fire);
         }
         // the wings, half spread: knuckled, membranes of the owner's colour
-        foreach (float sx in Sides) using (new ForceMat(GrimTex.Scales))
+        foreach (float sx in Sides) using (new ForceMat(GrimTex.Redscale))
             GSkinWing(k, sx, V(sx * gir * 0.6f, y + gir * 0.8f, 0.05f), 0.5f, 0.3f, 0.36f, col, team, Pal.Dk(team, 0.82f), 3, 0.022f);
         using (k.Part(Rg.Tail, V(0, y, -len * 0.85f)))
         {
             var t1 = V(0, y - 0.1f, -len - 0.2f);
-            using (new ForceMat(GrimTex.Scales))
+            using (new ForceMat(GrimTex.Redscale))
                 Loft(s, new[] { V(0, y, -len * 0.8f), V(0, y - 0.05f, -len - 0.08f), t1, t1 + V(0.05f, -0.06f, -0.07f), t1 + V(0.1f, -0.12f, -0.14f) },
                     new[] { E(gir * 0.6f, gir * 0.6f), E(0.05f, 0.05f), E(0.036f, 0.036f), E(0.024f, 0.024f), E(0.01f, 0.01f) }, new[] { col }, 8, 0.02f, 182);
             k.G.Blob(t1 + V(0.11f, -0.12f, -0.15f), V(0.03f, 0.04f, 0.03f), fire, 4, 3, 0.2f, 7);

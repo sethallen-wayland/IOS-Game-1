@@ -24,7 +24,8 @@ public static partial class Figures
     static int FlierSkin(string race) => race switch
     {
         "dwarves" or "halflings" => 0,
-        "orcs" or "lizardfolk" or "drakkull" => GrimTex.Scales,
+        "drakkull" => GrimTex.Redscale,
+        "orcs" or "lizardfolk" => GrimTex.Scales,
         _ => GrimTex.Dyed,
     };
 

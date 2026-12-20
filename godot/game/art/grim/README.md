@@ -23,3 +23,8 @@ The wonders (`source/gen_wonders.py`, packed with `source/pack.py`): marble, gil
 to 80 (the top of the range; 71 to 76 are left for other additions). Their models, one for each of the 19 wonders and a
 grim scaffold for a wonder being built, are in `map3d/GrimWonders.cs`; the other moods keep `map3d/Wonders.cs`. To look
 at them as they stand in play: `--mood=grimreal --do="wonderrow:sunpyramid+gardens;zoom:3.6"`.
+
+Less mud (20 December 2026): `source/clean.py` flattens the broad dark-brown blotches of the ground and troop maps (turf,
+steppe, needles, jungleearth, dirt, tundra, mud, hide, sackcloth, leather, bone, iron, timber) and keeps their fine grain.
+Run it once after packing those maps. The Drakkull got two materials of their own: Bronze (71, the iron keeping the painted
+colour) and Redscale (72, the red scale tiles, small, on their hides, wings and drakes).

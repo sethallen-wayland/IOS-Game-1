@@ -34,8 +34,12 @@ public static partial class GrimTex
         /// the Ardeni castle's dressed limestone
         Keepstone = 69,
         /// the Rimeborn's flagstones in packed snow
-        Frostflag = 70;
-    public const int Count = 70;
+        Frostflag = 70,
+        /// the iron again, keeping the painted colour (the Drakkull's bronze and gilt armour)
+        Bronze = 71,
+        /// the Drakkull's own red scale tiles, small, on their hides (their old Scales took the hide picture, olive, and read brown)
+        Redscale = 72;
+    public const int Count = 72;
     /// The size of the shader's arrays (room to add more).
     public const int Slots = 80;
     /// The peoples that wear the textures in this sample.
@@ -51,7 +55,8 @@ public static partial class GrimTex
     /// and how deep its normal map is.
     static readonly (int layer, float scale, float real, float depth)[] Defs =
     {
-        (0, 2.6f, 0.65f, 1.2f), (1, 2.2f, 0.5f, 1.1f), (2, 2.4f, 0.65f, 1.1f), (3, 2.6f, 0.6f, 1.0f), (4, 2.4f, 0.6f, 1.0f), (5, 1.4f, 0.5f, 1.2f),
+        // (hide, leather, sackcloth and bone keep more of the painted colour than they did: less mud-brown on the troops)
+        (0, 2.6f, 0.45f, 1.2f), (1, 2.2f, 0.5f, 1.1f), (2, 2.4f, 0.5f, 1.1f), (3, 2.6f, 0.4f, 1.0f), (4, 2.4f, 0.5f, 1.0f), (5, 1.4f, 0.5f, 1.2f),
         (6, 1.1f, 0.45f, 1.4f), (7, 0.55f, 0.35f, 0.9f), (8, 0.5f, 0.3f, 0.8f), (9, 0.42f, 0.35f, 1.2f), (10, 0.5f, 0.3f, 0.8f), (11, 0.5f, 0.3f, 0.6f),
         (3, 2.0f, 0.12f, 0.8f), (0, 3.2f, 0.06f, 0.45f), (0, 3.4f, 0.18f, 1.4f),
         (12, 2.5f, 1.5f, 1.2f), (13, 3.3f, 1.6f, 1.0f), (14, 4.0f, 1.6f, 1.4f), (14, 4.0f, 0.15f, 1.4f), (15, 1.4f, 1.5f, 1.4f),
@@ -70,6 +75,7 @@ public static partial class GrimTex
         (45, 0.5f, 0.35f, 0.9f), (46, 0.5f, 0.35f, 0.9f), (47, 0.45f, 0.35f, 0.8f), (48, 0.55f, 0.35f, 0.9f),
         (49, 3.0f, 0.45f, 1.4f), (50, 3.6f, 0.3f, 1.2f), (51, 3.2f, 0.3f, 1.2f), (52, 3.5f, 0.35f, 1.1f),
         (53, 3.4f, 1.12f, 1.4f), (54, 1.5f, 0.9f, 1.0f),
+        (1, 2.2f, 0.12f, 1.1f), (22, 7.0f, 0.3f, 1.0f),
     };
     static float[] Col(Func<(int layer, float scale, float real, float depth), float> f)
     {
@@ -111,8 +117,8 @@ public static partial class GrimTex
     public static (Color, int)[] Figures(RaceLook L, Color team) => new[]
     {
         (team, Dyed), (Pal.Dk(team, 0.8f), Dyed),
-        (L.skin, L.id == "orcs" ? Hide : L.id is "drakkull" or "lizardfolk" ? Scales : L.id == "barrowed" ? Bone : Flesh), (L.metal, Iron), (L.metalD, Iron), (L.leather, Leather), (L.tunic, Sackcloth), (L.wood, Timber), (Pal.Ivory, Bone),
-        (L.id == "orcs" ? L.hair : L.leather, Leather), (L.cloth ?? L.tunic, Sackcloth), (Pal.Steel, Iron), (Pal.DSteel, Iron), (Pal.Leather, Leather), (Pal.Wood, Timber), (Pal.DWood, Timber),
+        (L.skin, L.id == "orcs" ? Hide : L.id == "drakkull" ? Redscale : L.id == "lizardfolk" ? Scales : L.id == "barrowed" ? Bone : Flesh), (L.metal, L.id == "drakkull" ? Bronze : Iron), (L.metalD, L.id == "drakkull" ? Bronze : Iron), (L.leather, L.id == "drakkull" ? LeatherTeam : Leather), (L.tunic, L.id == "drakkull" ? Dyed : Sackcloth), (L.wood, Timber), (Pal.Ivory, Bone),
+        (L.id == "orcs" ? L.hair : L.leather, Leather), (L.cloth ?? L.tunic, L.id == "drakkull" ? Dyed : Sackcloth), (Pal.Steel, Iron), (Pal.DSteel, Iron), (Pal.Leather, Leather), (Pal.Wood, Timber), (Pal.DWood, Timber),
     };
     /// The Gorrakh's towns.
     /// A people's walls, roofs, roofs in its realm's colour, paving and stonework.

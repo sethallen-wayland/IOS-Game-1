@@ -268,7 +268,7 @@ public static partial class Figures
                 if (helm == "potcrown") { CrownPoints(r * 1.2f); s.Rod(c + V(r * 0.5f, r * 1.4f, 0), c + V(r * 1.0f, r * 3.2f, -r * 0.8f), r * 0.24f, 0, team, 4); }
                 break;
             // drakkull
-            case "band": s.Frustum(c + V(0, r * 0.42f, 0), r * 1.06f, r * 1.06f, 0.03f, 8, team, 0, null, 1, 0); Fin(Hex("#7a1c1c"), 0.7f, 1.6f); break;
+            case "band": s.Frustum(c + V(0, r * 0.42f, 0), r * 1.06f, r * 1.06f, 0.03f, 8, team, 0, null, 1, 0); Fin(Hex("#c2361c"), 0.7f, 1.6f); break;
             case "crest":
             case "crestplume":
             case "crestcrown":
@@ -405,7 +405,7 @@ public static partial class Figures
         if (L.wings)
         {
             // folded wings in place of a cloak (spread wider on those who would wear one)
-            float sp = o.cape ? 1.5f : 1f; var mem = o.cape ? team : Hex("#7a1c1c");
+            float sp = o.cape ? 1.5f : 1f; var mem = o.cape ? team : Hex("#c2361c");
             foreach (float sx in Sides)
             {
                 Vector3 a = V(sx * tw * 0.25f, sy - 0.02f, -td * 0.55f), b = V(sx * tw * (0.9f + 0.7f * sp), sy + 0.26f * H * sp, -td * 1.5f), c2 = V(sx * tw * (0.7f + 0.5f * sp), lh * 0.5f, -td * 1.6f), d = V(sx * tw * 0.2f, lh + 0.04f, -td * 0.7f);
@@ -676,7 +676,7 @@ public static partial class Figures
         s.Frustum(V(0, 0.44f, 0), 0.17f, 0.07f, 0.11f, 7, team);
         }
         if (L.tail) using (k.Part(Rg.Tail, V(0, 0.2f, -0.12f))) s.Rod(V(0, 0.2f, -0.12f), V(0, 0.03f, -0.4f), 0.06f, 0.012f, L.skin, 5);
-        if (L.wings) using (k.Part(Rg.Cape, V(0, 0.5f, -0.1f))) foreach (float sx in Sides) { Vector3 a = V(sx * 0.05f, 0.48f, -0.08f), b = V(sx * 0.3f, 0.82f, -0.22f), c2 = V(sx * 0.24f, 0.2f, -0.24f); s.Rod(a, b, 0.016f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, rank == 1 ? Hex("#7a1c1c") : team); }
+        if (L.wings) using (k.Part(Rg.Cape, V(0, 0.5f, -0.1f))) foreach (float sx in Sides) { Vector3 a = V(sx * 0.05f, 0.48f, -0.08f), b = V(sx * 0.3f, 0.82f, -0.22f), c2 = V(sx * 0.24f, 0.2f, -0.24f); s.Rod(a, b, 0.016f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, rank == 1 ? Hex("#c2361c") : team); }
         float hr = 0.09f * L.head * (GrimFig ? 0.82f : 1); var hc = V(0, GrimFig ? 0.615f : 0.62f, L.hunch ? 0.03f : 0);
         // the head, bare of the race's helmets; a hat or headdress follows
         bool hat = id == "humans" || id == "halflings" || id == "raider" || id == "thrall";
@@ -857,7 +857,7 @@ public static partial class Figures
             case "pony": col = Hex("#c9a877"); mane = Hex("#6a4a2a"); y = 0.31f; len = 0.23f; gir = 0.13f; break;
             case "lizard": col = Hex("#5a9a4a"); mane = Hex("#e8a020"); y = 0.25f; len = 0.33f; gir = 0.125f; lr = 0.046f; break;
             case "panther": col = Hex("#2e2838"); mane = Hex("#8a5ac0"); y = 0.37f; len = 0.31f; gir = 0.105f; lr = 0.036f; break;
-            case "drake": col = Hex("#8c3a34"); mane = Hex("#e8dcc0"); y = 0.4f; len = 0.29f; gir = 0.125f; lr = 0.046f; break;
+            case "drake": col = Hex("#b83a2a"); mane = Hex("#e8dcc0"); y = 0.4f; len = 0.29f; gir = 0.125f; lr = 0.046f; break;
         }
         bool low = kind == "lizard";
         // (for the shader: the body rocks about its middle, each leg swings where it joins it, neck and tail at their roots)
@@ -1006,7 +1006,7 @@ public static partial class Figures
         if (knight && !L.wings) s.Box(V(0, 0.5f + bh * 0.3f, -0.1f), V(0.22f, bh * 1.2f, 0.02f), style == "paladin" ? Hex("#f2eee2") : team, 0.8f, 1);
         if (style == "outrider") s.Box(V(0, 0.5f + bh * 0.85f, -0.07f), V(0.2f, 0.05f, 0.08f), team, 1, 1);
         if (style == "paladin") k.G.Disc(V(0, hy, -0.1f), 0.13f, 12, Hex("#ffe9a0"));
-        if (L.wings) foreach (float sx in Sides) { Vector3 a = V(sx * 0.04f, 0.5f + bh * 0.8f, -0.08f), b = V(sx * 0.3f, 0.5f + bh + 0.2f, -0.26f), c2 = V(sx * 0.22f, 0.45f, -0.3f); s.Rod(a, b, 0.014f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, knight ? team : Hex("#7a1c1c")); }
+        if (L.wings) foreach (float sx in Sides) { Vector3 a = V(sx * 0.04f, 0.5f + bh * 0.8f, -0.08f), b = V(sx * 0.3f, 0.5f + bh + 0.2f, -0.26f), c2 = V(sx * 0.22f, 0.45f, -0.3f); s.Rod(a, b, 0.014f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, knight ? team : Hex("#c2361c")); }
         cape.Dispose();
         if (L.tail) using (k.Part(Rg.Tail, V(0, 0.52f, -0.08f))) s.Rod(V(0, 0.52f, -0.08f), V(0, 0.36f, -0.36f), 0.04f, 0.01f, L.skin, 4);
         float sh = 0.5f + bh - 0.04f;

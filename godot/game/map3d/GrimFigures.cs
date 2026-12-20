@@ -38,21 +38,21 @@ public static partial class Figures
 
     static bool IsMetal(RaceLook L, Color c) => c == L.metal || c == L.metalD;
 
-    /// The plinth a figure stands on: a bevelled ring of dark stone, the realm's colour let into its top, earth and pebbles on it.
+    /// The plinth a figure stands on: a bevelled drum of dark dressed stone, a broad band of the realm's colour round its top and a
+    /// ring of it let into the slate top (no earth on it: Seth found the old brown soil top muddy).
     static void GBase(Kit k, Color team, float r, int tier, bool civilian, bool hero)
     {
         var s = k.S; int n = civilian ? 6 : 20; float rot = civilian ? Mathf.Pi / 6 : 0;
-        var stone = new Color("#3a3634");
-        s.Frustum(V(0, 0, 0), r * 1.02f, r * 0.98f, 0.035f, n, Pal.Dk(stone, 0.8f), rot);
-        s.Frustum(V(0, 0.035f, 0), r * 0.98f, r * 0.93f, 0.025f, n, stone, rot);
-        // the realm's colour: a broad band round the top, so a side is told at a glance
-        s.Frustum(V(0, 0.06f, 0), r * 0.93f, r * 0.9f, 0.014f, n, team, rot);
-        s.Frustum(V(0, 0.06f, 0), r * 0.74f, r * 0.72f, 0.02f, n, Pal.Dk(Pal.SoilD, 0.9f), rot, Pal.Soil);
-        for (int q = 0; q < 6; q++)
+        var stone = new Color("#46464c"); var slate = new Color("#5c5e66");
+        using (new ForceMat(GrimTex.Stonewall))
         {
-            float a = q * 1.9f + 0.4f, d = r * (0.35f + 0.3f * MB.Hash(q, 7, 1));
-            s.Blob(V(Mathf.Cos(a) * d, 0.08f, Mathf.Sin(a) * d), V(0.018f, 0.012f, 0.016f) * (0.8f + 0.6f * MB.Hash(q, 3, 2)), Pal.RockD, 4, 2, 0.2f, q);
+            s.Frustum(V(0, 0, 0), r * 1.02f, r * 0.98f, 0.035f, n, Pal.Dk(stone, 0.8f), rot);
+            s.Frustum(V(0, 0.035f, 0), r * 0.98f, r * 0.95f, 0.025f, n, stone, rot);
         }
+        // the realm's colour: a broad band round the top, so a side is told at a glance, and a ring inlaid in the top
+        s.Frustum(V(0, 0.06f, 0), r * 0.95f, r * 0.92f, 0.016f, n, team, rot);
+        s.Frustum(V(0, 0.06f, 0), r * 0.8f, r * 0.78f, 0.02f, n, Pal.Dk(team, 0.8f), rot, team);
+        using (new ForceMat(GrimTex.Stonewall)) s.Frustum(V(0, 0.06f, 0), r * 0.66f, r * 0.64f, 0.024f, n, slate, rot, Pal.Lt(slate, 0.06f));
         if (hero) s.Frustum(V(0, 0, 0), r * 1.1f, r * 1.07f, 0.03f, 20, Brass);
         if (!civilian && tier > 1) for (int q = 0; q < tier; q++) s.Blob(V((q - (tier - 1) / 2f) * 0.08f, 0.05f, r * 0.99f), V(0.026f, 0.026f, 0.014f), Brass, 5, 3, 0, 1);
     }
