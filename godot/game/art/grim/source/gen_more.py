@@ -339,3 +339,41 @@ def keepstone():
     alb = lerp(alb, lin('#34401e'), moss * 0.7)
     save('keepstone', alb, h, 0.82 + 0.1 * (1 - bevel), 7)
 if os.environ.get('ONLY') == 'keepstone': keepstone()
+
+# ---- the Rimeborn, second try: rough-hewn blue granite with hoarfrost in the cracks; snow-laden timber shakes; flags in packed snow ----
+def froststone2():
+    edge, bid, fv, fu = blocks(3, 2, 711, wjit=0.6, warp_amt=26)
+    bevel = ss(0.003, 0.03, edge)
+    face = fbm(2.2, seed=712); rough = fbm(1.2, seed=713, lo=20)
+    frost = (1 - ss(0.0, 0.025, edge)) * 0.8 + ss(0.72, 0.88, rough) * 0.5
+    frost *= ss(0.3, 0.7, fbm(1.6, seed=714))
+    h = bevel * (0.45 + 0.3 * face) + rough * 0.12
+    st = lerp(lin('#3a4048'), lin('#2a3038'), bid); st = lerp(st, lin('#4e565e'), ss(0.55, 0.9, face) * 0.6)
+    st *= (0.8 + 0.3 * rough)[..., None]
+    alb = lerp(lin('#14181c'), st, bevel)
+    alb = lerp(alb, lin('#a8b8c2'), np.clip(frost, 0, 1) * 0.75)
+    alb = lerp(alb, lin('#2a2e2c'), ss(0.4, 1, fbm(2.0, seed=715, aniso=(0.1, 1))) * 0.25)
+    save('froststone', alb, h, 0.85 - 0.25 * np.clip(frost, 0, 1), 8)
+
+def iceroof2():
+    edge, bid, fv, fu = blocks(9, 7, 721, stagger=0.5, wjit=0.3, warp_amt=3)
+    lip = ss(0.0, 0.9, fv); gap = 1 - ss(0.0, 0.006, edge)
+    grain = fbm(1.0, seed=722, aniso=(0.06, 1), lo=10)
+    snow = ss(0.62, 0.8, fbm(2.2, seed=723) * 0.6 + (1 - fv) * 0.4) * ss(0.45, 0.75, fbm(1.8, seed=724))
+    h = lip * 0.45 + grain * 0.12 - gap * 0.3 + snow * 0.25
+    wood = lerp(lin('#2e2620'), lin('#3e342a'), bid + 0 * xx); wood *= (0.55 + 0.5 * lip * (0.7 + 0.3 * grain))[..., None]
+    wood = lerp(wood, lin('#4a4a42'), ss(0.6, 0.85, fbm(1.6, seed=725)) * 0.4)   # weathered grey
+    alb = lerp(wood, lin('#0e0c0a'), gap)
+    alb = lerp(alb, lin('#aab4ba'), snow * 0.7)
+    save('iceroof', alb, h, 0.85 - 0.2 * snow, 7)
+
+def frostflag():
+    F1, F2, ID = worley(6, seed=731, jitter=0.75)
+    edge = F2 - F1; slab = ss(0.03, 0.08, edge)
+    drift = ss(0.55, 0.75, fbm(2.2, seed=732))
+    h = slab * 0.45 + fbm(2.0, seed=733) * 0.1 + (1 - slab) * 0.2
+    st = lerp(lin('#4a5056'), lin('#363c42'), ID); st *= (0.85 + 0.25 * fbm(1.4, seed=734))[..., None]
+    snow = lerp(lin('#7a848a'), lin('#5e686e'), fbm(1.6, seed=735))
+    alb = lerp(snow, st, slab * (1 - drift * 0.85))
+    save('frostflag', alb, h, 0.8, 6)
+if os.environ.get('ONLY') == 'rime2': froststone2(); iceroof2(); frostflag()

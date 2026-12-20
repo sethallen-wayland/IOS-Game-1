@@ -739,7 +739,7 @@ public static partial class Cities
     }
 
     // ---------- the Rimeborn: frost-rimed longhouses with prows of carved timber, a great hall in a ring of standing stones ----------
-    static readonly Color RStone = new("#4a525a"), RRoof = new("#8a9aa4"), RRune = new("#9ae0ff"), RWood = new("#3a3028");
+    static readonly Color RStone = new("#4a525a"), RRoof = new("#4a4038"), RRune = new("#9ae0ff"), RWood = new("#3a3028");
     static void RimeStone(Kit k, Vector3 p, float h, int i, bool rune)
     {
         var m = k.S; float lean = ((i * 37) % 7 - 3) * 1.5f;
