@@ -22,7 +22,7 @@ public static class Ui
     /// The theme in use: the race's while its match is on screen, the neutral one on the menus.
     public static UiTheme Cur { get; private set; } = UiTheme.Neutral;
     /// The theme as it is worn: Cur, or Cur in the grim dress while the world has the Grim mood (GrimUi).
-    public static UiTheme Look => GrimUi.On ? GrimUi.Tone(Cur) : Cur;
+    public static UiTheme Look => GrimUi.On ? GrimUi.Tone(Cur, GrimUi.Cur) : Cur;
     /// The grim dress is on (GrimUi): frames are drawn by GrimFrame, letters are Cinzel and Alegreya Sans.
     public static bool Grim => GrimUi.On;
     static Ui() { Apply(); }
@@ -32,7 +32,7 @@ public static class Ui
     public static void ApplyMood(Mood m) => Apply();
     static void Apply(Mood? mood = null)
     {
-        var m = mood ?? Mood.Cur; var t = GrimUi.IsGrim(m) ? GrimUi.Tone(Cur) : Cur;
+        var m = mood ?? Mood.Cur; var t = GrimUi.IsGrim(m) ? GrimUi.Tone(Cur, Dress.For(m)) : Cur;
         Color shade(Color c, float k = 1)
         {
             if (m.UiShadeAmount <= 0) return c;
@@ -311,7 +311,7 @@ public static class Ui
         {
             if (fk == "") return Box(c, e, radius, 1, padX, padY);
             var f = Frame(fk, c, e, radius, 1, padX, padY);
-            if (lit && f is GrimFrame g) g.Glow = fk == "primary" ? new Color(1f, 0.45f, 0.12f, 0.35f) : new Color(Lit, 0.16f);
+            if (lit && f is GrimFrame g) g.Glow = fk == "primary" ? new Color(GrimUi.Cur.HotGlow, 0.35f) : new Color(Lit, 0.16f);
             return f;
         }
         b.AddThemeStyleboxOverride("normal", face(bg, border));
@@ -423,7 +423,7 @@ public partial class Tap : PanelContainer
         string kind = bg == Ui.Primary ? "primary" : "plate";
         normal = Ui.Frame(kind, bg, border, radius, borderWidth, padX, padY);
         hover = Ui.Frame(kind, hoverBg ?? bg.Lightened(0.07f), border, radius, borderWidth, padX, padY);
-        if (hover is GrimFrame g) g.Glow = kind == "primary" ? new Color(1f, 0.45f, 0.12f, 0.35f) : new Color(Ui.Lit, 0.14f);
+        if (hover is GrimFrame g) g.Glow = kind == "primary" ? new Color(GrimUi.Cur.HotGlow, 0.35f) : new Color(Ui.Lit, 0.14f);
         down = Ui.Frame(kind, bg.Darkened(0.12f), border, radius, borderWidth, padX, padY);
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.PointingHand;
@@ -515,7 +515,7 @@ public partial class IconButton : Button
         foreach (var (st, c) in new[] { ("normal", bg), ("hover", hover), ("pressed", down) })
         {
             var f = Tone == "bare" ? Ui.Box(c, border, radius, 1, 0, 0) : Ui.Frame(fk, c, border, radius, Ui.Grim && Shape != "tile" ? 2 : 1, 0, 0);
-            if (st == "hover" && f is GrimFrame g) g.Glow = new Color(Tone == "primary" ? new Color(1f, 0.45f, 0.12f) : Ui.Lit, 0.2f);
+            if (st == "hover" && f is GrimFrame g) g.Glow = new Color(Tone == "primary" ? GrimUi.Cur.HotGlow : Ui.Lit, 0.2f);
             AddThemeStyleboxOverride(st, f);
         }
         AddThemeStyleboxOverride("disabled", Tone == "bare" ? Ui.Box(new Color(bg, bg.A * 0.45f), new Color(border, 0.45f), radius, 1, 0, 0) : Ui.Frame(fk, new Color(bg, bg.A * 0.45f), new Color(border, 0.45f), radius, 1, 0, 0));
