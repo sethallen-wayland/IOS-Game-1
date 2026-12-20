@@ -130,6 +130,10 @@ public static partial class Engine
         if (c.queue.Any((q) => q.kind == "quarter" && q.x != null && q.y != null && idx(s, q.x.Value, q.y.Value) == i && q.id != type)) return false;
         return type == "harbour" ? t.terrain == "coast" && openWater(s, i) : isOpenLand(t);
     }
+    /// True when this city can build ships: its centre is beside the open sea (not only a lake), or it has a Harbour.
+    /// No Harbour is needed on the coast; a Harbour still speeds ships with its Shipyard and puts them out at its tile.
+    public static bool shipCity(State s, City c) =>
+        activeQuarter(c, "harbour") || neighbors(s, idx(s, c.x, c.y)).Any((n) => isWater(s.tiles[n]) && openWater(s, n));
     /// True when this water tile belongs to the open sea, not an inland lake: its water reaches the ocean or spreads over more than
     /// LAKE_MAX tiles.
     public static bool openWater(State s, int i)
@@ -197,7 +201,7 @@ public static partial class Engine
                 int have = s.units.Count((u) => u.owner == c.owner && u.type == item.id) + s.cities.Where((k) => k.owner == c.owner).Sum((k) => (ReferenceEquals(k, c) ? others : k.queue).Count((q) => q.kind == "unit" && q.id == item.id));
                 if (have >= SPECIAL_LIMIT) return $"At most {SPECIAL_LIMIT} {d.name}s at a time";
             }
-            if (d.cls == "naval" && !activeQuarter(c, "harbour")) return "Needs a Harbour quarter";
+            if (d.cls == "naval" && !shipCity(s, c)) return "Needs a coastal city";
             if (d.hero)
             {
                 int here = ReferenceEquals(others, c.queue) ? 0 : 1;

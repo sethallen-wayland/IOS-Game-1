@@ -65,7 +65,7 @@ public static partial class Ai
         foreach (var u in s.units) if (u.owner == pid && isTransport(s, u)) src.Add(idx(s, u.x, u.y));
         foreach (var c in s.cities)
         {
-            if (c.owner != pid || !(activeQuarter(c, "harbour") || seaCity(s, c))) continue;
+            if (c.owner != pid || !(shipCity(s, c) || seaCity(s, c))) continue;
             foreach (int n in neighbors(s, idx(s, c.x, c.y))) if (sailable(s, pid, s.tiles[n]) && !src.Contains(n)) src.Add(n);
         }
         if (src.Count == 0) return null;
