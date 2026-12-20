@@ -60,6 +60,7 @@ public static partial class Figures
     {
         var s = k.S; var fur = Hex("#eef1f3"); var furD = Hex("#cfd8de"); var steel = L.metal; var steelD = L.metalD; var dark = Hex("#2e2e36");
         using var _ = k.At(V(0, 0, 0.0f), 0, 1.0f);
+        if (GrimFig) { GWarbear(k, team, L); return; }
         float y = 0.42f, len = 0.33f, gir = 0.2f;
         var mid = V(0, y, 0);
         using var beast = k.Group(Rg.Beast, mid, y);
@@ -111,6 +112,7 @@ public static partial class Figures
     {
         var s = k.S; var bark = Hex("#6e4c30"); var barkD = Hex("#4a3220"); var leaf = Hex("#4f8f3a"); var leafL = Hex("#78b04c"); var moss = Hex("#6a8f3a");
         using var _ = k.At(V(0, 0, 0), 0, 1.0f);
+        if (GrimFig) { GTreant(k, team, L); return; }
         float lh = 0.3f; var hip = V(0, lh, 0);
         using var upper = k.Group(Rg.Upper, hip, lh);
         foreach (float sx in Sides)
@@ -152,6 +154,7 @@ public static partial class Figures
     {
         var s = k.S; var stone = Hex("#8e8c86"); var stoneD = Hex("#64625e"); var bronze = Hex("#c08a3a"); var rune = Hex("#6fe6ff");
         using var _ = k.At(V(0, 0, 0), 0, 1.12f);
+        if (GrimFig) { GRuneGolem(k, team, L); return; }
         float lh = 0.26f; var hip = V(0, lh, 0);
         using var upper = k.Group(Rg.Upper, hip, lh);
         foreach (float sx in Sides)
@@ -197,6 +200,7 @@ public static partial class Figures
     {
         var s = k.S; var skin = Hex("#7f9a86"); var skinD = Hex("#5e7566"); var belly = Hex("#a3b49a"); var hair = Hex("#2e3230");
         using var _ = k.At(V(0, 0, 0), 0, 1.05f);
+        if (GrimFig) { GWarTroll(k, team, L); return; }
         float lh = 0.28f; var hip = V(0, lh, 0);
         using var upper = k.Group(Rg.Upper, hip, lh);
         foreach (float sx in Sides)
@@ -252,6 +256,7 @@ public static partial class Figures
     /// The dark elves' Cave Spider: a great black spider with a rider in its saddle.
     static float CaveSpider(Kit k, Color team)
     {
+        if (GrimFig) return GCaveSpider(k, team);
         var s = k.S; var body = Hex("#2a2433"); var bodyL = Hex("#3e3550"); var mark = Hex("#8a3ac0"); var leg = Hex("#231e2b");
         float y = 0.3f;
         var mid = V(0, y, 0);
@@ -282,6 +287,7 @@ public static partial class Figures
     /// The halflings' war badger, broad and low, black and grey with a white-striped face.
     static float Badger(Kit k, Color team)
     {
+        if (GrimFig) return GBadger(k, team);
         var s = k.S; var col = Hex("#6e6c72"); var dark = Hex("#26262c"); var white = Hex("#ecebe6");
         float y = 0.27f, len = 0.29f, gir = 0.17f;
         var mid = V(0, y, 0);
@@ -314,6 +320,7 @@ public static partial class Figures
     {
         var s = k.S; var col = Hex("#4f7a4a"); var colD = Hex("#38583a"); var belly = Hex("#c9c48a"); var spine = Hex("#e8a020");
         using var _ = k.At(V(0, 0, -0.05f), 0, 1.0f);
+        if (GrimFig) { GBogHydra(k, team, L); return; }
         float y = 0.3f, len = 0.3f, gir = 0.22f;
         var mid = V(0, y, 0);
         using var beast = k.Group(Rg.Beast, mid, y);
@@ -348,6 +355,7 @@ public static partial class Figures
     {
         var s = k.S; var col = Hex("#b8442a"); var colD = Hex("#7a2a1c"); var belly = Hex("#f0c070"); var horn = Hex("#e8dcc0"); var fire = Hex("#ff7a1a");
         using var _ = k.At(V(0, 0, -0.04f), 0, 1.0f);
+        if (GrimFig) { GEmberWyrmling(k, team, L); return; }
         float y = 0.34f, len = 0.24f, gir = 0.12f;
         var mid = V(0, y, 0);
         using var beast = k.Group(Rg.Beast, mid, y);
@@ -432,6 +440,7 @@ public static partial class Figures
     /// The Ashari's Djinn (what hovers; its base is built by Get): a blue-violet spirit, a man's body above, smoke below.
     static void Djinn(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GDjinn(k, team, L); return; }
         var s = k.S; var skin = Hex("#6a66d8"); var skinL = Hex("#8f8cf0"); var smoke = Hex("#a49ae8"); var smokeL = Hex("#c9c0f4"); var gold = Pal.Gold; var spell = Hex("#c07aff");
         using var _ = k.At(V(0, 0.02f, 0), 0, 1.0f);
         using var flyer = k.Group(Rg.Flyer, V(0, 0.8f, 0), 0.8f);
@@ -487,6 +496,7 @@ public static partial class Figures
     {
         var s = k.S; var bone = Hex("#e6dfc8"); var boneD = Hex("#b8ae94"); var dark = Hex("#2a2620"); var eye = Hex("#c45aff");
         using var _ = k.At(V(0, 0, 0), 0, 1.05f);
+        if (GrimFig) { GBoneColossus(k, team, L); return; }
         float lh = 0.4f; var hip = V(0, lh, 0);
         using var upper = k.Group(Rg.Upper, hip, lh);
         foreach (float sx in Sides)

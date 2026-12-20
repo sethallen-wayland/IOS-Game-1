@@ -402,6 +402,7 @@ public static partial class Figures
     // ---------- the drake rider (what hovers; its base is built by Get) ----------
     static void Dragon(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GDragon(k, team, L); return; }
         var s = k.S; var body = Hex("#5b5478"); var belly = Hex("#ead9a0"); var bodyL = Hex("#7d75a0");
         using var _ = k.At(V(0, 0.08f, 0), 0, 1.0f);
         // (for the shader: the whole of it hovers and banks about its middle; wings beat at the shoulder, neck and tail turn at their roots)

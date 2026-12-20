@@ -21,6 +21,10 @@ public static partial class Figures
         }
         using var _ = k.At(V(0, 0.08f, 0), 0, 1.0f);
         using var flyer = k.Group(Rg.Flyer, V(0, 0.8f, 0), 0.8f);
+        if (GrimFig && L.id == "dwarves") { GGyrocopter(k, team, L); return; }
+        if (GrimFig && L.id == "halflings") { GBalloon(k, team, L); return; }
+        using var skin = new ForceMat(GrimFig ? FlierSkin(L.id) : MB.Force);
+        if (GrimFig) GFlierGear(k, team, L);
         switch (L.id)
         {
             case "humans": FlierGriffon(k, team, L); break;
@@ -46,12 +50,21 @@ public static partial class Figures
     {
         var s = k.S;
         using var _ = k.At(seat, 0, sc);
+        using var unforced = new ForceMat(0);
         Color arm = armoured ? L.metal : L.leather, cloth = L.cloth ?? L.tunic;
         float bh = 0.26f * (0.7f + 0.3f * L.tall) * L.torso, w = 0.2f * L.wide;
+        if (GrimFig)
+        {
+            GFlierRiderBody(k, team, L, bh, w, arm, armoured, cloth, legs);
+            if (L.cloth != null) s.Box(V(0, bh * 0.78f, -0.03f), V(w * 1.15f, bh * 0.26f, 0.15f), cloth, 0.9f, 1);
+        }
+        else
+        {
         s.BoxB(V(0, 0, -0.01f), V(w, bh, 0.14f), arm, 1.15f, 1);
         s.Box(V(0, bh * 0.5f, 0.064f), V(w * 0.5f, bh * 0.6f, 0.02f), team);
         if (L.cloth != null) s.Box(V(0, bh * 0.75f, -0.02f), V(w * 1.2f, bh * 0.3f, 0.16f), cloth, 0.9f, 1);
-        if (legs)
+        }
+        if (legs && !GrimFig)
             foreach (float sx in FlierSides)
             {
                 var knee = V(sx * (w * 0.5f + 0.07f), -0.05f, 0.12f);
@@ -67,7 +80,7 @@ public static partial class Figures
         {
             var lh = V(-ax - 0.04f, sh - 0.12f, 0.12f);
             if (weapon == "bow") lh = V(-ax - 0.1f, sh - 0.02f, 0.14f);
-            s.Rod(V(-ax, sh, 0), lh, 0.04f, 0.035f, arm);
+            FArm(k, L, V(-ax, sh, 0), lh, arm, armoured);
             if (weapon == "bow")
             {
                 var g = lh + V(-0.02f, 0, 0.02f);
@@ -86,13 +99,13 @@ public static partial class Figures
             if (weapon == "rock")
             {
                 var up = V(ax + 0.05f, sh + 0.16f, -0.04f);
-                s.Rod(V(ax, sh, 0), up, 0.04f, 0.035f, arm);
+                FArm(k, L, V(ax, sh, 0), up, arm, armoured);
                 using (k.Part(Rg.ArmAmmo, V(ax, sh, 0))) s.Blob(up + V(0, 0.05f, 0), V(0.06f, 0.055f, 0.06f), Hex("#8a8578"), 5, 3, 0.2f, 8);
                 Shoots(k, 3, "rock", up + V(0, 0.05f, 0), false);
                 return;
             }
-            if (weapon == "bow") { s.Rod(V(ax, sh, 0), V(ax - 0.02f, sh - 0.04f, 0.06f), 0.04f, 0.035f, arm); return; }
-            s.Rod(V(ax, sh, 0), hand, 0.04f, 0.035f, arm);
+            if (weapon == "bow") { FArm(k, L, V(ax, sh, 0), V(ax - 0.02f, sh - 0.04f, 0.06f), arm, armoured); return; }
+            FArm(k, L, V(ax, sh, 0), hand, arm, armoured);
             if (weapon is "lance" or "shield")
             {
                 Vector3 a = hand + V(0, -0.22f, -0.32f), b = hand + V(0.03f, 0.78f, 0.36f);
@@ -126,6 +139,7 @@ public static partial class Figures
     /// A saddle and its cloth in the owner's colour, draped down both flanks, on a back whose top is at `at`.
     static void FlierSaddle(Kit k, Color team, Vector3 at, float w, float d, float drop = 0.12f, Color? trim = null)
     {
+        if (GrimFig) { GSaddle(k, team, at, w, d, drop, trim); return; }
         var s = k.S;
         s.Box(at, V(w, 0.035f, d), team);
         foreach (float sx in FlierSides)
@@ -144,6 +158,7 @@ public static partial class Figures
     static void FlierFeatherWing(Kit k, float sx, Vector3 root, float span, float chord, float lift, Color cover, Color mid, Color prim,
         int nPrim = 5, bool ragged = false, Color? bone = null, float primLen = 1f)
     {
+        if (GrimFig) { GFeatherWing(k, sx, root, span, chord, lift, cover, mid, prim, nPrim, ragged, bone, primLen); return; }
         var s = k.S;
         Vector3 Q(float x, float y, float z) => root + V(sx * x * span, y * lift, z * chord);
         using var wing = k.Part(sx < 0 ? Rg.WingL : Rg.WingR, root);
@@ -181,6 +196,7 @@ public static partial class Figures
     /// between them scalloped; `span` how far out, `lift` how high the elbow is raised, `depth` how far back it reaches.
     static void FlierSkinWing(Kit k, float sx, Vector3 root, float span, float lift, float depth, Color bone, Color m1, Color m2, int fingers = 3, float th = 0.035f)
     {
+        if (GrimFig) { GSkinWing(k, sx, root, span, lift, depth, bone, m1, m2, fingers, th); return; }
         var s = k.S; float a = span / 0.98f;
         Vector3 Q(float x, float y, float z) => root + V(sx * x * a, y * lift, z * depth);
         using var wing = k.Part(sx < 0 ? Rg.WingL : Rg.WingR, root);
@@ -208,6 +224,7 @@ public static partial class Figures
     /// A bird's neck and head, turning at `neck0`: a hooked beak `beakLen` long.
     static void FlierBirdHead(Kit k, Vector3 neck0, Vector3 hc, float r, Color neck, Color head, Color beak, float beakLen, Color? eye = null, bool glow = false, float hook = 0.45f)
     {
+        if (GrimFig) { GBirdHead(k, neck0, hc, r, neck, head, beak, beakLen, eye, glow, hook); return; }
         var s = k.S;
         using var _n = k.Part(Rg.Neck, neck0);
         s.Rod(neck0, hc + V(0, -r * 0.3f, -r * 0.3f), r * 1.2f, r * 0.85f, neck, 6);
@@ -227,6 +244,7 @@ public static partial class Figures
     /// A bird's fanned tail, turning at `root`.
     static void FlierTailFan(Kit k, Vector3 root, float len, float w, Color c, Color? tip = null)
     {
+        if (GrimFig) { GTailFan(k, root, len, w, c, tip); return; }
         var s = k.S;
         using var _t = k.Part(Rg.Tail, root);
         Vector3 l = root + V(-w, -0.03f, -len * 0.92f), m = root + V(0, -0.04f, -len), r = root + V(w, -0.03f, -len * 0.92f);
@@ -242,6 +260,7 @@ public static partial class Figures
     /// A leg tucked up under a flier, from `hip` to `foot`, with three claws forward and one back.
     static void FlierTalons(Kit k, Vector3 hip, Vector3 foot, float r, Color leg, Color claw)
     {
+        if (GrimFig) { GTalons(k, hip, foot, r, leg, claw); return; }
         var s = k.S;
         s.Rod(hip, foot, r, r * 0.7f, leg, 5);
         for (int i = -1; i <= 1; i++) s.Rod(foot, foot + V(i * r * 1.1f, -r * 0.6f, r * 1.8f), r * 0.45f, 0, claw, 3);
@@ -283,7 +302,7 @@ public static partial class Figures
     {
         var s = k.S;
         Color body = Hex("#6a4528"), nape = Hex("#d0a256"), wing = Hex("#5a3a22"), wingM = Hex("#7a5432"), prim = Hex("#2e2218"), beak = Hex("#e8b030");
-        s.Blob(V(0, 0.8f, 0), V(0.14f, 0.13f, 0.3f), body, 8, 5, 0.04f, 1, Pal.Lt(body, 0.12f));
+        FBody(k, V(0, 0.8f, 0), V(0.14f, 0.13f, 0.3f), body, Pal.Lt(body, 0.12f), 1);
         s.Blob(V(0, 0.75f, 0.12f), V(0.11f, 0.1f, 0.16f), Pal.Lt(body, 0.15f), 7, 4, 0.05f, 2);
         FlierBirdHead(k, V(0, 0.86f, 0.24f), V(0, 0.99f, 0.42f), 0.075f, nape, nape, beak, 0.1f);
         foreach (float sx in FlierSides)
@@ -356,7 +375,7 @@ public static partial class Figures
     {
         var s = k.S;
         Color body = Hex("#5e6a34"), bodyL = Hex("#7e8a4a"), belly = Hex("#b8a874"), mem = Hex("#b08848"), memD = Hex("#94703a"), horn = Hex("#d8ccb0");
-        s.Blob(V(0, 0.8f, 0), V(0.15f, 0.14f, 0.27f), body, 8, 5, 0.05f, 1, bodyL);
+        FBody(k, V(0, 0.8f, 0), V(0.15f, 0.14f, 0.27f), body, bodyL, 1);
         s.Blob(V(0, 0.73f, 0.04f), V(0.11f, 0.09f, 0.22f), belly, 7, 4, 0, 2);
         using (k.Part(Rg.Neck, V(0, 0.84f, 0.2f)))
         {
@@ -400,7 +419,7 @@ public static partial class Figures
     {
         var s = k.S;
         Color fur = Hex("#3a3040"), furL = Hex("#54465c"), skin = Hex("#4a3a50"), mem = Hex("#2c2434"), memD = Hex("#3c2e48"), bone = Hex("#5c4c66");
-        s.Blob(V(0, 0.8f, 0), V(0.15f, 0.14f, 0.24f), fur, 8, 5, 0.12f, 1, furL);
+        FBody(k, V(0, 0.8f, 0), V(0.15f, 0.14f, 0.24f), fur, furL, 1);
         using (k.Part(Rg.Neck, V(0, 0.84f, 0.18f)))
         {
             var hc = V(0, 0.92f, 0.3f);
@@ -432,7 +451,7 @@ public static partial class Figures
     {
         var s = k.S;
         Color body = Hex("#4a7a6c"), bodyL = Hex("#6a9a84"), belly = Hex("#d8c890"), mem = Hex("#c0844a"), memD = Hex("#9a6236"), crest = Hex("#e8602a"), beak = Hex("#e0c070");
-        s.Blob(V(0, 0.8f, 0), V(0.12f, 0.11f, 0.24f), body, 8, 5, 0.04f, 1, bodyL);
+        FBody(k, V(0, 0.8f, 0), V(0.12f, 0.11f, 0.24f), body, bodyL, 1);
         s.Blob(V(0, 0.75f, 0.03f), V(0.09f, 0.07f, 0.18f), belly, 7, 4, 0, 2);
         using (k.Part(Rg.Neck, V(0, 0.84f, 0.18f)))
         {
@@ -503,7 +522,7 @@ public static partial class Figures
         var s = k.S; var body = Hex("#3a2c40"); var belly = Hex("#c89a58"); var bodyL = Hex("#5c4662"); var horn = Hex("#e6d8b8");
         using var big = k.At(V(0, -0.14f, 0), 0, 1.16f);
         var neckAt = V(0, 0.84f, 0.2f);
-        s.Blob(V(0, 0.8f, 0), V(0.17f, 0.16f, 0.3f), body, 8, 5, 0.05f, 1, bodyL);
+        FBody(k, V(0, 0.8f, 0), V(0.17f, 0.16f, 0.3f), body, bodyL, 1);
         s.Blob(V(0, 0.72f, 0.03f), V(0.13f, 0.1f, 0.24f), belly, 7, 4, 0, 2);
         using (k.Part(Rg.Neck, neckAt))
         {
@@ -545,7 +564,7 @@ public static partial class Figures
     {
         var s = k.S;
         Color white = Hex("#f4f4f0"), wing = Hex("#4a505c"), wingM = Hex("#5e6672"), prim = Hex("#2a2e36"), beak = Hex("#e8c89a");
-        s.Blob(V(0, 0.8f, 0), V(0.13f, 0.12f, 0.3f), white, 8, 5, 0.03f, 1);
+        FBody(k, V(0, 0.8f, 0), V(0.13f, 0.12f, 0.3f), white, null, 1);
         FlierBirdHead(k, V(0, 0.84f, 0.26f), V(0, 0.94f, 0.42f), 0.068f, white, white, beak, 0.16f, null, false, 0.25f);
         foreach (float sx in FlierSides)
         {
@@ -567,7 +586,7 @@ public static partial class Figures
         var s = k.S;
         Color gold = Hex("#d0a050"), goldL = Hex("#e6c27a"), brown = Hex("#8a5a2a"), dark = Hex("#5a3a1c"), head = Hex("#f0e0b8"), beak = Hex("#4a4040");
         using var big = k.At(V(0, -0.1f, 0), 0, 1.12f);
-        s.Blob(V(0, 0.8f, 0), V(0.16f, 0.15f, 0.3f), gold, 8, 5, 0.05f, 1, goldL);
+        FBody(k, V(0, 0.8f, 0), V(0.16f, 0.15f, 0.3f), gold, goldL, 1);
         s.Blob(V(0, 0.74f, 0.1f), V(0.12f, 0.1f, 0.18f), goldL, 7, 4, 0.06f, 2);
         FlierBirdHead(k, V(0, 0.88f, 0.24f), V(0, 1.02f, 0.42f), 0.082f, goldL, head, beak, 0.12f, Hex("#ffb02a"), true, 0.55f);
         // a crest of feathers behind the head
@@ -588,7 +607,7 @@ public static partial class Figures
     {
         var s = k.S;
         Color white = Hex("#eef2f4"), grey = Hex("#c8d2da"), speck = Hex("#6a7884"), beak = Hex("#3a3a40");
-        s.Blob(V(0, 0.8f, 0), V(0.18f, 0.17f, 0.26f), white, 8, 5, 0.05f, 1);
+        FBody(k, V(0, 0.8f, 0), V(0.18f, 0.17f, 0.26f), white, null, 1);
         for (int i = 0; i < 8; i++) s.Blob(V(((i * 37) % 7 - 3) * 0.035f, 0.92f + (i % 3) * 0.01f, -0.18f + (i * 0.05f) % 0.3f), V(0.02f, 0.008f, 0.02f), speck, 4, 2, 0, i);
         // the round head with its pale face and golden eyes
         using (k.Part(Rg.Neck, V(0, 0.88f, 0.18f)))
