@@ -77,8 +77,9 @@ public static class GrimTex
     static Texture2DArray? ar, nm;
     static Image Load(string file)
     {
-        var bytes = FileAccess.GetFileAsBytes("res://art/grim/" + file);
-        var img = new Image(); img.LoadPngFromBuffer(bytes);
+        // through the importer (lossless), so it works in an exported build too: the raw .png is not packed, only its import
+        var img = GD.Load<Texture2D>("res://art/grim/" + file).GetImage();
+        if (img.IsCompressed()) img.Decompress();
         img.Convert(Image.Format.Rgba8); img.GenerateMipmaps();
         return img;
     }
