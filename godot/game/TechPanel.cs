@@ -72,7 +72,7 @@ public partial class MatchScreen
         void mark(string? tech, string name, string note) { string key = tech ?? ""; if (!own.TryGetValue(key, out var l)) own[key] = l = new(); l.Add((name, note)); }
         if (!trad)
         {
-            foreach (var (k, o) in race.units) mark(UNITS[k].tech, o.name, o.note);
+            foreach (var (k, o) in race.units) if (UNITS[k].spellTier == null) mark(UNITS[k].tech, o.name, o.note);
             mark(BUILDINGS[race.building.replaces].tech, race.building.name, T.match.techReplaces(BUILDINGS[race.building.replaces].name, race.building.desc));
         }
 

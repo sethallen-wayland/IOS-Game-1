@@ -121,6 +121,12 @@ public static partial class Engine
         if (dist(s, c.x, c.y, x, y) > 3) return "Too far from the city";
         return neighbors(s, i).Any((n) => s.tiles[n].city == c.id) ? null : "Must touch the city’s land";
     }
+    /// Gold to buy a unit or building outright: three times its production, less work already done on the same building.
+    public static double buyCost(State s, City c, QueueItem item)
+    {
+        double done = item.kind == "building" && c.queue.Any((q) => q.kind == "building" && q.id == item.id) ? c.progress.Get(itemKey(item), 0) : 0;
+        return Math.Max(1, itemCost(s, c, item) - done) * 3;
+    }
     public static double? rushCost(State s, City c)
     {
         var item = c.queue.Count > 0 ? c.queue[0] : null;
@@ -255,6 +261,18 @@ public static partial class Engine
                 var c = ownCity(s, a.city, out why); if (c == null) return why;
                 Func<int, bool> ok = (n) => n >= 0 && n < c.queue.Count;
                 return ok(a.from) && ok(a.to) ? null : "No such item";
+            }
+            case "buy":
+            {
+                var c = ownCity(s, a.city, out why); if (c == null) return why;
+                if (a.item == null || (a.item.kind != "unit" && a.item.kind != "building")) return "Only units and buildings can be bought";
+                if (a.item.kind == "unit" && (a.item.id == null || !UNITS.ContainsKey(a.item.id))) return "Unknown unit";
+                if (a.item.kind == "unit" && a.item.id == "settler") return "Settlers cannot be bought";
+                var rest = a.item.kind == "building" ? c.queue.Where((q) => !(q.kind == "building" && q.id == a.item.id)).ToList() : c.queue;
+                var no = itemBlock(s, c, a.item, rest) ?? waitBlock(s, c, a.item);
+                if (no != null) return no;
+                double cost = buyCost(s, c, a.item);
+                return p.gold < cost ? $"Needs {Js.Str(cost)} gold" : null;
             }
             case "rush":
             {
@@ -465,6 +483,20 @@ public static partial class Engine
                 var c = cityById(s, a.city)!;
                 var item = Js.Splice(c.queue, a.from, 1)[0];
                 c.queue.Insert(Math.Min(a.to, c.queue.Count), item);
+                break;
+            }
+            case "buy":
+            {
+                // bought outright: paid in gold and finished now, without touching the queue (work already done on the same
+                // building in the queue counts toward the price, and that queued building is taken off)
+                var c = cityById(s, a.city)!;
+                var item = new QueueItem { kind = a.item!.kind, id = a.item.id };
+                p.gold -= buyCost(s, c, item);
+                string key = itemKey(item); double had = c.progress.Get(key, 0);
+                if (item.kind == "building") { c.queue.RemoveAll((q) => q.kind == "building" && q.id == item.id); had = 0; }
+                c.queue.Insert(0, item);
+                completeItem(s, c);
+                if (had > 0) c.progress[key] = had;
                 break;
             }
             case "rush":

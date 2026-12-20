@@ -372,3 +372,16 @@ State version 18.
   unbroken from city to city. The separate trade-route line is gone: the road shows the route, with the caravan's dot on it.
 - Balance (720 matches, small): humans 69, elves 69, dwarves 57, orcs 43, darkelves 78, lizardfolk 50, halflings 52, drakkull 44,
   seaelves 85, ashari 65, rimeborn 47, barrowed 61. Victories fame 463, league 124, lore 30, wonders 103.
+
+## Alliances, casters, buying outright (2026-12-20)
+
+- Regard now grows with a long peace (+1 for every 6 turns of the match, up to +15, while no war, broken pact or surprise war
+  between the two is remembered), and computer realms offer pacts to anyone they regard at +5 and alliances at +10. Over 720
+  matches: 884 pacts (was 37) and 208 alliances (was 1).
+- The Mage opens with a tier 2 spell and the Archmage with a tier 3 spell, of any school, instead of with Enchanting and Arcana.
+- Units and buildings can be bought outright from the city panel (a gold-coin price on each), at three times their production,
+  without the queue; work already done on the same building counts toward its price. Settlers, quarters and wonders are not for
+  sale.
+- Balance (720 matches, small): humans 65, elves 69, dwarves 53, orcs 39, darkelves 76, lizardfolk 56, halflings 52, drakkull 53,
+  seaelves 88, ashari 62, rimeborn 51, barrowed 56. Victories fame 468, league 113, lore 34, wonders 105. The Gorrakh, who live
+  by war, lose most from the extra peace.

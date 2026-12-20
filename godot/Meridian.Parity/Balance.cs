@@ -51,7 +51,7 @@ public static class Balance
         r.turn = s.turn; r.winner = s.winner != null ? s.players[s.winner.Value].race : "none"; r.victory = s.victory ?? "?"; r.ms = sw.ElapsedMilliseconds;
         r.hash = Json.Hash(Json.Canon(s));
         foreach (var kv in Probe.Extra(s, r)) tally[kv.Key] = kv.Value;
-        r.extra = string.Join(" ", tally.Where(t => !(t.Key is "move" or "queue" or "work" or "focus" or "promote" or "research" or "rush" or "attack" or "strike" or "attackCity" or "endTurn" or "found" or "upgrade" or "buyTile" or "route" or "pillage" or "slot" or "unslot" or "tradition" or "govern" or "unqueue" or "sleep" or "wake" or "rest" or "explore" or "disband" or "unroute" or "reorder" or "answer" or "deal"))
+        r.extra = string.Join(" ", tally.Where(t => !(t.Key is "move" or "queue" or "work" or "focus" or "promote" or "research" or "rush" or "attack" or "strike" or "attackCity" or "endTurn" or "found" or "upgrade" or "buyTile" or "route" or "pillage" or "slot" or "unslot" or "tradition" or "govern" or "buy" or "unqueue" or "sleep" or "wake" or "rest" or "explore" or "disband" or "unroute" or "reorder" or "answer" or "deal"))
             .OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value));
         return r;
     }

@@ -55,6 +55,8 @@ public static partial class Engine
         if (prev != null && !p.spells.Contains(prev.id)) return $"Needs {prev.name} first";
         return null;
     }
+    /// True when the realm has studied a spell of this tier or higher, in any school: what opens its casters.
+    public static bool knowsSpellTier(State s, int pid, int tier) => pid != NEUTRAL && s.players[pid].spells.Any((id) => SPELL_BY_ID.TryGetValue(id, out var d) && d != null && d.tier >= tier);
     /// Spells this player could start studying now.
     public static List<SpellDef> openStudies(State s, int pid) => SPELLS.Where((d) => studyBlock(s, pid, d.id) == null).ToList();
     /// Mana that comes in each turn before upkeep is paid: what counts toward study.

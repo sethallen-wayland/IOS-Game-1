@@ -79,6 +79,12 @@ public static partial class Engine
             if (n != 0) lines.Add(new Line(kv.Value, n));
         }
         if (commonEnemy(s, holder, of)) lines.Add(new Line(OPINION_ENEMY_LABEL, OPINION_ENEMY));
+        // neighbours who have kept the peace, with no war between them still remembered, come to trust each other
+        if (!atWar(s, holder, of) && !s.memories.Any((m) => ((m.holder == holder && m.of == of) || (m.holder == of && m.of == holder)) && (m.kind == "war" || m.kind == "broke" || m.kind == "surprise")))
+        {
+            double peace = Math.Min(OPINION_PEACE_CAP, Math.Floor(s.turn / OPINION_PEACE_TURNS));
+            if (peace > 0) lines.Add(new Line(OPINION_PEACE_LABEL, peace));
+        }
         if (s.feared.Contains(of)) lines.Add(new Line(OPINION_FEAR_LABEL, OPINION_FEAR));
         return lines;
     }

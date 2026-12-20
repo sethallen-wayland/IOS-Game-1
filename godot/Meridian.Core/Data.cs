@@ -63,6 +63,8 @@ public class ImprovementDef
 
 public class UnitDef
 {
+    /// A caster trained once a spell of this tier (any school) has been studied, in place of a tech.
+    public int? spellTier;
     public string type = "";
     public string name = "";
     public string cls = "";
@@ -373,7 +375,7 @@ public static partial class Engine
         t("engineering", "Engineering", 3, new[] { "masonry" }, "Catapult; Aqueduct; lumber camps by rivers +1 production"),
         t("guilds", "Guilds", 3, new[] { "trade" }, "Bazaar; Workshop"),
         t("scholarship", "Scholarship", 3, new[] { "runes" }, "College; Hall of Records"),
-        t("enchanting", "Enchanting", 3, new[] { "rites" }, "Mage; Shrine; tier 3 spells"),
+        t("enchanting", "Enchanting", 3, new[] { "rites" }, "Shrine; tier 3 spells"),
         t("drill", "Drill", 3, new[] { "bronze" }, "Garrison quarter; Barracks"),
         t("cartography", "Cartography", 3, new[] { "shipbuilding" }, "Ships cross the ocean; Lighthouse"),
         t("brewing", "Brewing", 3, new[] { "irrigation" }, "Tavern"),
@@ -386,7 +388,7 @@ public static partial class Engine
         t("navigation", "Navigation", 4, new[] { "cartography" }, "Warship"),
         t("theatre", "Theatre", 4, new[] { "storytelling", "brewing" }, "Theatre"),
         t("plate", "Plate", 5, new[] { "steel", "starmetal" }, "Champion"),
-        t("arcana", "Arcana", 5, new[] { "academies", "enchanting" }, "Archmage; Spire; tier 4 spells and masteries"),
+        t("arcana", "Arcana", 5, new[] { "academies", "enchanting" }, "Spire; tier 4 spells and masteries"),
         t("foundries", "Foundries", 5, new[] { "steel", "banking" }, "Foundry"),
         t("greathalls", "Great Halls", 5, new[] { "theatre" }, "Great hall"),
         t("ballistics", "Ballistics", 5, new[] { "siegecraft" }, "Stronger city strikes"),
@@ -460,8 +462,8 @@ public static partial class Engine
         u("trebuchet", "Trebuchet", "siege", 2, 120, 30, 50, 2, 2, "siegecraft"),
         u("scout", "Scout", "scout", 1, 30, 10, 0, 0, 3, null, d => { d.upgradesTo = "ranger"; }),
         u("ranger", "Ranger", "scout", 2, 70, 20, 20, 2, 3, "crossbows"),
-        u("mage", "Mage", "arcane", 1, 60, 15, 35, 2, 2, "enchanting", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.upgradesTo = "archmage"; }),
-        u("archmage", "Archmage", "arcane", 2, 120, 20, 55, 2, 2, "arcana", d => { d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; }),
+        u("mage", "Mage", "arcane", 1, 60, 15, 35, 2, 2, null, d => { d.spellTier = 2; d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.upgradesTo = "archmage"; }),
+        u("archmage", "Archmage", "arcane", 2, 120, 20, 55, 2, 2, null, d => { d.spellTier = 3; d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; }),
         u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "warship"; d.capacity = 2; }),
         u("warship", "Warship", "naval", 2, 100, 40, 45, 2, 4, "navigation", d => { d.upgradesTo = "manofwar"; d.capacity = 3; }),
         u("manofwar", "Man-of-war", "naval", 3, 160, 55, 60, 2, 5, "admiralty", d => { d.capacity = 4; }),
@@ -669,6 +671,9 @@ public static partial class Engine
     public static readonly JsMap<string> MEMORY_LABEL = dataStrings(("war", "Declared war"), ("broke", "Broke a pact"), ("faith", "Known to break pacts"), ("took", "Took a city"), ("settled", "Settled by the border"),
         ("ally", "Won over a city-state"), ("sway", "Swayed a city"), ("blight", "Blighted a city"), ("trade", "Trade"), ("gift", "Gifts of gold"), ("surprise", "Made war without cause"), ("emergency", "Took a capital"));
     public const string OPINION_ENEMY_LABEL = "At war with a common enemy";
+    /// A long peace: +1 for every this many turns of the match, up to the cap, while no war between them is remembered.
+    public const double OPINION_PEACE_TURNS = 6, OPINION_PEACE_CAP = 15;
+    public const string OPINION_PEACE_LABEL = "A long peace";
     public const string OPINION_FEAR_LABEL = "Feared as the leader";
     public const int SPELL_RANGE = 4;
     public const double CITADEL_FAME = 60;

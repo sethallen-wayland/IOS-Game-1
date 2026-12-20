@@ -475,6 +475,8 @@ public static class T
             public const string noRoutes = "No city in reach, or no free route.", buildings = "Buildings", quarters = "Quarters", repairs = "Repairs", place = "Choose a tile";
             public static string placing(string name) => $"Choose a tile for the {name}. Numbers show what it would give there.";
             public static string placingWonder(string name) => $"Choose a tile for {name}: the lit tiles are where it may stand (an improvement there is cleared, and the city no longer works the tile)";
+            public static string buy(double gold) => $"Buy · {N(gold)}";
+            public static string buyTip(double gold) => $"Buy it now for {N(gold)} gold, without the queue.";
             public const string wonderTile = "Each wonder stands on a tile of its own, beside the quarter that anchors it: one wonder to each quarter. Landmark wonders stand where their land allows, one to a city. The city no longer works the tile.";
             public static string besideQuarter(string q) => $"beside the {q}";
             public const string landmark = "landmark";
@@ -511,7 +513,7 @@ public static class T
     {
         // ---- the spell tree ----
         public const string treeTitle = "Spell tree", mastery = "Mastery", cast = "Cast", studied = "Studied", studyingWord = "Studying", open = "Ready to study", locked = "Locked";
-        public const string treeInfo = "Mana income is study. Each spell needs the one above it.";
+        public const string treeInfo = "Mana income is study. Each spell needs the one above it. A tier 2 spell opens the Mage, a tier 3 spell the Archmage.";
         public const string choose = "Choose a spell to study", nothingOpen = "Nothing more can be studied yet", notYourTurn = "Wait for your turn";
         public const string treeTip = "The four schools of magic: choose what to study, and see what each spell does.";
         public const string toCast = "Cast spells", toCastTip = "The spells you have studied, to cast this turn.";

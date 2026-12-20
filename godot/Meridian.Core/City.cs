@@ -174,6 +174,7 @@ public static partial class Engine
             var d = unitDefFor(race, item.id);
             if (!raceCanTrain(race, item.id)) return "Only the Drakkull ride drakes";
             var t = needTech(s, c, d.tech); if (!string.IsNullOrEmpty(t)) return t;
+            if (d.spellTier is int st && !knowsSpellTier(s, c.owner, st)) return $"Study a tier {st} spell first";
             if (d.cls == "naval" && !activeQuarter(c, "harbour")) return "Needs a Harbour quarter";
             if (d.hero)
             {

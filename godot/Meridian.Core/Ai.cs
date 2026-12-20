@@ -1311,16 +1311,16 @@ public static partial class Ai
             var peers = s.players.Where((o) => o.id != pid && o.alive && !atWar(s, pid, o.id) && hasMet(s, pid, o.id)).ToList();
             foreach (var o in peers)
             {
-                if (pactUntil(s, pid, o.id) != 0 || (target != null && target.owner == o.id) || regard(s, m, o.id) < 0) continue;
-                // a pact serves when they are no weaker than us, or when we are busy elsewhere; never with a leader we fear
-                if (s.feared.Contains(o.id) || !(warring || armyStrength(s, o.id) >= 0.8 * mineArmy)) continue;
+                if (pactUntil(s, pid, o.id) != 0 || (target != null && target.owner == o.id) || regard(s, m, o.id) < 5) continue;
+                // a pact with anyone we think well enough of; never with a leader we fear
+                if (s.feared.Contains(o.id)) continue;
                 var a = ok(new Act { type = "pact", player = o.id });
                 if (a != null) return a;
             }
             // an alliance with a realm under pact that thinks well of us: military in war, research with one that knows more, else trade
             foreach (var o in peers)
             {
-                if (pactUntil(s, pid, o.id) == 0 || allianceOf(s, pid, o.id) != null || regard(s, m, o.id) < 20 || s.feared.Contains(o.id)) continue;
+                if (pactUntil(s, pid, o.id) == 0 || allianceOf(s, pid, o.id) != null || regard(s, m, o.id) < 10 || s.feared.Contains(o.id)) continue;
                 string kind = warring ? "military" : s.players[o.id].techs.Count > p.techs.Count ? "research" : "trade";
                 var a = ok(new Act { type = "ally", player = o.id, job = kind });
                 if (a != null) return a;

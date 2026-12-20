@@ -104,7 +104,7 @@ public static partial class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); Promises();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); More(); Promises();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }
@@ -1165,7 +1165,7 @@ public static partial class Checks
             }
             True(war(), "the set-up: with nothing between them it goes to war");
             True(!war(s => { Recall(s, 0, 1, "gift", 25); Recall(s, 0, 1, "trade", 20); }), "not at +45");
-            True(war(s => { Recall(s, 0, 1, "gift", 25); Recall(s, 0, 1, "trade", 15); }), "at +40 it still may");
+            True(war(s => { Recall(s, 0, 1, "gift", 25); Recall(s, 0, 1, "trade", 15 - (LineOf(opinionLines(s, 0, 1), OPINION_PEACE_LABEL) ?? 0)); }), "at +40 (with a long peace) it still may");
             True(!war(s => { s.pacts.Add(new Pact { a = 0, b = 1, until = s.turn + 10 }); }), "not under a pact");
         });
         Test("computer: goes to war sooner on a realm it dislikes, and may join a war on a feared leader without the usual army", () =>

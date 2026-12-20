@@ -160,7 +160,22 @@ public partial class MatchScreen
                 if (Y(why)) { toast(why!); return; }
                 if (onPick != null) { onPick(); return; }
                 if (act(new Act { type = "queue", city = c.id, item = item })) refresh();
-            }, Icons.ForItem(item.kind, item.id), Y(why) ? null : CostLine(itemCost(s, c, item), T.match.turns(turnsFor(item, ahead))));
+            }, Icons.ForItem(item.kind, item.id), Y(why) ? null : WithBuy(item, CostLine(itemCost(s, c, item), T.match.turns(turnsFor(item, ahead)))));
+        }
+        // units and buildings may also be bought outright, without the queue
+        Control WithBuy(QueueItem item, Control line)
+        {
+            if (item.kind != "unit" && item.kind != "building" || item.id == "settler") return line;
+            var a = new Act { type = "buy", city = c.id, item = item };
+            string? no = canDo(s, a);
+            double price = buyCost(s, c, item);
+            // a small coin button: the price alone, the rest in its tooltip
+            var b = new Tap(Ui.Face, Y(no) ? Ui.Line : Ui.Gold.Lerp(Ui.PanelBg, 0.4f), 7, 6, 2) { Name = $"buy-{item.id}", TooltipText = Y(no) ? no : T.match.city.buyTip(price), SizeFlagsHorizontal = SizeFlags.ShrinkEnd, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            b.AddChild(Ui.Row(3, new IconView("gold", 11), Ui.Text(N(price), 11.5, Y(no) ? Ui.Ink2 : Ui.Gold, 700, false, false)));
+            b.Pressed += () => { if (!mine) return; if (Y(no)) { toast(no!); return; } Sfx.tap(); if (act(a)) refresh(); };
+            Ui.Off(b, Y(no));
+            var row = Ui.Row(4, line, Ui.Spacer(true), b);
+            return row;
         }
         bool known(string? tech) => !Y(tech) || p.techs.Contains(tech!);
         string unitSub(string t)
