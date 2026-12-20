@@ -2,6 +2,7 @@
 // Twelve materials made by a script (see art/grim/README.md), each an albedo with roughness in its alpha (_ar) and a normal map
 // with metalness in its alpha (_nm). They are laid on the flat-shaded, vertex-coloured meshes by triplanar projection, so the
 // meshes need no UVs: the ground by terrain (Terrain3D), and the Gorrakh's figures and towns by matching their colours.
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -15,18 +16,31 @@ public static class GrimTex
         /// (the hide again, keeping the painted skin's colour: human and dwarf faces and hands)
         Flesh = 14,
         /// (the hide again, mostly the painted colour, deeper: the Drakkull's scales)
-        Scales = 15;
-    public const int Count = 15;
+        Scales = 15,
+        // each people's own building materials; a "Team" one is the same picture keeping the realm's colour (roofs painted in it)
+        Daub = 16, Plaster = 17, Terracotta = 18, TerracottaTeam = 19, Cobbles = 20,
+        Ashlar = 21, Slate = 22, SlateTeam = 23, Flagstone = 24,
+        Froststone = 25, Iceroof = 26, IceroofTeam = 27,
+        Basalt = 28, Scaletile = 29, ScaleTeam = 30, Ash = 31, LeatherTeam = 32;
+    public const int Count = 32;
     /// The peoples that wear the textures in this sample.
     public static bool Wears(string race) => race is "orcs" or "humans" or "dwarves" or "rimeborn" or "drakkull";
-    static readonly string[] Names = { "hide", "iron", "leather", "sackcloth", "bone", "timber", "stonewall", "mud", "turf", "rock", "dirt", "snow" };
-    /// Repeats per unit of the map, how much of the texture's own colour replaces the painted colour (0: the painted colour, with
-    /// the texture's light and dark), and how deep its normal map is.
-    public static readonly float[] Scale = { 2.6f, 2.2f, 2.4f, 2.6f, 2.4f, 1.4f, 1.1f, 0.55f, 0.5f, 0.42f, 0.5f, 0.5f, 2.0f, 3.2f, 3.4f };
-    public static readonly float[] Real = { 0.65f, 0.5f, 0.65f, 0.6f, 0.6f, 0.5f, 0.45f, 0.35f, 0.3f, 0.35f, 0.3f, 0.3f, 0.12f, 0.06f, 0.18f };
-    public static readonly float[] Depth = { 1.2f, 1.1f, 1.1f, 1.0f, 1.0f, 1.2f, 1.4f, 0.9f, 0.8f, 1.2f, 0.8f, 0.6f, 0.8f, 0.45f, 1.4f };
-    /// Which picture of the set each material uses.
-    public static readonly float[] Layer = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 3, 0, 0 };
+    static readonly string[] Names = { "hide", "iron", "leather", "sackcloth", "bone", "timber", "stonewall", "mud", "turf", "rock", "dirt", "snow",
+        "daub", "plaster", "terracotta", "cobbles", "ashlar", "slate", "flagstone", "froststone", "iceroof", "basalt", "scaletile", "ash" };
+    /// Each material: its picture, repeats per unit of the map, how much of the texture's own colour replaces the painted colour
+    /// (0: the painted colour, with the texture's light and dark), and how deep its normal map is.
+    static readonly (int layer, float scale, float real, float depth)[] Defs =
+    {
+        (0, 2.6f, 0.65f, 1.2f), (1, 2.2f, 0.5f, 1.1f), (2, 2.4f, 0.65f, 1.1f), (3, 2.6f, 0.6f, 1.0f), (4, 2.4f, 0.6f, 1.0f), (5, 1.4f, 0.5f, 1.2f),
+        (6, 1.1f, 0.45f, 1.4f), (7, 0.55f, 0.35f, 0.9f), (8, 0.5f, 0.3f, 0.8f), (9, 0.42f, 0.35f, 1.2f), (10, 0.5f, 0.3f, 0.8f), (11, 0.5f, 0.3f, 0.6f),
+        (3, 2.0f, 0.12f, 0.8f), (0, 3.2f, 0.06f, 0.45f), (0, 3.4f, 0.18f, 1.4f),
+        (12, 2.5f, 0.6f, 1.2f), (13, 3.3f, 0.7f, 1.0f), (14, 4.0f, 0.7f, 1.4f), (14, 4.0f, 0.15f, 1.4f), (15, 1.4f, 0.65f, 1.4f),
+        (16, 4.0f, 0.7f, 1.3f), (17, 4.5f, 0.7f, 1.3f), (17, 4.5f, 0.15f, 1.3f), (18, 1.3f, 0.6f, 1.2f),
+        (19, 4.0f, 0.7f, 1.4f), (20, 4.0f, 0.7f, 1.2f), (20, 4.0f, 0.2f, 1.2f),
+        (21, 2.5f, 0.75f, 1.4f), (22, 3.3f, 0.7f, 1.4f), (22, 3.3f, 0.15f, 1.4f), (23, 1.0f, 0.6f, 1.0f), (2, 2.4f, 0.15f, 1.1f),
+    };
+    static float[] Col(Func<(int layer, float scale, float real, float depth), float> f) { var a = new float[Count]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]); return a; }
+    public static readonly float[] Scale = Col((d) => d.scale), Real = Col((d) => d.real), Depth = Col((d) => d.depth), Layer = Col((d) => d.layer);
 
     static Texture2DArray? ar, nm;
     static Image Load(string file)
@@ -61,13 +75,24 @@ public static class GrimTex
         (L.id == "orcs" ? L.hair : L.leather, Leather), (L.cloth ?? L.tunic, Sackcloth), (Pal.Steel, Iron), (Pal.DSteel, Iron), (Pal.Leather, Leather), (Pal.Wood, Timber), (Pal.DWood, Timber),
     };
     /// The Gorrakh's towns.
-    public static (Color, int)[] Town(string race, Color stone, Color wall, Color roof, Color ground, Color yard, Color team) => new[]
+    public static (Color, int)[] Town(string race, Color stone, Color wall, Color roof, Color ground, Color yard, Color team)
     {
-        (team, Dyed),
-        (stone, Stonewall), (wall, race == "orcs" ? Timber : Stonewall), (roof, race == "orcs" ? Leather : race == "humans" ? Timber : Rock), (ground, Mud), (yard, Mud),
-        (Pal.RoofT, Timber), (Pal.Wall, Stonewall),
-        (Pal.Wood, Timber), (Pal.DWood, Timber), (Pal.LWood, Timber), (Pal.Ivory, Bone), (Pal.Stone, Stonewall), (Pal.StoneD, Stonewall),
-    };
+        var (w, r, rt, y, st) = race switch
+        {
+            "orcs" => (Timber, Leather, LeatherTeam, Mud, Daub),
+            "humans" => (Plaster, Terracotta, TerracottaTeam, Cobbles, Stonewall),
+            "dwarves" => (Ashlar, Slate, SlateTeam, Flagstone, Ashlar),
+            "rimeborn" => (Froststone, Iceroof, IceroofTeam, Snow, Froststone),
+            "drakkull" => (Basalt, Scaletile, ScaleTeam, Ash, Basalt),
+            _ => (Stonewall, Timber, Dyed, Mud, Stonewall),
+        };
+        return new[]
+        {
+            (team, rt), (Pal.Dk(team, 0.85f), rt), (stone, st), (wall, w), (roof, r), (ground, y), (yard, y),
+            (Pal.RoofT, r), (Pal.Wall, w), (new Color("#e6d3ae"), w), (new Color("#e3ddd0"), st), (new Color("#b5552f"), r),
+            (Pal.Wood, Timber), (Pal.DWood, Timber), (Pal.LWood, Timber), (Pal.Ivory, Bone), (Pal.Stone, st), (Pal.StoneD, st),
+        };
+    }
     /// Farms, mines, quarters and wonders out on the land (whoever built them): timber and stone where they are; the rest earthy.
     public static (Color, int)[] Works() => new[]
     {
@@ -88,10 +113,10 @@ public static class GrimTex
     public const string Head = @"
 uniform sampler2DArray grim_ar : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray grim_nm : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float grim_scale[15];
-uniform float grim_real[15];
-uniform float grim_depth[15];
-uniform float grim_layer[15];
+uniform float grim_scale[32];
+uniform float grim_real[32];
+uniform float grim_depth[32];
+uniform float grim_layer[32];
 varying float matv; varying vec3 tp; varying vec3 tnrm;
 ";
     /// For the solid shader's vertex(): the material and the place it is projected from (the world; UV.y -7 marks a material).
@@ -106,7 +131,7 @@ varying float matv; varying vec3 tp; varying vec3 tnrm;
     public static string Fragment(bool figure) => @"
     float rough = 0.85, metal = 0.0;
     int mi = int(matv + 0.5);
-    if (mi > 0 && mi <= 15) {
+    if (mi > 0 && mi <= 32) {
         float layer = grim_layer[mi - 1];
         vec3 w = pow(abs(normalize(tnrm)), vec3(4.0)); w /= (w.x + w.y + w.z);
         vec3 p = tp * grim_scale[mi - 1];
