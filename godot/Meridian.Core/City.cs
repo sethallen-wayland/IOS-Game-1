@@ -516,7 +516,8 @@ public static partial class Engine
         c.queue = new List<QueueItem>(); c.progress = new JsMap<double>(); c.food = 0; c.struck = true; c.hitTurn = s.turn;
         if (c.wonders != null) foreach (var id in c.wonders) refundWonder(s, id, c);
         c.hp = Js.Round(cityMaxHp(c) / 2.0);
-        by.x = c.x; by.y = c.y; by.embarked = false;
+        // a ship takes a coastal city from the water and stays afloat beside it; anyone else marches in
+        if (unitDef(s, by).cls != "naval") { by.x = c.x; by.y = c.y; by.embarked = false; }
         markExplored(s, by.owner, c.x, c.y, 3);
         ensureCapital(s, by.owner);
         pushLog(s, $"{c.name} was captured", c.x, c.y, by.owner);

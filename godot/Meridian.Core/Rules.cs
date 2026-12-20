@@ -533,7 +533,6 @@ public static partial class Engine
         }
         if (a.moves <= 0) return "No moves left";
         if (range != 1) return "Not adjacent";
-        if (ad.cls == "naval") return "Ships cannot storm a city";
         return null;
     }
     public static string? strikeBlock(State s, City c, Unit d)
