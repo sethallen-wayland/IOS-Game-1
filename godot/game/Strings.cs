@@ -52,6 +52,8 @@ public static class T
         // the web adds "Removes ads." and offers "Try one match · watch an ad": the desktop version has no ads
         public const string bundleSub = "Every race, including future ones.";
         public const string bundleOwned = "You own every race", rule = "Breaks the rule", units = "Unique units", building = "Unique building", play = "Play";
+        public static string from(string? tech) => tech != null ? $" ({tech})" : "";
+        public static string special(string? tech) => tech != null ? $" (special unit, {tech})" : " (special unit)";
     }
     public static class shop
     {

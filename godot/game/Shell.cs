@@ -239,10 +239,13 @@ public partial class Shell : Control
         return new Control[]
         {
             Ui.Text($"{T.races.rule}: {d.ruleText}", size, Ui.Ink),
-            Ui.Text($"{T.races.units}: {string.Join("; ", d.units.Values.Select((u) => $"{u.name} — {u.note}"))}", size - 0.5, Ui.Ink2),
+            // every unit only this race fields: its own versions of common units, its flier, and its special unit, each with the
+            // tech that brings it
+            Ui.Text($"{T.races.units}: {string.Join("; ", d.units.Select((kv) => $"{kv.Value.name}{T.races.from(techOf(Engine.UNITS[kv.Key].tech))} — {kv.Value.note}").Concat(Engine.UNITS.Values.Where((u) => u.special && u.onlyRace == r).Select((u) => $"{u.name}{T.races.special(techOf(u.tech))} — {u.note}")))}", size - 0.5, Ui.Ink2),
             Ui.Text($"{T.races.building}: {d.building.name} — {d.building.desc}", size - 0.5, Ui.Ink2),
         };
     }
+    static string? techOf(string? id) => id != null && Engine.TECHS.ContainsKey(id) ? Engine.TECHS[id].name : null;
     static List<string> opponents(long seed, string mine, int n)
     {
         var pool = Engine.RACE_LIST.Where((c) => c != mine).ToList();
