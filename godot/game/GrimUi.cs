@@ -1,5 +1,6 @@
-// The interface's grim dress: what the menus, bars and panels wear while the world has the "Grim (textured)" mood
-// (Mood.Textured), so the frames around the map match the worn, fire-lit world inside them.
+// The interface's grim dress: what the menus, bars and panels wear while the world has the Grim mood (Mood.Grim), so the
+// frames around the map match the worn, fire-lit world inside them. It follows the mood, not the Textures setting: with
+// textures off the Grim world keeps its grim light and models, and so does its interface.
 //   - colours: each theme (Theme.cs) pulled toward soot, bone, tarnished bronze and embers, keeping enough of its own hue
 //     that every people still reads as itself;
 //   - letters: Cinzel (carved capitals) for titles, Alegreya Sans for everything else, both SIL Open Font License,
@@ -16,8 +17,9 @@ namespace Meridian.Game;
 
 public static class GrimUi
 {
-    /// The interface wears the grim dress: the world's mood is the textured one.
-    public static bool On => Mood.Cur.Textured;
+    /// The interface wears the grim dress: the world's mood is Grim.
+    public static bool On => IsGrim(Mood.Cur);
+    public static bool IsGrim(Mood m) => m == Mood.Grim;
 
     // ---------- colours ----------
     static readonly Color Soot = new("#15110d"), Bone = new("#ecdfc6"), Bronze = new("#a07c4a"), Ember = new("#b5401c"), Brass = new("#e2a955");

@@ -21,7 +21,7 @@ public static class Ui
     public static Color Well;
     /// The theme in use: the race's while its match is on screen, the neutral one on the menus.
     public static UiTheme Cur { get; private set; } = UiTheme.Neutral;
-    /// The theme as it is worn: Cur, or Cur in the grim dress while the world has the textured mood (GrimUi).
+    /// The theme as it is worn: Cur, or Cur in the grim dress while the world has the Grim mood (GrimUi).
     public static UiTheme Look => GrimUi.On ? GrimUi.Tone(Cur) : Cur;
     /// The grim dress is on (GrimUi): frames are drawn by GrimFrame, letters are Cinzel and Alegreya Sans.
     public static bool Grim => GrimUi.On;
@@ -32,7 +32,7 @@ public static class Ui
     public static void ApplyMood(Mood m) => Apply();
     static void Apply(Mood? mood = null)
     {
-        var m = mood ?? Mood.Cur; var t = m.Textured ? GrimUi.Tone(Cur) : Cur;
+        var m = mood ?? Mood.Cur; var t = GrimUi.IsGrim(m) ? GrimUi.Tone(Cur) : Cur;
         Color shade(Color c, float k = 1)
         {
             if (m.UiShadeAmount <= 0) return c;
