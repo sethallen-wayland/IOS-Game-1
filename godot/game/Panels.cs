@@ -293,8 +293,6 @@ public partial class MatchScreen
         sh.Body.AddChild(Ui.Margin(mapBtn, 0, 4));
         // the world's mood: the next of the four; the host builds the map (and this screen, in the mood's tint) again
         sh.Body.AddChild(Ui.Margin(Wide($"{T.match.menu.mood}: {T.settings.moodName(host.MoodId)}", "wide", () => { Sfx.tap(); host.SetMood(Mood.Next(host.MoodId)); }, "mood"), 0, 4));
-        // the textures: on or off in any mood; the host builds the map (and this screen) again
-        sh.Body.AddChild(Ui.Margin(Wide($"{T.match.menu.textures}: {(host.Textures ? T.settings.on : T.settings.off)}", "wide", () => { Sfx.tap(); host.SetTextures(!host.Textures); }, "textures"), 0, 4));
         sh.Body.AddChild(Ui.Margin(Wide(T.match.key.title, "wide", openKey, "map-key"), 0, 4));
         sh.Body.AddChild(Ui.Margin(Wide(T.match.menu.exit, "wide", () => { save(true); destroy(); host.Exit(false); }, "save-exit"), 0, 4));
         var abandon = Ui.Confirm("wide", T.match.menu.abandon, T.match.menu.abandonConfirm, () => { destroy(); host.Exit(true); }, "abandon");

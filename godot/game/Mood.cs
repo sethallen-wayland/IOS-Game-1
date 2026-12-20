@@ -60,8 +60,9 @@ public sealed class Mood
     /// `--models=old` brings back the old ones, for before/after pictures.
     public bool Models => ModelsOn;
     public static bool ModelsOn = true;
-    /// The setting "Textures" (profile.settings.textures), on unless turned off.
-    public static bool TexturesOn = true;
+    /// The texture set: off in the game for now (Seth, 2026-12-20: the textures are to be looked at again; the new models stay,
+    /// in flat colours). Only `--textures=on` turns it on, for comparing pictures; the code and art/grim stay for later.
+    public static bool TexturesOn = false;
     public bool Torches; public Color TorchFlame = H("#ff9a2e"), TorchPool = H("#7a3a10");
 
     // ---------- every other colour ----------
