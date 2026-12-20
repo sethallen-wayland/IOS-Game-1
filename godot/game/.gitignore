@@ -1,0 +1,3 @@
+
+# the grim texture set is read as raw PNGs (GrimTex.cs), not through the importer
+art/grim/*.import
