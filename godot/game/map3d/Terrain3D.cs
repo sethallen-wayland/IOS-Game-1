@@ -11,7 +11,9 @@ using static Meridian.Game.Map3D.Hex3;
 namespace Meridian.Game.Map3D;
 
 /// The small things scattered by the hundred, drawn as instances of one mesh each.
-public enum Prop { Conifer, ConiferSnow, Broadleaf, Rock, Tuft, Cactus, Reed, Cloud, DeadTree, Count }
+public enum Prop { Conifer, ConiferSnow, Broadleaf, Rock, Tuft, Cactus, Reed, Cloud, DeadTree,
+    /// (the textured mood's own: see GrimFlora)
+    Fern, Bush, TallGrass, Stump, Log, JungleTree, Pine, Birch, Snag, Count }
 public sealed class PropList
 {
     public readonly List<(Transform3D at, Color tint)>[] items = new List<(Transform3D, Color)>[(int)Prop.Count];
@@ -53,7 +55,7 @@ public sealed partial class TileBuilder
     }
 
     /// The body of a tile: top, bevel, and sides as deep as the lower ground around it asks.
-    void Body(Vector3 p, float y, Color top, Color side, Color soil, float[] nbTop, float lip = 0.1f)
+    void Body(Vector3 p, float y, Color top, Color side, Color soil, float[] nbTop, float lip = 0.1f, bool ground = false)
     {
         var m = k.S;
         float ri = R - lip, ro = R - 0.015f, bev = 0.07f;
@@ -62,8 +64,10 @@ public sealed partial class TileBuilder
         {
             Vector3 c0 = Cnr[n], c1 = Cnr[(n + 1) % 6];
             Vector3 i0 = p + up + c0 * (ri / R), i1 = p + up + c1 * (ri / R), o0 = p + c0 * (ro / R) + V(0, y - bev, 0), o1 = p + c1 * (ro / R) + V(0, y - bev, 0);
+            m.Ground = ground ? 1 : 0;
             m.Tri(p + up, i0, i1, top, o);
             m.Quad(i0, i1, o1, o0, Pal.Lt(top, 0.16f), o);
+            m.Ground = 0;
             float drop = y - nbTop[SideOf[n]];
             float sy = y - (drop > 0.02f ? 0.26f : 0.16f);
             Vector3 s0 = p + c0 * (ro / R) + V(0, sy, 0), s1 = p + c1 * (ro / R) + V(0, sy, 0);
@@ -82,6 +86,18 @@ public sealed partial class TileBuilder
         "plains" => Pal.Plains, "desert" => Pal.Desert, "tundra" => Pal.Tundra, "mountain" => t.volcano ? Pal.Basalt : Pal.Mtn, "glacier" => Pal.Glacier,
         _ => Pal.Grass,
     };
+    /// The colour of a land tile's open top.
+    public static Color TopOf(Tile t)
+    {
+        bool mountain = t.terrain == "mountain";
+        Color top = TopColor(t);
+        if (isWoods(t) && t.terrain != "tundra" && t.terrain != "desert") top = t.feature == "jungle" ? Pal.Jungle : Pal.Forest;
+        if (t.hills && !mountain) top = HillColor(t);
+        if (t.feature == "marsh") top = Pal.Marsh;
+        if (t.feature == "ashfield") top = t.hills ? Pal.Lt(Pal.Ash, 0.08f) : Pal.Ash;
+        if (t.feature == "blightmoor") top = Pal.Blight;
+        return top;
+    }
     static Color HillColor(Tile t) => t.terrain switch { "plains" => Pal.HillPlains, "desert" => Pal.HillDesert, "tundra" => Pal.HillTundra, _ => Pal.Hill };
 
     /// Everything on one tile. (tx, ty) need not be wrapped: the tile is built where those coordinates put it.
@@ -131,15 +147,12 @@ public sealed partial class TileBuilder
 
         bool coastal = false; foreach (int n in nb) if (Wet(s.tiles[n]) && c.Known(n)) coastal = true;
         bool forest = isWoods(t), marsh = t.feature == "marsh", mountain = t.terrain == "mountain";
-        Color top = TopColor(t);
-        if (forest && t.terrain != "tundra" && t.terrain != "desert") top = t.feature == "jungle" ? Pal.Jungle : Pal.Forest;
-        if (t.hills && !mountain) top = HillColor(t);
-        if (marsh) top = Pal.Marsh;
-        if (t.feature == "ashfield") top = t.hills ? Pal.Lt(Pal.Ash, 0.08f) : Pal.Ash;
-        if (t.feature == "blightmoor") top = Pal.Blight;
+        Color top = TopOf(t);
         Color side = coastal ? Pal.Dk(Pal.Sand, 0.92f) : Pal.Dk(top, 0.8f);
         Color soil = t.terrain == "desert" ? Pal.SoilDesert : t.terrain == "tundra" || t.terrain == "glacier" ? Pal.SoilTundra : t.feature == "ashfield" ? Pal.AshD : mountain ? Pal.RockD : Pal.Soil;
-        Body(p, y, top, side, soil, nbTop);
+        if (md.Textured) m.Mat = GrimTex.Ground(t);
+        Body(p, y, top, side, soil, nbTop, ground: true);
+        m.Mat = 0;
 
         // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here
         bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.wonder != null || t.ruin || t.lair || c.QueuedAt(i) != null;
@@ -152,9 +165,14 @@ public sealed partial class TileBuilder
 
         if (city == null && !built && !mountain) Omens(t, i, forest, marsh, coastal);
         if (city == null) Scatter(t, i, built, forest, marsh, mountain);
+        if (city == null && md.Models && coastal) GrimShore(t, i, nb, built);
         if (city == null) Joins(t, i, nb, forest, mountain);
         if (owner != null && c.v.lens.borders) Border(i, p, y, nb, owner.Value, false);
 
+        // Potential Graphic Change: what people built on the land, in the textured mood
+        string? ownRace = owner is int ow && ow >= 0 && ow < s.players.Count ? s.players[ow].race : null;
+        if (md.Textured) { m.Mat = GrimTex.Dirt; MB.MatMap = GrimTex.Works(ownRace, ownRace != null ? Pal.Team(RACES[ownRace].color) : Colors.White); MB.FloorSwap = GrimTex.Floors(ownRace, city == null && (t.quarter != null || t.wonder != null)); }
+        try {
         if (city == null)
         {
             if (t.wonder != null) WonderAt(t.wonder, owner, false);
@@ -165,6 +183,7 @@ public sealed partial class TileBuilder
             if (t.ruin) Ruin(); else if (t.lair) Lair();
             if (resource) Resource(t.resource!, false);
         }
+        } finally { m.Mat = 0; MB.MatMap = null; MB.FloorSwap = null; }
         k.Fog = false; k.Burnt = false;
     }
 
@@ -338,9 +357,11 @@ public sealed partial class TileBuilder
                 }
             }
             for (int q = 0; q < 2; q++) AddProp(Prop.Rock, pt + V(g.R(-0.7f, 0.7f), 0, g.R(0.55f, 0.8f)), g.R(0.08f, 0.15f));
+            if (md.Models && !built) GrimMountainFoot(cold, i);
             return;
         }
-        if (t.hills)
+        if (t.hills && md.Models) GrimHills(t, built);
+        else if (t.hills)
         {
             var hc = t.feature == "ashfield" ? Pal.Lt(Pal.Ash, 0.06f) : t.feature == "blightmoor" ? Pal.Blight : HillColor(t);
             for (int q = 0; q < 3; q++)
@@ -353,7 +374,8 @@ public sealed partial class TileBuilder
             }
         }
         int trees = 0;
-        if (forest)
+        if (forest && md.Models) trees = GrimWood(t, i, built);
+        else if (forest)
         {
             int want = built ? 5 : t.feature == "jungle" ? 12 : 9; var placed = new List<Vector3>();
             for (int q = 0; q < want * 5 && placed.Count < want; q++)
@@ -381,6 +403,13 @@ public sealed partial class TileBuilder
         if (t.feature == "ashfield") { Ashfield(built); return; }
         if (t.feature == "blightmoor") { Blightmoor(built); return; }
         if (t.feature == "oasis") { Oasis(built); return; }
+        if (md.Models)
+        {
+            if (t.terrain == "desert") { GrimDesert(t, i, built); return; }
+            if (t.terrain == "tundra") { GrimTundra(t, forest, built); if (marsh) GrimMarsh(); return; }
+            if ((t.terrain == "grassland" || t.terrain == "plains") && !marsh) GrimMeadow(t, forest, built);
+            if (marsh) { GrimMarsh(); return; }
+        }
         switch (t.terrain)
         {
             case "glacier":
@@ -545,6 +574,49 @@ public sealed partial class TileBuilder
     void Peak(Vector3 b, float r, float h, bool snowCap, Color baseCol)
     {
         var m = k.S; var md = Mood.Cur; float jag = md.Jagged;
+        int was = m.Mat; var wasMap = MB.MatMap;
+        if (md.Textured) { m.Mat = GrimTex.Rock; MB.MatMap = new[] { (Pal.Snow, GrimTex.Snow) }; }
+        try { if (md.Models) GrimPeak(m, b, r, h, snowCap, baseCol); else PeakBody(m, md, jag, b, r, h, snowCap, baseCol); } finally { m.Mat = was; MB.MatMap = wasMap; }
+    }
+    /// Potential Graphic Change: a craggier mountain for the textured mood: more faces, a ridged summit, buttresses of rock at
+    /// its foot and snow lying on the upper ledges.
+    void GrimPeak(MB m, Vector3 b, float r, float h, bool snowCap, Color baseCol)
+    {
+        var x = new Rng((int)(b.X * 41) + 3, (int)(b.Z * 43) + 5);
+        h *= 1.25f; int n = 11;
+        float[] fy = { 0, 0.2f, 0.42f, 0.62f, 0.8f, 0.92f }; float[] fr = { 1, 0.78f, 0.56f, 0.38f, 0.22f, 0.1f };
+        var apexOff = V(x.R(-0.2f, 0.2f) * r, 0, x.R(-0.2f, 0.2f) * r);
+        int R = fy.Length; var rings = new Vector3[R, n];
+        for (int a = 0; a < R; a++) for (int j = 0; j < n; j++)
+        {
+            float an = Mathf.Tau * (j + 0.5f * a) / n + x.R(-0.15f, 0.15f); float rr = r * fr[a] * x.R(0.75f, 1.2f) * (j % 3 == 0 ? 1.12f : 1);
+            rings[a, j] = b + apexOff * fy[a] + V(Mathf.Cos(an) * rr, h * fy[a] * x.R(0.88f, 1.12f), Mathf.Sin(an) * rr);
+        }
+        var apex = b + apexOff + V(x.R(-0.04f, 0.04f), h, x.R(-0.04f, 0.04f)); var o = b + V(0, h * 0.3f, 0);
+        Color rock = Pal.Rock, rockD = Pal.RockD, snow = Pal.Snow;
+        for (int a = 0; a < R - 1; a++)
+            for (int j = 0; j < n; j++)
+            {
+                int j2 = (j + 1) % n; bool hi = a >= 3;
+                Color ca = a == 0 ? baseCol.Lerp(rock, 0.3f) : (j % 2 == 0 ? rock : rockD), cb = (a + j) % 3 == 0 ? rockD : rock;
+                // snow lies on the faces that look up, high on the mountain
+                if (snowCap && hi && x.F() < 0.7f) ca = snow; if (snowCap && a >= 2 && x.F() < 0.35f) cb = snow;
+                m.Tri(rings[a, j], rings[a, j2], rings[a + 1, j], ca, o); m.Tri(rings[a, j2], rings[a + 1, j2], rings[a + 1, j], cb, o);
+            }
+        for (int j = 0; j < n; j++) m.Tri(rings[R - 1, j], rings[R - 1, (j + 1) % n], apex, snowCap ? snow : rock, o);
+        // buttresses: lesser crags leaning on its flanks
+        int count = r > 0.6f ? 4 : 2;
+        for (int q = 0; q < count; q++)
+        {
+            float a = x.R(0, Mathf.Tau), d = r * x.R(0.5f, 0.8f), sh = h * x.R(0.3f, 0.5f), sr = r * x.R(0.25f, 0.38f);
+            var foot = b + V(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+            m.Frustum(foot, sr, sr * 0.15f, sh, 6, q % 2 == 0 ? rock : rockD, a, snowCap && x.F() < 0.4f ? snow : null, 1, 0);
+        }
+        // scree at the foot
+        for (int q = 0; q < 5; q++) { float a = x.R(0, Mathf.Tau), d = r * x.R(0.85f, 1.05f); m.Blob(b + V(Mathf.Cos(a) * d, 0.02f, Mathf.Sin(a) * d), V(0.05f, 0.03f, 0.04f), rockD, 5, 2, 0.3f, q); }
+    }
+    void PeakBody(MB m, Mood md, float jag, Vector3 b, float r, float h, bool snowCap, Color baseCol)
+    {
         // jagged: taller and narrower toward the top, the summit pushed off to one side
         h *= 1 + 0.32f * jag;
         if (snowCap && md.SnowCaps < 1) snowCap = MB.Hash((int)(b.X * 31), (int)(b.Z * 37), 5) < md.SnowCaps;
@@ -619,7 +691,8 @@ public sealed partial class TileBuilder
         if (sides.Count == 0)
         {
             if (!lone) return;
-            if (river) { m.Disc(hub + V(0, 0.008f, 0), 0.4f, 8, bank, 0.3f, 0.8f); m.Disc(hub + V(0, 0.016f, 0), 0.3f, 8, water, 0.3f, 0.8f); m.Disc(hub + V(0.05f, 0.022f, 0), 0.12f, 6, core, 0.3f, 0.8f); }
+            if (river && Mood.Cur.Models) GrimRiverPool(hub, 0.3f);
+            else if (river) { m.Disc(hub + V(0, 0.008f, 0), 0.4f, 8, bank, 0.3f, 0.8f); m.Disc(hub + V(0, 0.016f, 0), 0.3f, 8, water, 0.3f, 0.8f); m.Disc(hub + V(0.05f, 0.022f, 0), 0.12f, 6, core, 0.3f, 0.8f); }
             else { var a = hub + V(-0.4f, 0, 0.13f); var b = hub + V(0.4f, 0, -0.13f); Lay(new List<Vector3> { a, hub, b }, (b - a).Normalized(), (b - a).Normalized(), false, y); }
             keep.Add((hub, 0.42f));
             return;
@@ -678,7 +751,8 @@ public sealed partial class TileBuilder
                 Lay(path, dir, ta, river, y);
             }
             // the meeting place (or a spring, or a road's end)
-            if (river) { float r = sides.Count == 1 ? 0.3f : 0.2f; m.Disc(hub + V(0, 0.008f, 0), r + 0.09f, 8, bank, 0.3f); m.Disc(hub + V(0, 0.016f, 0), r, 8, water, 0.3f); m.Disc(hub + V(0, 0.022f, 0), r * 0.4f, 6, core, 0.3f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
+            if (river && Mood.Cur.Models) { GrimRiverPool(hub, sides.Count == 1 ? 0.26f : 0.2f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
+            else if (river) { float r = sides.Count == 1 ? 0.3f : 0.2f; m.Disc(hub + V(0, 0.008f, 0), r + 0.09f, 8, bank, 0.3f); m.Disc(hub + V(0, 0.016f, 0), r, 8, water, 0.3f); m.Disc(hub + V(0, 0.022f, 0), r * 0.4f, 6, core, 0.3f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
             else { m.Disc(hub + V(0, 0.042f, 0), ROAD_W * 0.55f, 8, Pal.RoadD, 0.3f); m.Disc(hub + V(0, 0.048f, 0), ROAD_W * 0.33f, 8, Pal.Road, 0.3f); }
             keep.Add((hub, 0.3f));
         }
@@ -689,7 +763,8 @@ public sealed partial class TileBuilder
     void Lay(List<Vector3> path, Vector3 t0, Vector3 t1, bool river, float tileY)
     {
         var m = k.S;
-        if (river)
+        if (river && Mood.Cur.Models) GrimRiver(path, t0, t1, tileY);
+        else if (river)
         {
             Ribbon(m, path, t0, t1, 0.52f, 0.008f, Pal.RiverBank, tileY);
             Ribbon(m, path, t0, t1, 0.36f, 0.016f, Pal.River, float.NaN);

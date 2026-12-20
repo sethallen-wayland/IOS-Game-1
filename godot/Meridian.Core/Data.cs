@@ -1176,7 +1176,7 @@ public static partial class Engine
         },
         new()
         {
-            id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#c9c3b8", ink = "#8c1c1c", free = false, rule = "flight",
+            id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#8e2b1a", ink = "#f0d29a", free = false, rule = "flight",
             ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production and every city beside one +1 gold, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {

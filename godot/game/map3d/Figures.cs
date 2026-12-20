@@ -58,7 +58,7 @@ public static partial class Figures
         ["darkelves"] = new() { id = "darkelves", skin = new Color("#b9a8cc"), hair = new Color("#f1eef6"), tall = 1.1f, wide = 0.86f, ears = true, metal = new Color("#54486a"), metalD = new Color("#2e2838"), leather = new Color("#2a2030"), tunic = new Color("#3a2f4a"), wood = new Color("#3a3038"), mount = "panther", warMount = "panther", draught = "horse" },
         ["lizardfolk"] = new() { id = "lizardfolk", skin = new Color("#4fae9a"), hair = new Color("#e8a020"), tall = 1.0f, wide = 1.06f, snout = true, tail = true, barefoot = true, metal = new Color("#e0d6b0"), metalD = new Color("#a89a70"), leather = new Color("#7a5a30"), tunic = new Color("#c9a35a"), wood = new Color("#9a7a4a"), mount = "lizard", warMount = "lizard", draught = "lizard" },
         ["halflings"] = new() { id = "halflings", hair = new Color("#8a5a34"), tall = 0.66f, wide = 1.0f, head = 1.16f, barefoot = true, metal = new Color("#c08552"), metalD = new Color("#8a6a4a"), leather = new Color("#6e4527"), tunic = new Color("#7a9a4a"), wood = new Color("#a87a48"), mount = "pony", warMount = "pony", draught = "pony" },
-        ["drakkull"] = new() { id = "drakkull", skin = new Color("#a8473a"), hair = new Color("#e8dcc0"), tall = 1.07f, wide = 1.08f, snout = true, horns = true, tail = true, wings = true, barefoot = true, metal = new Color("#5a5058"), metalD = new Color("#37323c"), leather = new Color("#3a2a2a"), tunic = new Color("#5a3030"), wood = new Color("#5a4038"), mount = "drake", warMount = "drake", draught = "drake" },
+        ["drakkull"] = new() { id = "drakkull", skin = new Color("#d4402a"), hair = new Color("#f0e4c4"), tall = 1.07f, wide = 1.08f, snout = true, horns = true, tail = true, wings = true, barefoot = true, metal = new Color("#c0903a"), metalD = new Color("#7a5222"), leather = new Color("#235058"), tunic = new Color("#e8782a"), wood = new Color("#5a4038"), mount = "drake", warMount = "drake", draught = "drake" },
         // the later races
         ["seaelves"] = new() { id = "seaelves", skin = Pal.Fair, hair = new Color("#cfe4ef"), tall = 1.12f, wide = 0.85f, ears = true, metal = new Color("#e6eef2"), metalD = new Color("#8fa9bd"), leather = new Color("#5a6a7a"), tunic = new Color("#2f6f9f"), wood = new Color("#d9c9a0"), mount = "horse", warMount = "horse", draught = "horse" },
         ["ashari"] = new() { id = "ashari", skin = new Color("#c48e66"), hair = new Color("#2a2028"), tall = 1.04f, wide = 0.94f, metal = new Color("#e6c38a"), metalD = new Color("#a6824e"), leather = new Color("#7a4a3a"), tunic = new Color("#b0447a"), wood = new Color("#c9a070"), cloth = new Color("#e6d2b0"), mount = "horse", warMount = "horse", draught = "ox" },
@@ -100,6 +100,8 @@ public static partial class Figures
         var def = UNITS[u.type];
         var um = new UnitMesh();
         var k = new Kit(); k.S.Jit = 0.03f; k.Rigged();
+        MB.MatMap = GrimTex.Wears(lookName) && Mood.Cur.Textured ? GrimTex.Figures(look, team) : null;
+        GrimFig = Mood.Cur.Models;
         Kit? fl = null;
         cur = um;
         using (k.At(V(0, 0, 0), 0, U))
@@ -129,7 +131,7 @@ public static partial class Figures
                 if (def.hero) { using (k.At(V(0, um.height / U + 0.08f, 0))) Star(k.G, 0.1f); um.height += 0.3f; }
             }
         }
-        cur = null;
+        cur = null; MB.MatMap = null; GrimFig = false;
         um.body = k.S.Build();
         if (fl != null) um.floaty = fl.S.Build();
         cache[key] = um;
@@ -139,6 +141,7 @@ public static partial class Figures
     // ---------- shared parts ----------
     static void Base(Kit k, Color team, float r, int tier, bool civilian, bool hero = false)
     {
+        if (GrimFig) { GBase(k, team, r, tier, civilian, hero); return; }
         int n = civilian ? 6 : 18; float rot = civilian ? Mathf.Pi / 6 : 0;
         k.S.Frustum(V(0, 0, 0), r, r * 0.95f, 0.05f, n, Pal.Dark, rot);
         k.S.Frustum(V(0, 0.05f, 0), r * 0.9f, r * 0.86f, 0.03f, n, team, rot);
@@ -167,6 +170,7 @@ public static partial class Figures
     }
     static void Catapult(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GCatapult(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.36f, 0, 0.3f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in new[] { -1f, 1f }) { s.Box(V(sx * 0.17f, 0.17f, 0), V(0.05f, 0.06f, 0.72f), Pal.Wood); Wheel(k, V(sx * 0.215f, 0.12f, -0.24f), 0.12f); Wheel(k, V(sx * 0.215f, 0.12f, 0.24f), 0.12f); s.Rod(V(sx * 0.17f, 0.2f, 0.1f), V(sx * 0.17f, 0.56f, -0.02f), 0.028f, Pal.DWood); s.Rod(V(sx * 0.17f, 0.2f, -0.26f), V(sx * 0.17f, 0.56f, -0.02f), 0.022f, Pal.DWood); }
@@ -184,6 +188,7 @@ public static partial class Figures
     /// A battering ram: an iron-headed log slung under a roofed frame on four wheels.
     static void Ram(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GRam(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.36f, 0, -0.3f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in Sides) { Wheel(k, V(sx * 0.24f, 0.12f, -0.26f), 0.12f); Wheel(k, V(sx * 0.24f, 0.12f, 0.24f), 0.12f); s.Box(V(sx * 0.19f, 0.36f, 0), V(0.04f, 0.42f, 0.04f), Pal.DWood); s.Box(V(sx * 0.19f, 0.36f, -0.3f), V(0.04f, 0.42f, 0.04f), Pal.DWood); s.Box(V(sx * 0.19f, 0.36f, 0.3f), V(0.04f, 0.42f, 0.04f), Pal.DWood); }
@@ -199,6 +204,7 @@ public static partial class Figures
     /// A siege tower: a tall timber tower on wheels, hides on its face, a drawbridge at the top and the owner's banner.
     static void Tower(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GTower(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.36f, 0, 0.3f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in Sides) foreach (float z in new[] { -0.22f, 0.22f }) Wheel(k, V(sx * 0.25f, 0.1f, z), 0.1f);
@@ -212,6 +218,7 @@ public static partial class Figures
     /// A ballista (or, heavier and iron-armed, the scorpion): a great crossbow on a tripod, loosing bolts.
     static void Ballista(Kit k, Color team, RaceLook L, bool heavy)
     {
+        if (GrimFig) { GBallista(k, team, L, heavy); return; }
         var s = k.S; Crew(k, team, L, V(-0.34f, 0, -0.24f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         float sc = heavy ? 1.15f : 1f; Color arm = heavy ? Pal.DSteel : Pal.LWood;
@@ -228,6 +235,7 @@ public static partial class Figures
     }
     static void Trebuchet(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GTrebuchet(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.4f, 0, 0.34f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in new[] { -1f, 1f })
@@ -316,6 +324,7 @@ public static partial class Figures
     static void Ship(Kit k, string type, Color team)
     {
         var s = k.S;
+        if (GrimFig) { GShip(k, type, team); return; }
         if (type == "tideserpent") { TideSerpent(k, team); return; }
         if (type is "galley" or "trireme" or "longship")
         {
@@ -393,6 +402,7 @@ public static partial class Figures
     // ---------- the drake rider (what hovers; its base is built by Get) ----------
     static void Dragon(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GDragon(k, team, L); return; }
         var s = k.S; var body = Hex("#5b5478"); var belly = Hex("#ead9a0"); var bodyL = Hex("#7d75a0");
         using var _ = k.At(V(0, 0.08f, 0), 0, 1.0f);
         // (for the shader: the whole of it hovers and banks about its middle; wings beat at the shoulder, neck and tail turn at their roots)

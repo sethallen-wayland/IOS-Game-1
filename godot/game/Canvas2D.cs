@@ -936,6 +936,7 @@ public sealed class Canvas2D
     /// The font the canvas would use for a CSS weight and a serif or sans-serif family. Shared by the whole interface.
     public static Font FontFor(bool serif, int weight)
     {
+        if (GrimUi.On && GrimUi.Font(serif, weight) is Font grim) return grim;
         int key = weight * 2 + (serif ? 1 : 0);
         if (fonts.TryGetValue(key, out var f)) return f;
         var sf = new SystemFont
@@ -952,7 +953,7 @@ public sealed class Canvas2D
     static readonly Dictionary<(int, string), double> widths = new();
     public TextMetrics measureText(string text)
     {
-        int fontKey = st.fontWeight * 2 + (st.fontSerif ? 1 : 0) + st.fontSize * 4096;
+        int fontKey = st.fontWeight * 2 + (st.fontSerif ? 1 : 0) + st.fontSize * 4096 + (GrimUi.On ? 1 << 28 : 0);
         if (!widths.TryGetValue((fontKey, text), out double w))
         {
             var f = FontFor(st.fontSerif, st.fontWeight);

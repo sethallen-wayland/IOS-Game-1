@@ -252,11 +252,11 @@ public partial class Perf : Node
             layer = new CanvasLayer { Name = "Diagnostics", Layer = 60 };
             label = new Label { Name = "text", MouseFilter = Control.MouseFilterEnum.Ignore };
             label.AddThemeFontOverride("font", Ui.Font(400));
-            label.AddThemeFontSizeOverride("font_size", Ui.Px(11.5));
+            label.AddThemeFontSizeOverride("font_size", Ui.Fs(11.5));
             label.AddThemeColorOverride("font_color", Ui.Ink);
             label.AddThemeConstantOverride("line_spacing", 0);
             var copy = new Button { Name = "copy-diagnostics", Text = T.settings.copy, FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-            copy.AddThemeFontSizeOverride("font_size", Ui.Px(11.5));
+            copy.AddThemeFontSizeOverride("font_size", Ui.Fs(11.5));
             copy.AddThemeFontOverride("font", Ui.Font(600));
             copy.AddThemeColorOverride("font_color", Ui.Ink);
             foreach (string st in new[] { "normal", "hover", "pressed", "focus" })

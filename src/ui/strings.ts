@@ -2,7 +2,7 @@
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 export const T = {
   title: 'Meridian',
-  tagline: 'Eight peoples, one unbroken world',
+  tagline: 'Twelve peoples, one unbroken world',
   preview: 'Preview build · working title',
   home: {
     continue: 'Continue', newGame: 'New Game', daily: 'Daily Challenge', races: 'Races', settings: 'Settings',

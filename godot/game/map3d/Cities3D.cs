@@ -57,7 +57,12 @@ public static partial class Cities
         {
             bool free = c.owner == NEUTRAL;
             var team = free ? Hex("#a89c84") : Pal.Team(RACES[s.players[c.owner].race].color);
-            Town(k, free ? "free" : s.players[c.owner].race, team, Tier(c.size), new HashSet<string>(c.buildings), c.capital, c.id % 3);
+            string race = free ? "free" : s.players[c.owner].race;
+            var look = LookOf(race, Tier(c.size));
+            MB.MatMap = GrimTex.Wears(race) && Mood.Cur.Textured ? GrimTex.Town(race, look.stone, look.wall, look.roof2, look.ground, look.yard, team) : null;
+            MB.FloorSwap = MB.MatMap != null ? GrimTex.Floors(race) : null;
+            Town(k, race, team, Tier(c.size), new HashSet<string>(c.buildings), c.capital, c.id % 3);
+            MB.MatMap = null; MB.FloorSwap = null;
             if (Mood.Cur.Torches) { Torch(k, V(-0.5f, 0, 0.8f), 1.15f); Torch(k, V(0.5f, 0, 0.8f), 1.15f); if (Tier(c.size) >= 2) { Torch(k, V(-0.88f, 0, 0.1f)); Torch(k, V(0.88f, 0, 0.1f)); } }
             var all = Gallery ? new List<string>(c.wonders ?? new List<string>()) : new List<string>();
             string? hand = Gallery ? WonderInHand(c) : null;
@@ -161,6 +166,7 @@ public static partial class Cities
     {
         var m = k.S; var g = new Rng(tier * 7 + variant, 11); bool free = race == "free";
         var L = LookOf(race, tier); Color teamD = Pal.Dk(team, 0.85f);
+        grimRace = race;
         race = Arch(race);
         bool walls = has.Contains("walls");
         m.Disc(V(0, 0.012f, 0), tier == 0 ? 0.76f : 0.88f, 6, L.ground, Mathf.Pi / 6);
@@ -215,6 +221,7 @@ public static partial class Cities
     {
         var m = k.S; bool alt = i % 3 == 2;
         using var _ = k.At(p, yaw, sc);
+        if (GrimHome(k, race, team, teamD, i, g)) return;
         switch (race)
         {
             case "elves":
@@ -296,7 +303,8 @@ public static partial class Cities
             return;
         }
         float top;   // where the capital's gold goes
-        switch (race)
+        if (GrimKeep(k, race, team, tier, capital, ref kp, out top)) { }
+        else switch (race)
         {
             case "elves":
             {
@@ -463,7 +471,8 @@ public static partial class Cities
             bool gate = i == 0;   // the south side
             using (k.At((a + b) / 2, yaw))
             {
-                switch (race)
+                if (GrimWallRun(k, race, team, len, wh, gate)) { }
+                else switch (race)
                 {
                     case "orcs":
                         // a palisade of sharpened trunks
@@ -496,7 +505,8 @@ public static partial class Cities
                 }
             }
             // the corners
-            switch (race)
+            if (GrimCorner(k, race, a, wh, team, i)) { }
+            else switch (race)
             {
                 case "orcs": m.Rod(a, a + V(0, wh * 1.9f, 0), 0.035f, 0.02f, Pal.DWood, 5); m.Blob(a + V(0, wh * 1.95f, 0), V(0.045f, 0.05f, 0.045f), Pal.Ivory, 5, 3, 0, i); m.Pennant(a + V(0, wh * 1.7f, 0), a + V(0, wh * 1.3f, 0), a + V(0.14f, wh * 1.45f, 0.02f), team); break;
                 case "halflings": m.Rod(a, a + V(0, wh * 1.5f, 0), 0.014f, Pal.DWood, 4); k.G.Blob(a + V(0, wh * 1.55f, 0), V(0.024f, 0.03f, 0.024f), Hex("#ffe08a"), 5, 3, 0, i); break;

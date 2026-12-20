@@ -144,7 +144,7 @@ public partial class MatchScreen
                     var a = new Act { type = "rush", city = c.id, mana = mana };
                     string? why = canDo(s, a);
                     var rb = Ui.Btn(mana ? T.match.city.rushMana(rc) : T.match.city.rush(rc), "act", () => { if (Y(why)) { toast(why!); return; } if (act(a)) refresh(); }, mana ? "rush-mana" : "rush", why);
-                    rb.CustomMinimumSize = new Vector2(0, Ui.Px(34)); rb.AddThemeFontSizeOverride("font_size", Ui.Px(13));
+                    rb.CustomMinimumSize = new Vector2(0, Ui.Px(34)); rb.AddThemeFontSizeOverride("font_size", Ui.Fs(13));
                     return Ui.Off(rb, Y(why));
                 }
                 kids.Add(Ui.Margin(Ui.Flow(rush(false), p.race == "darkelves" ? rush(true) : null), 0, 2, 0, 2));

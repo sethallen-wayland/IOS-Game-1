@@ -53,6 +53,16 @@ public sealed class Mood
     /// A house's window by day; with LitWindows it shines in WindowLight instead.
     public Color Window = H("#5b7fa8"), WindowLight = H("#ffc76a"); public bool LitWindows;
     /// Torches at the gates of cities, with a pool of TorchPool light on the ground.
+    /// The surfaces carry real textures (GrimTex): ground by terrain, and the textured races' figures and towns by material.
+    /// The texture set and the new models (GrimTex, GrimModels, GrimWonders, GrimLand): a setting of its own, in every mood.
+    public bool Textured => TexturesOn;
+    /// The new models (GrimModels, GrimFigures, GrimWonders, GrimLand): the game's models in every mood, textured or not;
+    /// `--models=old` brings back the old ones, for before/after pictures.
+    public bool Models => ModelsOn;
+    public static bool ModelsOn = true;
+    /// The texture set: off in the game for now (Seth, 2026-12-20: the textures are to be looked at again; the new models stay,
+    /// in flat colours). Only `--textures=on` turns it on, for comparing pictures; the code and art/grim stay for later.
+    public static bool TexturesOn = false;
     public bool Torches; public Color TorchFlame = H("#ff9a2e"), TorchPool = H("#7a3a10");
 
     // ---------- every other colour ----------
@@ -90,6 +100,21 @@ public sealed class Mood
     public float Vignette; public Color VignetteColor = Colors.Black; public float VignetteReach = 0.55f;
     /// Colour curves over the finished picture: shadows and highlights each pulled toward a colour (amount 0: none).
     public Color GradeShadows = Colors.Black, GradeLights = Colors.White; public float GradeAmount;
+
+    // ---------- the desktop renderer's extras (Forward+) ----------
+    /// Darkening where things meet and in creases (screen-space ambient occlusion): how strong, how far it reaches.
+    public float Occlusion = 1.4f, OcclusionRadius = 0.7f;
+    /// How wide the sun looks, in degrees: the wider, the softer the edges of shadows grow with distance from what casts them.
+    public float SunSize = 1.2f;
+    /// The figures: a light round their edges, in this colour and strength, so they stand out from the board; and how far their
+    /// light is gathered into bands (0: smooth, as the rest of the map; 1: two flat tones).
+    public Color Rim = H("#fff4dc"); public float RimStrength = 0.45f, Toon = 0.5f;
+    /// The ground: how far a tile's colour runs into its neighbours' (0: hard hexes), and how much it varies across a tile.
+    public float Blend = 1, Mottle = 0.07f;
+    /// The water: the colour it reflects at a glancing angle, how clear it is (how deep one sees into it) and how much its bed's light ripples.
+    public Color WaterSky = H("#d8ecf8"); public float Clarity = 1, Caustics = 0.5f;
+    /// The soft fog of war: mist in this colour (its tops lighter), thick over the unknown, thin over land seen but not in sight.
+    public Color Mist = H("#1f2e36"), MistTop = H("#3e5260"); public float MistUnknown = 0.9f, MistSeen = 0.18f;
 
     // ---------- what is not in sight ----------
     /// Land seen before but not now: how much of its colour is kept, then multiplied and lifted.
@@ -150,14 +175,15 @@ public sealed class Mood
 
     // ---------- the moods ----------
     public static readonly Mood Bright = new() { SunEnergyFlat = 1.7f, ExposureFlat = 1.1f, BrightnessFlat = 1.05f, ContrastFlat = 1.125f };
-    public static readonly Mood Grim = Moods.Grim(), Dusk = Moods.Dusk(), Blighted = Moods.Blighted();
+    /// Grim is the textured grim look (it replaced the flat-coloured one, which Moods.Grim() still holds as its base).
+    public static readonly Mood Grim = Moods.GrimReal(), Dusk = Moods.Dusk(), Blighted = Moods.Blighted();
     public static readonly Mood[] All = { Bright, Grim, Dusk, Blighted };
     public const string Default = "bright";
 
     public static Mood Cur { get; private set; } = Bright;
     /// Raised after the mood in use has changed and everything built from the old one has been thrown away.
     public static event Action? Changed;
-    public static Mood? Find(string? id) { foreach (var m in All) if (m.Id == id) return m; return null; }
+    public static Mood? Find(string? id) { if (id == "grimreal") id = "grim"; foreach (var m in All) if (m.Id == id) return m; return null; }
     public static string Next(string? id) { int k = Array.IndexOf(All, Find(id) ?? Bright); return All[(k + 1) % All.Length].Id; }
     public static void Use(string? id)
     {
@@ -167,6 +193,16 @@ public sealed class Mood
         Map3D.Pal.Apply(next);
         Map3D.Map3DView.ForgetBuilt();
         Ui.ApplyMood(next);
+        Changed?.Invoke();
+    }
+    /// Turns the textures and new models on or off; the map builds itself again as for a new mood.
+    public static void UseTextures(bool on)
+    {
+        if (TexturesOn == on) return;
+        TexturesOn = on;
+        Map3D.Pal.Apply(Cur);
+        Map3D.Map3DView.ForgetBuilt();
+        Ui.ApplyMood(Cur);
         Changed?.Invoke();
     }
 }

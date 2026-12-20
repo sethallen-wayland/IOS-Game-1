@@ -40,6 +40,35 @@ public class MB
 {
     public readonly List<Vector3> V, N;
     public readonly List<Color> C;
+    /// The surface material of each corner (0: none, the plain painted look; 1.. a layer of the textured moods' texture set, see GrimTex).
+    public readonly List<float> M;
+    /// Per corner: 1 where it is the open top of a land tile, whose colour the map's shader runs softly into its neighbours' (see Map3DView.TileMaps).
+    public readonly List<float> Gd;
+    /// Above 0: what is added next is the open top of a land tile.
+    public float Ground;
+    /// Above 0: what is added next is of this material (unless MatMap matches its colour).
+    public int Mat;
+    /// While set (a race's figures or town being built in a textured mood): colours near one of these are given its material.
+    public static (Color c, int mat)[]? MatMap;
+    /// While set: what faces straight up takes this material instead (paving under a tower is not its wall).
+    public static Dictionary<int, int>? FloorSwap;
+    /// Above 0 (in a textured mood): everything added is of this material, whatever else says (the textured models' own parts).
+    public static int Force;
+    int MatOf(Color raw)
+    {
+        if (Force > 0 && Mood.Cur.Textured) return Force;
+        if (MatMap == null || !Mood.Cur.Textured) return Mat;
+        int best = Mat; float bd = 0.16f;
+        foreach (var (c, m) in MatMap)
+        {
+            // brightness counts for less than hue: darker and lighter shades of a colour are the same stuff
+            float lr = raw.R * 0.3f + raw.G * 0.59f + raw.B * 0.11f, lc = c.R * 0.3f + c.G * 0.59f + c.B * 0.11f;
+            float dr = (raw.R - lr) - (c.R - lc), dg = (raw.G - lr) - (c.G - lc), db = (raw.B - lr) - (c.B - lc);
+            float d = Mathf.Sqrt(dr * dr + dg * dg + db * db) + Mathf.Abs(lr - lc) * 0.9f;
+            if (d < bd) { bd = d; best = m; }
+        }
+        return best;
+    }
     public Transform3D X = Transform3D.Identity;
     public float Jit = 0.035f;
     public bool Fog, Glow, Burnt;
@@ -52,9 +81,9 @@ public class MB
     uint rs = 12345;
     float Rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65535f; }
 
-    public MB() { V = new(); N = new(); C = new(); }
+    public MB() { V = new(); N = new(); C = new(); M = new(); Gd = new(); }
     /// A second pen on the same mesh (used for the glowing parts).
-    public MB(MB shared, bool glow) { V = shared.V; N = shared.N; C = shared.C; Glow = glow; Jit = 0.02f; }
+    public MB(MB shared, bool glow) { V = shared.V; N = shared.N; C = shared.C; M = shared.M; Gd = shared.Gd; Glow = glow; Jit = 0.02f; }
 
     public static Color Hex(string h) => new Color(h);
     public static float Hash(int a, int b, int c)
@@ -76,6 +105,13 @@ public class MB
     }
     /// The stored form of a colour (part of the way from display to linear values: the look the samples were approved with).
     public static Color Store(Color c) { var l = c.Lerp(c.SrgbToLinear(), 0.6f); l.A = c.A; return l; }
+    /// A colour as `Tri` would store it (without its small random shade): the mood's treatment, the veil, the stored form.
+    public static Color Stored(Color col, bool fog)
+    {
+        if (Mood.Cur.Grades) col = Mood.Cur.Grade(col);
+        if (fog) col = FogTint(col);
+        return Store(new Color(Mathf.Clamp(col.R, 0, 1), Mathf.Clamp(col.G, 0, 1), Mathf.Clamp(col.B, 0, 1), 1));
+    }
 
     public void Tri(Vector3 a, Vector3 b, Vector3 c, Color col, Vector3? outRef = null)
     {
@@ -88,13 +124,16 @@ public class MB
             var o = X * outRef.Value;
             if (n.Dot((a + b + c) / 3f - o) < 0) { (b, c) = (c, b); n = -n; }
         }
+        int mi = Glow ? 0 : MatOf(col);
+        if (FloorSwap != null && n.Y > 0.85f && FloorSwap.TryGetValue(mi, out int fl)) mi = fl;
+        float mat = mi;
         if (!NoGrade && Mood.Cur.Grades) col = Mood.Cur.Grade(col);
         if (Burnt) col = BurntTint(col);
         if (Fog) col = FogTint(col);
         float j = 1f + Jit * (Rnd() * 2 - 1);
         var cc = Store(new Color(Mathf.Clamp(col.R * j, 0, 1), Mathf.Clamp(col.G * j, 0, 1), Mathf.Clamp(col.B * j, 0, 1), col.A));
         if (Glow) cc.A = 0; else if (Sway > 0) cc.A = 1 - Mathf.Clamp(Sway, 0.03f, 0.9f);
-        V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(cc); C.Add(cc); C.Add(cc);
+        V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(cc); C.Add(cc); C.Add(cc); M.Add(mat); M.Add(mat); M.Add(mat); float gd = Glow ? 0 : Ground; Gd.Add(gd); Gd.Add(gd); Gd.Add(gd);
         if (R != null) { R.Add(a); R.Add(b); R.Add(c); }
     }
     /// A two-sided triangle of cloth: each corner moves in the wind by its own amount (0 where it is held).
@@ -104,6 +143,7 @@ public class MB
         var n = (c - a).Cross(b - a);
         if (n.LengthSquared() < 1e-12f) return;
         n = n.Normalized();
+        float mat = MatOf(col);
         if (!NoGrade && Mood.Cur.Grades) col = Mood.Cur.Grade(col);
         if (Burnt) col = BurntTint(col);
         if (Fog) col = FogTint(col);
@@ -111,6 +151,7 @@ public class MB
         Color W(float w) => new Color(cc.R, cc.G, cc.B, w <= 0 ? 1 : 1 - Mathf.Clamp(w, 0.03f, 0.9f));
         V.Add(a); V.Add(b); V.Add(c); N.Add(n); N.Add(n); N.Add(n); C.Add(W(wa)); C.Add(W(wb)); C.Add(W(wc));
         V.Add(a); V.Add(c); V.Add(b); N.Add(-n); N.Add(-n); N.Add(-n); C.Add(W(wa)); C.Add(W(wc)); C.Add(W(wb));
+        for (int q = 0; q < 6; q++) { M.Add(mat); Gd.Add(0); }
         if (R != null) { R.Add(a); R.Add(b); R.Add(c); R.Add(a); R.Add(c); R.Add(b); }
     }
     /// A flag flying from `top` (the upper end of its hoist) along `fly`, `h` deep; swallow-tailed or square.
@@ -232,11 +273,28 @@ public class MB
         if (V.Count == 0) return false;
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray();
+        bool mats = false; foreach (float f in M) if (f > 0) { mats = true; break; }
         if (R != null && R.A.Count == V.Count)
         {
-            arr[(int)Mesh.ArrayType.TexUV] = R.A.ToArray(); arr[(int)Mesh.ArrayType.TexUV2] = R.B.ToArray(); arr[(int)Mesh.ArrayType.Custom0] = R.Cu.ToArray();
+            // a figure's material rides in UV2.y above its part and group (which stay below 1024)
+            var b2 = R.B.ToArray();
+            if (mats && M.Count == V.Count) for (int i = 0; i < b2.Length; i++) b2[i].Y += 1024 * M[i];
+            arr[(int)Mesh.ArrayType.TexUV] = R.A.ToArray(); arr[(int)Mesh.ArrayType.TexUV2] = b2; arr[(int)Mesh.ArrayType.Custom0] = R.Cu.ToArray();
             m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
             return true;
+        }
+        if (mats && M.Count == V.Count)
+        {
+            // everything else: the material in UV.x, and a mark in UV.y (so that meshes whose UV means something else are left alone)
+            var uv = new Vector2[V.Count]; for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(M[i], -7);
+            arr[(int)Mesh.ArrayType.TexUV] = uv;
+        }
+        bool ground = false; foreach (float f in Gd) if (f > 0) { ground = true; break; }
+        if (ground && Gd.Count == V.Count)
+        {
+            // the open tops of land tiles: a mark in UV2.x
+            var uv2 = new Vector2[V.Count]; for (int i = 0; i < uv2.Length; i++) uv2[i] = new Vector2(Gd[i], 0);
+            arr[(int)Mesh.ArrayType.TexUV2] = uv2;
         }
         m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
         return true;
@@ -292,6 +350,8 @@ public class Kit
     /// A point of the figure as it is being built here, in the finished mesh.
     public Vector3 World(Vector3 p) => S.X * p;
     public bool Fog { set { S.Fog = G.Fog = W.Fog = value; } get => S.Fog; }
+    /// The material of what is added next (0: by colour, or none).
+    public int Mat { set { S.Mat = G.Mat = value; } get => S.Mat; }
     public bool Burnt { set { S.Burnt = G.Burnt = value; } get => S.Burnt; }
     public float Jit { set { S.Jit = value; } }
 }
@@ -328,7 +388,7 @@ public static class Pal
         Cactus = R(m.Cactus); Reed = R(m.Reed); ReedHead = R(m.ReedHead); Bush = R(m.Bush); MarshRim = R(m.MarshRim); MarshPool = R(m.MarshPool); MarshGlint = R(m.MarshGlint);
         Surf = R(m.Surf); UnknownA = R(m.UnknownA); UnknownB = R(m.UnknownB); UnknownSide = R(m.UnknownSide); UnknownSoil = R(m.UnknownSoil);
         Cloud = R(m.Cloud); CloudTop = R(m.CloudTop); CloudTop2 = R(m.CloudTop2); Crow = R(m.Crow);
-        Jungle = R(H("#3f7a3a")); Glacier = R(H("#e2eef3")); GlacierD = R(H("#a9c8d6")); Ice = R(H("#f2f8fb"));
+        Jungle = R(H(m.Textured ? "#33502f" : "#3f7a3a")); Glacier = R(H("#e2eef3")); GlacierD = R(H("#a9c8d6")); Ice = R(H("#f2f8fb"));
         Ash = R(H("#5b5455")); AshD = R(H("#3b3537")); Ember = R(H("#ff6a2a")); Basalt = R(H("#4a3e3b")); BasaltD = R(H("#2e2624")); Lava = R(H("#ff5a1f"));
         Blight = R(H("#6b5a72")); BlightD = R(H("#3f3446")); BlightGlow = R(H("#9be37a")); Oasis = R(H("#3fa3bd")); Palm = R(H("#3f8f45"));
         Coral = R(H("#ef7f6b")); Coral2 = R(H("#f3c27f")); Coral3 = R(H("#d9607f"));
