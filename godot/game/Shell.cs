@@ -465,7 +465,7 @@ public partial class Shell : Control
             Ui.Col(10,
                 toggle("set-sound", T.settings.sound, () => set.sound, (v) => { set.sound = v; Sfx.SetSound(v); }),
                 volume("set-vol-master", T.settings.volMaster, () => set.volMaster, (x) => set.volMaster = x, true),
-                volume("set-vol-music", T.settings.volMusic, () => set.volMusic, (x) => set.volMusic = x),
+                SoundScape.MusicOn ? volume("set-vol-music", T.settings.volMusic, () => set.volMusic, (x) => set.volMusic = x) : null,
                 volume("set-vol-effects", T.settings.volEffects, () => set.volEffects, (x) => set.volEffects = x, true),
                 volume("set-vol-ambience", T.settings.volAmbience, () => set.volAmbience, (x) => set.volAmbience = x),
                 toggle("set-fast", T.settings.fast, () => set.fast, (v) => set.fast = v),
