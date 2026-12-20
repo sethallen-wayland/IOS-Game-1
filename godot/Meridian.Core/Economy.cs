@@ -52,8 +52,8 @@ public static partial class Engine
             case "grassland": y["food"] = 2; break;
             case "plains": y["food"] = 1; y["production"] = 1; break;
             case "tundra": y["food"] = 1; if (rule == "giants") { y["food"] += 1; y["production"] += 1; } break;
-            case "coast": y["food"] = 1; y["gold"] = 1; if (rule == "tidal") y["production"] += 1; break;
-            case "ocean": y["food"] = 1; if (rule == "tidal") y["production"] += 1; break;
+            case "coast": y["food"] = 1; y["gold"] = 1; if (rule == "tidal" && tidalHarbour(s, t)) y["production"] += 1; break;
+            case "ocean": y["food"] = 1; if (rule == "tidal" && tidalHarbour(s, t)) y["production"] += 1; break;
             case "desert": if (rule == "caravan") { y["food"] = 1; y["gold"] += 1; } break;
             case "glacier": if (rule == "giants") { y["food"] = 1; y["production"] = 2; } break;
             case "mountain":
@@ -75,8 +75,10 @@ public static partial class Engine
         if (t.hills) y["production"] += 1;
         if (t.river) y["gold"] += 1;
         // the Barrowed work their misty moorland, marsh and tundra, the better
-        if (rule == "undying" && (t.feature == "marsh" || t.terrain == "tundra")) { y["production"] += BARROW_MOOR_PRODUCTION; y["mana"] += BARROW_MOOR_MANA; }
+        if (rule == "undying" && (t.feature == "marsh" || t.terrain == "tundra")) y["production"] += BARROW_MOOR_PRODUCTION;
         if ((t.regrown ?? 0) >= s.turn) y["food"] += 1;
+        // the Sylvaren trade the wood they never clear
+        if (rule == "forest" && t.improvement == "lumbercamp" && !t.pillaged) y["gold"] += SYLVAN_CAMP_GOLD;
         if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged)
         {
             var imp = IMPROVEMENTS[t.improvement].yields;
@@ -118,6 +120,9 @@ public static partial class Engine
         if (b != null) y[b.yield] += b.n;
         return y;
     }
+
+    /// The Nerethi work the sea for +1 production once they know Shipbuilding.
+    static bool tidalHarbour(State s, Tile t) => t.city != null && cityById(s, t.city.Value) is City c && c.owner != NEUTRAL && hasTech(s, c.owner, "shipbuilding");
 
     public static int quarterLimit(State s, City c)
     {
@@ -399,9 +404,11 @@ public static partial class Engine
             add("production", "Capital", 1); add("gold", "Capital", 2); add("lore", "Capital", 1); add("culture", "Capital", 1);
             if (rule == "manaUpkeep") { add("mana", "Capital", 3); add("culture", "Dark court", 2); }
             if (rule == "flight") { add("production", "High eyrie", 1); add("lore", "High eyrie", 2); }
+            if (rule == "giants") add("gold", "Fur trade", RIME_FUR_GOLD);
         }
         if (rule == "hidden") { add("food", "Kitchen gardens", 1); add("gold", "Kitchen gardens", 1); }
-        if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) { add("production", "Mountain roost", 1); add("gold", "Dragon hoard", DRAGON_HOARD_GOLD); }
+        if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) add("production", "Mountain roost", 1);
+        if (rule == "flight" && neighbors(s, idx(s, c.x, c.y)).Any((i) => s.tiles[i].terrain == "mountain")) add("gold", "Dragon hoard", DRAGON_HOARD_GOLD);
         if (rule == "tidal" && !isCoastal(s, c)) add("food", "Far from the sea", -1);
         // worked tiles
         var w = WEIGHTS[c.focus];
