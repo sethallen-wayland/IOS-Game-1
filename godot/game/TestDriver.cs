@@ -520,6 +520,29 @@ public partial class TestDriver : Node
                     result = $"bombard from {c.name} at {stageFoe.x},{stageFoe.y}";
                     break;
                 }
+                case "troops":
+                {
+                    // for looking at a race's figures up close: the listed types (a+b+c...) on cleared grass south of the capital, in rows of
+                    // three, the camera zoomed in on them (changes the match). troops:<types>[,<zoom>]
+                    var q = arg.Split(','); var types = q[0].Split('+'); double zoom = q.Length > 1 ? double.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture) : 5;
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.FirstOrDefault((e) => e.owner == me);
+                    var first = s.units.First((e) => e.owner == me);
+                    int x0 = c?.x ?? first.x, y0 = (c?.y ?? first.y) + 5;
+                    int W(int x) => ((x % s.w) + s.w) % s.w; int H(int y) => ((y % s.h) + s.h) % s.h;
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, x0, y0) <= 6);
+                    for (int i = 0; i < s.tiles.Count; i++)
+                    {
+                        if (Engine.dist(s, i % s.w, i / s.w, x0, y0) > 5) continue;
+                        var t = s.tiles[i]; if (t.city != null && s.cities.Any((e) => e.x == i % s.w && e.y == i / s.w)) continue;
+                        t.terrain = "grassland"; t.hills = false; t.feature = null; t.river = false; t.road = false; t.improvement = null; t.quarter = null; t.resource = null; t.lair = false; t.ruin = false;
+                    }
+                    int rows = (types.Length + 2) / 3;
+                    for (int n = 0; n < types.Length; n++) { int row = n / 3, col = n % 3; Engine.makeUnit(s, me, types[n], W(x0 - (Math.Min(3, types.Length) - 1) / 2 + col), H(y0 - rows / 2 + row)); }
+                    screen.Open("none"); screen.Map.Reveal = true; Map3D.Map3DView.ZoomLimit = Math.Max(Map3D.Map3DView.ZoomLimit, zoom);
+                    screen.Map.CenterOn(W(x0), H(y0 - rows / 2 + (rows - 1) / 2)); screen.Map.SetZoom(zoom); screen.refresh();
+                    result = $"{s.players[me].race}: {string.Join(", ", types)} at {x0},{y0}";
+                    break;
+                }
                 case "stage":
                 {
                     // for looking at one figure move: the viewer's unit of a type on cleared ground (water for a ship) south of the capital,
