@@ -172,9 +172,14 @@ public static partial class Engine
         if (item.kind == "unit")
         {
             var d = unitDefFor(race, item.id);
-            if (!raceCanTrain(race, item.id)) return "Only the Drakkull ride drakes";
+            if (!raceCanTrain(race, item.id)) return UNITS.TryGetValue(item.id, out var ud) && ud.onlyRace != null && RACES.ContainsKey(ud.onlyRace) ? $"Only the {RACES[ud.onlyRace].name}" : item.id == "drakerider" ? "Only the Drakkull ride drakes" : "Not trained";
             var t = needTech(s, c, d.tech); if (!string.IsNullOrEmpty(t)) return t;
-            if (d.spellTier is int st && !knowsSpellTier(s, c.owner, st)) return $"Study a tier {st} spell first";
+            if (d.spellTier is int st && !knowsSpellTier(s, c.owner, st, d.spellSchool)) return d.spellSchool != null ? $"Study a tier {st} {SCHOOL_BY_ID[d.spellSchool].name} spell first" : $"Study a tier {st} spell first";
+            if (d.special)
+            {
+                int have = s.units.Count((u) => u.owner == c.owner && u.type == item.id) + s.cities.Where((k) => k.owner == c.owner).Sum((k) => (ReferenceEquals(k, c) ? others : k.queue).Count((q) => q.kind == "unit" && q.id == item.id));
+                if (have >= SPECIAL_LIMIT) return $"At most {SPECIAL_LIMIT} {d.name}s at a time";
+            }
             if (d.cls == "naval" && !activeQuarter(c, "harbour")) return "Needs a Harbour quarter";
             if (d.hero)
             {

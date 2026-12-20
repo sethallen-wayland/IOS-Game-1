@@ -74,9 +74,20 @@ public static partial class Engine
         fought(s, u.owner, t.owner);
         spendAttack(u, ud);
         t.hp -= pv.toDefender;
+        // what the blow leaves behind: a web, a withering, fire on the ground, and a blast on those beside
+        if (t.hp > 0 && ud.webs) t.webbed = true;
+        if (t.hp > 0 && ud.withers) t.witheredUntil = s.turn + 1;
+        if (ud.burns && isOpenLand(s.tiles[ti]) && cityAtI(s, ti) == null) s.fires.Add(new Fire { owner = u.owner, tiles = new List<int> { ti }, until = s.turn + 1 });
+        if ((ud.splash ?? 0) > 0)
+            foreach (var o in s.units.Where((o) => o != t && hostile(s, u.owner, o.owner) && !isCivilian(o) && o.carrier == null && dist(s, o.x, o.y, t.x, t.y) == 1).ToList())
+            {
+                o.hp -= ud.splash!.Value;
+                if (o.hp <= 0) { removeUnit(s, o); unitSlain(s, o, u.owner); u.kills++; checkEliminated(s, o.owner); }
+            }
         if (t.hp <= 0)
         {
             removeUnit(s, t);
+            u.kills++;
             gainXp(s, u, 10);
             unitSlain(s, t, u.owner);
             if ((ud.killHeal ?? 0) != 0) u.hp = Math.Min(100, u.hp + ud.killHeal!.Value);

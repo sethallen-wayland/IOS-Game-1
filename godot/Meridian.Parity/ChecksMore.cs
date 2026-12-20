@@ -25,12 +25,13 @@ public static partial class Checks
             True(canDo(s, new Act { type = "buy", city = c.id, item = new QueueItem { kind = "quarter", id = "academy", x = 11, y = 10 } }) != null, "quarters are not bought");
             True(canDo(s, new Act { type = "buy", city = c.id, item = new QueueItem { kind = "unit", id = "settler" } }) != null, "nor settlers");
         });
-        Test("casters: the Mage comes with a tier 2 spell and the Archmage with tier 3, not with techs", () =>
+        Test("casters: each school's caster comes with a tier 2 spell of its school, the Archmage with tier 3 of any, not with techs", () =>
         {
             var s = World(); var c = C(s, 0, 10, 10); var p = s.players[0]; p.mana = 500;
             Tech(s, 0, TECH_LIST.Select((t) => t.id).ToArray());
-            Eq(itemBlock(s, c, new QueueItem { kind = "unit", id = "mage" }), "Study a tier 2 spell first", "every tech, no spell");
-            p.spells.Add(SPELLS.First((d) => d.tier == 2).id);
+            Eq(itemBlock(s, c, new QueueItem { kind = "unit", id = "mage" }), "Study a tier 2 Flame spell first", "every tech, no spell");
+            Eq(itemBlock(s, c, new QueueItem { kind = "unit", id = "cleric" }), "Study a tier 2 Life spell first", "each school's caster its own");
+            p.spells.Add(SPELLS.First((d) => d.tier == 2 && d.school == "flame").id);
             Eq(itemBlock(s, c, new QueueItem { kind = "unit", id = "mage" }), null, "a tier 2 spell");
             Eq(itemBlock(s, c, new QueueItem { kind = "unit", id = "archmage" }), "Study a tier 3 spell first", "the Archmage waits");
             p.spells.Add(SPELLS.First((d) => d.tier == 3).id);

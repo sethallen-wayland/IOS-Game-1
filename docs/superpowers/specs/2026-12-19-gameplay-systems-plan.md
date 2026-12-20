@@ -402,3 +402,23 @@ State version 18.
 - New 3D figures for the riders, the ram, tower, ballista and scorpion, and the three ships (the Bombard uses the bronze cannon).
 - Balance (720 matches, small): humans 77, elves 61, dwarves 59, orcs 41, darkelves 87, lizardfolk 57, halflings 48, drakkull 49,
   seaelves 86, ashari 63, rimeborn 39, barrowed 53. Victories fame 453, league 140, lore 32, wonders 95.
+
+## Roster steps 2 and 3, as built (2026-12-20)
+
+State version 19.
+
+- Casters by school, opened in the magic tree: Cleric → High Priest (Life; units beside it heal 15/25 more), Battlemage →
+  Pyromancer (Flame; the Pyromancer's blasts hit enemies beside the target for 10), Seer → Oracle (Sight; sight 4/5, sees hidden
+  and veiled units within 2/3), Warlock → Necromancer (Shadow; what it strikes cannot heal next turn; the Necromancer raises the
+  slain). Each opens with its school's tier 2 spell (the greater form with tier 4); the Archmage with any tier 3 spell. The Nyxari
+  Blood mage and the Barrowed Bonecaller are now those races' Warlocks.
+- Eight spells: Bless, Purify (Life); Kindle the Forge, Fireball (Flame); Reveal, Mirage (Sight); Curse, Drain (Shadow). Each
+  school is a chain of seven. The computer casts Bless, Curse, Drain, Fireball, Kindle and Purify.
+- Race specials (at most 2 at a time): Warbear, Banner Guard, Treant, Rune Golem, War Troll, Cave Spider, Bog Hydra, Badger
+  Riders, Ember Wyrmling, Tide Serpent, Djinn, Bone Colossus, each with its rule.
+- Fliers (Aeries, tier 4): one per race, named and shaped by the race (Griffon Knight, Eagle Rider, Steam Gyrocopter, Wyvern Rider,
+  Nightwing, Skyfang, War Balloon, Elder Drake, Storm Albatross, Roc Rider, Frost Owl, Bone Vulture). They cross any land and
+  cannot take a city; archers, crossbows and ballistae fight them at +7.
+- Models for all of them (two helper agents built Creatures.cs and Fliers.cs, and the school robes).
+- Balance (720 matches, small): humans 67, elves 60, dwarves 54, orcs 40, darkelves 91, lizardfolk 60, halflings 42, drakkull 54,
+  seaelves 88, ashari 59, rimeborn 41, barrowed 64. Victories fame 441, league 140, lore 39, wonders 100.

@@ -146,7 +146,7 @@ public static partial class Checks
         {
             var s = World(new[] { "barrowed", "humans" });
             C(s, 0, 4, 4, 3); C(s, 1, 24, 18, 3);
-            var caller = U(s, 0, "mage", 10, 10);
+            var caller = U(s, 0, "warlock", 10, 10);
             var att = U(s, 0, "swordsman", 12, 10);
             var foe = U(s, 1, "warrior", 11, 10); foe.hp = 1;
             fightUnit(s, att, foe);

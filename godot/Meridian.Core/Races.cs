@@ -40,5 +40,18 @@ public static partial class Engine
             risen.moves = 0; risen.attacksLeft = 0; risen.moved = true;
             pushLog(s, $"A {td.name} has fallen and risen again as a {unitDef(s, risen).name}", spot % s.w, spot / s.w, p.id);
         }
+        // a Necromancer of any other realm beside the fallen raises it too
+        foreach (var p in s.players)
+        {
+            if (!p.alive || p.id == t.owner || ruleOf(s, p.id) == "undying") continue;
+            var caller = s.units.FirstOrDefault((u) => u.owner == p.id && dist(s, u.x, u.y, t.x, t.y) == 1 && unitDef(s, u).raises && (u.raised ?? -1) != s.turn);
+            if (caller == null) continue;
+            int spot = neighbors(s, at).FirstOrDefault((n) => isOpenLand(s.tiles[n]) && cityAtI(s, n) == null && !s.units.Any((u) => idx(s, u.x, u.y) == n), -1);
+            if (spot < 0) continue;
+            caller.raised = s.turn;
+            var risen = makeUnit(s, p.id, "warrior", spot % s.w, spot / s.w);
+            risen.moves = 0; risen.attacksLeft = 0; risen.moved = true;
+            pushLog(s, $"A {td.name} has fallen and risen again for you", spot % s.w, spot / s.w, p.id);
+        }
     }
 }

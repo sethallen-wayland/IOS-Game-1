@@ -123,6 +123,8 @@ public static partial class Engine
             s.alliances ??= new(); s.emergencies ??= new();
             foreach (var c in s.cities) if (c.state != null && string.IsNullOrEmpty(c.state.bonus)) c.state.bonus = stateBonus(c);
         }
+        // version 19 brought blessings, curses, webs and kills on units, kindled forges and Reveal: none yet in an older save.
+        // (it is read below, after version 18 is reached)
         // version 17 brought momentum and golden and lean ages (every realm begins in a normal one).
         if (s.version == 16) { s.version = 17; foreach (var p in s.players) p.era ??= "normal"; }
         // version 18 put wonders on tiles of their own (Tile.wonder), one to a city. Wonders already raised are given a tile each
@@ -134,6 +136,7 @@ public static partial class Engine
                 foreach (var id in c.wonders ?? new List<string>())
                     if (c.owner != NEUTRAL && bestWonderSpot(s, c, id) is int wi) s.tiles[wi].wonder = id;
         }
+        if (s.version == 18) s.version = 19;
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

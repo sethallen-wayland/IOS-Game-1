@@ -104,7 +104,7 @@ public static partial class Engine
         // only the Rimeborn walk on glacier
         if (t.terrain == "glacier") return rule == "giants" ? new StepCost(2, wasAfloat && !tidal) : null;
         double cost = 1;
-        bool scout = d.cls == "scout";
+        bool scout = d.cls == "scout" || d.nimble;
         if (isWoods(t) && !scout) cost = 2;
         if (t.hills && !scout) cost = 2;
         if (t.feature == "marsh" && rule != "amphibious") cost = 2;
@@ -276,7 +276,13 @@ public static partial class Engine
         // Foresight sees through every veil and hiding place
         if (pid != NEUTRAL && (s.players[pid].foresightUntil ?? 0) >= s.turn) return true;
         var d = unitDef(s, u);
-        if ((u.veiled ?? 0) >= s.turn || d.hidden == "always" || (d.hidden == "forest" && isWoods(s.tiles[i])) || (d.hidden == "desert" && (s.tiles[i].terrain == "desert" || s.tiles[i].feature == "oasis"))) return presenceNear(s, pid, i, 1);
+        if ((u.veiled ?? 0) >= s.turn || d.hidden == "always" || (d.hidden == "forest" && isWoods(s.tiles[i])) || (d.hidden == "rough" && (isWoods(s.tiles[i]) || s.tiles[i].hills)) || (d.hidden == "desert" && (s.tiles[i].terrain == "desert" || s.tiles[i].feature == "oasis")))
+        {
+            // a Seer's eyes, and a Reveal cast near, find what hides
+            if (pid != NEUTRAL && (s.players[pid].revealUntil ?? -1) >= s.turn && s.players[pid].revealAt is int ra && dist(s, ra % s.w, ra / s.w, u.x, u.y) <= REVEAL_RADIUS) return true;
+            if (s.units.Any((o) => o.owner == pid && unitDef(s, o).seesHidden is int r && dist(s, o.x, o.y, u.x, u.y) <= r)) return true;
+            return presenceNear(s, pid, i, 1);
+        }
         return true;
     }
     /// Halfling cities, quarters and improvements are seen only from within 2 tiles.
@@ -318,6 +324,15 @@ public static partial class Engine
         foreach (var o in s.units) if (o != u && o.owner == u.owner && o.carrier == null && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.Max(aura, unitDef(s, o).aura ?? 0);
         push("Warlord nearby", aura);
     }
+    /// What a unit's own state adds, attacking or defending: a blessing, a curse, the cold for a Warbear, a Colossus's kills.
+    static void unitStateLines(State s, Unit u, UnitDef d, Action<string, double> push)
+    {
+        if ((u.blessedUntil ?? -1) >= s.turn) push("Blessed", BLESS_STRENGTH);
+        if ((u.cursedUntil ?? -1) >= s.turn) push("Cursed", -CURSE_STRENGTH);
+        if ((d.coldBonus ?? 0) != 0 && coldGround(s.tiles[idx(s, u.x, u.y)])) push("In the cold", d.coldBonus!.Value);
+        if (d.killGrowth) push("Its slain", Math.Min(10, 2 * u.kills));
+    }
+    public static bool coldGround(Tile t) => t.terrain == "snow" || t.terrain == "tundra" || t.terrain == "glacier";
     /// The TypeScript's `target` object is passed as its fields: i, unit, def, city.
     static List<(string, double)> attackLines(State s, Unit a, UnitDef ad, int targetI, Unit? targetUnit = null, UnitDef? targetDef = null, City? targetCity = null)
     {
@@ -331,7 +346,9 @@ public static partial class Engine
         if (ruleOf(s, a.owner) == "hidden") push("Hollish", -3);
         push(a.corps == 2 ? "Army" : "Corps", corpsStrength(a));
         if (targetUnit != null) push("Against units", ad.vsUnits ?? 0);
+        if (targetDef != null && targetDef.flying && (ad.cls == "ranged" || (ad.vsUnits ?? 0) > 0)) push("Against fliers", VS_FLIERS);
         if (dedicated(s, a.owner, "glory")) push("Glory", 3);
+        unitStateLines(s, a, ad, push);
         if (hasStateBonus(s, a.owner, "mercenaries") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Mercenaries", 3);
         {
             int foe = targetUnit?.owner ?? targetCity?.owner ?? NEUTRAL;
@@ -367,6 +384,7 @@ public static partial class Engine
         if (ruleOf(s, d.owner) == "hidden") push("Hollish", -3);
         push(d.corps == 2 ? "Army" : "Corps", corpsStrength(d));
         if (dedicated(s, d.owner, "glory")) push("Glory", 3);
+        unitStateLines(s, d, dd, push);
         if (hasStateBonus(s, d.owner, "mercenaries") && tileOwner(s, t) == d.owner) push("Mercenaries", 3);
         if (aFromI != null && s.units.FirstOrDefault((x) => idx(s, x.x, x.y) == aFromI.Value && !isCivilian(x)) is Unit att && inEmergencyOn(s, d.owner, att.owner)) push("Coalition", EMERGENCY_STRENGTH);
         if (aDef?.cls != "arcane" && isRough(t)) push("Rough ground", 3);
@@ -447,6 +465,8 @@ public static partial class Engine
             return new Preview { toDefender = 0, toWalls = toWalls, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = false, dies = dies };
         }
         double toDefender = Math.Min(c.hp, damage(attStr - defStr));
+        // a flier may batter a city but never take it: it leaves it at 1
+        if (ad.noCapture) toDefender = Math.Min(toDefender, Math.Max(0, c.hp - 1));
         return new Preview { toDefender = toDefender, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = !ranged && !dies && toDefender >= c.hp, dies = dies };
     }
     public static double strikeStrength(State s, City c) => Math.Max(15, c.bestRanged) + (hasTech(s, c.owner, "ballistics") ? 10 : 0);
@@ -467,7 +487,7 @@ public static partial class Engine
     public static string? attackBlock(State s, Unit a, Unit d)
     {
         var ad = unitDef(s, a);
-        if (ad.siegeTower) return "A siege tower does not fight";
+        if (ad.siegeTower || ad.decoy) return ad.decoy ? "A mirage cannot fight" : "A siege tower does not fight";
         if (a.owner == d.owner) return "That is your own unit";
         if (!hostile(s, a.owner, d.owner)) return "You are at peace: declare war first";
         if (isCivilian(a)) return "Civilians cannot attack";
@@ -495,7 +515,7 @@ public static partial class Engine
     public static string? cityAttackBlock(State s, Unit a, City c)
     {
         var ad = unitDef(s, a);
-        if (ad.siegeTower) return "A siege tower does not fight";
+        if (ad.siegeTower || ad.decoy) return ad.decoy ? "A mirage cannot fight" : "A siege tower does not fight";
         if (a.owner == c.owner) return "That is your own city";
         if (!hostile(s, a.owner, c.owner)) return "You are at peace: declare war first";
         if (isCivilian(a)) return "Civilians cannot attack";

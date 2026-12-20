@@ -104,7 +104,7 @@ public static partial class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); More(); Roster(); Promises();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); More(); Roster(); Specials(); Promises();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }
@@ -531,28 +531,28 @@ public static partial class Checks
     // ================= the spell tree: study =================
     static void Study()
     {
-        Test("spell tree: four schools of five, each ending in a mastery; tiers cost 20, 50, 110, 200 to study; tier 3 takes 1 crystal to cast, tier 4 and masteries 2", () =>
+        Test("spell tree: four schools of seven, each ending in a mastery; tiers cost 20, 50, 110, 200 to study; tier 3 takes 1 crystal to cast, tier 4 and masteries 2", () =>
         {
             Eq(string.Join(",", SCHOOLS.Select(x => x.id)), "life,flame,sight,shadow", "the schools");
-            Eq(SPELLS.Count, 20, "spells");
+            Eq(SPELLS.Count, 28, "spells");
             var s = World(new[] { "orcs", "elves" });
             foreach (var sc in SCHOOLS)
             {
                 var l = schoolSpells(sc.id);
-                Eq(string.Join(",", l.Select(d => d.tier)), "1,2,3,4,4", $"{sc.name}: tiers");
-                Eq(string.Join(",", l.Select(d => d.mastery)), "False,False,False,False,True", $"{sc.name}: the fifth is the mastery");
-                Eq(string.Join(",", l.Select(d => d.crystal)), "0,0,1,2,2", $"{sc.name}: crystal");
-                if (sc.id != "flame") Eq(string.Join(",", l.Select(d => studyCost(s, 0, d.id))), "20,50,110,200,200", $"{sc.name}: study");
+                Eq(string.Join(",", l.Select(d => d.tier)), "1,2,2,3,3,4,4", $"{sc.name}: tiers");
+                Eq(string.Join(",", l.Select(d => d.mastery)), "False,False,False,False,False,False,True", $"{sc.name}: the seventh is the mastery");
+                Eq(string.Join(",", l.Select(d => d.crystal)), "0,0,0,1,1,2,2", $"{sc.name}: crystal");
+                if (sc.id != "flame") Eq(string.Join(",", l.Select(d => studyCost(s, 0, d.id))), "20,50,50,110,110,200,200", $"{sc.name}: study");
                 for (int k = 1; k < l.Count; k++) Eq(spellBefore(l[k].id)?.id, l[k - 1].id, $"{l[k].name} needs the one before it");
                 Eq(spellBefore(l[0].id), null, "the first needs nothing");
                 foreach (var d in l) True(d.name.Length > 0 && d.desc.Length > 0 && d.cost > 0 && TECHS.ContainsKey(d.tech), $"{d.id} is fully described");
             }
-            Eq(string.Join(",", schoolSpells("life").Select(d => d.id)), "mend,harvest,regrowth,sanctuary,hallow", "Life");
-            Eq(string.Join(",", schoolSpells("flame").Select(d => d.id)), "firebolt,haste,flamewall,meteor,warcall", "Flame");
-            Eq(string.Join(",", schoolSpells("sight").Select(d => d.id)), "farsight,veil,scry,sway,foresight", "Sight");
-            Eq(string.Join(",", schoolSpells("shadow").Select(d => d.id)), "wither,banish,raisethrall,blight,dominion", "Shadow");
+            Eq(string.Join(",", schoolSpells("life").Select(d => d.id)), "mend,harvest,bless,purify,regrowth,sanctuary,hallow", "Life");
+            Eq(string.Join(",", schoolSpells("flame").Select(d => d.id)), "firebolt,haste,kindle,fireball,flamewall,meteor,warcall", "Flame");
+            Eq(string.Join(",", schoolSpells("sight").Select(d => d.id)), "farsight,veil,reveal,mirage,scry,sway,foresight", "Sight");
+            Eq(string.Join(",", schoolSpells("shadow").Select(d => d.id)), "wither,banish,curse,drain,raisethrall,blight,dominion", "Shadow");
             foreach (var id in new[] { "mend", "farsight", "firebolt", "harvest", "haste", "banish" }) True(SPELL_BY_ID.ContainsKey(id), $"{id} keeps its place");
-            Eq(SPELLS.Select(d => d.name).Distinct().Count(), 20, "no two spells share a name");
+            Eq(SPELLS.Select(d => d.name).Distinct().Count(), 28, "no two spells share a name");
         });
         Test("spell tree: each race studies one school at a quarter less", () =>
         {
@@ -563,7 +563,7 @@ public static partial class Checks
                 Eq(AFFINITY[race], want[race], $"{race} lean to");
                 var s = World(new[] { race, "humans" });
                 foreach (var sc in SCHOOLS)
-                    Eq(string.Join(",", schoolSpells(sc.id).Select(d => studyCost(s, 0, d.id))), sc.id == want[race] ? "15,38,83,150,150" : "20,50,110,200,200", $"{race} studying {sc.name}");
+                    Eq(string.Join(",", schoolSpells(sc.id).Select(d => studyCost(s, 0, d.id))), sc.id == want[race] ? "15,38,38,83,83,150,150" : "20,50,50,110,110,200,200", $"{race} studying {sc.name}");
             }
         });
         Test("study: Rites opens tiers 1 and 2, Enchanting tier 3, Arcana tier 4; each spell needs the one before it", () =>
@@ -575,7 +575,7 @@ public static partial class Checks
             Tech(s, 0, "rites");
             Eq(string.Join(",", openStudies(s, 0).Select(d => d.id)), "mend,firebolt,farsight,wither", "open with Rites");
             Refused(s, new Act { type = "study", spell = "harvest" }, "Needs Mend first");
-            s.players[0].spells.AddRange(new[] { "mend", "harvest" });
+            s.players[0].spells.AddRange(new[] { "mend", "harvest", "bless", "purify" });
             Refused(s, new Act { type = "study", spell = "mend" }, "Already studied");
             Refused(s, new Act { type = "study", spell = "regrowth" }, "Tier 3 needs Enchanting");
             Tech(s, 0, "enchanting");
@@ -1009,21 +1009,22 @@ public static partial class Checks
             var s = World(new[] { "elves", "humans" }); C(s, 0, 5, 5);
             var v = spellTree(s, 0);
             Eq((v.open, v.closedWhy, v.tierOpen, v.idle), (false, "Spell study opens with Rites", 0, false), "closed before Rites");
-            Eq(v.schools.Count, 4, "schools"); True(v.schools.All(sc => sc.spells.Count == 5 && sc.name.Length > 0 && sc.desc.Length > 0), "five spells each, described");
+            Eq(v.schools.Count, 4, "schools"); True(v.schools.All(sc => sc.spells.Count == 7 && sc.name.Length > 0 && sc.desc.Length > 0), "seven spells each, described");
             Eq(v.schools[0].spells[0].why, "Needs Rites", "why locked");
             Tech(s, 0, "rites"); var p = s.players[0]; p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 8; p.mana = 40;
             v = spellTree(s, 0);
             var life = v.schools[0];
             Eq((v.open, v.tierOpen, v.nextTier, v.study, v.studyName, v.studyPts, v.studyCost, v.rate, v.turnsLeft, v.idle), (true, 2, "Enchanting opens tier 3", "harvest", "Harvest blessing", 8.0, 38.0, 1.0, 30, false), "the study in hand");
             Eq((life.affinity, life.studied, life.mastered, v.schools[1].affinity), (true, 1, false, false), "the school");
-            Eq(string.Join(",", life.spells.Select(x => x.state)), "studied,studying,locked,locked,locked", "states in Life");
-            Eq(string.Join("|", life.spells.Select(x => x.why)), "||Tier 3 needs Enchanting|Tier 4 needs Arcana|Tier 4 needs Arcana", "why each is locked");
-            Eq(string.Join(",", v.schools[1].spells.Select(x => x.state)), "available,locked,locked,locked,locked", "states in Flame");
+            Eq(string.Join(",", life.spells.Select(x => x.state)), "studied,studying,locked,locked,locked,locked,locked", "states in Life");
+            Eq(string.Join("|", life.spells.Select(x => x.why)), "||Needs Harvest blessing first|Tier 3 needs Enchanting|Tier 3 needs Enchanting|Tier 4 needs Arcana|Tier 4 needs Arcana", "why each is locked");
+            Eq(string.Join(",", v.schools[1].spells.Select(x => x.state)), "available,locked,locked,locked,locked,locked,locked", "states in Flame");
             Eq(v.schools[1].spells[1].why, "Needs Firebolt first", "the spell before");
             var mend = life.spells[0];
             Eq((mend.name, mend.tier, mend.studyCost, mend.mana, mend.crystal, mend.castable, mend.castWhy, mend.turns), ("Mend", 1, 15.0, 15.0, 0, true, (string?)null, 0), "a studied spell");
-            Eq((life.spells[1].progress, life.spells[1].turns, life.spells[2].turns, life.spells[4].mastery, life.spells[4].crystal, life.spells[4].cooldown), (8.0, 30, 83, true, 2, 20), "progress and turns");
-            Eq((v.schools[3].spells[4].dread, v.schools[3].spells[4].def.id), (8.0, "dominion"), "dread shown on Shadow spells");
+            Eq((life.spells[1].progress, life.spells[1].turns, life.spells[6].mastery, life.spells[6].crystal, life.spells[6].cooldown), (8.0, 30, true, 2, 20), "progress and turns");
+            True(life.spells[3].turns > life.spells[2].turns && life.spells[2].turns > life.spells[1].turns, "each spell further down takes longer to reach");
+            Eq((v.schools[3].spells[6].dread, v.schools[3].spells[6].def.id), (8.0, "dominion"), "dread shown on Shadow spells");
             p.mana = 5; Eq(spellView(s, 0, "mend").castWhy, "Needs 15 mana", "why a studied spell cannot be cast");
             p.study = null; Eq(spellTree(s, 0).idle, true, "idle when nothing is chosen and something could be");
         });
@@ -1109,7 +1110,7 @@ public static partial class Checks
             {
                 var s = World(new[] { race, "elves" }, 30, 24, true); s.players[0].ai = true; C(s, 0, 5, 5); C(s, 1, 20, 15); Tech(s, 0, "rites");
                 // its own school is studied as far as it can be for now
-                s.players[0].spells.AddRange(schoolSpells(AFFINITY[race]).Take(2).Select(d => d.id));
+                s.players[0].spells.AddRange(schoolSpells(AFFINITY[race]).Where(d => d.tier <= 2).Select(d => d.id));
                 set?.Invoke(s);
                 return s;
             }
@@ -1223,9 +1224,9 @@ public static partial class Checks
     {
         Test($"state: version {STATE_VERSION}, with every new field written and read back", () =>
         {
-            Eq(STATE_VERSION, 18, "the state version");
+            Eq(STATE_VERSION, 19, "the state version");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
-            Eq(s.version, 18, "a new game");
+            Eq(s.version, 19, "a new game");
             Eq((s.dark.dread, s.dark.band, s.dark.losses, s.dark.rose, s.dark.city, s.dark.fallen), (0.0, 0, 0, (int?)null, (int?)null, false), "dread starts at nothing");
             var p = s.players[0];
             p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 7; p.cooldown["hallow"] = 33; p.taint = 4; p.mood[1] = -1; p.warcallUntil = 9; p.foresightUntil = 8; p.scry = new SortedDictionary<int, int> { [1] = 12 };

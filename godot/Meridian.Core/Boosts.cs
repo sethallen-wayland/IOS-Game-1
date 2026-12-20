@@ -111,6 +111,7 @@ public static partial class Engine
         bst("thunderpowder", "Have 2 Trebuchets", (x) => x.unit("trebuchet") >= 2),
         bst("deephulls", "Have 2 Longships", (x) => x.unit("longship") >= 2),
         bst("logistics", "Have 12 soldiers", (x) => x.soldiers >= 12),
+        bst("aeries", "Build an Observatory", (x) => x.built("observatory") >= 1),
         // traditions
         bst("codeoflaws", "Hold 2 cities", (x) => x.cities.Count >= 2),
         bst("craftsmanship", "Build 3 improvements", (x) => x.improvements.Values.Sum() >= 3),

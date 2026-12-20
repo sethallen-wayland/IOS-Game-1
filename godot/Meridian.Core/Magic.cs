@@ -56,7 +56,7 @@ public static partial class Engine
         return null;
     }
     /// True when the realm has studied a spell of this tier or higher, in any school: what opens its casters.
-    public static bool knowsSpellTier(State s, int pid, int tier) => pid != NEUTRAL && s.players[pid].spells.Any((id) => SPELL_BY_ID.TryGetValue(id, out var d) && d != null && d.tier >= tier);
+    public static bool knowsSpellTier(State s, int pid, int tier, string? school = null) => pid != NEUTRAL && s.players[pid].spells.Any((id) => SPELL_BY_ID.TryGetValue(id, out var d) && d != null && d.tier >= tier && (school == null || d.school == school));
     /// Spells this player could start studying now.
     public static List<SpellDef> openStudies(State s, int pid) => SPELLS.Where((d) => studyBlock(s, pid, d.id) == null).ToList();
     /// Mana that comes in each turn before upkeep is paid: what counts toward study.
@@ -210,6 +210,10 @@ public static partial class Engine
         return null;
     }
     static City? rivalCity(State s, int pid, int i) { var c = cityAtI(s, i); return c != null && c.owner != pid && c.owner != NEUTRAL ? c : null; }
+    /// What a Fireball on this tile would hit: enemy soldiers outside cities on it (25) and beside it (10).
+    public static List<(Unit unit, double damage)> fireballHits(State s, int pid, int x, int y) =>
+        s.units.Where((u) => hostile(s, u.owner, pid) && !isCivilian(u) && u.carrier == null && cityAtI(s, idx(s, u.x, u.y)) == null && dist(s, u.x, u.y, x, y) <= 1 && canSeeUnit(s, pid, u))
+            .Select((u) => (u, dist(s, u.x, u.y, x, y) == 0 ? 25.0 : 10.0)).ToList();
     /// What a Meteor on this tile would hit: enemy soldiers outside cities, and enemy cities, on the tile (40) and beside it (15).
     public static (List<(Unit unit, double damage)> units, List<(City city, double damage)> cities) meteorHits(State s, int pid, int x, int y)
     {
@@ -268,12 +272,15 @@ public static partial class Engine
                 if (spell == "veil") return s.units.Any((u) => u.owner == pid && dist(s, u.x, u.y, x, y) <= 2 && (u.veiled ?? 0) < s.turn + VEIL_TURNS - 1) ? null : "None of your units there to veil";
                 if (spell == "raisethrall") return isOpenLand(t) && cityAtI(s, i) == null && !t.lair && !t.ruin && !s.units.Any((u) => idx(s, u.x, u.y) == i) ? null : "Needs open ground with no one on it";
                 if (spell == "dominion") return dominionThralls(s, x, y).Count > 0 ? null : "No thralls near that spot";
+                if (spell == "fireball") return fireballHits(s, pid, x, y).Count > 0 ? null : "No enemy there";
                 return null;
             case "ownCity":
             {
                 var c = cityAtI(s, i);
                 if (c == null || c.owner != pid) return "Choose one of your cities";
                 if (spell == "sanctuary") return (c.sanctuaryUntil ?? 0) >= s.turn ? "Already a sanctuary" : null;
+                if (spell == "kindle") return (c.kindledUntil ?? 0) >= s.turn ? "Its forge already burns" : null;
+                if (spell == "purify") return (c.blightedUntil ?? 0) >= s.turn || cityTiles(s, c).Any((k) => s.tiles[k].feature == "blightmoor") ? null : "Nothing to purify there";
                 return (c.blessedUntil ?? 0) >= s.turn ? "Already blessed" : null;
             }
             case "rivalCity":
@@ -285,6 +292,7 @@ public static partial class Engine
             }
             case "ownTile":
             {
+                if (spell == "mirage") return tileOwner(s, t) == pid && isOpenLand(t) && cityAtI(s, i) == null && !s.units.Any((u) => idx(s, u.x, u.y) == i) ? null : "Choose open, empty land inside your borders";
                 if (tileOwner(s, t) != pid || cityAtI(s, i) != null || !string.IsNullOrEmpty(t.quarter) || !string.IsNullOrEmpty(t.wonder) || !isOpenLand(t)) return "Choose open land inside your borders";
                 if ((t.regrown ?? 0) >= s.turn) return "Already regrown";
                 return t.feature == "blightmoor" || (!string.IsNullOrEmpty(t.improvement) && t.pillaged) || (string.IsNullOrEmpty(t.improvement) && string.IsNullOrEmpty(t.feature)) ? null : "Nothing to mend, heal or regrow here";
@@ -300,6 +308,8 @@ public static partial class Engine
                 var u = spellUnit(s, pid, spell, x, y);
                 if (u == null) return d.target == "ownUnit" ? "Choose one of your units" : d.target == "roamer" ? "Choose a raider or thrall you can see" : "Choose an enemy unit you can see, outside a city";
                 if (spell == "mend" && u.hp >= 100) return "Already at full health";
+                if (spell == "bless") return (u.blessedUntil ?? -1) >= s.turn ? "Already blessed" : isCivilian(u) ? "Choose a soldier" : null;
+                if (spell == "curse") return (u.cursedUntil ?? -1) >= s.turn ? "Already cursed" : null;
                 return null;
             }
         }
@@ -333,6 +343,36 @@ public static partial class Engine
                 break;
             }
             case "banish": kill(u!); break;
+            case "bless": u!.blessedUntil = s.turn + BLESS_TURNS - 1; u!.hp = Math.Min(100, u!.hp + 15); break;
+            case "curse": fought(s, pid, u!.owner); u!.cursedUntil = s.turn + CURSE_TURNS; break;
+            case "drain":
+            {
+                var t = u!;
+                fought(s, pid, t.owner);
+                t.hp -= 20;
+                var mine = s.units.Where((o) => o.owner == pid && o.carrier == null && dist(s, o.x, o.y, t.x, t.y) <= 1 && o.hp < 100).OrderBy((o) => o.hp).FirstOrDefault();
+                if (mine != null) mine.hp = Math.Min(100, mine.hp + 20);
+                if (t.hp <= 0) kill(t);
+                break;
+            }
+            case "kindle": cityAtI(s, i)!.kindledUntil = s.turn + KINDLE_TURNS - 1; break;
+            case "purify":
+            {
+                var c = cityAtI(s, i)!;
+                c.blightedUntil = null;
+                foreach (int k in cityTiles(s, c)) if (s.tiles[k].feature == "blightmoor") s.tiles[k].feature = null;
+                break;
+            }
+            case "fireball":
+                foreach (var (t, dmg) in fireballHits(s, pid, x, y))
+                {
+                    fought(s, pid, t.owner);
+                    t.hp -= dmg;
+                    if (t.hp <= 0) kill(t);
+                }
+                break;
+            case "reveal": p.revealAt = i; p.revealUntil = s.turn + REVEAL_TURNS - 1; break;
+            case "mirage": { var m = makeUnit(s, pid, "mirage", x, y); m.bound = s.turn + MIRAGE_TURNS; m.moves = 0; break; }
             case "regrowth":
             {
                 var t = s.tiles[i];

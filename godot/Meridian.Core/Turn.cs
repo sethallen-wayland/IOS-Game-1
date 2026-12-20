@@ -58,6 +58,9 @@ public static partial class Engine
         double near = 0;
         foreach (var o in s.units) if (o.owner == u.owner && o.carrier == null && dist(s, o.x, o.y, u.x, u.y) <= 1) near = Math.Max(near, unitDef(s, o).healsNear ?? 0);
         amount += near;
+        amount += d.regen ?? 0;
+        if ((d.coldBonus ?? 0) != 0 && coldGround(t)) amount += 10;
+        if ((d.wetHeal ?? 0) != 0 && d.cls == "naval" && isWater(t) && t.terrain != "coast") amount += d.wetHeal!.Value;
         if (s.cities.Any((k) => k.owner == u.owner && k.buildings.Contains("apothecary") && dist(s, k.x, k.y, u.x, u.y) <= 1)) amount += APOTHECARY_HEAL;
         if ((d.wetHeal ?? 0) != 0 && (t.feature == "marsh" || t.terrain == "coast")) amount += d.wetHeal!.Value;
         // the Barrowed mend only at home, on blightmoor or beside a Mage
@@ -65,6 +68,8 @@ public static partial class Engine
             && !s.units.Any((o) => o.owner == u.owner && o != u && unitDef(s, o).cls == "arcane" && dist(s, o.x, o.y, u.x, u.y) <= 1)) amount = 0;
         // an ill-supplied unit does not heal
         if (illSupplied(s, u)) amount = 0;
+        // a Warlock's wound does not close
+        if ((u.witheredUntil ?? -1) >= s.turn) amount = 0;
         return (amount, where);
     }
     /// True when a unit stands beside a city whose owner it is at war with and that has a Rimeborn Frostwall.
@@ -135,12 +140,21 @@ public static partial class Engine
             double harm = groundHarm(s, u);
             if (harm > 0) { u.hp -= harm; u.healed = null; }
             if (u.resting && u.hp >= 100) { u.resting = false; u.asleep = false; u.guard = false; }
+            // a Treant that rested last turn on open land at home plants a forest there
+            if (d.plantsForest && !u.moved && !u.attacked)
+            {
+                var gt = s.tiles[idx(s, u.x, u.y)];
+                if ((gt.terrain == "grassland" || gt.terrain == "plains") && gt.feature == null && gt.improvement == null && gt.quarter == null && gt.wonder == null && cityAtI(s, idx(s, u.x, u.y)) == null && tileOwner(s, gt) == pid)
+                { gt.feature = "forest"; pushLog(s, $"Your {d.name} has planted a forest", u.x, u.y, pid); }
+            }
             u.moved = false; u.attacked = false;
             if (u.asleep && u.guard && s.units.Any((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { u.asleep = false; u.guard = false; u.resting = false; }
             u.attacksLeft = d.attacks ?? 1;
             u.moves = u.embarked ? EMBARKED_MOVE + (ruleOf(s, pid) == "tidal" ? TIDAL_SEA_MOVE : 0) : d.move + promoSum(u, "move");
             // Logistics: a land unit that begins its turn in its own land has a move more
             if (!u.embarked && d.cls != "naval" && !d.flying && hasTech(s, pid, "logistics") && tileOwner(s, s.tiles[idx(s, u.x, u.y)]) == pid) u.moves++;
+            // a web holds it this turn
+            if (u.webbed) { u.moves = 0; u.webbed = false; }
             // a Frostwall chills the enemies at its foot
             if (frostbound(s, u)) u.moves = Math.Max(0, u.moves - 1);
             markExplored(s, pid, u.x, u.y, unitSight(s, u));

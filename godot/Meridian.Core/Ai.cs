@@ -152,7 +152,7 @@ public static partial class Ai
     {
         { "farming", 3.2 }, { "wheel", 1.2 }, { "carpentry", 1.4 }, { "mathematics", 1.6 }, { "herbalism", 1.6 }, { "coinage", 2.4 },
         { "stirrups", 1.6 }, { "barding", 1.8 }, { "horsearchery", 1.2 }, { "searaiding", 0.5 }, { "astronomy", 2.6 }, { "bastions", 1.8 },
-        { "chivalry", 2.0 }, { "thunderpowder", 2.0 }, { "deephulls", 0.4 }, { "logistics", 1.6 }, { "mining", 2.6 }, { "runes", 2.6 }, { "herding", 1.6 }, { "foraging", 1.6 }, { "woodcraft", 1.3 }, { "sailing", 0.8 }, { "rites", 1.5 },
+        { "chivalry", 2.0 }, { "aeries", 1.8 }, { "thunderpowder", 2.0 }, { "deephulls", 0.4 }, { "logistics", 1.6 }, { "mining", 2.6 }, { "runes", 2.6 }, { "herding", 1.6 }, { "foraging", 1.6 }, { "woodcraft", 1.3 }, { "sailing", 0.8 }, { "rites", 1.5 },
         { "bronze", 3 }, { "archery", 3 }, { "masonry", 2.2 }, { "trade", 2.8 }, { "riding", 2.4 }, { "storytelling", 2.2 }, { "shipbuilding", 0.7 }, { "irrigation", 2.8 },
         { "ironworking", 3.4 }, { "engineering", 3 }, { "guilds", 3.2 }, { "scholarship", 3.6 }, { "enchanting", 1.8 }, { "drill", 1.6 }, { "cartography", 0.5 }, { "brewing", 2.8 },
         { "steel", 3.4 }, { "siegecraft", 2.4 }, { "crossbows", 3 }, { "banking", 3 }, { "academies", 3.6 }, { "starmetal", 2 }, { "navigation", 0.4 }, { "theatre", 2.2 },
@@ -229,13 +229,14 @@ public static partial class Ai
     }
 
     // ---------- cities ----------
-    static readonly string[] MELEE_LINE = { "champion", "swordsman", "warrior" };
-    static readonly string[] RANGED_LINE = { "crossbowman", "archer" };
+    // a race's special leads its line (at most 2 are trained: itemBlock sees to that)
+    static readonly string[] MELEE_LINE = { "warbear", "wartroll", "runegolem", "bonecolossus", "boghydra", "treant", "bannerguard", "cavespider", "champion", "swordsman", "warrior" };
+    static readonly string[] RANGED_LINE = { "emberwyrmling", "crossbowman", "archer" };
     static readonly string[] ANTICAV_LINE = { "pikeman", "spearman" };
-    static readonly string[] CAV_LINE = { "drakerider", "paladin", "knight", "cataphract", "outrider", "horseman" };
+    static readonly string[] CAV_LINE = { "skyrider", "drakerider", "badgerriders", "paladin", "knight", "cataphract", "outrider", "horseman" };
     static readonly string[] SIEGE_LINE = { "bombard", "trebuchet", "catapult", "batteringram" };
-    static readonly string[] ARCANE_LINE = { "archmage", "mage" };
-    static readonly string[] NAVAL_LINE = { "manofwar", "ironprow", "warship", "longship", "galley" };
+    static readonly string[] ARCANE_LINE = { "djinn", "archmage", "pyromancer", "necromancer", "highpriest", "oracle", "mage", "warlock", "cleric", "seer" };
+    static readonly string[] NAVAL_LINE = { "tideserpent", "manofwar", "ironprow", "warship", "longship", "galley" };
 
     /// Whether this player's stocks could keep one more unit of this type supplied: income covers the draw, or the store would last 20 turns.
     static bool sustains(State s, Memo m, int pid, string type)
@@ -1404,6 +1405,23 @@ public static partial class Ai
             }
         }
         foreach (var u in s.units) if (u.owner == pid && !isCivilian(u) && u.bound == null && u.hp <= 50) { var a = can("mend", u.x, u.y); if (a != null) return a; }
+        // the newer spells: a blessing on a soldier in the thick of it, a curse or a drain on the foe beside it, fire where they gather,
+        // the forge kindled where a wonder is raised, and blight purged
+        foreach (var u in s.units)
+        {
+            if (u.owner != pid || isCivilian(u) || u.bound != null) continue;
+            var near = enemiesNear(s, pid, u.x, u.y, 1);
+            if (near.Count == 0) continue;
+            var a = (u.hp <= 70 ? can("bless", u.x, u.y, 20) : null) ?? can("drain", near[0].x, near[0].y, 20) ?? can("curse", near[0].x, near[0].y, 20);
+            if (a == null && near.Count >= 2) a = can("fireball", near[0].x, near[0].y, 20);
+            if (a != null) return a;
+        }
+        foreach (var c in mine)
+        {
+            Act? a = c.queue.Count > 0 && c.queue[0].kind == "wonder" ? can("kindle", c.x, c.y, 30) : null;
+            a ??= (c.blightedUntil ?? -1) >= s.turn || cityTiles(s, c).Count((k) => s.tiles[k].feature == "blightmoor") >= 2 && ruleOf(s, pid) != "undying" ? can("purify", c.x, c.y, 20) : null;
+            if (a != null) return a;
+        }
         // a city whose loyalty is draining is given sanctuary
         if (known.Contains("sanctuary")) foreach (var c in mine) if (!c.capital && c.loyalty < 50 && loyaltyOf(s, m, c).total < 0) { var a = can("sanctuary", c.x, c.y); if (a != null) return a; }
         // the war: a call to arms as the army closes, and fire, blight and doubt on the city it marches on

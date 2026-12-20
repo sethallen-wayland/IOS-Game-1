@@ -109,13 +109,13 @@ public static partial class Figures
                 um.ship = true; um.height = 1.0f; um.kind = 2; um.stride = 1.6f;
                 using (k.Group(Rg.Ship, V(0, 0, 0), 1)) { Rowboat(k, team); using (k.Locked(Rg.Ship, V(0, 0, 0), 1)) using (k.At(V(0, 0.02f, -0.02f), 0, 0.7f)) Figure(k, u.type, team, look, lookName, false); }
             }
-            else if (def.cls == "naval") { using (k.Group(Rg.Ship, V(0, 0, 0), 1)) Ship(k, u.type, team); um.ship = true; um.height = u.type is "galley" or "trireme" or "longship" ? 1.3f : 1.7f; um.kind = 2; um.stride = 1.6f; }
+            else if (def.cls == "naval") { using (k.Group(Rg.Ship, V(0, 0, 0), 1)) Ship(k, u.type, team); um.ship = true; um.height = u.type is "galley" or "trireme" or "longship" or "tideserpent" ? 1.3f : 1.7f; um.kind = 2; um.stride = 1.6f; }
             else if (def.flying)
             {
                 Base(k, team, 0.5f, def.tier, false);
                 k.S.Blob(V(0, 0.1f, 0), V(0.24f, 0.08f, 0.22f), Hex("#8a8d93"), 6, 3, 0.2f, 9, null, true);
                 fl = new Kit(); fl.Rigged();
-                using (fl.At(V(0, 0, 0), 0, U)) Dragon(fl, team, look);
+                using (fl.At(V(0, 0, 0), 0, U)) { if (u.type == "djinn") Djinn(fl, team, look); else if (u.type == "skyrider") Skyrider(fl, team, look); else Dragon(fl, team, look); }
                 um.height = 1.75f; um.kind = 3;
             }
             else
@@ -316,6 +316,7 @@ public static partial class Figures
     static void Ship(Kit k, string type, Color team)
     {
         var s = k.S;
+        if (type == "tideserpent") { TideSerpent(k, team); return; }
         if (type is "galley" or "trireme" or "longship")
         {
             using var _ = k.At(V(0, 0, 0), 0, type == "longship" ? 1.06f : 0.98f);

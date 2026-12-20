@@ -65,6 +65,12 @@ public class Unit
     public int? bound;
     /// Veil spell: unseen by others through this turn, except from the next tile.
     public int? veiled;
+    /// Bless: +5 strength through this turn. Curse: −7 through this turn. A Warlock's wound: it does not heal through this turn.
+    public int? blessedUntil, cursedUntil, witheredUntil;
+    /// Caught in a Cave Spider's web: its next turn begins with no moves.
+    public bool webbed;
+    /// Enemy soldiers it has slain (a Bone Colossus grows with them).
+    public int kills;
 }
 
 public class FallenHero
@@ -133,6 +139,8 @@ public class City
     public double bestRanged;
     public bool dark;
     public int? blessedUntil;
+    /// Kindle the Forge: +50% production through this turn.
+    public int? kindledUntil;
     /// Sanctuary spell: through this turn the city cannot lose loyalty and heals the units in and beside it.
     public int? sanctuaryUntil;
     /// Blight spell: half its food is lost through this turn.
@@ -230,6 +238,8 @@ public class Player
     public int? warcallUntil;
     /// Foresight: rivals' production, study and hidden units are seen through this turn, and units defend at +3.
     public int? foresightUntil;
+    /// Reveal: hidden and veiled units within 3 tiles of this tile are seen, through `revealUntil`.
+    public int? revealAt, revealUntil;
     /// Scry: for each rival watched (by player id), the last turn its stocks, study and opinions are seen.
     public SortedDictionary<int, int>? scry;
 }
@@ -351,6 +361,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 18;
+    public const int STATE_VERSION = 19;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

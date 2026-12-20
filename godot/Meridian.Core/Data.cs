@@ -63,8 +63,26 @@ public class ImprovementDef
 
 public class UnitDef
 {
-    /// A caster trained once a spell of this tier (any school) has been studied, in place of a tech.
+    /// A caster trained once a spell of this tier has been studied (of `spellSchool`, or any school), in place of a tech.
     public int? spellTier;
+    public string? spellSchool;
+    /// A race's special unit: only `onlyRace` trains it, and a realm may field at most SPECIAL_LIMIT at once.
+    public bool special;
+    public string? onlyRace;
+    /// Strength on snow, tundra and glacier (and healing there); healing every turn wherever it stands.
+    public double? coldBonus, regen;
+    /// Its ranged blows also strike enemy units beside the target for this much.
+    public double? splash;
+    /// It sees hidden and veiled units within this many tiles.
+    public int? seesHidden;
+    /// Its blows stop the target healing next turn (withers); take the target's next moves (webs); set the tile alight (burns).
+    public bool withers, webs, burns;
+    /// Hills and forest do not slow it; it plants forest where it rests on open land at home; it grows with each kill.
+    public bool nimble, plantsForest, killGrowth;
+    /// A decoy: it cannot attack.
+    public bool decoy;
+    /// A flier that may strike a city but never take it.
+    public bool noCapture;
     /// Strength added when it attacks a unit (not a city).
     public double? vsUnits;
     /// Heals the units of its owner beside it (and itself) by this much more each turn.
@@ -403,6 +421,7 @@ public static partial class Engine
         t("theatre", "Theatre", 4, new[] { "storytelling", "brewing" }, "Theatre"),
         t("astronomy", "Astronomy", 4, new[] { "scholarship", "cartography" }, "Observatory"),
         t("bastions", "Bastions", 4, new[] { "engineering" }, "Walls +50 health; cities strike 3 tiles away"),
+        t("aeries", "Aeries", 4, new[] { "stirrups", "astronomy" }, "Your race's flier"),
         t("plate", "Plate", 5, new[] { "steel", "starmetal" }, "Champion"),
         t("arcana", "Arcana", 5, new[] { "academies", "enchanting" }, "Spire; tier 4 spells and masteries"),
         t("foundries", "Foundries", 5, new[] { "steel", "banking" }, "Foundry"),
@@ -493,8 +512,31 @@ public static partial class Engine
         u("scorpion", "Scorpion", "siege", 2, 110, 22, 48, 2, 2, "crossbows", d => { d.vsUnits = 10; d.note = "Field siege: +10 against units"; }),
         u("scout", "Scout", "scout", 1, 30, 10, 0, 0, 3, null, d => { d.upgradesTo = "ranger"; }),
         u("ranger", "Ranger", "scout", 2, 70, 20, 20, 2, 3, "crossbows"),
-        u("mage", "Mage", "arcane", 1, 60, 15, 35, 2, 2, null, d => { d.spellTier = 2; d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.upgradesTo = "archmage"; }),
-        u("archmage", "Archmage", "arcane", 2, 120, 20, 55, 2, 2, null, d => { d.spellTier = 3; d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; }),
+        // the casters of the four schools, each opened by its school's tier 2 spell (the greater form by tier 4), and the
+        // Archmage of any school at tier 3
+        u("cleric", "Cleric", "arcane", 1, 60, 18, 20, 1, 2, null, d => { d.spellTier = 2; d.spellSchool = "life"; d.manaCost = 25; d.upkeep = 0; d.manaUpkeep = 2; d.healsNear = 15; d.upgradesTo = "highpriest"; d.note = "Life caster: your units beside it heal 15 more a turn"; }),
+        u("highpriest", "High Priest", "arcane", 2, 110, 24, 30, 1, 2, null, d => { d.spellTier = 4; d.spellSchool = "life"; d.manaCost = 50; d.upkeep = 0; d.manaUpkeep = 3; d.healsNear = 25; d.note = "Life caster: your units beside it heal 25 more a turn"; }),
+        u("mage", "Battlemage", "arcane", 1, 60, 15, 35, 2, 2, null, d => { d.spellTier = 2; d.spellSchool = "flame"; d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.upgradesTo = "pyromancer"; d.note = "Flame caster"; }),
+        u("pyromancer", "Pyromancer", "arcane", 2, 120, 20, 58, 2, 2, null, d => { d.spellTier = 4; d.spellSchool = "flame"; d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; d.splash = 10; d.note = "Flame caster: its blasts burn enemies beside the target for 10"; }),
+        u("seer", "Seer", "arcane", 1, 55, 14, 24, 2, 2, null, d => { d.spellTier = 2; d.spellSchool = "sight"; d.manaCost = 25; d.upkeep = 0; d.manaUpkeep = 2; d.sight = 4; d.seesHidden = 2; d.upgradesTo = "oracle"; d.note = "Sight caster: sees far, and hidden units within 2 tiles"; }),
+        u("oracle", "Oracle", "arcane", 2, 100, 18, 36, 2, 2, null, d => { d.spellTier = 4; d.spellSchool = "sight"; d.manaCost = 50; d.upkeep = 0; d.manaUpkeep = 3; d.sight = 5; d.seesHidden = 3; d.note = "Sight caster: sees far, and hidden units within 3 tiles"; }),
+        u("warlock", "Warlock", "arcane", 1, 60, 15, 34, 2, 2, null, d => { d.spellTier = 2; d.spellSchool = "shadow"; d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.withers = true; d.upgradesTo = "necromancer"; d.note = "Shadow caster: what it strikes cannot heal next turn"; }),
+        u("necromancer", "Necromancer", "arcane", 2, 120, 20, 52, 2, 2, null, d => { d.spellTier = 4; d.spellSchool = "shadow"; d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; d.withers = true; d.raises = true; d.note = "Shadow caster: what it strikes cannot heal; a foe slain beside it rises for you"; }),
+        u("archmage", "Archmage", "arcane", 2, 120, 20, 55, 2, 2, null, d => { d.spellTier = 3; d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; d.note = "Caster of any school"; }),
+        u("mirage", "Mirage", "melee", 1, 0, 20, 0, 0, 2, null, d => { d.decoy = true; d.upkeep = 0; d.onlyRace = "-"; d.note = "A false soldier conjured by Mirage: it cannot attack, and fades"; }),
+        // the races' specials
+        u("warbear", "Warbear", "melee", 2, 130, 52, 0, 0, 2, "barding", d => { d.special = true; d.onlyRace = "rimeborn"; d.coldBonus = 5; d.note = "An armoured polar bear: +5 and heals 10 more on snow, tundra and glacier"; }),
+        u("bannerguard", "Banner Guard", "melee", 2, 110, 40, 0, 0, 2, "drill", d => { d.special = true; d.onlyRace = "humans"; d.aura = 2; d.note = "Soldiers beside it fight at +2"; }),
+        u("treant", "Treant", "melee", 2, 120, 46, 0, 0, 1, "herbalism", d => { d.special = true; d.onlyRace = "elves"; d.defendBonus = 8; d.forestBonus = 5; d.plantsForest = true; d.note = "+8 defending, +5 in forest; plants forest where it rests on open land at home"; }),
+        u("runegolem", "Rune Golem", "melee", 2, 130, 46, 0, 0, 2, "engineering", d => { d.special = true; d.onlyRace = "dwarves"; d.upkeep = 0; d.cityBonus = 10; d.note = "No upkeep; +10 against cities"; }),
+        u("wartroll", "War Troll", "melee", 2, 120, 46, 0, 0, 2, "ironworking", d => { d.special = true; d.onlyRace = "orcs"; d.regen = 20; d.note = "Heals 20 more a turn, wherever it stands"; }),
+        u("cavespider", "Cave Spider", "melee", 2, 100, 36, 0, 0, 3, "drill", d => { d.special = true; d.onlyRace = "darkelves"; d.hidden = "rough"; d.webs = true; d.note = "Hidden in forest and hills; what it bites loses its next moves"; }),
+        u("boghydra", "Bog Hydra", "melee", 2, 120, 38, 0, 0, 2, "drill", d => { d.special = true; d.onlyRace = "lizardfolk"; d.attacks = 2; d.wetHeal = 10; d.note = "Attacks twice a turn; heals 10 more in marsh and on the coast"; }),
+        u("badgerriders", "Badger Riders", "cavalry", 2, 90, 36, 0, 0, 4, "stirrups", d => { d.special = true; d.onlyRace = "halflings"; d.hidden = "forest"; d.nimble = true; d.note = "Hidden in forest; hills and forest do not slow them"; }),
+        u("emberwyrmling", "Ember Wyrmling", "ranged", 2, 110, 22, 40, 2, 3, "engineering", d => { d.special = true; d.onlyRace = "drakkull"; d.burns = true; d.note = "Breathes fire: the tile it strikes burns for 2 turns"; }),
+        u("tideserpent", "Tide Serpent", "naval", 2, 120, 60, 0, 0, 5, "searaiding", d => { d.special = true; d.onlyRace = "seaelves"; d.wetHeal = 15; d.note = "The strongest melee at sea; heals 15 more at sea"; }),
+        u("djinn", "Djinn", "arcane", 2, 110, 30, 42, 2, 3, "mathematics", d => { d.special = true; d.onlyRace = "ashari"; d.flying = true; d.hidden = "desert"; d.upkeep = 0; d.manaCost = 40; d.manaUpkeep = 3; d.note = "Crosses any land; unseen in the desert; mana upkeep"; }),
+        u("bonecolossus", "Bone Colossus", "melee", 2, 120, 44, 0, 0, 2, "engineering", d => { d.special = true; d.onlyRace = "barrowed"; d.killGrowth = true; d.note = "+2 strength for each foe it has slain, up to +10"; }),
         // melee ships board and ram; ranged ships shoot
         u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "longship"; d.capacity = 2; }),
         u("longship", "Longship", "naval", 2, 85, 42, 0, 0, 5, "searaiding", d => { d.upgradesTo = "ironprow"; d.capacity = 3; d.canPillage = true; d.note = "Melee ship: carries 3, raids the coast"; }),
@@ -505,6 +547,8 @@ public static partial class Engine
         u("settler", "Settler", "civilian", 1, 70, 0, 0, 0, 2, null),
         u("builder", "Builder", "civilian", 1, 50, 0, 0, 0, 2, null),
         u("drakerider", "Drake Rider", "cavalry", 2, 95, 45, 0, 0, 4, "riding", d => { d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 3; d.flying = true; d.note = "Flies over any terrain (on an island world, not the open ocean)"; }),
+        // each race's flier (named and shaped by the race): crosses any land, cannot take a city
+        u("skyrider", "Skyrider", "cavalry", 3, 130, 48, 0, 0, 5, "aeries", d => { d.flying = true; d.noCapture = true; d.note = "Flier: crosses any land; cannot take cities"; }),
         u("warlord", "Warlord", "melee", 2, 90, 30, 0, 0, 2, null, d => { d.hero = true; d.aura = 3; d.upkeep = 1; d.note = "Hero. Soldiers beside the Warlord fight at +3"; }),
         u("pathfinder", "Pathfinder", "ranged", 2, 90, 20, 26, 2, 3, null, d => { d.hero = true; d.delver = true; d.sight = 3; d.upkeep = 1; d.note = "Hero. Draws twice from every ruin"; }),
         u("sage", "Sage", "arcane", 2, 90, 16, 28, 2, 2, null, d => { d.hero = true; d.manaGift = 2; d.cheapSpells = true; d.upkeep = 1; d.note = "Hero. +2 mana a turn; spells cost a quarter less"; }),
@@ -543,21 +587,29 @@ public static partial class Engine
     {
         sp("mend", "Mend", "life", 1, 15, "ownUnit", "Heal one of your units by 40"),
         sp("harvest", "Harvest blessing", "life", 2, 30, "ownCity", "+50% food in a city for 8 turns"),
+        sp("bless", "Bless", "life", 2, 25, "ownUnit", "One of your units fights at +5 and heals 15, for 3 turns"),
+        sp("purify", "Purify", "life", 3, 35, "ownCity", "Clears blightmoor from a city’s land and lifts a blight on it"),
         sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Heal blightmoor or mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
         sp("sanctuary", "Sanctuary", "life", 4, 50, "ownCity", "For 8 turns a city cannot lose loyalty and heals your units in and beside it by 20 a turn"),
         sp("hallow", "Hallow", "life", 4, 60, "realm", "Dread falls by 10 and your taint by 15", d => { d.mastery = true; d.cooldown = 20; }),
         sp("firebolt", "Firebolt", "flame", 1, 25, "enemyUnit", "30 damage to an enemy unit outside a city"),
         sp("haste", "Haste", "flame", 2, 20, "ownUnit", "+2 moves for one of your units this turn"),
+        sp("kindle", "Kindle the Forge", "flame", 2, 30, "ownCity", "+50% production in a city for 5 turns"),
+        sp("fireball", "Fireball", "flame", 3, 40, "tile", "25 damage to enemy units on a tile and 10 to those beside it"),
         sp("flamewall", "Flame wall", "flame", 3, 35, "tile", "A line of 3 tiles burns for 5 turns: enemy soldiers who step onto it take 20"),
         sp("meteor", "Meteor", "flame", 4, 60, "tile", "40 damage to enemy units on a tile and 15 to those beside it; an enemy city there loses as much from its defences"),
         sp("warcall", "Warcall", "flame", 4, 70, "realm", "All your units fight at +5 strength for 3 turns", d => { d.mastery = true; d.cooldown = 10; }),
         sp("farsight", "Farsight", "sight", 1, 10, "tile", "Map everything within 4 tiles of a spot"),
         sp("veil", "Veil", "sight", 2, 20, "tile", "Your units within 2 tiles of a spot go unseen for 3 turns, except from the next tile"),
+        sp("reveal", "Reveal", "sight", 2, 15, "tile", "Hidden and veiled units within 3 tiles of a spot are seen for 2 turns"),
+        sp("mirage", "Mirage", "sight", 3, 30, "ownTile", "A false soldier appears on your land and draws the enemy’s blows, for 3 turns"),
         sp("scry", "Scry", "sight", 3, 30, "rivalSeen", "Choose a rival city you have found: for 10 turns you see that realm’s stocks, study and opinions"),
         sp("sway", "Sway", "sight", 4, 50, "rivalCity", "A rival city in reach loses 15 loyalty", d => { d.cooldown = 5; }),
         sp("foresight", "Foresight", "sight", 4, 60, "realm", "For 10 turns you see what every rival is building and studying and every hidden unit, and your units defend at +3", d => { d.mastery = true; d.cooldown = 10; }),
         sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land and turn it to blightmoor; +1 dread", d => { d.dread = 1; }),
         sp("banish", "Banish", "shadow", 2, 35, "roamer", "Destroy a raider or thrall outright"),
+        sp("curse", "Curse", "shadow", 2, 25, "enemyUnit", "An enemy unit fights at −7 for 3 turns"),
+        sp("drain", "Drain", "shadow", 3, 35, "enemyUnit", "20 damage to an enemy unit; your unit beside it heals as much"),
         sp("raisethrall", "Raise thrall", "shadow", 3, 40, "tile", "A thrall rises on open ground and fights for you for 10 turns; +3 dread", d => { d.dread = 3; }),
         sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns, and one of its tiles turns to blightmoor; +5 dread", d => { d.dread = 5; }),
         sp("dominion", "Dominion", "shadow", 4, 80, "tile", "Up to 3 thralls within 3 tiles of a spot fight for you for 5 turns, then crumble; +8 dread", d => { d.mastery = true; d.dread = 8; d.cooldown = 15; }),
@@ -1014,6 +1066,7 @@ public static partial class Engine
             ruleText = "Cities hold one quarter per 2 population instead of 3.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Griffon Knight", note = "Flier: crosses any land; cannot take cities" },
                 ["swordsman"] = new() { name = "Man-at-arms", needs = dataNums(), note = "Swordsman that needs no iron" },
                 ["archer"] = new() { name = "Yeoman", range = 3, note = "Archer with range 3" },
             },
@@ -1026,6 +1079,7 @@ public static partial class Engine
             ruleText = "Improvements and quarters are built inside forest and jungle, keep their yield, and the woods are never cleared. Units never catch jungle fever.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Eagle Rider", move = 6, strength = 44, note = "Flier with 6 moves" },
                 ["scout"] = new() { name = "Warden", strength = 18, attacks = 2, note = "Scout with strength 18 that attacks twice" },
                 ["crossbowman"] = new() { name = "Greenbow", forestBonus = 5, hidden = "forest", note = "Crossbowman: +5 in forest and unseen there unless adjacent" },
             },
@@ -1038,6 +1092,7 @@ public static partial class Engine
             ruleText = "Units cross mountains, cities work them for 2 production, and mines can be dug in them.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Steam Gyrocopter", strength = 30, ranged = 40, range = 1, note = "Flier that shoots from the air" },
                 ["spearman"] = new() { name = "Ironbreaker", defendBonus = 7, note = "Spearman with +7 when defending" },
                 ["catapult"] = new() { name = "Thunder-ram", moveAndFire = true, note = "Catapult that may move and fire" },
             },
@@ -1050,6 +1105,7 @@ public static partial class Engine
             ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fever or take harm from blightmoor.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Wyvern Rider", strength = 54, note = "Flier: hits hardest of the fliers" },
                 ["horseman"] = new() { name = "Raider", freePillage = true, note = "Horseman that pillages without ending its move, for 50 gold" },
                 ["warrior"] = new() { name = "Brute", strength = 28, upkeep = 0, note = "Warrior with strength 28 and no upkeep" },
             },
@@ -1062,8 +1118,9 @@ public static partial class Engine
             ruleText = "Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana and +2 culture.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Nightwing", strength = 44, killHeal = 15, note = "Giant bat: heals 15 on a kill" },
                 ["scout"] = new() { name = "Shade", hidden = "always", canPillage = true, note = "Scout seen only from an adjacent tile; may pillage" },
-                ["mage"] = new() { name = "Blood mage", killHeal = 15, note = "Mage that heals 15 on a kill" },
+                ["warlock"] = new() { name = "Blood mage", killHeal = 15, note = "Warlock that heals 15 on a kill" },
             },
             building = new() { replaces = "library", name = "Black library", desc = "+3 lore, +1 mana", yields = dataNums(("lore", 3), ("mana", 1)) },
             cities = new() { "Vel Sharoth", "Nyxara", "Duskmere", "Ilythar", "Shadowfen", "Morvael", "Umbrath", "Zhaelin", "Nightspire", "Kaer Voss", "Sablehold", "Xyrene" },
@@ -1074,6 +1131,7 @@ public static partial class Engine
             ruleText = "Land units cross coast and marsh freely without embarking. Cities work marsh for +1 food and +1 production, jungle for +1 production and reefs for +1 food. Units never catch jungle fever.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Skyfang", move = 6, strength = 46, note = "Pterosaur with 6 moves" },
                 ["archer"] = new() { name = "Skink skirmisher", move = 3, note = "Archer with 3 moves" },
                 ["swordsman"] = new() { name = "Saurian", strength = 40, needs = dataNums(), wetHeal = 10, note = "Swordsman with strength 40, no iron, heals 10 more in marsh or coast" },
             },
@@ -1086,6 +1144,7 @@ public static partial class Engine
             ruleText = "Enemies see your cities, quarters and improvements only from within 2 tiles. Your soldiers have −3 strength. Every city makes +1 food and +1 gold.",
             units = new()
             {
+                ["skyrider"] = new() { name = "War Balloon", strength = 24, ranged = 44, range = 2, move = 3, note = "Drifts over any land and drops stones from range 2" },
                 ["archer"] = new() { name = "Slinger", cost = 30, range = 1, attacks = 2, note = "Archer costing 30 that attacks twice at range 1" },
                 ["spearman"] = new() { name = "Bounder", move = 3, sight = 3, note = "Spearman with 3 moves that sees 3 tiles" },
             },
@@ -1098,6 +1157,7 @@ public static partial class Engine
             ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Elder Drake", strength = 58, move = 4, cost = 150, note = "The greatest of the drakes" },
                 ["drakerider"] = new() { name = "Drake rider", note = "Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana." },
                 ["scout"] = new() { name = "Skywatcher", sight = 4, note = "Scout that sees 4 tiles" },
             },
@@ -1110,6 +1170,7 @@ public static partial class Engine
             ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production. Sailing is known from the start. Cities not on the coast make 1 less food.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Storm Albatross", move = 6, strength = 42, sight = 4, note = "Flier with 6 moves and sight 4" },
                 ["galley"] = new() { name = "Wavecutter", strength = 34, move = 5, sight = 3, note = "Galley with strength 34, 5 moves and sight 3" },
                 ["spearman"] = new() { name = "Reefguard", shoreDefence = 6, wetHeal = 10, note = "Spearman: +6 defending beside water, heals 10 more on the coast" },
             },
@@ -1122,6 +1183,7 @@ public static partial class Engine
             ruleText = "Trade routes pay a quarter more gold and reach 3 tiles farther. Cities work desert for +1 food and +1 gold, and an oasis for +1 more gold. Walls cost half again as much.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Roc Rider", strength = 52, note = "A desert roc: strong in the air" },
                 ["horseman"] = new() { name = "Dune strider", strength = 32, needs = dataNums(), note = "Horseman with strength 32 that needs no horses" },
                 ["archer"] = new() { name = "Mirage archer", hidden = "desert", note = "Archer unseen in desert and oasis unless adjacent" },
             },
@@ -1134,6 +1196,7 @@ public static partial class Engine
             ruleText = "Melee and spear soldiers have +6 strength but cost a fifth more. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Frost Owl", strength = 46, sight = 4, note = "Flier with sight 4" },
                 ["warrior"] = new() { name = "Rimehand", strength = 24, note = "Warrior with strength 24 (30 with the giants' +6)" },
                 ["catapult"] = new() { name = "Stonehurler", strength = 28, tech = "bronze", cityBonus = 10, note = "Catapult from Bronze working, strength 28, +10 against cities" },
             },
@@ -1146,8 +1209,9 @@ public static partial class Engine
             ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on blightmoor or beside a Mage. Cities grow on a quarter less food. Builders may sour land to blightmoor, which their cities work for 1 food, 1 production and 1 mana, and which never harms their units.",
             units = new()
             {
+                ["skyrider"] = new() { name = "Bone Vulture", strength = 44, killHeal = 15, note = "Heals 15 on a kill" },
                 ["warrior"] = new() { name = "Risen", cost = 25, upkeep = 0, note = "Warrior costing 25 with no upkeep" },
-                ["mage"] = new() { name = "Bonecaller", raises = true, note = "Mage: when an enemy soldier dies beside it, a Risen rises there (once a turn)" },
+                ["warlock"] = new() { name = "Bonecaller", raises = true, note = "Warlock: when an enemy soldier dies beside it, a Risen rises there (once a turn)" },
             },
             building = new() { replaces = "monument", name = "Ossuary", desc = "+2 culture, +2 mana", yields = dataNums(("culture", 2), ("mana", 2)) },
             cities = new() { "Cairnmoor", "Lastlight", "Mourne", "Ossaline", "Hushfold", "Graveholt", "Sorrowmere", "Pallidum", "Wanewatch", "Dirgeham", "Stillwater", "Cendre" },
@@ -1228,7 +1292,13 @@ public static partial class Engine
         return g;
     }
     /// Whether a race may ever train this unit type.
-    public static bool raceCanTrain(string race, string type) => type != "drakerider" || race == "drakkull";
+    public static bool raceCanTrain(string race, string type) => (type != "drakerider" || race == "drakkull") && (!UNITS.TryGetValue(type, out var d) || d.onlyRace == null || d.onlyRace == race);
+    /// A realm may field at most this many of its race's special unit at once (counting those in production).
+    public const int SPECIAL_LIMIT = 2;
+    public const double BLESS_STRENGTH = 5, CURSE_STRENGTH = 7, KINDLE_SHARE = 0.5;
+    /// Archers, crossbows and ballistae shoot down fliers at this much more.
+    public const double VS_FLIERS = 7;
+    public const int BLESS_TURNS = 3, CURSE_TURNS = 3, KINDLE_TURNS = 5, REVEAL_TURNS = 2, REVEAL_RADIUS = 3, MIRAGE_TURNS = 3;
 
     /// A building's definition for a race, with the race's unique replacement applied.
     public static BuildingDef buildingDefFor(string? race, string id)

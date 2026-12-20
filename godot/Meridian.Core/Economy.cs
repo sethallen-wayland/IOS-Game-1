@@ -541,6 +541,7 @@ public static partial class Engine
             if (k == "food" && (c.blessedUntil ?? 0) >= s.turn) { double extra = Math.Floor(v * 0.5); add("food", "Harvest blessing", extra); v += extra; }
             if (k == "food" && (c.blightedUntil ?? 0) >= s.turn) { double lost = Math.Floor(v * 0.5); add("food", "Blight", -lost); v -= lost; }
             if (k == "lore" && hasTech(s, c.owner, "loreofages")) { double extra = Math.Floor(v * 0.1); add("lore", "Lore of Ages", extra); v += extra; }
+            if (k == "production" && (c.kindledUntil ?? -1) >= s.turn) { double extra = Math.Floor(v * KINDLE_SHARE); add("production", "Kindled forge", extra); v += extra; }
             if (k == "lore" && dedicated(s, c.owner, "inquiry")) { double extra = Math.Floor(v * 0.15); add("lore", "Free Inquiry", extra); v += extra; }
             if (k == "gold" && dedicated(s, c.owner, "prosperity")) { double extra = Math.Floor(v * 0.15); add("gold", "Prosperity", extra); v += extra; }
             if (turmoil && (k == "lore" || k == "culture")) { add(k, "Turmoil", -v); v = 0; }

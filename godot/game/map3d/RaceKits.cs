@@ -90,7 +90,26 @@ public static partial class Figures
             case "builder": Builder(k, team, L); break;
             case "warlord": o = new Opt { armour = L.metal, helm = "crown", weapon = "banner", shield = "kite", cape = true, pauldrons = true, bulk = 1.15f, size = 1.22f + (1 - L.tall) * 0.35f }; break;
             case "pathfinder": o = new Opt { armour = Hex("#3f6a3f"), helm = "hat", weapon = "bow", cape = true, quiver = true, pack = true, size = 1.18f + (1 - L.tall) * 0.35f, legs = Hex("#4a3a2a") }; break;
-            case "mage": Robed(k, team, L, 1f, 1); break;
+            case "mage": Robed(k, team, L, 1f, 1, "flame"); break;
+            case "pyromancer": Robed(k, team, L, 1.12f, 2, "flame"); break;
+            case "cleric": Robed(k, team, L, 1f, 1, "life"); break;
+            case "highpriest": Robed(k, team, L, 1.12f, 2, "life"); break;
+            case "seer": Robed(k, team, L, 1f, 1, "sight"); break;
+            case "oracle": Robed(k, team, L, 1.12f, 2, "sight"); break;
+            case "warlock": Robed(k, team, L, 1f, 1, "shadow"); break;
+            case "necromancer": Robed(k, team, L, 1.12f, 2, "shadow"); break;
+            case "mirage": Mirage(k, L); break;
+            // the races' own great units
+            case "warbear": Warbear(k, team, L); break;
+            case "bannerguard": BannerGuard(k, team, L); break;
+            case "treant": Treant(k, team, L); break;
+            case "runegolem": RuneGolem(k, team, L); break;
+            case "wartroll": WarTroll(k, team, L); break;
+            case "cavespider": Rider(k, team, L, false, "", () => CaveSpider(k, team)); break;
+            case "boghydra": BogHydra(k, team, L); break;
+            case "badgerriders": Rider(k, team, L, false, "outrider", () => Badger(k, team)); break;
+            case "emberwyrmling": EmberWyrmling(k, team, L); break;
+            case "bonecolossus": BoneColossus(k, team, L); break;
             case "archmage": Robed(k, team, L, 1.12f, 2); break;
             case "sage": Robed(k, team, L, 1.2f, 3); break;
             case "horseman": Rider(k, team, L, false); break;
@@ -568,6 +587,18 @@ public static partial class Figures
                 s.Box(b1 + V(0.15f, -0.2f, 0.024f), V(0.1f, 0.1f, 0.012f), Pal.Gold);
                 break;
             }
+            case "warbanner":
+            {
+                // the Banner Guard's great standard: a tall pole, a crossbar, a broad cloth with a gold device, a spearhead atop
+                var hd = shR + V(0.1f, -0.1f, 0.06f); Arm(shR, hd);
+                var b1 = V(hd.X, 1.32f + 0.25f * H, hd.Z);
+                s.Rod(V(hd.X, 0, hd.Z), b1, 0.02f, Pal.DWood, 5); s.Rod(b1, b1 + V(0, 0.12f, 0), 0.03f, 0, Pal.Gold, 4); s.Blob(b1, V(0.035f, 0.03f, 0.035f), Pal.Gold, 4, 3, 0, 1);
+                s.Rod(b1 - V(0, 0.04f, 0), b1 + V(0.46f, -0.04f, 0.02f), 0.012f, Pal.DWood, 4);
+                s.Flag(b1 - V(0, 0.05f, 0), V(0.44f, 0, 0.02f), 0.5f, team, true);
+                s.Box(b1 + V(0.18f, -0.24f, 0.026f), V(0.13f, 0.13f, 0.012f), Pal.Gold); s.Box(b1 + V(0.18f, -0.24f, 0.034f), V(0.07f, 0.07f, 0.012f), team);
+                foreach (float t in new[] { 0.04f, 0.4f }) s.Rod(b1 + V(t, -0.04f, 0.02f), b1 + V(t, -0.16f, 0.03f), 0.006f, Pal.Gold, 3);
+                break;
+            }
             default: Arm(shR, shR + V(0.06f, -0.2f, 0.04f)); break;
         }
         // shield hand (-X)
@@ -610,17 +641,21 @@ public static partial class Figures
         s.BoxB(V(0.24f, 0, -0.05f), V(0.2f, 0.13f, 0.16f), Pal.Wood, 1, 1, Pal.LWood); s.BoxB(V(0.25f, 0.13f, -0.05f), V(0.14f, 0.07f, 0.12f), Hex("#dedbd2"));
         for (int q = 0; q < 3; q++) using (k.Rot(V(0.14f + q * 0.05f, 0.035f + (q == 1 ? 0.045f : 0), 0.22f), 0, 20, 90)) s.Frustum(V(0, -0.14f, 0), 0.028f, 0.028f, 0.28f, 5, Pal.LWood, 0, null, 1, 2);
     }
-    /// Robed casters: 1 mage, 2 archmage, 3 sage. The robe's cut is the same for all; the head, the staff and the colours are the race's.
-    static void Robed(Kit k, Color team, RaceLook L, float size, int rank)
+    /// Robed casters: 1 a lesser caster, 2 a greater one (the archmage), 3 the sage. The robe's cut is the same for all; the head is the
+    /// race's. A caster of a school ("life", "flame", "sight", "shadow") wears its colours and carries its sign on the staff; the
+    /// archmage and the sage wear the race's.
+    static void Robed(Kit k, Color team, RaceLook L, float size, int rank, string school = "")
     {
-        string id = L.id;
-        Color robe = rank == 2 ? Hex("#f1e7cd") : rank == 3 ? Hex("#2f5d8a") : id switch { "elves" => Hex("#3f8f6a"), "dwarves" => Hex("#6e4a3a"), "orcs" => Hex("#6a4a30"), "darkelves" => Hex("#8a1f3a"), "lizardfolk" => Hex("#c9a35a"), "halflings" => Hex("#7a5a9a"), "drakkull" => Hex("#5a2a30"), _ => Hex("#5a3f94") };
-        Color orb = rank == 3 ? Hex("#ffe08a") : id switch { "darkelves" => Hex("#ff3a5a"), "orcs" => Hex("#8aff5a"), "elves" => Hex("#8affc0"), "drakkull" => Hex("#ff8a2a"), "lizardfolk" => Hex("#ffd84a"), _ => Hex("#9ff3ff") };
+        string id = L.id; bool great = rank == 2;
+        Color robe = school != "" ? SchoolRobe(school, great) : rank == 2 ? Hex("#f1e7cd") : rank == 3 ? Hex("#2f5d8a") : id switch { "elves" => Hex("#3f8f6a"), "dwarves" => Hex("#6e4a3a"), "orcs" => Hex("#6a4a30"), "darkelves" => Hex("#8a1f3a"), "lizardfolk" => Hex("#c9a35a"), "halflings" => Hex("#7a5a9a"), "drakkull" => Hex("#5a2a30"), _ => Hex("#5a3f94") };
+        Color orb = school != "" ? SchoolGlow(school) : rank == 3 ? Hex("#ffe08a") : id switch { "darkelves" => Hex("#ff3a5a"), "orcs" => Hex("#8aff5a"), "elves" => Hex("#8affc0"), "drakkull" => Hex("#ff8a2a"), "lizardfolk" => Hex("#ffd84a"), _ => Hex("#9ff3ff") };
         using var _ = k.At(V(0, 0, 0), 0, size * (0.72f + 0.28f * L.tall));
         using var robed = k.Group(Rg.Robed, V(0, 0, 0), 0.5f);
         var s = k.S; var grey = Hex("#e4e2dc");
         s.Frustum(V(0, 0, 0), 0.2f * L.wide, 0.1f, 0.52f, 7, robe, 0, null, 1, 0);
-        s.Frustum(V(0, 0, 0), 0.208f * L.wide, 0.19f * L.wide, 0.06f, 7, Pal.Gold, 0, null, 1, 0);
+        Color trim = school switch { "flame" => Hex("#ffb347"), "sight" => Hex("#dfe9f2"), "shadow" => Hex("#8a3ac0"), _ => Pal.Gold };
+        s.Frustum(V(0, 0, 0), 0.208f * L.wide, 0.19f * L.wide, 0.06f, 7, trim, 0, null, 1, 0);
+        if (school != "") { s.Box(V(0, 0.26f, 0.1f), V(0.05f, 0.5f, 0.02f), trim, 0.7f, 1); if (great) s.Frustum(V(0, 0.06f, 0), 0.19f * L.wide, 0.175f * L.wide, 0.03f, 7, Pal.Dk(robe, 0.7f), 0, null, 1, 0); }
         s.Frustum(V(0, 0.27f, 0), 0.155f, 0.145f, 0.05f, 7, team, 0, null, 1, 0);
         s.Frustum(V(0, 0.44f, 0), 0.17f, 0.07f, 0.11f, 7, team);
         if (L.tail) using (k.Part(Rg.Tail, V(0, 0.2f, -0.12f))) s.Rod(V(0, 0.2f, -0.12f), V(0, 0.03f, -0.4f), 0.06f, 0.012f, L.skin, 5);
@@ -649,19 +684,57 @@ public static partial class Figures
         }
         else
         {
-            if (hat)
+            if (hat && school is "life" or "shadow")
+            {
+                float hs = id == "halflings" ? 1.2f : 1f;
+                if (school == "life")
+                {
+                    // a mitre, tall on the high priest
+                    float mh = (great ? 0.22f : 0.14f) * hs;
+                    s.Box(hc + V(0, hr * 0.5f + mh / 2, 0), V(0.14f * hs, mh, 0.11f * hs), Hex("#f6f2e6"), 0.45f, 0.8f);
+                    s.Box(hc + V(0, hr * 0.5f + mh / 2, 0.052f * hs), V(0.03f, mh * 0.9f, 0.01f), Pal.Gold, 0.5f, 1);
+                    s.Box(hc + V(0, hr * 0.5f + mh * 0.55f, 0.054f * hs), V(0.08f * hs, 0.022f, 0.01f), team);
+                    s.Frustum(hc + V(0, hr * 0.45f, 0), hr * 1.12f, hr * 1.12f, 0.025f, 8, Pal.Gold, 0, null, 1, 0);
+                }
+                else
+                {
+                    // a deep hood, the face in shadow
+                    s.Blob(hc + V(0, hr * 0.2f, -hr * 0.15f), V(hr * 1.35f, hr * 1.35f, hr * 1.3f), robe, 7, 4, 0.04f, 6);
+                    s.Rod(hc + V(0, hr * 1.1f, -hr * 0.4f), hc + V(0, hr * (great ? 1.9f : 1.5f), -hr * 1.7f), hr * 0.55f, 0, robe, 5);
+                    s.Box(hc + V(0, -hr * 0.1f, hr * 0.82f), V(hr * 1.4f, hr * 1.3f, hr * 0.3f), Hex("#141018"));
+                    foreach (float sx in Sides) k.G.Blob(hc + V(sx * hr * 0.38f, hr * 0.1f, hr * 1.0f), V(hr * 0.16f, hr * 0.12f, hr * 0.1f), orb, 4, 2, 0, 5);
+                }
+            }
+            else if (hat)
             {
                 float hs = id == "halflings" ? 1.25f : 1f;
-                s.Frustum(hc + V(0, hr * 0.55f, 0), 0.21f * hs, 0.19f * hs, 0.02f, 9, Pal.Dk(team, 0.8f));
-                s.Frustum(hc + V(0, hr * 0.75f, 0), 0.11f * hs, 0.06f, 0.17f, 7, team, 0, null, 1, 0);
-                s.Frustum(hc + V(0, hr * 0.75f, 0), 0.115f * hs, 0.108f * hs, 0.035f, 7, Pal.Gold, 0, null, 1, 0);
-                using (k.Rot(hc + V(0, hr * 0.75f + 0.16f, 0), -25, 0, 20)) s.Frustum(V(0, 0, 0), 0.06f, 0f, rank == 2 ? 0.26f : 0.17f, 7, team);
+                // (a caster of a school wears its colour on the hat, the owner's in the band)
+                Color hatC = school != "" ? Pal.Lt(robe, great ? 0.0f : 0.1f) : team;
+                s.Frustum(hc + V(0, hr * 0.55f, 0), 0.21f * hs, 0.19f * hs, 0.02f, 9, Pal.Dk(hatC, 0.8f));
+                s.Frustum(hc + V(0, hr * 0.75f, 0), 0.11f * hs, 0.06f, 0.17f, 7, hatC, 0, null, 1, 0);
+                s.Frustum(hc + V(0, hr * 0.75f, 0), 0.115f * hs, 0.108f * hs, 0.035f, 7, school != "" ? team : Pal.Gold, 0, null, 1, 0);
+                using (k.Rot(hc + V(0, hr * 0.75f + 0.16f, 0), -25, 0, 20)) s.Frustum(V(0, 0, 0), 0.06f, 0f, rank == 2 ? 0.26f : 0.17f, 7, hatC);
+                if (school == "sight") { s.Blob(hc + V(0, hr * 0.75f + 0.05f, 0.1f * hs), V(0.03f, 0.022f, 0.012f), Pal.Ivory, 5, 3, 0, 3); k.G.Blob(hc + V(0, hr * 0.75f + 0.05f, 0.108f * hs), V(0.012f, 0.012f, 0.008f), orb, 4, 2, 0, 4); }
+                if (school == "flame") s.Frustum(hc + V(0, hr * 0.75f + 0.035f, 0), 0.112f * hs, 0.1f * hs, 0.02f, 7, Hex("#ffb347"), 0, null, 1, 0);
             }
             headPart.Dispose();
             using (k.Part(Rg.ArmL, V(-0.11f, 0.5f, 0)))
             {
                 s.Rod(V(-0.11f, 0.5f, 0), V(-0.26f, 0.6f, 0.12f), 0.045f, 0.04f, robe); s.Blob(V(-0.26f, 0.6f, 0.12f), V(0.04f, 0.04f, 0.04f), L.skin, 5, 3, 0, 5);
-                k.G.Blob(V(-0.3f, 0.7f, 0.15f), V(0.045f, 0.06f, 0.045f) * (id == "darkelves" ? 1.3f : 1), rank == 2 ? Hex("#7fe8ff") : id == "darkelves" ? Hex("#ff2a4a") : Hex("#ffb347"), 5, 4, 0.2f, 6);
+                if (school == "flame" && great)
+                {
+                    // the pyromancer's fireball, flames licking up from it
+                    k.G.Blob(V(-0.3f, 0.72f, 0.15f), V(0.075f, 0.075f, 0.075f), Hex("#ff6a1a"), 6, 4, 0.15f, 6);
+                    k.G.Blob(V(-0.3f, 0.73f, 0.15f), V(0.045f, 0.045f, 0.045f), Hex("#ffe08a"), 5, 3, 0, 7);
+                    for (int q = 0; q < 4; q++) { float a = q * 1.6f; k.G.Frustum(V(-0.3f + Mathf.Cos(a) * 0.035f, 0.76f, 0.15f + Mathf.Sin(a) * 0.035f), 0.028f, 0, 0.11f + 0.02f * (q % 2), 4, Hex("#ffa030")); }
+                }
+                else if (school == "shadow" && great)
+                {
+                    // the necromancer holds up a skull
+                    s.Blob(V(-0.3f, 0.7f, 0.15f), V(0.05f, 0.05f, 0.055f), Pal.Ivory, 6, 3, 0, 6); s.Box(V(-0.3f, 0.66f, 0.17f), V(0.05f, 0.03f, 0.05f), Pal.Dk(Pal.Ivory, 0.85f));
+                    foreach (float sx in Sides) k.G.Blob(V(-0.3f + sx * 0.02f, 0.71f, 0.2f), V(0.012f, 0.012f, 0.008f), orb, 4, 2, 0, 7);
+                }
+                else k.G.Blob(V(-0.3f, 0.7f, 0.15f), V(0.045f, 0.06f, 0.045f) * (id == "darkelves" ? 1.3f : 1), school != "" ? orb : rank == 2 ? Hex("#7fe8ff") : id == "darkelves" ? Hex("#ff2a4a") : Hex("#ffb347"), 5, 4, 0.2f, 6);
             }
         }
         if (rank == 2) { using (k.Part(Rg.Cape, V(0, 0.56f, -0.13f))) s.Box(V(0, 0.3f, -0.13f), V(0.36f, 0.56f, 0.03f), team, 0.6f, 1); foreach (var (a, y) in new[] { (0.6f, 0.95f), (2.7f, 1.05f), (4.6f, 0.9f) }) k.G.Blob(V(Mathf.Cos(a) * 0.3f, y, Mathf.Sin(a) * 0.3f), V(0.04f, 0.04f, 0.04f), orb, 5, 3, 0, 9); }
@@ -669,7 +742,9 @@ public static partial class Figures
         using var staff = k.Part(Rg.ArmR, V(0.11f, 0.5f, 0));
         Shoots(k, 5, "spell", V(0.25f, rank == 1 ? 1.1f : 1.2f, 0.2f), false, orb);
         var st = V(0.25f, 0, 0.06f); float top = rank == 1 ? 0.98f : 1.08f; var tp = st + V(0, top, 0);
-        s.Rod(st, tp, 0.02f, id == "elves" ? Hex("#efe6cf") : id == "darkelves" ? Pal.Dark : Pal.DWood, 5);
+        s.Rod(st, tp, 0.02f, school == "life" ? Pal.Gold : school == "shadow" ? Hex("#1e1a24") : id == "elves" ? Hex("#efe6cf") : id == "darkelves" ? Pal.Dark : Pal.DWood, 5);
+        if (school != "") SchoolStaff(k, school, great, tp, orb, team);
+        else
         switch (id)
         {
             case "elves": foreach (float sx in Sides) { s.Rod(tp, tp + V(sx * 0.09f, 0.12f, 0), 0.014f, Pal.Ivory); s.Rod(tp + V(sx * 0.09f, 0.12f, 0), tp + V(sx * 0.05f, 0.24f, 0), 0.012f, 0, Pal.Ivory); s.Rod(tp + V(sx * 0.06f, 0.08f, 0), tp + V(sx * 0.15f, 0.13f, 0), 0.01f, 0, Pal.Ivory, 3); } break;
@@ -680,8 +755,61 @@ public static partial class Figures
             case "drakkull": foreach (float sx in Sides) s.Rod(tp, tp + V(sx * 0.07f, 0.16f, -0.02f), 0.018f, 0, L.hair, 4); break;
             default: s.Rod(tp, tp + V(0.07f, 0.08f, 0), 0.016f, Pal.Gold); s.Rod(tp, tp + V(-0.07f, 0.08f, 0), 0.016f, Pal.Gold); s.Rod(tp + V(0.07f, 0.08f, 0), tp + V(0.05f, 0.17f, 0), 0.014f, 0, Pal.Gold); s.Rod(tp + V(-0.07f, 0.08f, 0), tp + V(-0.05f, 0.17f, 0), 0.014f, 0, Pal.Gold); break;
         }
-        k.G.Blob(tp + V(0, id == "dwarves" ? 0.14f : 0.1f, 0), V(0.055f, 0.055f, 0.055f) * (rank == 1 ? 1 : 1.3f), orb, 6, 4, 0, 3);
+        if (school == "") k.G.Blob(tp + V(0, id == "dwarves" ? 0.14f : 0.1f, 0), V(0.055f, 0.055f, 0.055f) * (rank == 1 ? 1 : 1.3f), orb, 6, 4, 0, 3);
         s.Rod(V(0.11f, 0.5f, 0), st + V(0, 0.46f, 0), 0.045f, 0.04f, robe); s.Blob(st + V(0, 0.46f, 0), V(0.04f, 0.04f, 0.04f), L.skin, 5, 3, 0, 4);
+    }
+
+    static Color SchoolRobe(string school, bool great) => school switch
+    {
+        "life" => great ? Hex("#f6f2e6") : Hex("#e4dcc6"),
+        "flame" => great ? Hex("#6a1a14") : Hex("#c0442a"),
+        "sight" => great ? Hex("#1f3f7a") : Hex("#3a6ab8"),
+        "shadow" => great ? Hex("#141018") : Hex("#2a2230"),
+        _ => Hex("#5a3f94"),
+    };
+    static Color SchoolGlow(string school) => school switch { "life" => Hex("#ffe9a0"), "flame" => Hex("#ff8a2a"), "sight" => Hex("#8fe8ff"), "shadow" => Hex("#b05aff"), _ => Hex("#9ff3ff") };
+    /// The sign of a school atop a caster's staff: a sun, a brazier, an eye, a skull.
+    static void SchoolStaff(Kit k, string school, bool great, Vector3 tp, Color glow, Color team)
+    {
+        var s = k.S; float g = great ? 1.3f : 1f;
+        switch (school)
+        {
+            case "life":
+            {
+                var c = tp + V(0, 0.09f * g, 0);
+                Ring(s, c, V(1, 0, 0), V(0, 1, 0), 0.075f * g, 0.012f, Pal.Gold, 10);
+                for (int q = 0; q < 8; q++) { float a = q * Mathf.Tau / 8; var d = V(Mathf.Cos(a), Mathf.Sin(a), 0); s.Rod(c + d * 0.085f * g, c + d * 0.13f * g, 0.012f, 0, Pal.Gold, 3); }
+                k.G.Blob(c, V(0.045f, 0.045f, 0.03f) * g, glow, 6, 3, 0, 3);
+                break;
+            }
+            case "flame":
+                s.Frustum(tp - V(0, 0.01f, 0), 0.025f, 0.075f * g, 0.07f * g, 7, Hex("#3a3036"), 0, Hex("#1e1a1e"));
+                k.G.Frustum(tp + V(0, 0.055f * g, 0), 0.06f * g, 0, 0.2f * g, 6, Hex("#ff7a1a"));
+                k.G.Frustum(tp + V(0, 0.06f * g, 0.01f), 0.035f * g, 0, 0.13f * g, 5, Hex("#ffe08a"));
+                break;
+            case "sight":
+            {
+                var c = tp + V(0, 0.09f * g, 0);
+                Ring(s, c, V(1, 0, 0), V(0, 1, 0), 0.07f * g, 0.013f, Hex("#dfe9f2"), 10);
+                s.Blob(c, V(0.06f, 0.04f, 0.02f) * g, Pal.Ivory, 7, 3, 0, 4);
+                k.G.Blob(c + V(0, 0, 0.016f * g), V(0.024f, 0.024f, 0.01f) * g, glow, 5, 3, 0, 5);
+                k.G.Blob(c + V(0, 0, -0.016f * g), V(0.024f, 0.024f, 0.01f) * g, glow, 5, 3, 0, 6);
+                if (great) foreach (float sx in Sides) s.Tri2(c + V(sx * 0.08f, 0.0f, 0), c + V(sx * 0.17f, 0.07f, 0), c + V(sx * 0.1f, -0.06f, 0), Hex("#dfe9f2"));
+                break;
+            }
+            case "shadow":
+            {
+                var c = tp + V(0, 0.07f * g, 0.0f);
+                s.Blob(c, V(0.05f, 0.05f, 0.055f) * g, Pal.Ivory, 6, 3, 0, 4); s.Box(c + V(0, -0.045f * g, 0.015f), V(0.05f * g, 0.03f * g, 0.05f * g), Pal.Dk(Pal.Ivory, 0.85f));
+                foreach (float sx in Sides)
+                {
+                    k.G.Blob(c + V(sx * 0.02f * g, 0.005f, 0.048f * g), V(0.013f, 0.012f, 0.008f) * g, glow, 4, 2, 0, 5);
+                    if (great) { s.Rod(c + V(sx * 0.04f, 0.03f, 0), c + V(sx * 0.11f, 0.1f, -0.02f), 0.016f, 0.012f, Hex("#2a2230"), 4); s.Rod(c + V(sx * 0.11f, 0.1f, -0.02f), c + V(sx * 0.08f, 0.2f, 0), 0.012f, 0, Hex("#2a2230"), 4); }
+                }
+                s.Tri2(tp + V(0, 0.0f, 0), tp + V(0.11f, -0.08f, 0.01f), tp + V(0, -0.15f, 0), team);
+                break;
+            }
+        }
     }
 
     // ---------- mounts ----------
@@ -825,11 +953,12 @@ public static partial class Figures
     /// Horseman (light: leather, spear) and knight (plate, lance with pennon, a caparison on the beast), on the race's mount.
     /// (`style`: "" the plain horseman or knight; "outrider" light with a scarf and a short spear; "archer" a bow in place of the
     /// lance; "cataphract" scale-armoured, a round shield and no pennon; "paladin" a white cape and a glow of gold.)
-    static void Rider(Kit k, Color team, RaceLook L, bool knight, string style = "")
+    static void Rider(Kit k, Color team, RaceLook L, bool knight, string style = "", Func<float>? mount = null)
     {
         using var _ = k.At(V(0, 0, 0), 0, 1.02f);
         var s = k.S;
-        float back = Beast(k, knight ? L.warMount : L.mount, team, knight, L);
+        // (`mount`: a beast of the race's own in place of the shared kit's; it returns how high its back is)
+        float back = mount != null ? mount() : Beast(k, knight ? L.warMount : L.mount, team, knight, L);
         Color arm = knight ? L.metal : L.id == "orcs" ? L.skin : L.leather;
         using var __ = k.At(V(0, back - 0.55f, 0));
         float bh = 0.26f * (0.7f + 0.3f * L.tall) * L.torso;
