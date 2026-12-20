@@ -53,7 +53,7 @@ public sealed partial class TileBuilder
     }
 
     /// The body of a tile: top, bevel, and sides as deep as the lower ground around it asks.
-    void Body(Vector3 p, float y, Color top, Color side, Color soil, float[] nbTop, float lip = 0.1f)
+    void Body(Vector3 p, float y, Color top, Color side, Color soil, float[] nbTop, float lip = 0.1f, bool ground = false)
     {
         var m = k.S;
         float ri = R - lip, ro = R - 0.015f, bev = 0.07f;
@@ -62,8 +62,10 @@ public sealed partial class TileBuilder
         {
             Vector3 c0 = Cnr[n], c1 = Cnr[(n + 1) % 6];
             Vector3 i0 = p + up + c0 * (ri / R), i1 = p + up + c1 * (ri / R), o0 = p + c0 * (ro / R) + V(0, y - bev, 0), o1 = p + c1 * (ro / R) + V(0, y - bev, 0);
+            m.Ground = ground ? 1 : 0;
             m.Tri(p + up, i0, i1, top, o);
             m.Quad(i0, i1, o1, o0, Pal.Lt(top, 0.16f), o);
+            m.Ground = 0;
             float drop = y - nbTop[SideOf[n]];
             float sy = y - (drop > 0.02f ? 0.26f : 0.16f);
             Vector3 s0 = p + c0 * (ro / R) + V(0, sy, 0), s1 = p + c1 * (ro / R) + V(0, sy, 0);
@@ -82,6 +84,18 @@ public sealed partial class TileBuilder
         "plains" => Pal.Plains, "desert" => Pal.Desert, "tundra" => Pal.Tundra, "mountain" => t.volcano ? Pal.Basalt : Pal.Mtn, "glacier" => Pal.Glacier,
         _ => Pal.Grass,
     };
+    /// The colour of a land tile's open top.
+    public static Color TopOf(Tile t)
+    {
+        bool mountain = t.terrain == "mountain";
+        Color top = TopColor(t);
+        if (isWoods(t) && t.terrain != "tundra" && t.terrain != "desert") top = t.feature == "jungle" ? Pal.Jungle : Pal.Forest;
+        if (t.hills && !mountain) top = HillColor(t);
+        if (t.feature == "marsh") top = Pal.Marsh;
+        if (t.feature == "ashfield") top = t.hills ? Pal.Lt(Pal.Ash, 0.08f) : Pal.Ash;
+        if (t.feature == "blightmoor") top = Pal.Blight;
+        return top;
+    }
     static Color HillColor(Tile t) => t.terrain switch { "plains" => Pal.HillPlains, "desert" => Pal.HillDesert, "tundra" => Pal.HillTundra, _ => Pal.Hill };
 
     /// Everything on one tile. (tx, ty) need not be wrapped: the tile is built where those coordinates put it.
@@ -131,16 +145,11 @@ public sealed partial class TileBuilder
 
         bool coastal = false; foreach (int n in nb) if (Wet(s.tiles[n]) && c.Known(n)) coastal = true;
         bool forest = isWoods(t), marsh = t.feature == "marsh", mountain = t.terrain == "mountain";
-        Color top = TopColor(t);
-        if (forest && t.terrain != "tundra" && t.terrain != "desert") top = t.feature == "jungle" ? Pal.Jungle : Pal.Forest;
-        if (t.hills && !mountain) top = HillColor(t);
-        if (marsh) top = Pal.Marsh;
-        if (t.feature == "ashfield") top = t.hills ? Pal.Lt(Pal.Ash, 0.08f) : Pal.Ash;
-        if (t.feature == "blightmoor") top = Pal.Blight;
+        Color top = TopOf(t);
         Color side = coastal ? Pal.Dk(Pal.Sand, 0.92f) : Pal.Dk(top, 0.8f);
         Color soil = t.terrain == "desert" ? Pal.SoilDesert : t.terrain == "tundra" || t.terrain == "glacier" ? Pal.SoilTundra : t.feature == "ashfield" ? Pal.AshD : mountain ? Pal.RockD : Pal.Soil;
         if (md.Textured) m.Mat = GrimTex.Ground(t);
-        Body(p, y, top, side, soil, nbTop);
+        Body(p, y, top, side, soil, nbTop, ground: true);
         m.Mat = 0;
 
         // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here

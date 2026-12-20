@@ -92,6 +92,7 @@ public partial class Map3DView : Control, IMapView
         cam = new Camera3D { Name = "Camera", Fov = FOV, Near = 1f, Far = 400f, Current = true };
         world.AddChild(cam);
         BuildEnvironment();
+        BuildMist();
         BuildHighlightNodes();
         // the mood's darkened corners: over the 3D picture, under the labels
         vignetteMat = new ShaderMaterial { Shader = new Shader { Code = VIGNETTE } };
@@ -117,6 +118,8 @@ public partial class Map3DView : Control, IMapView
         // darker and flatter: the sun, the exposure and the contrast are set to bring it back to the same look (fitted by eye and by numbers)
         bool sh = L.Shadows > 0;
         sun.ShadowEnabled = sh;
+        // (the desktop renderers light the scene the same with or without shadows: nothing to make up for)
+        if (Fwd) sh = true;
         sun.LightEnergy = sh ? md.SunEnergy : md.SunEnergyFlat ?? md.SunEnergy * (1.7f / 1.05f); env.TonemapExposure = sh ? md.Exposure : md.ExposureFlat ?? md.Exposure * (1.1f / 0.92f);
         env.AdjustmentBrightness = sh ? md.Brightness : md.BrightnessFlat ?? md.Brightness * 1.05f; env.AdjustmentContrast = sh ? md.Contrast : md.ContrastFlat ?? md.Contrast * (1.125f / 1.05f);
         env.GlowEnabled = L.Glow;
@@ -124,6 +127,7 @@ public partial class Map3DView : Control, IMapView
         // lines round every tile. Without anti-aliasing those lines break into bright dashes on dark ground, so there the sky below is a mid grey
         bool aa = L.Msaa != Viewport.Msaa.Disabled;
         sky.GroundHorizonColor = aa ? md.Gap : md.GapFlat; sky.GroundBottomColor = aa ? md.GapBelow : md.GapFlat;
+        ApplyLook(L, md);
         SetShaders(L);
     }
     /// What the mood decides in the scene itself: sky, sun and second light, haze, glow, the finished picture's curves, the darkened corners.
@@ -137,11 +141,12 @@ public partial class Map3DView : Control, IMapView
         env.FogLightColor = md.Haze; env.FogDensity = md.HazeDensity;
         env.GlowIntensity = md.GlowIntensity; env.GlowBloom = md.GlowBloom; env.GlowHdrThreshold = md.GlowThreshold;
         env.AdjustmentSaturation = md.PictureSaturation;
-        env.AdjustmentColorCorrection = md.GradeAmount > 0 ? GradeCurves(md) : null;
+        env.AdjustmentColorCorrection = md.GradeAmount > 0 || Fwd ? GradeCurves(md) : null;
         sun.RotationDegrees = new Vector3(md.SunPitch, md.SunYaw, 0); sun.LightColor = md.Sun;
         fill.RotationDegrees = new Vector3(md.FillPitch, md.FillYaw, 0); fill.LightColor = md.Fill; fill.LightEnergy = md.FillEnergy;
         vignette.Visible = md.Vignette > 0;
         vignetteMat.SetShaderParameter("tint", md.VignetteColor); vignetteMat.SetShaderParameter("strength", md.Vignette); vignetteMat.SetShaderParameter("reach", md.VignetteReach);
+        MoodParams();
     }
     const string VIGNETTE = @"
 shader_type canvas_item;
@@ -156,13 +161,13 @@ void fragment() {
     /// The curves of a mood that tones its shadows and its highlights: one curve per colour channel, as a strip of texture.
     static Texture GradeCurves(Mood md)
     {
-        var g = new Gradient(); int n = 17;
+        var g = new Gradient(); int n = 33;
         var offsets = new float[n]; var colors = new Color[n];
         float ls = md.GradeShadows.R * 0.3f + md.GradeShadows.G * 0.59f + md.GradeShadows.B * 0.11f, ll = md.GradeLights.R * 0.3f + md.GradeLights.G * 0.59f + md.GradeLights.B * 0.11f;
         for (int q = 0; q < n; q++)
         {
-            float t = q / (float)(n - 1), ws = (1 - t) * (1 - t) * 4 * t, wl = t * t * 4 * (1 - t), a = md.GradeAmount;
-            offsets[q] = t;
+            float t0 = q / (float)(n - 1), t = Fwd ? FwdTone(t0) : t0, ws = (1 - t) * (1 - t) * 4 * t, wl = t * t * 4 * (1 - t), a = md.GradeAmount;
+            offsets[q] = t0;
             colors[q] = new Color(Mathf.Clamp(t + a * (ws * (md.GradeShadows.R - ls) + wl * (md.GradeLights.R - ll)), 0, 1), Mathf.Clamp(t + a * (ws * (md.GradeShadows.G - ls) + wl * (md.GradeLights.G - ll)), 0, 1), Mathf.Clamp(t + a * (ws * (md.GradeShadows.B - ls) + wl * (md.GradeLights.B - ll)), 0, 1));
         }
         g.Offsets = offsets; g.Colors = colors;
@@ -195,10 +200,11 @@ void fragment() {
         shaderKind = -1;
         if (solidShader != null) SetShaders(Gfx.L);
         foreach (var m in new[] { solidMat, dimMat, spentMat, figMat, figSpentMat }) if (m != null) GrimTex.Bind(m);
+        MoodParams();
     }
     static Vector3 V3(Color c) => new Vector3(c.R, c.G, c.B);
     /// For tests: one part of the picture on or off, whatever the level says ("glow", "shadows"), or the sun's strength.
-    public void Try(string what, float v) { if (what == "glow") env.GlowEnabled = v > 0; else if (what == "shadows") sun.ShadowEnabled = v > 0; else if (what == "sun") sun.LightEnergy = v; else if (what == "exposure") env.TonemapExposure = v; else if (what == "tonemap") env.TonemapMode = (Godot.Environment.ToneMapper)(int)v; else if (what == "white") env.TonemapWhite = v; else if (what == "ambient") env.AmbientLightEnergy = v; }
+    public void Try(string what, float v) { if (what == "glow") env.GlowEnabled = v > 0; else if (what == "shadows") sun.ShadowEnabled = v > 0; else if (what == "sun") sun.LightEnergy = v; else if (what == "exposure") env.TonemapExposure = v; else if (what == "tonemap") env.TonemapMode = (Godot.Environment.ToneMapper)(int)v; else if (what == "white") env.TonemapWhite = v; else if (what == "ambient") env.AmbientLightEnergy = v; else if (what == "fog") env.FogEnabled = v > 0; else if (what == "ssao") env.SsaoEnabled = v > 0; else if (what == "mist") { mistOff = v <= 0; PlaceMist(); } else if (what == "tonematch") { ToneMatch = v; ApplyMood(); } else if (what == "blend") { Mood.Cur.Blend = v; MoodParams(); } }
     void OnGfx()
     {
         ApplyGfx();
@@ -432,18 +438,22 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
         var m = new ShaderMaterial { Shader = FigShader };
         m.SetShaderParameter("tint", tint); m.SetShaderParameter("grey", grey);
         GrimTex.Bind(m);
+        var md = Mood.Cur;
+        m.SetShaderParameter("rim_col", new Vector3(md.Rim.R, md.Rim.G, md.Rim.B)); m.SetShaderParameter("rim_amt", md.RimStrength); m.SetShaderParameter("toon", md.Toon);
         return m;
     }
     /// The solid material for figures that move part by part, and the same for the player's units with nothing left to do.
     public static ShaderMaterial FigMat => figMat ??= Fig(Vector3.One, 0);
     public static ShaderMaterial FigSpentMat => figSpentMat ??= Fig(V3(Mood.Cur.SpentTint), Mood.Cur.SpentGrey);
     static ShaderMaterial? waterShaderMat;
-    public static ShaderMaterial WaterMat => waterShaderMat ??= new ShaderMaterial { Shader = WaterShader };
+    public static ShaderMaterial WaterMat { get { if (waterShaderMat == null) { waterShaderMat = new ShaderMaterial { Shader = WaterShader }; MoodParams(); } return waterShaderMat; } }
     static ShaderMaterial Solid(Vector3 tint, float grey)
     {
         var m = new ShaderMaterial { Shader = SolidShader };
         m.SetShaderParameter("tint", tint); m.SetShaderParameter("grey", grey);
         GrimTex.Bind(m);
+        m.SetShaderParameter("blend", Mood.Cur.Blend); m.SetShaderParameter("mottle", Mood.Cur.Mottle);
+        BindMaps(m);
         return m;
     }
     static Shader? solidShader, waterShader; static int shaderKind = -1;
@@ -455,14 +465,14 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
     {
         var md = Mood.Cur;
         int kind = (L.Animated ? 1 : 0) | (L.ClearWater ? 2 : 0);
-        solidShader ??= new Shader(); waterShader ??= new Shader(); figShader ??= new Shader();
+        solidShader ??= new Shader(); waterShader ??= new Shader(); figShader ??= new Shader(); mistShader ??= new Shader();
         if (kind == shaderKind) return;
         shaderKind = kind;
         string clock = L.Animated ? "TIME" : "0.0";
         // the mood's numbers are written into the shaders (the bright look's are the ones in the text above, left as they are)
         static string F(float v) => v.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture);
         static string Vec(Color c) => $"vec3({F(c.R)}, {F(c.G)}, {F(c.B)})";
-        string solid = SOLID, water = WATER, flat = "ALBEDO = mix((a > 0.8 ? vec3(0.17, 0.44, 0.61) : vec3(0.85, 0.78, 0.6)) * dimk, c, a);", dim = "(a > 0.8 ? 0.8 : 0.86)";
+        string solid = SOLID, water = L.ClearWater ? WATER_CLEAR : WATER, flat = "ALBEDO = mix((a > 0.8 ? vec3(0.17, 0.44, 0.61) : vec3(0.85, 0.78, 0.6)) * dimk, c, a);", dim = "(a > 0.8 ? 0.8 : 0.86)";
         if (md != Mood.Bright)
         {
             solid = solid.Replace("0.13 * clouds", F(md.CloudShadow) + " * clouds").Replace("glow * 1.25", "glow * " + F(md.Emission));
@@ -481,7 +491,15 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
             fig = solid.Replace(lit, GrimTex.Fragment(true) + lit).Replace(after, "    ROUGHNESS = rough;\n    METALLIC = metal;\n    SPECULAR = 0.45;");
             solid = solid.Replace("    float a = COLOR.a;", GrimTex.SolidVertex + "    float a = COLOR.a;").Replace(lit, GrimTex.Fragment(false) + lit).Replace(after, "    ROUGHNESS = rough;\n    METALLIC = metal;\n    SPECULAR = 0.45;");
         }
+        // the figures: banded light and a light round their edges; the ground: tile tops that run into each other
+        fig = fig.Replace("varying vec3 wp;", FIG_HEAD + "varying vec3 wp;").Replace("\n    ROUGHNESS = ", FIG_RIM + "    ROUGHNESS = ") + FIG_LIGHT;
+        solid = solid.Replace("varying vec3 wp;", GROUND_HEAD + "varying vec3 wp;")
+            .Replace("    wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n", "    wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n    gnd = UV2.x;\n")
+            .Replace("    vec3 c = COLOR.rgb;\n    float l = dot", "    vec3 c = COLOR.rgb;\n    if (gnd > 0.5) c = ground(c, wp.xz);\n    float l = dot");
+        // (what shines by itself comes out brighter in the desktop renderer than in the one its colours were chosen in)
+        if (Fwd) { solid = solid.Replace("EMISSION = c * glow * ", "EMISSION = c * glow * 0.7 * "); fig = fig.Replace("EMISSION = c * glow * ", "EMISSION = c * glow * 0.7 * "); }
         solidShader.Code = solid.Replace("TIME", clock);
+        mistShader.Code = MIST.Replace("TIME", clock);
         string figBody = md.Textured ? GrimTex.FigureVertex + FIGURE_BODY.Replace("float code = UV2.y;", "float code = UV2.y - matv * 1024.0;") : FIGURE_BODY;
         figShader.Code = fig.Replace("TIME", clock).Replace("varying vec3 wp;", FIGURE_HEAD + "varying vec3 wp;").Replace("void vertex() {", "void vertex() {" + figBody);
         string w = water.Replace("TIME", clock);
@@ -534,6 +552,7 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
         if (s == null) return;
         MapView.Recompute(s, View);
         ctx = new MapCtx(s, View);
+        TileMaps();
         Signatures();
         SyncActors(true);
         hlDirty = true; overlayDirty = true;
@@ -678,6 +697,7 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
         }
         viewMin = new Vector3(minX - 2.5f, 0, minZ - 2.5f); viewMax = new Vector3(maxX + 2.5f, 0, maxZ + 3.5f);
         viewMid = (viewMin + viewMax) / 2;
+        PlaceMist();
     }
     /// The ray through a point of the control.
     void Ray(Vector2 at, out Vector3 from, out Vector3 dir)

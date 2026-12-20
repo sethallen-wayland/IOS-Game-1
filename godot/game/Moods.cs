@@ -46,6 +46,10 @@ public static class Moods
         Cloud = H("#7c8588"), CloudTop = H("#9aa3a5"), CloudTop2 = H("#8b9497"),
         DeadTrees = 0.3f, Jagged = 0.3f, SnowCaps = 0.8f, StandingStones = 0.035f, Gibbets = 0.012f, Crows = 0.05f, Wisps = 0.5f,
         Wisp = new Color(0.8f, 0.85f, 0.86f, 0.15f),
+        // overcast: soft-edged shadows, deep creases, a cold edge to the figures, pale mist over the unknown, murky water
+        Occlusion = 1.8f, SunSize = 3.5f, Rim = H("#c8d4dc"), RimStrength = 0.35f, Toon = 0.3f, Mottle = 0.09f,
+        WaterSky = H("#aab2b6"), Clarity = 0.6f, Caustics = 0.15f,
+        Mist = H("#6f787b"), MistTop = H("#9aa3a5"), MistUnknown = 0.85f, MistSeen = 0.3f,
         // iron and aged parchment
         UiShade = H("#191b1c"), UiShadeAmount = 0.2f, UiGrey = 0.35f,
     };
@@ -69,6 +73,8 @@ public static class Moods
         m.Emission = 1.5f;
         m.TeamSaturation = 0.78f; m.TeamValue = 0.8f;
         m.DeadTrees = 0.45f; m.Crows = 0.08f; m.Gibbets = 0.02f;
+        // nearer the real: less banding on the figures, the textures carry the ground's variety
+        m.Toon = 0.15f; m.RimStrength = 0.25f; m.Mottle = 0.04f; m.Blend = 0.8f; m.SunSize = 2.5f;
         return m;
     }
 
@@ -109,6 +115,10 @@ public static class Moods
         UnknownA = H("#15142c"), UnknownB = H("#191832"), UnknownSide = H("#100f22"), UnknownSoil = H("#0c0b1a"),
         Cloud = H("#1c1d40"), CloudTop = H("#34365e"), CloudTop2 = H("#2a2b50"),
         DeadTrees = 0.06f, SnowCaps = 0.9f, Crows = 0.03f, Wisps = 0,
+        // a low sun: crisp long shadows, the figures edged in its orange, the sea catching the sunset
+        Occlusion = 1.5f, SunSize = 0.8f, Rim = H("#ffb070"), RimStrength = 0.6f, Toon = 0.55f,
+        WaterSky = H("#e08a5a"), Clarity = 0.7f, Caustics = 0.3f,
+        Mist = H("#15142c"), MistTop = H("#34365e"), MistUnknown = 0.9f, MistSeen = 0.2f,
         // warm brass on plum-dark iron
         UiShade = H("#2a1a2e"), UiShadeAmount = 0.14f, UiGrey = 0.1f,
     };
@@ -152,6 +162,10 @@ public static class Moods
         Cloud = H("#2c2440"), CloudTop = H("#4a3e62"), CloudTop2 = H("#3c3252"),
         DeadTrees = 0.45f, Gnarled = true, Jagged = 1, SnowCaps = 0, StandingStones = 0.03f, Gibbets = 0.03f, Crows = 0.08f, Wisps = 0.6f,
         Wisp = new Color(0.62f, 0.95f, 0.7f, 0.2f),
+        // the cold green light from behind edges every figure; a sour mist; dark water with little to see in it
+        Occlusion = 1.6f, SunSize = 1.5f, Rim = H("#62ffbe"), RimStrength = 0.55f, Toon = 0.5f, Mottle = 0.1f,
+        WaterSky = H("#5a4a6a"), Clarity = 0.6f, Caustics = 0.25f,
+        Mist = H("#2c2440"), MistTop = H("#4a3e62"), MistUnknown = 0.9f, MistSeen = 0.22f,
         // bruised iron, bone ink, dried blood
         UiShade = H("#1a1426"), UiShadeAmount = 0.16f, UiGrey = 0.2f,
     };

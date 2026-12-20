@@ -237,6 +237,13 @@ public partial class Main : Node, IMatchHost
             }
             screen?.refresh();
         }
+        // --try=fog=0,glow=0: parts of the 3D picture on or off for a test picture (see Map3DView.Try)
+        if (args.TryGetValue("try", out var tryArg) && map is Map3D.Map3DView tm)
+            foreach (string t in tryArg.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var q = t.Split('=');
+                if (q.Length == 2 && float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float tv2)) tm.Try(q[0], tv2);
+            }
         if (demo) Demo(player);
         if (screen != null)
         {
