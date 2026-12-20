@@ -159,6 +159,28 @@ public static partial class Checks
             fightUnit(s, att2, foe2);
             Eq(s.units.Count((u) => u.owner == 0 && u.type == "warrior"), 1, "only once a turn");
         });
+        Test("gorrakh: every foe they slay, raiders included, gives a quarter of its cost in lore and in culture; no one else gains", () =>
+        {
+            var s = World(new[] { "orcs", "humans" });
+            var raider = U(s, NEUTRAL, "warrior", 10, 10); raider.roams = "raider";
+            double lore = s.players[0].lore, culture = s.players[0].culture, hl = s.players[1].lore;
+            unitSlain(s, raider, 0);
+            double worth = Math.Max(SPOILS_MIN, Math.Round(unitDef(s, raider).cost * SPOILS_SHARE));
+            True(worth >= 5, "worth something");
+            Eq((s.players[0].lore - lore, s.players[0].culture - culture), (worth, worth), "a raider slain by the Gorrakh");
+            var foe = U(s, 0, "warrior", 12, 10);
+            unitSlain(s, foe, 1);
+            Eq(s.players[1].lore, hl, "the Ardeni gain nothing");
+        });
+        Test("drakkull: a city near a mountain makes +1 gold", () =>
+        {
+            var s = World(new[] { "drakkull", "humans" });
+            var c = C(s, 0, 8, 8, 3);
+            double before = cityYields(s, c).total["gold"];
+            T(s, 10, 8).terrain = "mountain";
+            Eq(cityYields(s, c).lines["gold"].Any(l => l.label == "Dragon hoard"), true, "the hoard");
+            True(cityYields(s, c).total["gold"] >= before + 1, "+1 gold");
+        });
         Test("ardeni: each quarter gives +1 housing, to no one else", () =>
         {
             var s = World(new[] { "humans", "elves" });

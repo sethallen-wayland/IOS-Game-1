@@ -643,6 +643,8 @@ public static partial class Engine
     public const int CITADEL_BLIGHT_REACH = 5;
     /// The Ardeni: housing each quarter gives, and the food surplus a city needs before the computer raises another quarter.
     public const double ARDENI_QUARTER_HOUSING = 1, ARDENI_QUARTER_FOOD = 2;
+    /// The Gorrakh's spoils of battle (lore and culture for each foe slain) and the Drakkull's dragon hoard (gold in each city near a mountain).
+    public const double SPOILS_SHARE = 0.25, SPOILS_MIN = 5, DRAGON_HOARD_GOLD = 1;
     public const double TAINT_BLIGHT_MIN = 10;
     /// What marsh and tundra give the Barrowed, on top of their yield.
     public const double BARROW_MOOR_PRODUCTION = 1, BARROW_MOOR_MANA = 1;
@@ -1118,7 +1120,7 @@ public static partial class Engine
         new()
         {
             id = "orcs", name = "Gorrakh", adjective = "Gorrakhi", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fever.",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Every foe a Gorrakhi unit slays, raiders included, gives a quarter of its cost in lore and as much in culture. Gorrakhi units never catch jungle fever.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Wyvern Rider", strength = 54, note = "Flier: hits hardest of the fliers" },
@@ -1170,7 +1172,7 @@ public static partial class Engine
         new()
         {
             id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#c9c3b8", ink = "#8c1c1c", free = false, rule = "flight",
-            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
+            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production and +1 gold, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Elder Drake", strength = 58, move = 4, cost = 150, note = "The greatest of the drakes" },
