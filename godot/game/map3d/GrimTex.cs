@@ -32,8 +32,10 @@ public static class GrimTex
         // the land and what grows on it
         Steppe = 61, Tundra = 62, Ice = 63, Needles = 64, Bark = 65, Pinefoliage = 66, Leaves = 67, Cactusskin = 68,
         /// the Ardeni castle's dressed limestone
-        Keepstone = 69;
-    public const int Count = 69;
+        Keepstone = 69,
+        /// the Rimeborn's flagstones in packed snow
+        Frostflag = 70;
+    public const int Count = 70;
     /// The size of the shader's arrays (room to add more).
     public const int Slots = 80;
     /// The peoples that wear the textures in this sample.
@@ -43,7 +45,7 @@ public static class GrimTex
         "daub", "plaster", "terracotta", "cobbles", "ashlar", "slate", "flagstone", "froststone", "iceroof", "basalt", "scaletile", "ash",
         "whitestone", "leafroof", "mossflag", "obsidian", "blackiron", "duskpave", "sandstone", "palmthatch", "jungleearth", "fieldstone", "thatch", "gravel",
         "seastone", "bluetile", "sand", "adobe", "canvas", "brickpave", "cryptstone", "lead", "blight", "steppe", "tundra", "ice", "needles", "bark",
-        "pinefoliage", "leaves", "cactusskin", "keepstone" };
+        "pinefoliage", "leaves", "cactusskin", "keepstone", "frostflag" };
     /// Each material: its picture, repeats per unit of the map, how much of the texture's own colour replaces the painted colour
     /// (0: the painted colour, with the texture's light and dark; above 1: all of it, and that much past 1 of its own brightness too),
     /// and how deep its normal map is.
@@ -54,7 +56,7 @@ public static class GrimTex
         (3, 2.0f, 0.12f, 0.8f), (0, 3.2f, 0.06f, 0.45f), (0, 3.4f, 0.18f, 1.4f),
         (12, 2.5f, 1.5f, 1.2f), (13, 3.3f, 1.6f, 1.0f), (14, 4.0f, 1.6f, 1.4f), (14, 4.0f, 0.15f, 1.4f), (15, 1.4f, 1.5f, 1.4f),
         (16, 4.0f, 1.6f, 1.3f), (17, 4.5f, 1.6f, 1.3f), (17, 4.5f, 0.15f, 1.3f), (18, 1.3f, 1.5f, 1.2f),
-        (19, 4.0f, 1.6f, 1.4f), (20, 4.0f, 1.6f, 1.2f), (20, 4.0f, 0.2f, 1.2f),
+        (19, 2.2f, 1.35f, 1.5f), (20, 3.0f, 1.4f, 1.3f), (20, 3.0f, 0.6f, 1.3f),
         (21, 2.5f, 1.7f, 1.4f), (22, 3.3f, 1.6f, 1.4f), (22, 3.3f, 0.15f, 1.4f), (23, 1.0f, 1.5f, 1.0f), (2, 2.4f, 0.15f, 1.1f),
         // elves, dark elves, lizardfolk, halflings, sea elves, Ashari, the Barrowed: walls, roof, roof in the realm's colour, paving
         (24, 3.0f, 1.55f, 1.2f), (25, 4.0f, 1.6f, 1.3f), (25, 4.0f, 0.15f, 1.3f), (26, 1.6f, 1.5f, 1.1f),
@@ -67,7 +69,7 @@ public static class GrimTex
         // the ground (painted colour kept, as with turf) and the trees
         (45, 0.5f, 0.35f, 0.9f), (46, 0.5f, 0.35f, 0.9f), (47, 0.45f, 0.35f, 0.8f), (48, 0.55f, 0.35f, 0.9f),
         (49, 3.0f, 0.45f, 1.4f), (50, 3.6f, 0.3f, 1.2f), (51, 3.2f, 0.3f, 1.2f), (52, 3.5f, 0.35f, 1.1f),
-        (53, 3.4f, 1.12f, 1.4f),
+        (53, 3.4f, 1.12f, 1.4f), (54, 1.5f, 0.9f, 1.0f),
     };
     static float[] Col(Func<(int layer, float scale, float real, float depth), float> f) { var a = new float[Slots]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]); return a; }
     public static readonly float[] Scale = Col((d) => d.scale), Real = Col((d) => d.real), Depth = Col((d) => d.depth), Layer = Col((d) => d.layer);
@@ -111,7 +113,7 @@ public static class GrimTex
         "orcs" => (Timber, Leather, LeatherTeam, Mud, Daub),
         "humans" => (Plaster, Terracotta, TerracottaTeam, Cobbles, Keepstone),
         "dwarves" => (Ashlar, Slate, SlateTeam, Flagstone, Ashlar),
-        "rimeborn" => (Froststone, Iceroof, IceroofTeam, Snow, Froststone),
+        "rimeborn" => (Froststone, Iceroof, IceroofTeam, Frostflag, Froststone),
         "drakkull" => (Basalt, Scaletile, ScaleTeam, Ash, Basalt),
         "elves" => (Whitestone, Leafroof, LeafroofTeam, Mossflag, Whitestone),
         "darkelves" => (Obsidian, Blackiron, BlackironTeam, Duskpave, Obsidian),
