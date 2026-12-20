@@ -12,14 +12,14 @@ namespace Meridian.Game;
 
 public partial class MatchScreen
 {
-    /// Realms whose introduction has been shown in this session (so it opens once, at the first contact).
-    readonly HashSet<int> introduced = new();
-
-    /// Realms this player met this turn and has not yet been introduced to.
+    /// Realms this player has met and not yet been introduced to (kept in the save, so none is missed: an introduction that
+    /// could not open when they were met, because a panel was open or it was not this player's turn, opens at the next chance).
     List<int> freshContacts()
     {
         var p = s.players[ME];
-        return p.metOn.Where((kv) => kv.Value == s.turn && int.TryParse(kv.Key, out var id) && !introduced.Contains(id)).Select((kv) => int.Parse(kv.Key)).OrderBy((x) => x).ToList();
+        p.greeted ??= new();
+        return (p.metRealms ?? new()).Where((id) => id != ME && id >= 0 && id < s.players.Count && s.players[id].alive && !p.greeted.Contains(id))
+            .Distinct().OrderBy((id) => p.metOn.TryGetValue(Js.Str(id), out var on) ? on : 0).ThenBy((id) => id).ToList();
     }
 
     /// Opens the first introduction waiting, if no other panel is open and it is this player's turn.
@@ -32,7 +32,8 @@ public partial class MatchScreen
 
     void openIntro(int realm)
     {
-        introduced.Add(realm);
+        s.players[ME].greeted ??= new();
+        if (!s.players[ME].greeted.Contains(realm)) s.players[ME].greeted.Add(realm);
         var o = s.players[realm]; var d = RACES[o.race];
         Sfx.tap();
         var sh = MakeShell("intro", T.match.intro.title, CloseBtn("close-intro", () => { closeOverlay(); refresh(); IntroduceContacts(); }), 560);

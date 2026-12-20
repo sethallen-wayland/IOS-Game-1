@@ -118,7 +118,8 @@ public partial class MatchScreen
         if (kind == "contact")
         {
             var met = s.players[ME].metOn.Where((kv) => kv.Value == list[0].turn).Select((kv) => int.Parse(kv.Key)).OrderBy((x) => x).ToList();
-            var next = met.FirstOrDefault((r) => !introduced.Contains(r), met.Count > 0 ? met[0] : -1);
+            var fresh = freshContacts();
+            int next = fresh.Count > 0 ? fresh[0] : met.Count > 0 ? met[0] : -1;
             if (next >= 0) { closeOverlay(); openIntro(next); return; }
         }
         if (list.Count > 1) { openNews(list); return; }

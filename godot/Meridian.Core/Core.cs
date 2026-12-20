@@ -141,7 +141,7 @@ public static partial class Engine
         if (s.version == 19)
         {
             s.version = 20;
-            foreach (var p in s.players) { p.metRealms = s.players.Where((o) => o.id != p.id && hasMet(s, p.id, o.id)).Select((o) => o.id).ToList(); }
+            foreach (var p in s.players) { p.metRealms = s.players.Where((o) => o.id != p.id && seenCityMet(s, p.id, o.id)).Select((o) => o.id).ToList(); }
             foreach (var l in s.log) l.kind ??= noticeKind(l.text);
         }
         // version 21 took blightmoor off the map (blight now falls on cities): any left becomes bare ground.
@@ -149,6 +149,15 @@ public static partial class Engine
         {
             s.version = 21;
             foreach (var t in s.tiles) if (t.feature == "blightmoor") t.feature = null;
+        }
+        // version 22 made meeting a realm a matter of contact (units, land or cities in sight, war), kept in metRealms on both
+        // sides, and keeps which realms each has been introduced to (greeted). Those already met count as greeted; anyone met by
+        // the old rule but not yet told is met now and told.
+        if (s.version == 21)
+        {
+            s.version = 22;
+            foreach (var p in s.players) { p.metRealms ??= new(); p.metOn ??= new(); p.greeted = p.metRealms.ToList(); }
+            contactRound(s);
         }
         return s.version == STATE_VERSION;
     }

@@ -275,12 +275,18 @@ public partial class MatchScreen
         Sfx.tap();
         var sh = MakeShell("menu", T.match.turn(AGES[age(s)], s.turn), null, 460);
         var scores = Ui.Col(0); scores.Name = "scores";
-        for (int k = 0; k < s.players.Count; k++)
+        // realms not yet met are listed last, as unknown: neither their people nor their Fame are shown
+        var board = s.players.Where((pl) => hasMet(s, ME, pl.id)).Concat(s.players.Where((pl) => !hasMet(s, ME, pl.id))).ToList();
+        for (int k = 0; k < board.Count; k++)
         {
-            var pl = s.players[k];
-            scores.AddChild(Ui.Margin(Ui.Row(8, new Dot(Ui.C(RACES[pl.race].color)), Ui.Text($"{RACES[pl.race].name}{(pl.id == ME ? T.result.you : "")}{(pl.alive ? "" : T.result.fallen)}", 15, Ui.Ink, pl.id == ME ? 700 : 400),
-                Ui.Text(N(fame(s, pl.id)), 15, Ui.Ink, 700, false, false)), 0, 6, 0, 6));
-            if (k < s.players.Count - 1) scores.AddChild(Ui.Rule());
+            var pl = board[k];
+            if (!hasMet(s, ME, pl.id))
+                scores.AddChild(Ui.Named(Ui.Margin(Ui.Row(8, new Dot(Ui.C("#6b6b6b")), Ui.Text(T.result.unknown, 15, Ui.Ink2, 400),
+                    Ui.Text(T.result.unknownFame, 15, Ui.Ink2, 700, false, false)), 0, 6, 0, 6), "score-unknown"));
+            else
+                scores.AddChild(Ui.Named(Ui.Margin(Ui.Row(8, new Dot(Ui.C(RACES[pl.race].color)), Ui.Text($"{RACES[pl.race].name}{(pl.id == ME ? T.result.you : "")}{(pl.alive ? "" : T.result.fallen)}", 15, Ui.Ink, pl.id == ME ? 700 : 400),
+                    Ui.Text(N(fame(s, pl.id)), 15, Ui.Ink, 700, false, false)), 0, 6, 0, 6), $"score-{pl.race}"));
+            if (k < board.Count - 1) scores.AddChild(Ui.Rule());
         }
         sh.Body.AddChild(scores);
         sh.Body.AddChild(Ui.Margin(Ui.Note(RACES[s.players[ME].race].ruleText), 0, 4, 0, 4));

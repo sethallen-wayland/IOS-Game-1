@@ -46,6 +46,7 @@ public static partial class Engine
         }
         initStates(s);
         scatterSites(s, starts, towns);
+        contactRound(s);
         return s;
     }
 }

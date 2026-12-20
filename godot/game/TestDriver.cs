@@ -403,7 +403,7 @@ public partial class TestDriver : Node
                     screen.refresh(); result = $"{met} rivals met; opinions {string.Join(", ", s.players.Where((o) => o.id != me && o.alive && Engine.hasMet(s, me, o.id)).Select((o) => $"{o.race} {Js.Str(Engine.opinion(s, o.id, me))}"))}";
                     break;
                 }
-                case "meet": { int n = 0; foreach (var o in s.players) if (o.id != me && o.alive && !Engine.hasMet(s, me, o.id)) { foreach (var c in s.cities) if (c.owner == o.id) s.players[me].explored[Engine.idx(s, c.x, c.y)] = 1; n++; } screen.refresh(); result = $"met {n} more"; break; }
+                case "meet": { int n = 0; foreach (var o in s.players) if (o.id != me && o.alive && !Engine.hasMet(s, me, o.id)) { foreach (var c in s.cities) if (c.owner == o.id) s.players[me].explored[Engine.idx(s, c.x, c.y)] = 1; n++; } Engine.contactRound(s); screen.refresh(); result = $"met {n} more"; break; }
                 case "stats": result = screen.Map.Stats; break;
                 case "reveal": screen.Map.Reveal = arg != "0"; break;
                 case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
