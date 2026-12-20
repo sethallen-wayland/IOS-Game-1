@@ -58,7 +58,8 @@ public static partial class Cities
             bool free = c.owner == NEUTRAL;
             var team = free ? Hex("#a89c84") : Pal.Team(RACES[s.players[c.owner].race].color);
             string race = free ? "free" : s.players[c.owner].race;
-            MB.MatMap = race == "orcs" && Mood.Cur.Textured ? GrimTex.OrcTown(team) : null;
+            var look = LookOf(race, Tier(c.size));
+            MB.MatMap = GrimTex.Wears(race) && Mood.Cur.Textured ? GrimTex.Town(race, look.stone, look.wall, look.roof2, look.ground, look.yard, team) : null;
             Town(k, race, team, Tier(c.size), new HashSet<string>(c.buildings), c.capital, c.id % 3);
             MB.MatMap = null;
             if (Mood.Cur.Torches) { Torch(k, V(-0.5f, 0, 0.8f), 1.15f); Torch(k, V(0.5f, 0, 0.8f), 1.15f); if (Tier(c.size) >= 2) { Torch(k, V(-0.88f, 0, 0.1f)); Torch(k, V(0.88f, 0, 0.1f)); } }
