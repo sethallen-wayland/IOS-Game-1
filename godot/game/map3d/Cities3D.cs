@@ -220,6 +220,7 @@ public static partial class Cities
     {
         var m = k.S; bool alt = i % 3 == 2;
         using var _ = k.At(p, yaw, sc);
+        if (Grim(race)) { if (race == "humans") ArdeniHome(k, team, teamD, i, g); else DrakkullHome(k, team, i, g); return; }
         switch (race)
         {
             case "elves":
@@ -301,7 +302,8 @@ public static partial class Cities
             return;
         }
         float top;   // where the capital's gold goes
-        switch (race)
+        if (Grim(race)) { if (race == "humans") ArdeniKeep(k, team, tier, capital, ref kp, out top); else DrakkullKeep(k, team, tier, capital, ref kp, out top); }
+        else switch (race)
         {
             case "elves":
             {
@@ -468,7 +470,8 @@ public static partial class Cities
             bool gate = i == 0;   // the south side
             using (k.At((a + b) / 2, yaw))
             {
-                switch (race)
+                if (Grim(race)) { if (race == "humans") ArdeniWallRun(k, team, len, wh, gate); else DrakkullWallRun(k, team, len, wh, gate); }
+                else switch (race)
                 {
                     case "orcs":
                         // a palisade of sharpened trunks
@@ -501,7 +504,8 @@ public static partial class Cities
                 }
             }
             // the corners
-            switch (race)
+            if (Grim(race)) { if (race == "humans") ArdeniTurret(k, a, 0.08f, wh * 1.6f, team, GrimTex.TerracottaTeam, false, team); else DrakkullWallCorner(k, a, wh, team, i); }
+            else switch (race)
             {
                 case "orcs": m.Rod(a, a + V(0, wh * 1.9f, 0), 0.035f, 0.02f, Pal.DWood, 5); m.Blob(a + V(0, wh * 1.95f, 0), V(0.045f, 0.05f, 0.045f), Pal.Ivory, 5, 3, 0, i); m.Pennant(a + V(0, wh * 1.7f, 0), a + V(0, wh * 1.3f, 0), a + V(0.14f, wh * 1.45f, 0.02f), team); break;
                 case "halflings": m.Rod(a, a + V(0, wh * 1.5f, 0), 0.014f, Pal.DWood, 4); k.G.Blob(a + V(0, wh * 1.55f, 0), V(0.024f, 0.03f, 0.024f), Hex("#ffe08a"), 5, 3, 0, i); break;

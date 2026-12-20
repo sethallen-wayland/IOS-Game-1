@@ -48,8 +48,11 @@ public class MB
     public static (Color c, int mat)[]? MatMap;
     /// While set: what faces straight up takes this material instead (paving under a tower is not its wall).
     public static Dictionary<int, int>? FloorSwap;
+    /// Above 0 (in a textured mood): everything added is of this material, whatever else says (the textured models' own parts).
+    public static int Force;
     int MatOf(Color raw)
     {
+        if (Force > 0 && Mood.Cur.Textured) return Force;
         if (MatMap == null || !Mood.Cur.Textured) return Mat;
         int best = Mat; float bd = 0.16f;
         foreach (var (c, m) in MatMap)
