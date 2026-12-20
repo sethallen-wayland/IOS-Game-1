@@ -231,16 +231,10 @@ public static partial class Engine
             if (others.Any((q) => q.kind == "wonder" && q.id == item.id)) return "Already in the queue";
             var other = s.cities.FirstOrDefault((o) => o != c && o.owner == c.owner && o.queue.Any((q) => q.kind == "wonder" && q.id == item.id));
             if (other != null) return $"Already being built in {other.name}";
-            // each quarter anchors one wonder beside it, and a city holds one landmark wonder besides (the Great Work, which ends
-            // the match, is held to neither)
-            if (item.id != GREAT_WORK.id)
-            {
-                if (d.quarter != null && !c.quarters.Any((q) => q.type == d.quarter)) return $"Needs a {QUARTERS[d.quarter].name} quarter to stand beside";
-                if (d.quarter != null && !activeQuarter(c, d.quarter)) return $"Repair the {QUARTERS[d.quarter].name} first";
-                bool sameAnchor(string w) => w != GREAT_WORK.id && WONDER_BY_ID[w].quarter == d.quarter;
-                var held = (c.wonders ?? new List<string>()).FirstOrDefault(sameAnchor) ?? others.Where((q) => q.kind == "wonder").Select((q) => q.id).FirstOrDefault(sameAnchor);
-                if (held != null) return d.quarter != null ? $"The {QUARTERS[d.quarter].name} already anchors {WONDER_BY_ID[held].name}" : $"{c.name} already has its landmark: {WONDER_BY_ID[held].name}";
-            }
+            // as in Civilization, a city may raise any number of wonders, each on a tile of its own that meets the wonder's
+            // placement rule (beside its quarter, by the water, by a river or farm...)
+            if (d.quarter != null && !c.quarters.Any((q) => q.type == d.quarter)) return $"Needs a {QUARTERS[d.quarter].name} quarter to stand beside";
+            if (d.quarter != null && !activeQuarter(c, d.quarter)) return $"Repair the {QUARTERS[d.quarter].name} first";
             string where = d.quarter != null ? $"Needs an open tile beside the {QUARTERS[d.quarter].name}" : d.fields ? "Needs an open tile beside a river or a farm" : d.coastal ? "Needs an open tile of the city's beside the water" : "Needs an open tile of the city's, not its centre or a quarter";
             if (item.x == null || item.y == null) return wonderSpots(s, c, item.id).Count > 0 ? null : where;
             if (!wonderSpotOk(s, c, item.id, idx(s, item.x.Value, item.y.Value))) return where;
@@ -324,7 +318,8 @@ public static partial class Engine
         return null;
     }
 
-    /// A wonder now stands in `at`: anyone else's work on it comes back as gold.
+    /// A wonder now stands in `at`: anyone else's work on it is not lost, as in Civilization: it goes to the next thing in
+    /// that city's queue (or comes back as gold when the queue is empty).
     public static void refundWonder(State s, string id, City at)
     {
         string key = $"wonder:{id}";
@@ -335,7 +330,14 @@ public static partial class Engine
             double done = o.progress.Get(key, 0);
             if (k >= 0) o.queue.RemoveAt(k);
             o.progress.Remove(key);
-            if (done > 0 && o.owner != NEUTRAL) { s.players[o.owner].gold += done; pushLog(s, $"{WONDER_BY_ID[id].name} stands elsewhere: {o.name} recovers {Js.Str(done)} gold", o.x, o.y, o.owner); }
+            if (done <= 0 || o.owner == NEUTRAL) continue;
+            if (k >= 0 && o.queue.Count > 0)
+            {
+                var next = o.queue[0]; string nk = itemKey(next);
+                o.progress[nk] = Math.Min(itemCost(s, o, next), o.progress.Get(nk, 0) + done);
+                pushLog(s, $"{WONDER_BY_ID[id].name} was completed elsewhere: {o.name} puts its {Js.Str(done)} production into {itemName(s, o, next)}", o.x, o.y, o.owner, false, "wonder");
+            }
+            else { s.players[o.owner].gold += done; pushLog(s, $"{WONDER_BY_ID[id].name} was completed elsewhere: {o.name} recovers {Js.Str(done)} gold", o.x, o.y, o.owner, false, "wonder"); }
         }
     }
     /// Finishes the first queue item. The caller has checked itemBlock and waitBlock.

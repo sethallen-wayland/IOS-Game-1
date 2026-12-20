@@ -196,8 +196,7 @@ public partial class MatchScreen
         bool hasWonders = c.wonders != null && c.wonders.Count > 0;
         if (wonders.Count > 0 || hasWonders)
         {
-            // each wonder stands on a tile of its own beside the quarter that anchors it (one to a quarter); a landmark stands
-            // where its land allows (one to a city)
+            // each wonder stands on a tile of its own that meets its rule; a city may hold any number
             kids.Add(Ui.H4(T.match.city.wonders, 14, "wonder"));
             if (hasWonders) kids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.wonders!.Select((id) => WONDER_BY_ID[id].name))}", 13.5));
             if (wonders.Count > 0)

@@ -362,7 +362,7 @@ public partial class Main : Node, IMatchHost
         {
             s.over = true;
             s.winner = args.ContainsKey("lost") ? 1 : 0;
-            s.victory = args.TryGetValue("victory", out var vk) && T.result.kind.ContainsKey(vk) ? vk : "wonders";
+            s.victory = args.TryGetValue("victory", out var vk) && T.result.kind.ContainsKey(vk) ? vk : "lore";
         }
         return s;
     }

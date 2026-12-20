@@ -272,10 +272,10 @@ public static class T
         {
             public const string button = "Realm", title = "Your realm";
             public const string victory = "Ways to win", victoryInfo = "The first realm to reach any of these wins at once. If no one has by turn 1,000, the most Fame wins.";
-            public static readonly Dictionary<string, string> kinds = new() { ["conquest"] = "Conquest", ["wonders"] = "Wonders", ["league"] = "League", ["lore"] = "Lore" };
+            public static readonly Dictionary<string, string> kinds = new() { ["conquest"] = "Conquest", ["league"] = "League", ["lore"] = "Lore" };
             public static readonly Dictionary<string, Func<double, string>> goals = new()
             {
-                ["conquest"] = (n) => $"Hold all {N(n)} first cities", ["wonders"] = (n) => $"Hold {N(n)} wonders",
+                ["conquest"] = (n) => $"Hold all {N(n)} first cities",
                 ["league"] = (n) => $"Be the ally of {N(n)} city-states", ["lore"] = (n) => $"Learn {N(n - 1)} techs, then build the Great Work",
             };
             public const string closed = "Not possible yet", closedLeague = "Too few city-states remain";
@@ -480,9 +480,9 @@ public static class T
             public static string placingWonder(string name) => $"Choose a tile for {name}: the lit tiles are where it may stand (an improvement there is cleared, and the city no longer works the tile)";
             public static string buy(double gold) => $"Buy · {N(gold)}";
             public static string buyTip(double gold) => $"Buy it now for {N(gold)} gold, without the queue.";
-            public const string wonderTile = "Each wonder stands on a tile of its own, beside the quarter that anchors it: one wonder to each quarter. Landmark wonders stand where their land allows, one to a city. The city no longer works the tile.";
+            public const string wonderTile = "Each wonder stands on a tile of its own that meets its rule: beside its quarter, by the water, by a river or a farm. A city may hold any number. Only one realm can build each wonder, wonders cannot be bought, and if a rival finishes one first your work goes into the next thing in the queue. The city no longer works the tile.";
             public static string besideQuarter(string q) => $"beside the {q}";
-            public const string landmark = "landmark";
+            public const string landmark = "its own tile";
             public static readonly Dictionary<string, string> placingKey = new()
             {
                 ["food"] = "food", ["production"] = "production", ["gold"] = "gold", ["lore"] = "lore", ["culture"] = "culture", ["mana"] = "mana", ["strength"] = "city strength",
@@ -605,7 +605,6 @@ public static class T
         public static readonly Dictionary<string, string> explain = new()
         {
             ["conquest"] = "Conquest: one realm holds every realm's first capital at once. Guard your own capital to deny it.",
-            ["wonders"] = "Wonder: one realm has five wonders standing in its cities. Build wonders first, or capture a city that holds one.",
             ["league"] = "League: one realm is the ally of most city-states. Gifts and trade routes win them over.",
             ["lore"] = "Lore: a realm that has researched all but 8 of the technologies builds the Great Work in one of its cities. You are warned when a rival knows enough technologies; capturing the city that is building it stops them.",
             ["fame"] = "Fame: nobody won outright by the last turn, so the realm with the most Fame wins.",

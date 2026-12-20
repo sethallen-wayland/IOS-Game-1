@@ -130,9 +130,10 @@ public static partial class Engine
     public static double? rushCost(State s, City c)
     {
         var item = c.queue.Count > 0 ? c.queue[0] : null;
-        if (item == null || (item.kind == "unit" && item.id == "settler") || (item.kind == "wonder" && item.id == "greatwork")) return null;
+        // as in Civilization, wonders are raised by work alone: no gold buys them
+        if (item == null || (item.kind == "unit" && item.id == "settler") || item.kind == "wonder") return null;
         double left = itemCost(s, c, item) - c.progress.Get(itemKey(item), 0);
-        return Math.Max(1, left) * (item.kind == "quarter" || item.kind == "wonder" ? 4 : 3);
+        return Math.Max(1, left) * (item.kind == "quarter" ? 4 : 3);
     }
 
     /// Moves a unit to a tile its reach holds, as the move action does: aboard its own ship there, off a ship (which ends the move),
@@ -279,7 +280,7 @@ public static partial class Engine
                 var c = ownCity(s, a.city, out why); if (c == null) return why;
                 double? cost = rushCost(s, c);
                 if (c.queue.Count == 0) return "Nothing to rush";
-                if (cost == null) return c.queue[0].kind == "wonder" ? "The Great Work cannot be rushed" : "Settlers cannot be rushed";
+                if (cost == null) return c.queue[0].kind == "wonder" ? "Wonders cannot be bought" : "Settlers cannot be rushed";
                 if (a.mana && p.race != "darkelves") return "Only the Nyxari rush with mana";
                 var item = c.queue[0];
                 double extra = a.mana && item.kind == "unit" ? unitDefFor(p.race, item.id).manaCost ?? 0 : 0;

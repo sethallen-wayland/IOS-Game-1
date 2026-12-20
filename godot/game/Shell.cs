@@ -537,7 +537,7 @@ public partial class Shell : Control
             title,
             why != "" ? mid(why, 15, Ui.Ink2, 400, true) : null,
             s.victory != null ? Ui.Margin(Ui.Named(mid(T.result.onTurn(T.result.kind[s.victory], Math.Min(s.turn, s.endless ? 1000 : s.maxTurns)), 15, Ui.Ink, 700), "result-kind"), 0, 8) : null,
-            s.victory != null ? Ui.Margin(Ui.Named(mid(T.result.explain[s.victory], 13.5, Ui.Ink2), "result-explain"), 60, 6, 60, 0) : null,
+            s.victory != null && T.result.explain.ContainsKey(s.victory) ? Ui.Margin(Ui.Named(mid(T.result.explain[s.victory], 13.5, Ui.Ink2), "result-explain"), 60, 6, 60, 0) : null,
             gained > 0 ? Ui.Margin(Ui.Named(mid($"★ {T.result.star}", 15, Ui.Gold, 700), "newstar"), 0, 10) : null,
             Ui.Margin(Ui.Row(14, table, breakdown), 0, 16, 0, 0),
             s.tag != null && s.tag.StartsWith("daily:") ? Ui.Margin(mid(T.result.dailyBest(profile.daily.best), 13.5, Ui.Ink2), 0, 10) : null,

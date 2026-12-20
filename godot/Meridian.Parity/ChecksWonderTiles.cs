@@ -30,7 +30,7 @@ public static partial class Checks
             Eq((s.tiles[next].wonder, s.tiles[next].improvement), ("records", (string?)null), "the wonder stands on its tile, its mine cleared");
             True(!cityYields(s, c).worked.Contains(next), "the tile is not worked");
         });
-        Test("wonders: each quarter anchors one, and a city holds one landmark; several wonders may share a city", () =>
+        Test("wonders: as in Civilization, a city may hold any number, each on its own tile that meets its rule", () =>
         {
             var (s, c) = Town();
             Tech(s, 0, "trade", "drill");
@@ -42,9 +42,28 @@ public static partial class Checks
             applyAction(s, new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = "gardens" } });
             True(c.queue[0].x != null, "a landmark beside the river, its tile chosen for it");
             c.queue.Clear(); c.wonders.Add("gardens"); T(s, 9, 12).feature = "oasis";
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "mirror" }) is string m && m.Contains("landmark"), true, "one landmark to a city");
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "mirror" }), null, "a second wonder without a quarter in the same city");
             Tech(s, 0, TECH_LIST.Select((t) => t.id).ToArray());
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), null, "the Great Work is held to neither");
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), null, "the Great Work too");
+        });
+        Test("wonders: never bought with gold, and work on one a rival finishes first goes into the next thing in the queue", () =>
+        {
+            var (s, c) = Town();
+            Tech(s, 0, "trade", "drill", "irrigation", "storytelling");
+            s.players[0].gold = 5000;
+            T(s, 10, 12).river = true;
+            applyAction(s, new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = "gardens" } });
+            True(c.queue.Count == 1 && c.queue[0].kind == "wonder", "the wonder is queued");
+            Eq(rushCost(s, c), (double?)null, "no price on a wonder");
+            Refused(s, new Act { type = "rush", city = c.id }, "Wonders cannot be bought");
+            applyAction(s, new Act { type = "queue", city = c.id, item = new QueueItem { kind = "building", id = "monument" } });
+            c.progress[itemKey(c.queue[0])] = 60;
+            c.progress[itemKey(c.queue[1])] = 10;
+            double gold = s.players[0].gold;
+            refundWonder(s, "gardens", new City { name = "Elsewhere" });
+            True(c.queue.All((q) => q.kind != "wonder"), "the lost wonder leaves the queue");
+            Eq(c.progress.Get(itemKey(c.queue[0]), 0), 50.0, "its work goes into the next item, up to that item's cost");
+            Eq(s.players[0].gold, gold, "and not into gold");
         });
         Test("wonders: the Sea Beacon beside the Harbour and the water; a Plaza gains from a wonder beside it; old saves keep theirs", () =>
         {

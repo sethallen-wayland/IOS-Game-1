@@ -274,8 +274,8 @@ public class WonderDef
     public bool oasis;
     /// Needs a volcano within 2 tiles.
     public bool volcano;
-    /// The quarter it must stand beside (each quarter anchors one wonder), or null for a landmark wonder, of which a city may
-    /// hold one.
+    /// The quarter it must stand beside, or null for a wonder that stands where its land allows. A city may hold any number of
+    /// wonders, each on a tile of its own.
     public string? quarter;
     /// A landmark that must stand beside a river or a farm.
     public bool fields;
@@ -902,7 +902,6 @@ public static partial class Engine
     public static int LORE_TECHS => TECH_LIST.Count - LORE_SPARE;
     public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = $"Needs {TECH_LIST.Count - LORE_SPARE} techs, Lore of Ages among them. Finishing it wins the match." };
     public static readonly JsMap<WonderDef> WONDER_BY_ID = dataById(WONDERS.Append(GREAT_WORK), x => x.id);
-    public const int WONDER_VICTORY = 5;
     public const double WONDER_FAME = 12;
 
     public static readonly JsMap<StateKindDef> STATE_KINDS = new()

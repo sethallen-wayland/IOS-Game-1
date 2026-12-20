@@ -202,11 +202,13 @@ public static partial class Checks
         {
             var s = Met();
             var c = s.cities.First(x => x.owner == 1);
-            int need = victoryProgress(s, 1)["wonders"].need;
-            c.wonders = WONDERS.Where(w => w.id != GREAT_WORK.id).Take(need - 2).Select(w => w.id).ToList();
-            Eq(fearedNow(s).Contains(1), false, "two wonders short");
-            c.wonders = WONDERS.Where(w => w.id != GREAT_WORK.id).Take(need - 1).Select(w => w.id).ToList();
-            Eq(fearedNow(s).Contains(1), true, "one wonder short");
+            int need = victoryProgress(s, 1)["lore"].need;
+            // the other realm learns as much, so the techs give no lead on Fame
+            s.players[0].techs = TECH_LIST.Take(need - FEAR_LORE).Select(t => t.id).ToList();
+            s.players[1].techs = TECH_LIST.Take(need - FEAR_LORE - 1).Select(t => t.id).ToList();
+            Eq(fearedNow(s).Contains(1), false, "too many techs short");
+            s.players[1].techs = TECH_LIST.Take(need - FEAR_LORE).Select(t => t.id).ToList();
+            Eq(fearedNow(s).Contains(1), true, "a few techs short of the Great Work");
         });
         Test("opinion: a gift of gold is refused at war, in odd amounts, beyond the purse, to oneself, to the unmet and to no one", () =>
         {
