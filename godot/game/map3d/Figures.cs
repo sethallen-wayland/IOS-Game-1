@@ -101,7 +101,7 @@ public static partial class Figures
         var um = new UnitMesh();
         var k = new Kit(); k.S.Jit = 0.03f; k.Rigged();
         MB.MatMap = GrimTex.Wears(lookName) && Mood.Cur.Textured ? GrimTex.Figures(look, team) : null;
-        GrimFig = Mood.Cur.Textured;
+        GrimFig = Mood.Cur.Models;
         Kit? fl = null;
         cur = um;
         using (k.At(V(0, 0, 0), 0, U))
