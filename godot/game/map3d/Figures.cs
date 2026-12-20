@@ -170,6 +170,7 @@ public static partial class Figures
     }
     static void Catapult(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GCatapult(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.36f, 0, 0.3f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in new[] { -1f, 1f }) { s.Box(V(sx * 0.17f, 0.17f, 0), V(0.05f, 0.06f, 0.72f), Pal.Wood); Wheel(k, V(sx * 0.215f, 0.12f, -0.24f), 0.12f); Wheel(k, V(sx * 0.215f, 0.12f, 0.24f), 0.12f); s.Rod(V(sx * 0.17f, 0.2f, 0.1f), V(sx * 0.17f, 0.56f, -0.02f), 0.028f, Pal.DWood); s.Rod(V(sx * 0.17f, 0.2f, -0.26f), V(sx * 0.17f, 0.56f, -0.02f), 0.022f, Pal.DWood); }
@@ -187,6 +188,7 @@ public static partial class Figures
     /// A battering ram: an iron-headed log slung under a roofed frame on four wheels.
     static void Ram(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GRam(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.36f, 0, -0.3f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in Sides) { Wheel(k, V(sx * 0.24f, 0.12f, -0.26f), 0.12f); Wheel(k, V(sx * 0.24f, 0.12f, 0.24f), 0.12f); s.Box(V(sx * 0.19f, 0.36f, 0), V(0.04f, 0.42f, 0.04f), Pal.DWood); s.Box(V(sx * 0.19f, 0.36f, -0.3f), V(0.04f, 0.42f, 0.04f), Pal.DWood); s.Box(V(sx * 0.19f, 0.36f, 0.3f), V(0.04f, 0.42f, 0.04f), Pal.DWood); }
@@ -202,6 +204,7 @@ public static partial class Figures
     /// A siege tower: a tall timber tower on wheels, hides on its face, a drawbridge at the top and the owner's banner.
     static void Tower(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GTower(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.36f, 0, 0.3f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in Sides) foreach (float z in new[] { -0.22f, 0.22f }) Wheel(k, V(sx * 0.25f, 0.1f, z), 0.1f);
@@ -215,6 +218,7 @@ public static partial class Figures
     /// A ballista (or, heavier and iron-armed, the scorpion): a great crossbow on a tripod, loosing bolts.
     static void Ballista(Kit k, Color team, RaceLook L, bool heavy)
     {
+        if (GrimFig) { GBallista(k, team, L, heavy); return; }
         var s = k.S; Crew(k, team, L, V(-0.34f, 0, -0.24f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         float sc = heavy ? 1.15f : 1f; Color arm = heavy ? Pal.DSteel : Pal.LWood;
@@ -231,6 +235,7 @@ public static partial class Figures
     }
     static void Trebuchet(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GTrebuchet(k, team, L); return; }
         var s = k.S; Crew(k, team, L, V(-0.4f, 0, 0.34f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
         foreach (float sx in new[] { -1f, 1f })
