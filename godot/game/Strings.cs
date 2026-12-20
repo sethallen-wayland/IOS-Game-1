@@ -648,5 +648,7 @@ public static class T
         public const string star = "New mastery star earned", again = "Play again", home = "Home";
         public static string dailyBest(double n) => $"Today's best: {N(n)}";
         public const string you = " (you)", fallen = " — fallen";
+        /// A realm not yet met, on the scoreboard: neither its people nor its Fame are known.
+        public const string unknown = "Unknown realm", unknownFame = "?";
     }
 }

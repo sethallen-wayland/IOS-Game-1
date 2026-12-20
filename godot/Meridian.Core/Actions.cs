@@ -540,6 +540,8 @@ public static partial class Engine
                 break;
             }
         }
+        // first contact, wherever this action brought two realms within sight of each other
+        contactRound(s);
         // anyone may have been handed a victory by this action; the actor is checked first, then the rest in turn order
         for (int k = 0; k < s.players.Count && !s.over; k++) checkVictory(s, (me + k) % s.players.Count);
         return s;

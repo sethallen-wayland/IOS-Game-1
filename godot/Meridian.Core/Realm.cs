@@ -7,11 +7,19 @@ public static partial class Engine
     static string raceName(State s, int pid) => RACES[s.players[pid].race].name;
 
     // ---------- war and peace ----------
-    /// Two players have met once either has seen the other's city, or they are at war.
+    /// Two players have met once contact was made (see contactRound: a unit, land or a city of theirs in sight, either way),
+    /// once either has found a city of the other's, or while they are at war.
     public static bool hasMet(State s, int a, int b)
     {
         if (a == b) return true;
-        if (atWar(s, a, b)) return true;
+        if (a < 0 || b < 0 || a >= s.players.Count || b >= s.players.Count) return false;
+        if ((s.players[a].metRealms?.Contains(b) ?? false) || (s.players[b].metRealms?.Contains(a) ?? false)) return true;
+        return seenCityMet(s, a, b);
+    }
+    /// Either has found a city of the other's, or they are at war (all that meeting was before version 22).
+    static bool seenCityMet(State s, int a, int b)
+    {
+        if (a == b || atWar(s, a, b)) return true;
         bool seen(int x, int y) => s.cities.Any((c) => c.owner == y && s.players[x].explored[idx(s, c.x, c.y)] != 0);
         return seen(a, b) || seen(b, a);
     }

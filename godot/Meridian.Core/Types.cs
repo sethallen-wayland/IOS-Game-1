@@ -216,6 +216,9 @@ public class Player
     public List<int> metRealms = new();
     /// The turn each realm was first met, by its player id (for the first-contact notice and introduction).
     public JsMap<int> metOn = new();
+    /// Realms this one has been introduced to (the first-contact introduction was shown), so each opens once, even when it
+    /// could not open on the turn they were met.
+    public List<int> greeted = new();
     public string era = "normal";
     public string? dedication;
     /// The turn cards may be taken out for nothing: when a tradition was completed or the government changed.
@@ -368,6 +371,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 21;
+    public const int STATE_VERSION = 22;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

@@ -21,7 +21,7 @@ public static partial class Engine
         ("era", rx("golden age|lean age|new age begins|age award|momentum")),
         ("dread", rx("dread|citadel|taint|thrall|blight|omens")),
         ("spell", rx("^studied |choose a spell|mastered the school|study")),
-        ("magic", rx("meteor|withered|swayed|blighted by|hallowed|spell|mana")),
+        ("magic", rx("meteor|withered|swayed|blighted by|hallowed|spell|mana|can be cast again|cannot be cast")),
         ("disaster", rx("volcano|erupt|ash and fire")),
         ("wonder", rx("have raised|stands elsewhere|wonder")),
         ("emergency", rx("emergency")),
@@ -47,22 +47,65 @@ public static partial class Engine
         return "news";
     }
 
+    /// First contact. Two realms meet as soon as either can see a unit of the other's (on land or at sea), a tile of its land
+    /// or one of its cities, or has found one of its cities, or they are at war. Both are told at once, each once, wherever
+    /// it happens: it runs after every action (moves, ships, borders growing, spells) and as each turn begins.
+    public static void contactRound(State s)
+    {
+        int n = s.players.Count;
+        var pairs = new List<(int a, int b)>();
+        for (int a = 0; a < n; a++)
+        {
+            s.players[a].metRealms ??= new(); s.players[a].metOn ??= new();
+            if (!s.players[a].alive) continue;
+            for (int b = a + 1; b < n; b++)
+                if (s.players[b].alive && !(s.players[a].metRealms.Contains(b) && s.players[b].metRealms.Contains(a))) pairs.Add((a, b));
+        }
+        if (pairs.Count == 0) return;
+        // who holds each tile, and what each player in an unmet pair can see right now
+        var owner = new int[s.tiles.Count];
+        var cityOwner = new Dictionary<int, int>();
+        foreach (var c in s.cities) cityOwner[c.id] = c.owner;
+        for (int i = 0; i < s.tiles.Count; i++) owner[i] = s.tiles[i].city is int cid && cityOwner.TryGetValue(cid, out var o) ? o : NEUTRAL;
+        var vis = new Dictionary<int, byte[]>();
+        byte[] sight(int pid) => vis.TryGetValue(pid, out var v) ? v : vis[pid] = visibleTiles(s, pid);
+        // where a sees b: a unit of b's in sight, a tile of b's land in sight, or a city of b's a has found; -1 if nowhere
+        int seenAt(int a, int b)
+        {
+            var v = sight(a);
+            foreach (var u in s.units) if (u.owner == b && u.carrier == null && v[idx(s, u.x, u.y)] != 0 && canSeeUnit(s, a, u)) return idx(s, u.x, u.y);
+            var ex = s.players[a].explored;
+            foreach (var c in s.cities) if (c.owner == b && ex[idx(s, c.x, c.y)] != 0) return idx(s, c.x, c.y);
+            for (int i = 0; i < owner.Length; i++) if (owner[i] == b && v[i] != 0) return i;
+            return -1;
+        }
+        foreach (var (a, b) in pairs)
+        {
+            int ab = seenAt(a, b), ba = ab >= 0 ? -1 : seenAt(b, a);
+            if (ab < 0 && ba < 0 && !atWar(s, a, b)) continue;
+            meet(s, a, b, ab >= 0 ? ab : ba);
+            meet(s, b, a, ba >= 0 ? ba : ab);
+        }
+    }
+    /// Records that pid has met o (once) and tells pid: at o's capital if pid can see it, otherwise where they met.
+    static void meet(State s, int pid, int o, int at)
+    {
+        var p = s.players[pid];
+        if (p.metRealms.Contains(o)) return;
+        p.metRealms.Add(o);
+        p.metOn[Js.Str(o)] = s.turn;
+        var cap = s.cities.FirstOrDefault((c) => c.owner == o && c.capital);
+        int? x = null, y = null;
+        if (cap != null && p.explored[idx(s, cap.x, cap.y)] != 0) { x = cap.x; y = cap.y; }
+        else if (at >= 0 && p.explored[at] != 0) { x = at % s.w; y = at / s.w; }
+        pushLog(s, $"First contact: you have met the {RACES[s.players[o].race].name}", x, y, pid, false, "contact");
+    }
+
     /// As a realm's turn begins, the Civilization notices this game had no word for: realms newly met, enemies at the gates,
     /// alliances drawing closer. (A city's growth, a unit fully healed, a builder worn out and resources revealed are told where they happen.)
     static void noticeRound(State s, int pid)
     {
-        var p = s.players[pid];
-        p.metRealms ??= new();
-        foreach (var o in s.players)
-        {
-            if (o.id == pid || !o.alive || p.metRealms.Contains(o.id) || !hasMet(s, pid, o.id)) continue;
-            p.metRealms.Add(o.id);
-            p.metOn[Js.Str(o.id)] = s.turn;
-            // first contact: told on its own, at their capital if it can be seen
-            var cap = s.cities.FirstOrDefault((c) => c.owner == o.id && c.capital);
-            bool seen = cap != null && s.players[pid].explored[idx(s, cap.x, cap.y)] == 1;
-            pushLog(s, $"First contact: you have met the {RACES[o.race].name}", seen ? cap!.x : null, seen ? cap!.y : null, pid, false, "contact");
-        }
+        contactRound(s);
         var threatened = s.cities.Where((c) => c.owner == pid && s.units.Any((u) => hostile(s, u.owner, pid) && !isCivilian(u) && u.carrier == null && canSeeUnit(s, pid, u) && dist(s, u.x, u.y, c.x, c.y) <= 2)).ToList();
         pushGroup(s, pid, threatened, (n) => $"Enemies near {n}", (k, list) => $"Enemies near {k} of your cities: {list}");
         foreach (var a in s.alliances)
