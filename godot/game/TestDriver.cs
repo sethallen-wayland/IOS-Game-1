@@ -410,6 +410,26 @@ public partial class TestDriver : Node
                 case "seq": { var q = arg.Split(','); seqPrefix = q[0]; seqLeft = int.Parse(q[1]); seqAt = 0; break; }
                 case "weaken": { int n = 0; foreach (var u in s.units) if (u.owner != me) { u.hp = 4; n++; } screen.refresh(); result = $"{n} units of others at 4 health"; break; }
                 case "nolod": Map3D.Map3DView.NoLod = arg != "off"; result = $"far models off: {Map3D.Map3DView.NoLod}"; break;
+                case "wonderrow":
+                {
+                    // for looking at wonders as they stand in play: wonderrow:a+b+c[@N] puts each on a cleared tile of its own in a row,
+                    // N rows (default 2) before the capital, every other tile between them, and centres on the middle one (changes the match)
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.First((e) => e.owner == me);
+                    var parts = arg.Split('@'); var ids = parts[0].Split('+').Where((w) => w != "").ToList();
+                    int row = parts.Length > 1 ? int.Parse(parts[1]) : 2, y = c.y + row;
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, c.x, c.y) <= 8);
+                    for (int dy = -1; dy <= 4; dy++) for (int dx = -2 * ids.Count - 3; dx <= 2 * ids.Count + 3; dx++)
+                    {
+                        var t = s.tiles[Engine.idx(s, c.x + dx, y + dy)];
+                        if (Engine.idx(s, c.x + dx, y + dy) == Engine.idx(s, c.x, c.y)) continue;
+                        t.terrain = "grassland"; t.hills = false; t.feature = null; t.river = false; t.road = false; t.improvement = null; t.resource = null;
+                        t.quarter = null; t.ruin = false; t.lair = false; t.wonder = null; t.city ??= c.id;
+                    }
+                    for (int n = 0; n < ids.Count; n++) s.tiles[Engine.idx(s, c.x + 2 * n - (ids.Count - 1), y)].wonder = ids[n];
+                    screen.Map.Reveal = true; screen.Map.CenterOn(c.x, y); screen.refresh();
+                    result = $"{ids.Count} wonders before {c.name} at row {y}";
+                    break;
+                }
                 case "show":
                 {
                     // for looking at a race: the capital grown to a size-8 city with buildings and two quarters on a cleared plain, and
