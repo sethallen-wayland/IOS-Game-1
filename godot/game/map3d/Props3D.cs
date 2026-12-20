@@ -21,7 +21,8 @@ public static class PropMeshes
     public static ArrayMesh GetFar(Prop kind)
     {
         if (farCache[(int)kind] is ArrayMesh have) return have;
-        var m = new MB();
+        var m = new MB(); MB.MatMap = Mood.Cur.Textured ? GrimTex.Props() : null;
+        try {
         switch (kind)
         {
             case Prop.Conifer:
@@ -49,12 +50,111 @@ public static class PropMeshes
             default: return farCache[(int)kind] = Get(kind);
         }
         return farCache[(int)kind] = m.Build();
+        } finally { MB.MatMap = null; }
+    }
+    /// Potential Graphic Change: fuller trees, rocks and plants for the "Grim (textured)" mood, each part of its own material.
+    static bool GrimProp(MB m, Prop kind)
+    {
+        var g = new Rng(5, (int)kind);
+        switch (kind)
+        {
+            case Prop.Conifer:
+            case Prop.ConiferSnow:
+            {
+                // a spruce: a bare foot of trunk, then seven drooping whorls of needles narrowing to a spire
+                bool snow = kind == Prop.ConiferSnow; var c1 = Pal.Conifer;
+                m.Mat = GrimTex.Bark; m.Frustum(V(0, 0, 0), 0.05f, 0.03f, 0.3f, 6, Pal.DWood, 0, null, 1, 0);
+                for (int q = 0; q < 6; q++) { float a = q * 1.1f; m.Rod(V(0, 0.03f, 0), V(Mathf.Cos(a) * 0.08f, 0, Mathf.Sin(a) * 0.08f), 0.022f, 0.004f, Pal.DWood, 3); }
+                int tiers = 7; float y = 0.12f;
+                for (int q = 0; q < tiers; q++)
+                {
+                    float t = q / (float)(tiers - 1), r = Mathf.Lerp(0.3f, 0.07f, t), hh = Mathf.Lerp(0.16f, 0.1f, t);
+                    var col = Pal.Lt(c1, 0.03f * q);
+                    m.Mat = GrimTex.Pinefoliage;
+                    // the whorl's skirt droops below its base, then rises to the next
+                    m.Frustum(V(0, y - hh * 0.25f, 0), r, r * 0.25f, hh, 9, col, q * 0.6f, null, 1, 0);
+                    if (snow) { m.Mat = GrimTex.Snow; m.Frustum(V(0, y + hh * 0.2f, 0), r * 0.72f, r * 0.3f, hh * 0.35f, 9, Pal.Snow, q * 0.6f + 0.3f, null, 1, 0); }
+                    y += hh * 0.62f;
+                }
+                m.Mat = GrimTex.Pinefoliage; m.Frustum(V(0, y - 0.02f, 0), 0.05f, 0, 0.14f, 6, snow ? Pal.Snow : Pal.Lt(c1, 0.2f));
+                m.Mat = 0; return true;
+            }
+            case Prop.Broadleaf:
+            {
+                // an oak: a buttressed trunk that forks in three, a crown of several clumps, darker beneath
+                var c1 = Pal.Broadleaf;
+                m.Mat = GrimTex.Bark;
+                m.Frustum(V(0, 0, 0), 0.065f, 0.04f, 0.32f, 7, Pal.Trunk, 0, null, 1, 0);
+                for (int q = 0; q < 4; q++) { float a = q * 1.6f + 0.3f; m.Rod(V(0, 0.06f, 0), V(Mathf.Cos(a) * 0.1f, 0, Mathf.Sin(a) * 0.1f), 0.03f, 0.006f, Pal.Trunk, 4); }
+                var forks = new[] { V(0.14f, 0.56f, 0.02f), V(-0.12f, 0.6f, 0.08f), V(0.0f, 0.66f, -0.13f) };
+                foreach (var f in forks) m.Rod(V(0, 0.3f, 0), f, 0.034f, 0.012f, Pal.Trunk, 5);
+                m.Mat = GrimTex.Leaves;
+                m.Blob(V(0, 0.7f, 0), V(0.26f, 0.2f, 0.26f), c1, 9, 5, 0.18f, 5, Pal.Lt(c1, 0.12f));
+                foreach (var f in forks) m.Blob(f + V(f.X * 0.6f, 0.04f, f.Z * 0.6f), V(0.17f, 0.14f, 0.17f), Pal.Lt(c1, 0.04f), 8, 4, 0.2f, (int)(f.X * 100) + 9, Pal.Lt(c1, 0.14f));
+                m.Blob(V(0.04f, 0.52f, 0.03f), V(0.24f, 0.1f, 0.24f), Pal.Dk(c1, 0.86f), 8, 3, 0.2f, 11);
+                m.Mat = 0; return true;
+            }
+            case Prop.DeadTree:
+            {
+                // a dead oak: split bark, a broken top, limbs that fork and fork again
+                var w = Pal.DeadWood; m.Mat = GrimTex.Bark;
+                m.Frustum(V(0, 0, 0), 0.06f, 0.035f, 0.42f, 6, w, 0, null, 1, 0);
+                m.Frustum(V(0, 0.42f, 0), 0.035f, 0.012f, 0.12f, 5, w, 0.4f);
+                for (int q = 0; q < 4; q++) { float a = q * 1.7f; m.Rod(V(0, 0.05f, 0), V(Mathf.Cos(a) * 0.1f, 0, Mathf.Sin(a) * 0.1f), 0.026f, 0.004f, w, 4); }
+                var limbs = new[] { (V(0, 0.3f, 0), V(0.24f, 0.62f, 0.06f)), (V(0, 0.36f, 0), V(-0.22f, 0.7f, -0.06f)), (V(0, 0.22f, 0), V(-0.18f, 0.44f, 0.16f)), (V(0, 0.46f, 0), V(0.06f, 0.8f, -0.12f)) };
+                foreach (var (a0, a1) in limbs)
+                {
+                    m.Rod(a0, a1, 0.024f, 0.008f, w, 4);
+                    var mid = a0.Lerp(a1, 0.65f);
+                    m.Rod(mid, mid + V(a1.X * 0.4f - 0.04f, 0.14f, a1.Z * 0.4f + 0.05f), 0.01f, 0, w, 3);
+                    m.Rod(a1, a1 + V(a1.X * 0.3f, 0.08f, -a1.Z * 0.3f + 0.03f), 0.008f, 0, w, 3);
+                }
+                m.Mat = 0; return true;
+            }
+            case Prop.Rock:
+            {
+                // a cluster: one big weathered stone, two at its foot, cracked faces
+                m.Mat = GrimTex.Rock; var c = Pal.Rock.Lerp(Pal.RockD, 0.4f);
+                m.Blob(V(0, 0.26f, 0), V(0.85f, 0.6f, 0.7f), c, 7, 4, 0.32f, 77, Pal.Lt(c, 0.1f));
+                m.Blob(V(0.75f, 0.12f, 0.35f), V(0.4f, 0.28f, 0.35f), Pal.RockD, 6, 3, 0.35f, 78);
+                m.Blob(V(-0.6f, 0.1f, 0.45f), V(0.32f, 0.2f, 0.28f), c, 6, 3, 0.35f, 79);
+                m.Mat = 0; return true;
+            }
+            case Prop.Cactus:
+            {
+                // a saguaro: ribbed, three arms that turn up
+                float h = 0.42f; var cc = Pal.Cactus; m.Mat = GrimTex.Cactusskin;
+                m.Frustum(V(0, 0, 0), 0.05f, 0.045f, h, 10, cc, 0, null, 1, 0); m.Blob(V(0, h, 0), V(0.045f, 0.04f, 0.045f), cc, 10, 3, 0, 1, null, true);
+                foreach (var (y0, dx, dz, up) in new[] { (0.42f, 0.11f, 0f, 0.3f), (0.3f, -0.1f, 0.02f, 0.28f), (0.55f, 0.02f, -0.1f, 0.18f) })
+                {
+                    var a = V(0, h * y0, 0); var b = V(dx, h * y0 + 0.02f, dz);
+                    m.Rod(a, b, 0.03f, 0.028f, cc, 8); m.Rod(b, b + V(0, h * up, 0), 0.028f, 0.022f, cc, 8); m.Blob(b + V(0, h * up, 0), V(0.022f, 0.02f, 0.022f), cc, 8, 2, 0, 2, null, true);
+                }
+                m.Mat = 0; return true;
+            }
+            case Prop.Reed:
+            {
+                // a clump: many blades, some bent, cat's-tail heads
+                for (int i = 0; i < 9; i++)
+                {
+                    float a = i * 2.4f, rr = 0.02f + 0.035f * (i % 3); var b = V(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
+                    var tip = b + V(Mathf.Cos(a) * 0.05f, 0.18f + 0.05f * (i % 4), Mathf.Sin(a) * 0.05f);
+                    m.Mat = GrimTex.Leaves; m.Rod(b, tip, 0.007f, 0.002f, Pal.Reed, 3);
+                    if (i % 3 == 0) { m.Mat = GrimTex.Bark; m.Rod(tip - V(0, 0.07f, 0), tip - V(0, 0.01f, 0), 0.014f, Pal.ReedHead, 5); }
+                }
+                m.Mat = 0; return true;
+            }
+        }
+        return false;
     }
     public static ArrayMesh Get(Prop kind)
     {
         if (cache[(int)kind] is ArrayMesh have) return have;
         var m = new MB(); var g = new Rng(3, (int)kind);
-        switch (kind)
+        MB.MatMap = Mood.Cur.Textured && kind != Prop.Cloud && kind != Prop.Tuft ? GrimTex.Props() : null;
+        try {
+        if (Mood.Cur.Textured && GrimProp(m, kind)) { }
+        else switch (kind)
         {
             case Prop.Conifer:
             case Prop.ConiferSnow:
@@ -126,6 +226,7 @@ public static class PropMeshes
         var mesh = m.Build();
         cache[(int)kind] = mesh;
         return mesh;
+        } finally { MB.MatMap = null; }
     }
 }
 
