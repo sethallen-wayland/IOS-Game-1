@@ -641,6 +641,8 @@ public static partial class Engine
     public const int TAINT_BLIGHT_EVERY = 15;
     /// Cities this close to the Citadel are blighted as it rises.
     public const int CITADEL_BLIGHT_REACH = 5;
+    /// The Ardeni: housing each quarter gives, and the food surplus a city needs before the computer raises another quarter.
+    public const double ARDENI_QUARTER_HOUSING = 1, ARDENI_QUARTER_FOOD = 2;
     public const double TAINT_BLIGHT_MIN = 10;
     /// What marsh and tundra give the Barrowed, on top of their yield.
     public const double BARROW_MOOR_PRODUCTION = 1, BARROW_MOOR_MANA = 1;
@@ -1077,7 +1079,7 @@ public static partial class Engine
         new()
         {
             id = "humans", name = "Ardeni", adjective = "Ardenic", color = "#b23a3a", ink = "#fff4e0", free = true, rule = "quarters",
-            ruleText = "Cities hold one quarter per 2 population instead of 3.",
+            ruleText = "Cities hold one quarter per 2 population instead of 3, and each quarter gives +1 housing.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Griffon Knight", note = "Flier: crosses any land; cannot take cities" },

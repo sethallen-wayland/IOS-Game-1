@@ -236,6 +236,8 @@ public static partial class Engine
             if (h != 0) lines.Add(new Line(d.name, h));
         }
         foreach (var id in c.wonders ?? new List<string>()) if ((WONDER_BY_ID[id].housing ?? 0) != 0) lines.Add(new Line(WONDER_BY_ID[id].name, WONDER_BY_ID[id].housing!.Value));
+        // the Ardeni live packed around their quarters
+        if (c.owner != NEUTRAL && ruleOf(s, c.owner) == "quarters" && c.quarters.Count > 0) lines.Add(new Line("Quarters", c.quarters.Count * ARDENI_QUARTER_HOUSING));
         return new Housing { total = (int)Math.Floor(lines.Aggregate(0.0, (n, l) => n + l.n)), lines = lines };
     }
     /// How a city-state regards a player: an ally has the most influence of anyone, and at least 60. Returns ally | friend | none.

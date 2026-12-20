@@ -159,6 +159,15 @@ public static partial class Checks
             fightUnit(s, att2, foe2);
             Eq(s.units.Count((u) => u.owner == 0 && u.type == "warrior"), 1, "only once a turn");
         });
+        Test("ardeni: each quarter gives +1 housing, to no one else", () =>
+        {
+            var s = World(new[] { "humans", "elves" });
+            var c = C(s, 0, 8, 8, 4); var e = C(s, 1, 20, 8, 4);
+            double before = housing(s, c).total, other = housing(s, e).total;
+            foreach (var (city, x) in new[] { (c, 9), (e, 21) }) { T(s, x, 8).quarter = "market"; city.quarters.Add(new CityQuarter { type = "market", x = x, y = 8 }); }
+            Eq(housing(s, c).total, before + 1, "an Ardeni city");
+            Eq(housing(s, e).total, other, "anyone else's");
+        });
         Test("barrowed: they heal only at home, on their moorland (marsh or tundra) or beside a Mage", () =>
         {
             var s = World(new[] { "barrowed", "humans" });

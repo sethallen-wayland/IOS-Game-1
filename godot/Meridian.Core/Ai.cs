@@ -354,7 +354,17 @@ public static partial class Ai
         // 4. a quarter when the city is big enough
         int queuedQuarters = 0;
         foreach (var q in c.queue) if (q.kind == "quarter") queuedQuarters++;
-        if (c.quarters.Count + queuedQuarters < quarterLimit(s, c))
+        // the Ardeni may hold a quarter for every 2 people: past their first, they raise one only while the city still grows,
+        // and see to their granary first, so the quarters do not starve the city of growth
+        bool roomToGrow = true;
+        if (ruleOf(s, pid) == "quarters" && c.quarters.Count + queuedQuarters >= 1)
+        {
+            var granary = new QueueItem { kind = "building", id = "granary" };
+            if (!c.buildings.Contains("granary") && ok(granary) && !c.queue.Any((q) => q.kind == "building" && q.id == "granary")) return granary;
+            double surplus = cityYields(s, c).total["food"] - 2 * c.size;
+            roomToGrow = surplus >= ARDENI_QUARTER_FOOD && c.size < housing(s, c).total;
+        }
+        if (roomToGrow && c.quarters.Count + queuedQuarters < quarterLimit(s, c))
         {
             var qlist = new List<(double v, QueueItem x)>();
             foreach (string type in QUARTER_LIST)
