@@ -557,7 +557,13 @@ public partial class TestDriver : Node
                         t.terrain = "grassland"; t.hills = false; t.feature = null; t.river = false; t.road = false; t.improvement = null; t.quarter = null; t.resource = null; t.lair = false; t.ruin = false;
                     }
                     int rows = (types.Length + 2) / 3;
-                    for (int n = 0; n < types.Length; n++) { int row = n / 3, col = n % 3; Engine.makeUnit(s, me, types[n], W(x0 - (Math.Min(3, types.Length) - 1) / 2 + col), H(y0 - rows / 2 + row)); }
+                    for (int n = 0; n < types.Length; n++)
+                    {
+                        int row = n / 3, col = n % 3, ux = W(x0 - (Math.Min(3, types.Length) - 1) / 2 + col), uy = H(y0 - rows / 2 + row);
+                        // (a ship sits on water: its tile, and the ring round it, made coast)
+                        if (Engine.UNITS[types[n]].cls == "naval") { s.tiles[Engine.idx(s, ux, uy)].terrain = "coast"; foreach (int nb in Engine.neighbors(s, Engine.idx(s, ux, uy))) if (s.tiles[nb].city == null) s.tiles[nb].terrain = "coast"; }
+                        Engine.makeUnit(s, me, types[n], ux, uy);
+                    }
                     screen.Open("none"); screen.Map.Reveal = true; Map3D.Map3DView.ZoomLimit = Math.Max(Map3D.Map3DView.ZoomLimit, zoom);
                     screen.Map.CenterOn(W(x0), H(y0 - rows / 2 + (rows - 1) / 2)); screen.Map.SetZoom(zoom); screen.refresh();
                     result = $"{s.players[me].race}: {string.Join(", ", types)} at {x0},{y0}";

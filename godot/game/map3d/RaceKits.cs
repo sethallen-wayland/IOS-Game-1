@@ -1036,6 +1036,7 @@ public static partial class Figures
     /// The dwarves' catapult: a bronze bombard with a ram's head, on a gun carriage, and its gunner.
     static void ThunderRam(Kit k, Color team, RaceLook L)
     {
+        if (GrimFig) { GThunderRam(k, team, L); return; }
         var s = k.S; var bronze = Hex("#c08a3a"); var bronzeD = Hex("#8a5f28");
         Crew(k, team, L, V(-0.38f, 0, 0.26f));
         using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
