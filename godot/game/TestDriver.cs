@@ -597,6 +597,22 @@ public partial class TestDriver : Node
                     result = $"at={W(x0)},{H(y0)} foe={W(x0 + gap)},{H(y0)} {s.players[me].race} {type} against {s.players[rival].race} {foe}";
                     break;
                 }
+                case "dock":
+                {
+                    // for looking at a ship in port: dock:<x>,<y> clears the centre of the viewer's coastal city there, puts a galley on the
+                    // water beside it, and sails it in through the same tap as a player would (changes the match)
+                    var q = arg.Split(','); int cx = int.Parse(q[0]), cy = int.Parse(q[1]);
+                    var c = s.cities.First((e) => e.x == cx && e.y == cy && e.owner == me);
+                    int ci = Engine.idx(s, cx, cy);
+                    int wet = Engine.neighbors(s, ci).First((n) => Engine.isWater(s.tiles[n]));
+                    s.units.RemoveAll((e) => Engine.idx(s, e.x, e.y) == ci || Engine.idx(s, e.x, e.y) == wet);
+                    if (!s.players[me].techs.Contains("shipbuilding")) s.players[me].techs.Add("shipbuilding");
+                    var g = Engine.makeUnit(s, me, "galley", wet % s.w, wet / s.w);
+                    screen.SelectUnit(g.id);
+                    screen.onTap(cx, cy, false);
+                    result = $"galley at {g.x},{g.y} (city {cx},{cy}), {g.moves} moves left";
+                    break;
+                }
                 case "ferry":
                 {
                     // for looking at ships that carry units: south of the capital, a shore of open land to the west and ocean to the east;
