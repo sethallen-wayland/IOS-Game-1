@@ -162,7 +162,7 @@ public static class T
             public static string improve(string name, IEnumerable<string> yields) { var l = yields.ToList(); return l.Count > 0 ? $"Build a {name.ToLowerInvariant()}: {string.Join(", ", l)}." : $"Build a {name.ToLowerInvariant()}."; }
             public static readonly Dictionary<string, string> jobs = new()
             {
-                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest, jungle or marsh from this tile.", ["blight"] = "Sour this land to blightmoor: your cities work it for 1 food, 1 production and 1 mana.", ["repair"] = "Repair what was pillaged here.",
+                ["road"] = "Lay a road: units move along it faster.", ["clear"] = "Clear the forest, jungle or marsh from this tile.", ["repair"] = "Repair what was pillaged here.",
             };
             public const string close = "Close (Esc)";
             public const string queueUp = "Build this sooner.", queueDown = "Build this later.", queueRemove = "Take this out of the queue.";
@@ -195,6 +195,7 @@ public static class T
         public const string sleep = "Sleep", wake = "Wake";
         public static string swap(double n) => $"Swap · {N(n)} more";
         public const string makingIdle = "Choose production";
+        public static string blighted(int turns) => $"Blighted {turns}t";
         public static string making(string what, int? turns) => turns == null ? what : $"{what} · {turns} turn{(turns == 1 ? "" : "s")}";
         public const string chooseTech = "Choose now", techNone = "All known", chooseTrad = "Choose now", tradNone = "All completed";
         public static string turn(string age, double turn) => $"{age} · Turn {N(turn)}";
@@ -251,7 +252,7 @@ public static class T
         public static string corps(string name) => $"{name} corps";
         public static string army(string name) => $"{name} army";
         public const string builderHint = "Move onto a tile inside your borders to improve it.";
-        public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["blight"] = "Sour the land", ["repair"] = "Repair" };
+        public static readonly Dictionary<string, string> job = new() { ["road"] = "Road", ["clear"] = "Clear", ["repair"] = "Repair" };
         public const string attack = "Attack", strike = "Strike", cancel = "Cancel";
         public static string preview(double deal, double take) => $"You deal {N(deal)}{(take != 0 ? $", take {N(take)}" : ", take none")}";
         /// Against standing walls: they take the blow, not the city.
@@ -411,6 +412,35 @@ public static class T
 
         public const string techTitle = "Research";
         public static string noticesMore(int n) => $"+{n} more";
+        /// First contact: the introduction to a newly met people.
+        public static class intro
+        {
+            public const string title = "First contact", greet = "Greet them", seeCapital = "Show their capital", met = "Met on turn";
+            public static string heading(string name) => $"You have met the {name}";
+            public const string homeland = "Homeland", rival = "Their leader watches you closely: what they think of you starts here.";
+            public static readonly Dictionary<string, string> who = new()
+            {
+                ["humans"] = "Restless builders and traders of the green heartlands, the Ardeni raise crowded cities and fill them with guilds and quarters.",
+                ["elves"] = "The Sylvaren are an old people of the great forest. They build within the woods and never fell a tree.",
+                ["dwarves"] = "The Durn carve their halls under the mountains, deep-mining stone and iron and walking the high passes others cannot cross.",
+                ["orcs"] = "Clans of the eastern steppe, the Gorrakh live for the fight and grow sullen when too long at peace.",
+                ["darkelves"] = "The Nyxari of the dark wooded hills pay their way in mana as readily as in gold, and their sorcerers rule.",
+                ["lizardfolk"] = "Cold-blooded and patient, the Sszathi glide through the southern marshes and jungles as if they were open road.",
+                ["halflings"] = "Small folk of the western hills, the Hollin keep their burrows hidden and their pantries full.",
+                ["drakkull"] = "Drake-riders of the southern fire hills, the Drakkull nest by volcanoes and fly where others march.",
+                ["seaelves"] = "The Nerethi of the eastern isles are a people of the tide, as much at home on the waves as on land.",
+                ["ashari"] = "Desert wanderers of the southern sands, the Ashari raise cities around oases and call up djinn from the dunes.",
+                ["rimeborn"] = "Hardy folk of the frozen north, the Rimeborn thrive where snow and tundra kill others, and ride armoured bears to war.",
+                ["barrowed"] = "The Barrowed rise from the misty northern moors: the dead who would not rest, at home in marsh and frozen fen.",
+            };
+            public static readonly Dictionary<string, string> home = new()
+            {
+                ["humans"] = "the grasslands at the heart of the central continent", ["elves"] = "the great forest of the central continent",
+                ["dwarves"] = "the mountains below the frozen north", ["orcs"] = "the eastern steppe", ["darkelves"] = "the dark wooded hills of the south-centre",
+                ["lizardfolk"] = "the marshes and jungles of the southern continent", ["halflings"] = "the western hills", ["drakkull"] = "the volcanic fire hills of the south-east",
+                ["seaelves"] = "the eastern isles", ["ashari"] = "the southern desert", ["rimeborn"] = "the frozen north", ["barrowed"] = "the northern moors",
+            };
+        }
         public static string specialUnit(string note) => $"special unit, at most {Meridian.Core.Engine.SPECIAL_LIMIT} at once. {note}";
         public const string noticeHint = "(Right-click to put this away for the turn.)", noticesClear = "Put every notification away for this turn.";
         public const string sheetHide = "Minimize", sheetShow = "Details", sheetHideTip = "Fold this panel down to its bar of buttons.", sheetShowTip = "Open this panel again.";
@@ -436,7 +466,7 @@ public static class T
         public const string volcano = "Volcano";
         public static readonly Dictionary<string, string> feature = new()
         {
-            ["forest"] = "Forest", ["marsh"] = "Marsh", ["jungle"] = "Jungle", ["oasis"] = "Oasis", ["ashfield"] = "Ashfield", ["reef"] = "Reef", ["blightmoor"] = "Blightmoor",
+            ["forest"] = "Forest", ["marsh"] = "Marsh", ["jungle"] = "Jungle", ["oasis"] = "Oasis", ["ashfield"] = "Ashfield", ["reef"] = "Reef",
         };
         /// What each biome does, shown on the tile's panel.
         public static readonly Dictionary<string, string> biomeNote = new()
@@ -448,7 +478,6 @@ public static class T
             ["oasis"] = "An oasis. Fresh water for a city beside it, and gold for its trade routes.",
             ["ashfield"] = "Ashfield. Rich in ore and good for Forges, but nothing grows.",
             ["reef"] = "A reef. Boats that enter stop here until their owner knows Navigation; ships on it defend at +5.",
-            ["blightmoor"] = "Blightmoor. Units lose 5 health a turn here, improvements do not work, and thralls grow stronger. Regrowth heals it.",
         };
         public static readonly Dictionary<string, string> yieldName = new()
         {

@@ -452,6 +452,8 @@ public partial class TestDriver : Node
                         Map3D.Cities.Gallery = arg.Contains("gallery");
                         if (arg.Contains("wonders1")) c.wonders = c.wonders.Take(5).ToList();
                         else if (arg.Contains("wonders2")) { c.wonders = c.wonders.Skip(5).ToList(); c.wonders.Add("skyspire"); c.wonders.Add("greatwork"); }
+                        // wonders=a+b+c: just these, in this order (they need not be in the rules yet)
+                        else if (arg.Contains("wonders=")) c.wonders = arg[(arg.IndexOf("wonders=") + 8)..].Split(' ')[0].Split('+').Where((w) => w != "" && w != "gallery").ToList();
                         if (arg.Contains("great")) c.wonders.Add("greatwork"); else if (!arg.Contains("wonders2")) { c.queue.Add(new QueueItem { kind = "wonder", id = "skyspire" }); c.progress["wonder:skyspire"] = 100; }
                         int qi = near[3]; c.queue.Add(new QueueItem { kind = "quarter", id = "market", x = qi % s.w, y = qi / s.w }); c.progress["quarter:market"] = 20;
                     }

@@ -70,14 +70,14 @@ public static partial class Engine
             case "oasis": y["food"] = 3; y["production"] = 0; y["gold"] += 1; break; // (the Ashari already took +1 gold for the desert)
             case "ashfield": y["food"] = 0; y["production"] = 2; break;
             case "reef": y["production"] += 1; if (rule == "amphibious") y["food"] += 1; break;
-            case "blightmoor": y["food"] = rule == "undying" ? 1 : 0; y["production"] = rule == "undying" ? 1 : 0; y["mana"] += 1; break;
             default: break;
         }
         if (t.hills) y["production"] += 1;
         if (t.river) y["gold"] += 1;
+        // the Barrowed work their misty moorland, marsh and tundra, the better
+        if (rule == "undying" && (t.feature == "marsh" || t.terrain == "tundra")) { y["production"] += BARROW_MOOR_PRODUCTION; y["mana"] += BARROW_MOOR_MANA; }
         if ((t.regrown ?? 0) >= s.turn) y["food"] += 1;
-        // blightmoor smothers whatever was built on it
-        if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged && t.feature != "blightmoor")
+        if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged)
         {
             var imp = IMPROVEMENTS[t.improvement].yields;
             foreach (var kv in imp) y[kv.Key] += kv.Value;
@@ -149,7 +149,7 @@ public static partial class Engine
                     if (isRange(s, ni)) n += RANGE_BONUS;
                     break;
                 case "sanctum":
-                    if (t.feature == "marsh" || t.feature == "jungle" || t.feature == "blightmoor" || t.resource == "crystal") n += 1;
+                    if (t.feature == "marsh" || t.feature == "jungle" || t.resource == "crystal") n += 1;
                     else if (t.feature == "forest") n += 0.5 + (isDeepWood(s, ni) ? DEEP_WOOD_BONUS : 0);
                     break;
                 case "plaza":
@@ -236,6 +236,8 @@ public static partial class Engine
             if (h != 0) lines.Add(new Line(d.name, h));
         }
         foreach (var id in c.wonders ?? new List<string>()) if ((WONDER_BY_ID[id].housing ?? 0) != 0) lines.Add(new Line(WONDER_BY_ID[id].name, WONDER_BY_ID[id].housing!.Value));
+        // the Ardeni live packed around their quarters
+        if (c.owner != NEUTRAL && ruleOf(s, c.owner) == "quarters" && c.quarters.Count > 0) lines.Add(new Line("Quarters", c.quarters.Count * ARDENI_QUARTER_HOUSING));
         return new Housing { total = (int)Math.Floor(lines.Aggregate(0.0, (n, l) => n + l.n)), lines = lines };
     }
     /// How a city-state regards a player: an ally has the most influence of anyone, and at least 60. Returns ally | friend | none.
@@ -399,7 +401,7 @@ public static partial class Engine
             if (rule == "flight") { add("production", "High eyrie", 1); add("lore", "High eyrie", 2); }
         }
         if (rule == "hidden") { add("food", "Kitchen gardens", 1); add("gold", "Kitchen gardens", 1); }
-        if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) add("production", "Mountain roost", 1);
+        if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) { add("production", "Mountain roost", 1); add("gold", "Dragon hoard", DRAGON_HOARD_GOLD); }
         if (rule == "tidal" && !isCoastal(s, c)) add("food", "Far from the sea", -1);
         // worked tiles
         var w = WEIGHTS[c.focus];
@@ -489,6 +491,16 @@ public static partial class Engine
             foreach (var id in c.wonders ?? new List<string>()) { var wd = WONDER_BY_ID[id]; foreach (var kv in wd.yields) add(kv.Key, wd.name, kv.Value); }
             if (c.wonders != null && c.wonders.Contains("cloudforge") && nearVolcano(s, c)) add("production", "Cloud Forge by a volcano", 2);
             if (c.wonders != null && c.wonders.Contains("beacon")) add("gold", "Sea Beacon reefs", 2 * Math.Min(3, cityTiles(s, c).Count((i) => s.tiles[i].feature == "reef")));
+            // the wonders' abilities that reach every city of the realm
+            if (c.owner != NEUTRAL)
+            {
+                if (hasWonder(s, c.owner, "standingstones")) add("culture", "Standing Stones", 1);
+                if (hasWonder(s, c.owner, "mirror")) add("gold", "Mirror of the Sands", worked.Count((i) => s.tiles[i].terrain == "desert"));
+                if (hasWonder(s, c.owner, "anvil") && activeQuarter(c, "forge")) add("production", "Anvil of Ages", 2);
+                if (hasWonder(s, c.owner, "cloudforge") && nearMountain(s, c)) add("production", "Cloud Forge", 1);
+                if (hasWonder(s, c.owner, "emberthrone")) add("production", "Ember Throne", worked.Count((i) => s.tiles[i].feature == "ashfield"));
+                if (hasWonder(s, c.owner, "grandbazaar") && activeQuarter(c, "market")) add("gold", "Grand Bazaar", 2);
+            }
             // city-states favour the capital
             if (c.capital) foreach (var o in s.cities)
             {
@@ -567,7 +579,13 @@ public static partial class Engine
         p.weariness = grow > 0 ? p.weariness + grow * wearyRate(s, pid) : Math.Max(0, p.weariness - WEARY_PEACE);
     }
     /// Food a city needs to grow, for its owner: the Barrowed need a quarter less.
-    public static int growthNeeded(State s, City c) => ruleOf(s, c.owner) == "undying" ? (int)Math.Ceiling(growthNeeded(c) * UNDYING_GROWTH) : growthNeeded(c);
+    public static int growthNeeded(State s, City c)
+    {
+        double need = ruleOf(s, c.owner) == "undying" ? Math.Ceiling(growthNeeded(c) * UNDYING_GROWTH) : growthNeeded(c);
+        // the Terraced Gardens: every city of the realm grows on less
+        if (c.owner != NEUTRAL && hasWonder(s, c.owner, "gardens")) need = Math.Ceiling(need * (1 - GARDENS_GROWTH));
+        return (int)need;
+    }
     public static int cultureNeeded(City c) => 10 + 6 * c.claimed;
     public static int tilePrice(State s, City c, int i) => 30 + 10 * dist(s, c.x, c.y, i % s.w, (int)Math.Floor(i / (double)s.w));
 
@@ -723,6 +741,7 @@ public static partial class Engine
     public static double fame(State s, int pid)
     {
         var b = fameBreakdown(s, pid);
-        return b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.wonders + b.allies + b.policies + b.shadow;
+        double sum = b.population + b.techs + b.quarters + b.buildings + b.conquest + b.awards + b.wonders + b.allies + b.policies + b.shadow;
+        return hasWonder(s, pid, "eternalforum") ? Js.Round(sum * (1 + FORUM_FAME)) : sum;
     }
 }

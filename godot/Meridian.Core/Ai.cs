@@ -13,6 +13,9 @@ public static partial class Ai
         public int keyTurn;
         public int keyCurrent;
         public string keyTag = "";
+        /// Policy cards slotted or taken out this turn: none is moved twice, so a card whose worth shifts as it moves cannot
+        /// go in and out for ever.
+        public HashSet<string> cardsMoved = new();
         public uint rng;
         public HashSet<int> done = new();
         public HashSet<int> moved = new();
@@ -90,7 +93,7 @@ public static partial class Ai
     }
 
     // ---------- path distance ----------
-    static string walkOf(State s, int pid) => ruleOf(s, pid) == "mountains" ? "dwarf" : ruleOf(s, pid) == "amphibious" ? "lizard" : "land";
+    static string walkOf(State s, int pid) => ruleOf(s, pid) == "mountains" ? "dwarf" : ruleOf(s, pid) == "amphibious" ? "lizard" : ruleOf(s, pid) == "giants" ? "giant" : "land";
     /// Steps from every tile to `target` over ground this race can walk (with `sea`, and coastal water a land unit may embark on:
     /// never the ocean, which is crossed only aboard a ship); -1 where it cannot.
     static short[] field(State s, Memo m, int target, string walk, bool sea = false)
@@ -108,7 +111,7 @@ public static partial class Ai
             {
                 if (f[n] >= 0) continue;
                 var t = s.tiles[n];
-                bool ok = isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
+                bool ok = isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast") || (walk == "giant" && t.terrain == "glacier")
                     || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok) continue;
                 f[n] = unchecked((short)(f[c] + 1)); next.Add(n);
@@ -351,7 +354,17 @@ public static partial class Ai
         // 4. a quarter when the city is big enough
         int queuedQuarters = 0;
         foreach (var q in c.queue) if (q.kind == "quarter") queuedQuarters++;
-        if (c.quarters.Count + queuedQuarters < quarterLimit(s, c))
+        // the Ardeni may hold a quarter for every 2 people: past their first, they raise one only while the city still grows,
+        // and see to their granary first, so the quarters do not starve the city of growth
+        bool roomToGrow = true;
+        if (ruleOf(s, pid) == "quarters" && c.quarters.Count + queuedQuarters >= 1)
+        {
+            var granary = new QueueItem { kind = "building", id = "granary" };
+            if (!c.buildings.Contains("granary") && ok(granary) && !c.queue.Any((q) => q.kind == "building" && q.id == "granary")) return granary;
+            double surplus = cityYields(s, c).total["food"] - 2 * c.size;
+            roomToGrow = surplus >= ARDENI_QUARTER_FOOD && c.size < housing(s, c).total;
+        }
+        if (roomToGrow && c.quarters.Count + queuedQuarters < quarterLimit(s, c))
         {
             var qlist = new List<(double v, QueueItem x)>();
             foreach (string type in QUARTER_LIST)
@@ -512,12 +525,6 @@ public static partial class Ai
             return (0, null);
         }
         if (!Tr(jobBlock(s, pid, i, "farm"))) return (3 + synergy(s, pid, i, "farm"), "farm");
-        // the Barrowed sour poor ground: blightmoor gives them 1 food, 1 production and 1 mana
-        if (!Tr(jobBlock(s, pid, i, "blight")))
-        {
-            var y = tileYield(s, pid, t);
-            if (y["food"] + y["production"] + y["gold"] + y["mana"] < 3) return (2.5, "blight");
-        }
         if (!Tr(jobBlock(s, pid, i, "mine"))) return (3 + synergy(s, pid, i, "mine"), "mine");
         if (!Tr(jobBlock(s, pid, i, "lumbercamp"))) return (2 + synergy(s, pid, i, "lumbercamp"), "lumbercamp");
         return (0, null);
@@ -636,8 +643,7 @@ public static partial class Ai
             var ty = tileYield(s, pid, tk);
             v += ty["food"] + ty["production"] + ty["gold"] * 0.5;
             if (Tr(tk.resource) && resourceVisible(s, pid, tk)) v += RESOURCE_KIND[tk.resource!] == "luxury" ? 3 : 2;
-            // blightmoor is dead land that hurts; a volcano next door may bury the fields
-            if (tk.feature == "blightmoor") v -= 2;
+            // a volcano next door may bury the fields
             if (tk.volcano && dist(s, x, y, k % s.w, k / s.w) <= 1) v -= 4;
         }
         var t = s.tiles[i];
@@ -1198,9 +1204,9 @@ public static partial class Ai
         {
             // cards: fill an empty slot with the best that fits; on a free turn, swap out what the best set would not keep
             var best = bestCards(s, pid);
-            if (freeSwap(s, pid)) { var drop = p.policies.FirstOrDefault((x) => !best.Contains(x)); if (drop != null) return new Act { type = "unslot", policy = drop }; }
-            var add = best.FirstOrDefault((x) => !p.policies.Contains(x) && string.IsNullOrEmpty(slotBlock(s, pid, x)));
-            if (add != null) return new Act { type = "slot", policy = add };
+            if (freeSwap(s, pid)) { var drop = p.policies.FirstOrDefault((x) => !best.Contains(x) && !m.cardsMoved.Contains(x)); if (drop != null) { m.cardsMoved.Add(drop); return new Act { type = "unslot", policy = drop }; } }
+            var add = best.FirstOrDefault((x) => !p.policies.Contains(x) && !m.cardsMoved.Contains(x) && string.IsNullOrEmpty(slotBlock(s, pid, x)));
+            if (add != null) { m.cardsMoved.Add(add); return new Act { type = "slot", policy = add }; }
         }
         // an emergency on a realm this one does not like, with an army to send: join it
         foreach (var e in s.emergencies)
@@ -1419,7 +1425,7 @@ public static partial class Ai
         foreach (var c in mine)
         {
             Act? a = c.queue.Count > 0 && c.queue[0].kind == "wonder" ? can("kindle", c.x, c.y, 30) : null;
-            a ??= (c.blightedUntil ?? -1) >= s.turn || cityTiles(s, c).Count((k) => s.tiles[k].feature == "blightmoor") >= 2 && ruleOf(s, pid) != "undying" ? can("purify", c.x, c.y, 20) : null;
+            a ??= (c.blightedUntil ?? -1) >= s.turn ? can("purify", c.x, c.y, 20) : null;
             if (a != null) return a;
         }
         // a city whose loyalty is draining is given sanctuary
@@ -1467,12 +1473,12 @@ public static partial class Ai
                 var a = can("wither", i % s.w, i / s.w, 40);
                 if (a != null) return a;
             }
-            // heal blightmoor first, then mend what was pillaged
-            if (known.Contains("regrowth")) foreach (bool blightFirst in new[] { true, false }) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
+            // mend what was pillaged
+            if (known.Contains("regrowth")) foreach (var c in mine) foreach (int i in within(s, c.x, c.y, 3))
             {
                 var t = s.tiles[i];
                 if (tileOwner(s, t) != pid) continue;
-                if (blightFirst ? t.feature != "blightmoor" : !(Tr(t.improvement) && t.pillaged)) continue;
+                if (!(Tr(t.improvement) && t.pillaged)) continue;
                 var a = can("regrowth", i % s.w, i / s.w, 20);
                 if (a != null) return a;
             }
@@ -1539,10 +1545,10 @@ public static partial class Ai
                 if (e[n] == 0) continue;
                 // (a ship sails the water its owner can sail, and nothing else)
                 bool ok = naval ? sailable(s, u.owner, t)
-                    : d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast")
+                    : d.flying || isOpenLand(t) || (walk == "dwarf" && t.terrain == "mountain") || (walk == "lizard" && t.terrain == "coast") || (walk == "giant" && t.terrain == "glacier")
                     || (sea && isWater(t) && t.terrain != "ocean" && t.terrain != "packice");
                 if (!ok || held.Contains(n)) continue;
-                double step = d.flying || naval ? 1 : t.terrain == "mountain" ? 3 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : t.feature == "blightmoor" ? 2 : 1;
+                double step = d.flying || naval ? 1 : t.terrain == "mountain" ? 3 : t.terrain == "glacier" ? 2 : t.road && s.tiles[c].road ? 0.5 : !scout && (t.hills || isWoods(t)) ? 2 : t.feature == "marsh" && walk != "lizard" ? 2 : 1;
                 // (by boat: a turn's slow going to board, then a tile a move)
                 if (sea && isWater(t) && !isWater(s.tiles[c])) step = moves;
                 double nc = cc + step + (danger.Contains(n) ? 4 : 0);

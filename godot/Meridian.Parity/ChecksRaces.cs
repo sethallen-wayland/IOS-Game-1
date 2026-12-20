@@ -159,32 +159,63 @@ public static partial class Checks
             fightUnit(s, att2, foe2);
             Eq(s.units.Count((u) => u.owner == 0 && u.type == "warrior"), 1, "only once a turn");
         });
-        Test("barrowed: they heal only at home, on blightmoor or beside a Mage", () =>
+        Test("gorrakh: every foe they slay, raiders included, gives a quarter of its cost in lore and in culture; no one else gains", () =>
+        {
+            var s = World(new[] { "orcs", "humans" });
+            var raider = U(s, NEUTRAL, "warrior", 10, 10); raider.roams = "raider";
+            double lore = s.players[0].lore, culture = s.players[0].culture, hl = s.players[1].lore;
+            unitSlain(s, raider, 0);
+            double worth = Math.Max(SPOILS_MIN, Math.Round(unitDef(s, raider).cost * SPOILS_SHARE));
+            True(worth >= 5, "worth something");
+            Eq((s.players[0].lore - lore, s.players[0].culture - culture), (worth, worth), "a raider slain by the Gorrakh");
+            var foe = U(s, 0, "warrior", 12, 10);
+            unitSlain(s, foe, 1);
+            Eq(s.players[1].lore, hl, "the Ardeni gain nothing");
+        });
+        Test("drakkull: a city near a mountain makes +1 gold", () =>
+        {
+            var s = World(new[] { "drakkull", "humans" });
+            var c = C(s, 0, 8, 8, 3);
+            double before = cityYields(s, c).total["gold"];
+            T(s, 10, 8).terrain = "mountain";
+            Eq(cityYields(s, c).lines["gold"].Any(l => l.label == "Dragon hoard"), true, "the hoard");
+            True(cityYields(s, c).total["gold"] >= before + 1, "+1 gold");
+        });
+        Test("ardeni: each quarter gives +1 housing, to no one else", () =>
+        {
+            var s = World(new[] { "humans", "elves" });
+            var c = C(s, 0, 8, 8, 4); var e = C(s, 1, 20, 8, 4);
+            double before = housing(s, c).total, other = housing(s, e).total;
+            foreach (var (city, x) in new[] { (c, 9), (e, 21) }) { T(s, x, 8).quarter = "market"; city.quarters.Add(new CityQuarter { type = "market", x = x, y = 8 }); }
+            Eq(housing(s, c).total, before + 1, "an Ardeni city");
+            Eq(housing(s, e).total, other, "anyone else's");
+        });
+        Test("barrowed: they heal only at home, on their moorland (marsh or tundra) or beside a Mage", () =>
         {
             var s = World(new[] { "barrowed", "humans" });
             C(s, 0, 4, 4, 3);
             var u = U(s, 0, "warrior", 15, 15); u.hp = 50;
             Eq(unitHealing(s, u).amount, 0.0, "abroad");
-            T(s, 15, 15).feature = "blightmoor";
-            True(unitHealing(s, u).amount > 0, "on blightmoor");
-            T(s, 15, 15).feature = null; U(s, 0, "mage", 16, 15);
+            T(s, 15, 15).feature = "marsh";
+            True(unitHealing(s, u).amount > 0, "on marsh");
+            T(s, 15, 15).feature = null; T(s, 15, 15).terrain = "tundra";
+            True(unitHealing(s, u).amount > 0, "on tundra");
+            T(s, 15, 15).terrain = "grassland"; U(s, 0, "mage", 16, 15);
             True(unitHealing(s, u).amount > 0, "beside a Mage");
             var home = U(s, 0, "warrior", 5, 4); home.hp = 50;
             True(unitHealing(s, home).amount > 0, "at home");
         });
-        Test("barrowed: builders sour poor land, which their cities work and their units walk unharmed", () =>
+        Test("barrowed: marsh and tundra give them +1 production and +1 mana; their cities are never blighted", () =>
         {
             var s = World(new[] { "barrowed", "humans" });
-            C(s, 0, 8, 8, 3); C(s, 1, 20, 8, 3);
-            var b = U(s, 0, "builder", 9, 8);
-            Eq(canDo(s, new Act { type = "work", unit = b.id, job = "blight" }), null, "the Barrowed may");
-            applyAction(s, new Act { type = "work", unit = b.id, job = "blight" });
-            Eq(T(s, 9, 8).feature, "blightmoor", "the land is soured");
-            var y = tileYield(s, 0, T(s, 9, 8)); Eq((y["food"], y["production"], y["mana"]), (1.0, 1.0, 1.0), "and worked");
-            var w = U(s, 0, "warrior", 9, 8); Eq(groundHarm(s, w), 0.0, "unharmed");
-            s.current = 1;
-            var hb = U(s, 1, "builder", 21, 8);
-            Eq(canDo(s, new Act { type = "work", unit = hb.id, job = "blight" }), "Only the Barrowed sour the land", "no one else");
+            var c = C(s, 0, 8, 8, 3); var h = C(s, 1, 20, 8, 3);
+            var m = tileYield(s, 0, new Tile { terrain = "grassland", feature = "marsh" }); var hm = tileYield(s, 1, new Tile { terrain = "grassland", feature = "marsh" });
+            Eq((m["production"] - hm["production"], m["mana"] - hm["mana"]), (1.0, 1.0), "marsh");
+            var t = tileYield(s, 0, new Tile { terrain = "tundra" }); var ht = tileYield(s, 1, new Tile { terrain = "tundra" });
+            Eq((t["production"] - ht["production"], t["mana"] - ht["mana"]), (1.0, 1.0), "tundra");
+            Eq(blightCity(s, c, "by a test"), false, "a Barrowed city cannot be blighted");
+            Eq(blightCity(s, h, "by a test"), true, "anyone else's can");
+            Eq(jobBlock(s, 0, idx(s, 9, 8), "blight"), "Unknown improvement", "no builder sours the land any more");
         });
 
         // ---------- starts ----------

@@ -20,19 +20,9 @@ public static partial class Engine
             if (!isOpenLand(t)) return "Roads need open land";
             return t.road ? "Already a road" : null;
         }
-        if (job == "blight")
-        {
-            // the Barrowed sour their own land, and work it the better for it
-            if (ruleOf(s, pid) != "undying") return "Only the Barrowed sour the land";
-            if (!isOpenLand(t)) return "Choose open land";
-            if (t.feature == "blightmoor") return "Already blightmoor";
-            if (!string.IsNullOrEmpty(t.improvement)) return "Blightmoor smothers anything built here";
-            return null;
-        }
         if (job == "clear")
         {
             if (string.IsNullOrEmpty(t.feature)) return "Nothing to clear";
-            if (t.feature == "blightmoor") return "Only Regrowth heals blightmoor";
             if (t.feature != "forest" && t.feature != "jungle" && t.feature != "marsh") return $"{(t.feature == "oasis" ? "An oasis" : t.feature == "reef" ? "A reef" : "Ash")} cannot be cleared";
             if (!hasTech(s, pid, "woodcraft")) return "Needs Woodcraft";
             if (isWoods(t) && elf) return $"The Sylvaren never clear {(t.feature == "jungle" ? "jungle" : "forest")}";
@@ -40,7 +30,6 @@ public static partial class Engine
         }
         // IMPROVEMENTS[job]: a missing (or absent) job finds nothing
         if (job == null || !IMPROVEMENTS.TryGetValue(job, out var d) || d == null) return "Unknown improvement";
-        if (t.feature == "blightmoor") return "Blightmoor smothers anything built here";
         if (t.feature == "oasis") return "An oasis cannot be built on";
         if (!hasTech(s, pid, d.tech)) return $"Needs {TECHS[d.tech].name}";
         string? res = !string.IsNullOrEmpty(t.resource) && resourceVisible(s, pid, t) ? t.resource : null;
@@ -69,7 +58,7 @@ public static partial class Engine
             default: return $"Needs {string.Join(" or ", RESOURCE_IMPROVEMENT.Where((kv) => kv.Value == job).Select((kv) => kv.Key))}";
         }
     }
-    public static readonly string[] BUILDER_JOBS = { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear", "blight", "repair" };
+    public static readonly string[] BUILDER_JOBS = { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear", "repair" };
     public static List<string> jobsHere(State s, Unit u) => BUILDER_JOBS.Where((j) => jobBlock(s, u.owner, idx(s, u.x, u.y), j) == null).ToList();
 
     // ---------- other queries ----------
@@ -395,7 +384,6 @@ public static partial class Engine
                 u.moves = 0; u.moved = true; u.dest = null;
                 if (a.job == "repair") { t.pillaged = false; break; }
                 if (a.job == "road") t.road = true;
-                else if (a.job == "blight") t.feature = "blightmoor";
                 else if (a.job == "clear")
                 {
                     if (isWoods(t))

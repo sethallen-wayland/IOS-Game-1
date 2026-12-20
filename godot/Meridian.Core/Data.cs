@@ -588,8 +588,8 @@ public static partial class Engine
         sp("mend", "Mend", "life", 1, 15, "ownUnit", "Heal one of your units by 40"),
         sp("harvest", "Harvest blessing", "life", 2, 30, "ownCity", "+50% food in a city for 8 turns"),
         sp("bless", "Bless", "life", 2, 25, "ownUnit", "One of your units fights at +5 and heals 15, for 3 turns"),
-        sp("purify", "Purify", "life", 3, 35, "ownCity", "Clears blightmoor from a city’s land and lifts a blight on it"),
-        sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Heal blightmoor or mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
+        sp("purify", "Purify", "life", 3, 35, "ownCity", "Lifts a blight from one of your cities"),
+        sp("regrowth", "Regrowth", "life", 3, 35, "ownTile", "Mend a pillaged improvement on your land, or raise a forest on bare ground; +1 food there for 10 turns"),
         sp("sanctuary", "Sanctuary", "life", 4, 50, "ownCity", "For 8 turns a city cannot lose loyalty and heals your units in and beside it by 20 a turn"),
         sp("hallow", "Hallow", "life", 4, 60, "realm", "Dread falls by 10 and your taint by 15", d => { d.mastery = true; d.cooldown = 20; }),
         sp("firebolt", "Firebolt", "flame", 1, 25, "enemyUnit", "30 damage to an enemy unit outside a city"),
@@ -606,12 +606,12 @@ public static partial class Engine
         sp("scry", "Scry", "sight", 3, 30, "rivalSeen", "Choose a rival city you have found: for 10 turns you see that realm’s stocks, study and opinions"),
         sp("sway", "Sway", "sight", 4, 50, "rivalCity", "A rival city in reach loses 15 loyalty", d => { d.cooldown = 5; }),
         sp("foresight", "Foresight", "sight", 4, 60, "realm", "For 10 turns you see what every rival is building and studying and every hidden unit, and your units defend at +3", d => { d.mastery = true; d.cooldown = 10; }),
-        sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land and turn it to blightmoor; +1 dread", d => { d.dread = 1; }),
+        sp("wither", "Wither", "shadow", 1, 15, "enemyTile", "Ruin an improvement on an enemy’s land; +1 dread", d => { d.dread = 1; }),
         sp("banish", "Banish", "shadow", 2, 35, "roamer", "Destroy a raider or thrall outright"),
         sp("curse", "Curse", "shadow", 2, 25, "enemyUnit", "An enemy unit fights at −7 for 3 turns"),
         sp("drain", "Drain", "shadow", 3, 35, "enemyUnit", "20 damage to an enemy unit; your unit beside it heals as much"),
         sp("raisethrall", "Raise thrall", "shadow", 3, 40, "tile", "A thrall rises on open ground and fights for you for 10 turns; +3 dread", d => { d.dread = 3; }),
-        sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns, and one of its tiles turns to blightmoor; +5 dread", d => { d.dread = 5; }),
+        sp("blight", "Blight", "shadow", 4, 50, "rivalCity", "A rival city in reach loses half its food for 6 turns (the Barrowed are never blighted); +5 dread", d => { d.dread = 5; }),
         sp("dominion", "Dominion", "shadow", 4, 80, "tile", "Up to 3 thralls within 3 tiles of a spot fight for you for 5 turns, then crumble; +8 dread", d => { d.mastery = true; d.dread = 8; d.cooldown = 15; }),
     };
     public static readonly JsMap<SpellDef> SPELL_BY_ID = dataById(SPELLS, x => x.id);
@@ -634,18 +634,20 @@ public static partial class Engine
     public const double REEF_DEFENCE = 5;
     /// Health a soldier loses for ending its turn in jungle outside its own borders.
     public const double JUNGLE_FEVER = 5;
-    /// Health a living unit loses for ending its turn on blightmoor; thralls there heal this much instead.
-    public const double BLIGHT_HARM = 5;
-    public const double BLIGHT_THRALL_HEAL = 10;
-    /// Thralls on blightmoor fight at this much more.
-    public const double BLIGHT_THRALL_STRENGTH = 3;
     /// Each volcano erupts with a chance of 1 in this many each round.
     public const double ERUPTION_ODDS = 60;
     public const double ERUPTION_DAMAGE = 30;
-    /// Each this many turns, one tile in the borders of the most tainted player turns to blightmoor.
-    public const int TAINT_BLIGHT_EVERY = 10;
-    /// Below this dread, one blightmoor tile heals each round.
-    public const double BLIGHT_HEALS_BELOW = 25;
+    /// Each this many turns, a city of the most tainted player (with at least TAINT_BLIGHT_MIN taint) is blighted.
+    public const int TAINT_BLIGHT_EVERY = 15;
+    /// Cities this close to the Citadel are blighted as it rises.
+    public const int CITADEL_BLIGHT_REACH = 5;
+    /// The Ardeni: housing each quarter gives, and the food surplus a city needs before the computer raises another quarter.
+    public const double ARDENI_QUARTER_HOUSING = 1, ARDENI_QUARTER_FOOD = 2;
+    /// The Gorrakh's spoils of battle (lore and culture for each foe slain) and the Drakkull's dragon hoard (gold in each city near a mountain).
+    public const double SPOILS_SHARE = 0.25, SPOILS_MIN = 5, DRAGON_HOARD_GOLD = 1;
+    public const double TAINT_BLIGHT_MIN = 10;
+    /// What marsh and tundra give the Barrowed, on top of their yield.
+    public const double BARROW_MOOR_PRODUCTION = 1, BARROW_MOOR_MANA = 1;
 
     // ---------- dread ----------
     public const double DREAD_MAX = 100;
@@ -882,19 +884,33 @@ public static partial class Engine
     /// Fame for each tradition completed.
     public const double TRADITION_FAME = 2;
 
+    /// The wonders, as in Civilization: each unique in the world, each with an ability of its own besides its yields, in every age.
+    /// Costs rise with the age of the tech that brings them.
     public static readonly List<WonderDef> WONDERS = new()
     {
-        new() { id = "gardens", name = "Terraced Gardens", cost = 160, tech = "irrigation", yields = dataNums(("food", 4)), housing = 2, fields = true, desc = "+4 food, +2 housing" },
-        new() { id = "records", name = "Hall of Records", cost = 180, tech = "scholarship", yields = dataNums(("lore", 5)), quarter = "academy", desc = "+5 lore" },
-        new() { id = "beacon", name = "Sea Beacon", cost = 180, tech = "cartography", yields = dataNums(("gold", 6)), coastal = true, quarter = "harbour", desc = "+6 gold, +2 per reef in its borders up to 3 (coastal city)" },
-        new() { id = "anvil", name = "Anvil of Ages", cost = 200, tech = "guilds", yields = dataNums(("production", 5)), quarter = "forge", desc = "+5 production" },
-        new() { id = "moonwell", name = "Moonwell", cost = 200, tech = "enchanting", yields = dataNums(("mana", 5)), quarter = "sanctum", desc = "+5 mana, +1 spell cast a turn" },
-        new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 3)), quarter = "garrison", desc = "+3 culture; fallen heroes return in half the time" },
-        new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture, +2 production more by a volcano (city within 2 tiles of a mountain)" },
-        new() { id = "mirror", name = "Mirror of the Sands", cost = 180, tech = "trade", yields = dataNums(("gold", 4), ("culture", 2)), oasis = true, desc = "+4 gold, +2 culture; the city sees 2 tiles farther (city with an oasis in its borders)" },
-        new() { id = "emberthrone", name = "Ember Throne", cost = 220, tech = "ironworking", yields = dataNums(("production", 4), ("mana", 2)), volcano = true, desc = "+4 production, +2 mana; eruptions spare this city (city within 2 tiles of a volcano)" },
-        new() { id = "grandbazaar", name = "Grand Bazaar", cost = 260, tech = "banking", yields = dataNums(("gold", 4)), quarter = "market", desc = "+4 gold, +1 trade route" },
-        new() { id = "skyspire", name = "Sky Spire", cost = 320, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), quarter = "plaza", desc = "+4 lore, +4 culture" },
+        // Dawn
+        new() { id = "standingstones", name = "Standing Stones", cost = 120, tech = "rites", yields = dataNums(("culture", 1), ("mana", 2)), desc = "+1 culture, +2 mana; +1 culture in every city of yours" },
+        new() { id = "sunpyramid", name = "Sun Pyramid", cost = 120, tech = "mining", yields = dataNums(("production", 2)), desc = "+2 production; your Builders have 1 more use" },
+        // Kingdoms
+        new() { id = "gardens", name = "Terraced Gardens", cost = 170, tech = "irrigation", yields = dataNums(("food", 3)), housing = 2, fields = true, desc = "+3 food, +2 housing; your cities need 15% less food to grow" },
+        new() { id = "mirror", name = "Mirror of the Sands", cost = 170, tech = "trade", yields = dataNums(("gold", 3), ("culture", 2)), oasis = true, desc = "+3 gold, +2 culture; the city sees 2 tiles farther; desert your cities work gives +1 gold (city with an oasis in its borders)" },
+        // Steel
+        new() { id = "records", name = "Hall of Records", cost = 220, tech = "scholarship", yields = dataNums(("lore", 3)), quarter = "academy", desc = "+3 lore; boosts take half off a tech or tradition, not 40%" },
+        new() { id = "beacon", name = "Sea Beacon", cost = 220, tech = "cartography", yields = dataNums(("gold", 4)), coastal = true, quarter = "harbour", desc = "+4 gold, +2 per reef in its borders up to 3; your ships have +1 move (coastal city)" },
+        new() { id = "anvil", name = "Anvil of Ages", cost = 220, tech = "guilds", yields = dataNums(("production", 4)), quarter = "forge", desc = "+4 production; every Forge quarter of yours gives +2 production" },
+        new() { id = "moonwell", name = "Moonwell", cost = 220, tech = "enchanting", yields = dataNums(("mana", 3)), quarter = "sanctum", desc = "+3 mana; +1 spell cast a turn; spells cost 15% less" },
+        new() { id = "heroeshall", name = "Hall of Heroes", cost = 220, tech = "drill", yields = dataNums(("culture", 2)), quarter = "garrison", desc = "+2 culture; fallen heroes return in half the time; soldiers trained in this city start with a promotion's experience" },
+        new() { id = "cloudforge", name = "Cloud Forge", cost = 240, tech = "ironworking", yields = dataNums(("production", 4), ("culture", 2)), mountain = true, desc = "+4 production, +2 culture, +2 production more by a volcano; every city of yours within 2 tiles of a mountain gives +1 production (city within 2 tiles of a mountain)" },
+        new() { id = "emberthrone", name = "Ember Throne", cost = 220, tech = "ironworking", yields = dataNums(("production", 4), ("mana", 2)), volcano = true, desc = "+4 production, +2 mana; eruptions spare this city; ash fields your cities work give +1 production (city within 2 tiles of a volcano)" },
+        // Lore
+        new() { id = "grandbazaar", name = "Grand Bazaar", cost = 290, tech = "banking", yields = dataNums(("gold", 4)), quarter = "market", desc = "+4 gold, +1 trade route; every Market quarter of yours gives +2 gold" },
+        new() { id = "skyspire", name = "Sky Spire", cost = 300, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), quarter = "plaza", desc = "+4 lore, +4 culture; +1 wild card slot" },
+        new() { id = "starfall", name = "Starfall Observatory", cost = 290, tech = "astronomy", yields = dataNums(("lore", 5)), quarter = "academy", desc = "+5 lore; when finished, the whole map is revealed to you" },
+        new() { id = "ironbastion", name = "Iron Bastion", cost = 290, tech = "bastions", yields = dataNums(("culture", 2), ("production", 2)), quarter = "garrison", desc = "+2 culture, +2 production; the walls of all your cities have +50 health" },
+        // Legends
+        new() { id = "arcanenexus", name = "Arcane Nexus", cost = 370, tech = "arcana", yields = dataNums(("mana", 6)), quarter = "sanctum", desc = "+6 mana; +1 spell cast a turn; spells cost 25% less" },
+        new() { id = "eternalforum", name = "Eternal Forum", cost = 370, tech = "greathalls", yields = dataNums(("culture", 6)), quarter = "plaza", desc = "+6 culture; +15% Fame from everything" },
+        new() { id = "admiralty", name = "Grand Admiralty", cost = 370, tech = "admiralty", yields = dataNums(("production", 4), ("gold", 4)), coastal = true, quarter = "harbour", desc = "+4 production, +4 gold; your ships have +1 move and +5 strength (coastal city)" },
     };
     /// The last project of a realm that knows everything: finishing it wins the match. Any number of realms may race for it.
     /// The Lore victory: the Great Work needs every tech but this many (any the realm chose to pass over).
@@ -903,6 +919,9 @@ public static partial class Engine
     public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = $"Needs {TECH_LIST.Count - LORE_SPARE} techs, Lore of Ages among them. Finishing it wins the match." };
     public static readonly JsMap<WonderDef> WONDER_BY_ID = dataById(WONDERS.Append(GREAT_WORK), x => x.id);
     public const double WONDER_FAME = 12;
+    /// Wonder abilities.
+    public const double GARDENS_GROWTH = 0.15, MOONWELL_CHEAPER = 0.15, NEXUS_CHEAPER = 0.25, FORUM_FAME = 0.15, IRON_BASTION_WALLS = 50, ADMIRALTY_STRENGTH = 5;
+    public const int HEROES_HALL_XP = 15;
 
     public static readonly JsMap<StateKindDef> STATE_KINDS = new()
     {
@@ -1011,7 +1030,7 @@ public static partial class Engine
         new() { id = "academy", name = "Academy", cost = 60, tech = "runes", @base = dataNums(("lore", 2)), yieldKey = "lore", adjacency = "+1 per mountain and glacier (+1½ in a range), +½ per forest and jungle (+1 in deep wood)" },
         new() { id = "market", name = "Market", cost = 60, tech = "trade", @base = dataNums(("gold", 1)), yieldKey = "gold", adjacency = "+1 per river tile, oasis and Harbour, +½ per other quarter" },
         new() { id = "forge", name = "Forge", cost = 60, tech = "bronze", @base = dataNums(("production", 1)), yieldKey = "production", adjacency = "+2 per volcano, +1 per mine, quarry and ashfield, +½ per hills and range mountain" },
-        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh, jungle, blightmoor and crystal, +½ per forest (+1 in deep wood)" },
+        new() { id = "sanctum", name = "Sanctum", cost = 60, tech = "rites", @base = dataNums(("mana", 1)), yieldKey = "mana", adjacency = "+1 per marsh, jungle and crystal, +½ per forest (+1 in deep wood)" },
         new() { id = "plaza", name = "Plaza", cost = 60, tech = "storytelling", @base = dataNums(("culture", 1)), yieldKey = "culture", adjacency = "+1 per quarter, the city centre and wonder beside it" },
         new() { id = "garrison", name = "Garrison", cost = 60, tech = "drill", @base = dataNums(), yieldKey = null, adjacency = "+2 city strength per hills or mountain" },
         new() { id = "harbour", name = "Harbour", cost = 60, tech = "shipbuilding", @base = dataNums(("gold", 1), ("food", 1)), yieldKey = "gold", adjacency = "+1 per fish, pearls, reef and the city centre" },
@@ -1062,7 +1081,7 @@ public static partial class Engine
         new()
         {
             id = "humans", name = "Ardeni", adjective = "Ardenic", color = "#b23a3a", ink = "#fff4e0", free = true, rule = "quarters",
-            ruleText = "Cities hold one quarter per 2 population instead of 3.",
+            ruleText = "Cities hold one quarter per 2 population instead of 3, and each quarter gives +1 housing.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Griffon Knight", note = "Flier: crosses any land; cannot take cities" },
@@ -1101,7 +1120,7 @@ public static partial class Engine
         new()
         {
             id = "orcs", name = "Gorrakh", adjective = "Gorrakhi", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fever or take harm from blightmoor.",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Every foe a Gorrakhi unit slays, raiders included, gives a quarter of its cost in lore and as much in culture. Gorrakhi units never catch jungle fever.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Wyvern Rider", strength = 54, note = "Flier: hits hardest of the fliers" },
@@ -1153,7 +1172,7 @@ public static partial class Engine
         new()
         {
             id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#c9c3b8", ink = "#8c1c1c", free = false, rule = "flight",
-            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
+            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production and +1 gold, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Elder Drake", strength = 58, move = 4, cost = 150, note = "The greatest of the drakes" },
@@ -1192,7 +1211,7 @@ public static partial class Engine
         new()
         {
             id = "rimeborn", name = "Rimeborn", adjective = "Rimeborn", color = "#9fc4dc", ink = "#12324a", free = false, rule = "giants",
-            ruleText = "Melee and spear soldiers have +6 strength but cost a fifth more. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier.",
+            ruleText = "Melee and spear soldiers have +6 strength but cost a fifth more. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier, and settlers can found cities on it.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Frost Owl", strength = 46, sight = 4, note = "Flier with sight 4" },
@@ -1205,7 +1224,7 @@ public static partial class Engine
         new()
         {
             id = "barrowed", name = "Barrowed", adjective = "Barrowed", color = "#3d3d4a", ink = "#b8e0c0", free = false, rule = "undying",
-            ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on blightmoor or beside a Mage. Cities grow on a quarter less food. Builders may sour land to blightmoor, which their cities work for 1 food, 1 production and 1 mana, and which never harms their units.",
+            ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on marsh or tundra, or beside a Mage. Cities grow on a quarter less food. Marsh and tundra, their misty moorland, give them +1 production and +1 mana, and their cities are never blighted.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Bone Vulture", strength = 44, killHeal = 15, note = "Heals 15 on a kill" },

@@ -19,18 +19,19 @@ public static partial class Engine
         ("tradition", rx("^tradition completed|choose a tradition")),
         ("government", rx("realm is now a|turmoil|leaves its mark|policy|government|dedicated to")),
         ("era", rx("golden age|lean age|new age begins|age award|momentum")),
-        ("dread", rx("dread|citadel|taint|thrall|blightmoor|omens")),
+        ("dread", rx("dread|citadel|taint|thrall|blight|omens")),
         ("spell", rx("^studied |choose a spell|mastered the school|study")),
         ("magic", rx("meteor|withered|swayed|blighted by|hallowed|spell|mana")),
         ("disaster", rx("volcano|erupt|ash and fire")),
         ("wonder", rx("have raised|stands elsewhere|wonder")),
         ("emergency", rx("emergency")),
         ("war", rx("declared war|declare war|surprise war|broken their pact|broke your pact|gone to war|pact-breakers")),
+        ("contact", rx("^first contact")),
         ("diplomacy", rx("offer|pact|alliance|peace|truce|refuse|have met|feared|turned hostile|turned friendly|feel strongly|think well|gift of|gifts of gold")),
         ("trade", rx("trade route|^trade with|caravan")),
         ("citystate", rx("counts you|city-state|sends you soldiers|no longer counts")),
         ("threat", rx("enemies near|was attacked|under attack|raiders near|spotted|pillaged")),
-        ("combat", rx("has fallen|was slain|lost to|captured|sacked|disbanded|risen again|lair destroyed|has been destroyed|were lost")),
+        ("combat", rx("has fallen|was slain|lost to|captured|sacked|disbanded|risen again|lair destroyed|has been destroyed|were lost|was burned|burned by")),
         ("loyalty", rx("broken away|loyalty|loyal again|restless|about to break|joined your realm|has left the")),
         ("growth", rx("has grown|cannot feed|eaten its stores|no room left to grow|starv")),
         ("supply", rx("running out|is flowing again|ill-supplied|no [a-z]+ left")),
@@ -56,7 +57,11 @@ public static partial class Engine
         {
             if (o.id == pid || !o.alive || p.metRealms.Contains(o.id) || !hasMet(s, pid, o.id)) continue;
             p.metRealms.Add(o.id);
-            pushNamed(s, pid, "You have met ", "", o.id);
+            p.metOn[Js.Str(o.id)] = s.turn;
+            // first contact: told on its own, at their capital if it can be seen
+            var cap = s.cities.FirstOrDefault((c) => c.owner == o.id && c.capital);
+            bool seen = cap != null && s.players[pid].explored[idx(s, cap.x, cap.y)] == 1;
+            pushLog(s, $"First contact: you have met the {RACES[o.race].name}", seen ? cap!.x : null, seen ? cap!.y : null, pid, false, "contact");
         }
         var threatened = s.cities.Where((c) => c.owner == pid && s.units.Any((u) => hostile(s, u.owner, pid) && !isCivilian(u) && u.carrier == null && canSeeUnit(s, pid, u) && dist(s, u.x, u.y, c.x, c.y) <= 2)).ToList();
         pushGroup(s, pid, threatened, (n) => $"Enemies near {n}", (k, list) => $"Enemies near {k} of your cities: {list}");

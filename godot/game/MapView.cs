@@ -335,11 +335,13 @@ public partial class MapView : Control, IMapView
     /// What a city is making, for the line under its name (match.ts `making`).
     public static Making MakingOf(State s, City c)
     {
+        // a blighted city says so first, with the turns it has left
+        string blight = (c.blightedUntil ?? -1) >= s.turn ? T.match.blighted(c.blightedUntil!.Value - s.turn + 1) + " · " : "";
         var item = c.queue.Count > 0 ? c.queue[0] : null;
-        if (item == null) return new Making { text = T.match.makingIdle, idle = true };
+        if (item == null) return new Making { text = blight + T.match.makingIdle, idle = true };
         string name = itemName(s, c, item);
         int? turns = !string.IsNullOrEmpty(waitBlock(s, c, item)) ? null
             : (int)Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0)) / Math.Max(1, cityYields(s, c).total.Get("production", 0))));
-        return new Making { text = T.match.making(name, turns), idle = false };
+        return new Making { text = blight + T.match.making(name, turns), idle = false };
     }
 }

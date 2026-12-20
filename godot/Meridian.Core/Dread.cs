@@ -87,6 +87,12 @@ public static partial class Engine
     public static void unitSlain(State s, Unit t, int by)
     {
         undyingDeath(s, t);
+        // the Gorrakh's spoils of battle: every foe they cut down, raiders and thralls too, teaches them and is sung of
+        if (by != NEUTRAL && by != t.owner && !isCivilian(t) && ruleOf(s, by) == "restless")
+        {
+            double worth = Math.Max(SPOILS_MIN, Math.Round(unitDef(s, t).cost * SPOILS_SHARE));
+            s.players[by].lore += worth; s.players[by].culture += worth;
+        }
         if (!string.IsNullOrEmpty(t.roams))
         {
             roamerSlain(s, by, t.x, t.y);

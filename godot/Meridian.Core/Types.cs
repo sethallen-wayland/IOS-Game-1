@@ -7,7 +7,7 @@ public class Tile
     public bool hills;
     /// A mountain that smoulders: richer, and it erupts now and then.
     public bool volcano;
-    /// forest, marsh, jungle, oasis, ashfield, reef or blightmoor.
+    /// forest, marsh, jungle, oasis, ashfield or reef.
     public string? feature;
     public bool river;
     public string? resource;
@@ -214,6 +214,8 @@ public class Player
     public double momentum;
     /// Realms this one has met (each is told once, when it happens).
     public List<int> metRealms = new();
+    /// The turn each realm was first met, by its player id (for the first-contact notice and introduction).
+    public JsMap<int> metOn = new();
     public string era = "normal";
     public string? dedication;
     /// The turn cards may be taken out for nothing: when a tradition was completed or the government changed.
@@ -260,7 +262,7 @@ public class Dark
     public int? rose;
     public int? city;
     public bool fallen;
-    /// The dread band whose blightmoor has already spread.
+    /// The dread band whose blight has already fallen.
     public int? blighted;
     /// No longer a rule: the Citadel rises when dread reaches 50, not on a fixed turn. Kept so older callers compile; never saved or read.
     [System.Text.Json.Serialization.JsonIgnore] public int arrives;
@@ -366,6 +368,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 20;
+    public const int STATE_VERSION = 21;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

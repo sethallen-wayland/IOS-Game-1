@@ -27,7 +27,7 @@ public partial class MatchScreen
         ["war"] = ("attack", "#e74c3c"), ["combat"] = ("strength", "#e05a4a"), ["threat"] = ("target", "#ff6b5a"), ["diplomacy"] = ("opinion", "#6fa8ff"),
         ["trade"] = ("route", "#e8b04a"), ["citystate"] = ("city", "#4fc3c7"), ["era"] = ("star", "#f2c94c"), ["discovery"] = ("compass", "#7ed6a0"),
         ["victory"] = ("fame", "#ffd700"), ["supply"] = ("supply", "#d9a066"), ["disaster"] = ("turmoil", "#ff8c42"), ["unit"] = ("promote", "#cfd8dc"),
-        ["emergency"] = ("target", "#ff4757"), ["news"] = ("bell", "#cfd8dc"),
+        ["emergency"] = ("target", "#ff4757"), ["news"] = ("bell", "#cfd8dc"), ["contact"] = ("people", "#7ee0c8"),
     };
 
     void BuildNoticeHolder()
@@ -114,6 +114,13 @@ public partial class MatchScreen
     /// What a notification opens: the place a single notice points at, or the panel its kind concerns; several of a kind are listed.
     void OpenNotice(string kind, List<LogEntry> list)
     {
+        // first contact opens the introduction to the people met (the first of them, when several were met at once)
+        if (kind == "contact")
+        {
+            var met = s.players[ME].metOn.Where((kv) => kv.Value == list[0].turn).Select((kv) => int.Parse(kv.Key)).OrderBy((x) => x).ToList();
+            var next = met.FirstOrDefault((r) => !introduced.Contains(r), met.Count > 0 ? met[0] : -1);
+            if (next >= 0) { closeOverlay(); openIntro(next); return; }
+        }
         if (list.Count > 1) { openNews(list); return; }
         var l = list[0];
         switch (kind)

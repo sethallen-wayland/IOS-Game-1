@@ -101,14 +101,13 @@ public static partial class Engine
             return new StepCost(1, (!wasAfloat && !tidal) || reefStops(s, u, t));
         }
         if (t.terrain == "mountain") return rule == "mountains" ? new StepCost(3, wasAfloat && !tidal) : null;
-        // only the Rimeborn walk on glacier
-        if (t.terrain == "glacier") return rule == "giants" ? new StepCost(2, wasAfloat && !tidal) : null;
+        // only the Rimeborn walk on glacier (but anyone may march into a city the Rimeborn raised on the ice)
+        if (t.terrain == "glacier") return rule == "giants" || cityAtI(s, toI) != null ? new StepCost(2, wasAfloat && !tidal) : null;
         double cost = 1;
         bool scout = d.cls == "scout" || d.nimble;
         if (isWoods(t) && !scout) cost = 2;
         if (t.hills && !scout) cost = 2;
         if (t.feature == "marsh" && rule != "amphibious") cost = 2;
-        if (t.feature == "blightmoor") cost = 2;
         if (t.road && f.road) cost = 0.5;
         bool river = t.river && !f.river && !t.road;
         return new StepCost(cost, (wasAfloat && !tidal) || river);
@@ -292,6 +291,8 @@ public static partial class Engine
         if (o == null || o == pid || o == NEUTRAL) return false;
         return ruleOf(s, o.Value) == "hidden" && !presenceNear(s, pid, i, 2);
     }
+    /// Moves the realm's wonders add to each of its ships: the Sea Beacon and the Grand Admiralty, one each.
+    public static int shipMoveBonus(State s, int pid) => pid == NEUTRAL ? 0 : (hasWonder(s, pid, "beacon") ? 1 : 0) + (hasWonder(s, pid, "admiralty") ? 1 : 0);
     public static void markExplored(State s, int pid, int x, int y, int r)
     {
         var e = s.players[pid].explored;
@@ -317,9 +318,9 @@ public static partial class Engine
         // dread: raiders under dark omens, thralls in fury; and a realm's Warcall
         if (u.roams == "raider" && omens(s)) push("Dark omens", OMEN_STRENGTH);
         if (u.roams == "thrall" && thrallFury(s)) push("Fury of dread", FURY_STRENGTH);
-        if (u.roams == "thrall" && s.tiles[idx(s, u.x, u.y)].feature == "blightmoor") push("On blightmoor", BLIGHT_THRALL_STRENGTH);
         if (u.owner != NEUTRAL && (s.players[u.owner].warcallUntil ?? 0) >= s.turn) push("Warcall", WARCALL_STRENGTH);
         if (d.hero) push("Hero level", HERO_LEVEL_STRENGTH * levelEarned(u));
+        if (d.cls == "naval" && u.owner != NEUTRAL && hasWonder(s, u.owner, "admiralty")) push("Grand Admiralty", ADMIRALTY_STRENGTH);
         double aura = 0;
         foreach (var o in s.units) if (o != u && o.owner == u.owner && o.carrier == null && dist(s, o.x, o.y, u.x, u.y) <= 1) aura = Math.Max(aura, unitDef(s, o).aura ?? 0);
         push("Warlord nearby", aura);
