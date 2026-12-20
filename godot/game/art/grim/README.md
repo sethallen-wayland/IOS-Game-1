@@ -18,3 +18,8 @@ Later additions (`source/gen_more.py`, packed with `source/pack.py`): the buildi
 seastone, bluetile, sand, adobe, canvas, brickpave, cryptstone, lead, blight) and the land and its trees (steppe, tundra, ice,
 needles, bark, pinefoliage, leaves, cactusskin). New town models for every people are in `map3d/GrimModels.cs` and
 `map3d/GrimModels2.cs`; fuller trees, rocks and plants in `Props3D.GrimProp`; craggier mountains in `Terrain3D.GrimPeak`.
+
+The wonders (`source/gen_wonders.py`, packed with `source/pack.py`): marble, gilt, verdigris and megalith, material ids 77
+to 80 (the top of the range; 71 to 76 are left for other additions). Their models, one for each of the 19 wonders and a
+grim scaffold for a wonder being built, are in `map3d/GrimWonders.cs`; the other moods keep `map3d/Wonders.cs`. To look
+at them as they stand in play: `--mood=grimreal --do="wonderrow:sunpyramid+gardens;zoom:3.6"`.

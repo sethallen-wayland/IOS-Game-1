@@ -11,7 +11,9 @@ using static Meridian.Game.Map3D.Hex3;
 namespace Meridian.Game.Map3D;
 
 /// The small things scattered by the hundred, drawn as instances of one mesh each.
-public enum Prop { Conifer, ConiferSnow, Broadleaf, Rock, Tuft, Cactus, Reed, Cloud, DeadTree, Count }
+public enum Prop { Conifer, ConiferSnow, Broadleaf, Rock, Tuft, Cactus, Reed, Cloud, DeadTree,
+    /// (the textured mood's own: see GrimFlora)
+    Fern, Bush, TallGrass, Stump, Log, JungleTree, Pine, Birch, Snag, Count }
 public sealed class PropList
 {
     public readonly List<(Transform3D at, Color tint)>[] items = new List<(Transform3D, Color)>[(int)Prop.Count];
@@ -163,6 +165,7 @@ public sealed partial class TileBuilder
 
         if (city == null && !built && !mountain) Omens(t, i, forest, marsh, coastal);
         if (city == null) Scatter(t, i, built, forest, marsh, mountain);
+        if (city == null && md.Textured && coastal) GrimShore(t, i, nb, built);
         if (city == null) Joins(t, i, nb, forest, mountain);
         if (owner != null && c.v.lens.borders) Border(i, p, y, nb, owner.Value, false);
 
@@ -354,9 +357,11 @@ public sealed partial class TileBuilder
                 }
             }
             for (int q = 0; q < 2; q++) AddProp(Prop.Rock, pt + V(g.R(-0.7f, 0.7f), 0, g.R(0.55f, 0.8f)), g.R(0.08f, 0.15f));
+            if (md.Textured && !built) GrimMountainFoot(cold, i);
             return;
         }
-        if (t.hills)
+        if (t.hills && md.Textured) GrimHills(t, built);
+        else if (t.hills)
         {
             var hc = t.feature == "ashfield" ? Pal.Lt(Pal.Ash, 0.06f) : t.feature == "blightmoor" ? Pal.Blight : HillColor(t);
             for (int q = 0; q < 3; q++)
@@ -369,7 +374,8 @@ public sealed partial class TileBuilder
             }
         }
         int trees = 0;
-        if (forest)
+        if (forest && md.Textured) trees = GrimWood(t, i, built);
+        else if (forest)
         {
             int want = built ? 5 : t.feature == "jungle" ? 12 : 9; var placed = new List<Vector3>();
             for (int q = 0; q < want * 5 && placed.Count < want; q++)
@@ -397,6 +403,13 @@ public sealed partial class TileBuilder
         if (t.feature == "ashfield") { Ashfield(built); return; }
         if (t.feature == "blightmoor") { Blightmoor(built); return; }
         if (t.feature == "oasis") { Oasis(built); return; }
+        if (md.Textured)
+        {
+            if (t.terrain == "desert") { GrimDesert(t, i, built); return; }
+            if (t.terrain == "tundra") { GrimTundra(t, forest, built); if (marsh) GrimMarsh(); return; }
+            if ((t.terrain == "grassland" || t.terrain == "plains") && !marsh) GrimMeadow(t, forest, built);
+            if (marsh) { GrimMarsh(); return; }
+        }
         switch (t.terrain)
         {
             case "glacier":
@@ -678,7 +691,8 @@ public sealed partial class TileBuilder
         if (sides.Count == 0)
         {
             if (!lone) return;
-            if (river) { m.Disc(hub + V(0, 0.008f, 0), 0.4f, 8, bank, 0.3f, 0.8f); m.Disc(hub + V(0, 0.016f, 0), 0.3f, 8, water, 0.3f, 0.8f); m.Disc(hub + V(0.05f, 0.022f, 0), 0.12f, 6, core, 0.3f, 0.8f); }
+            if (river && Mood.Cur.Textured) GrimRiverPool(hub, 0.3f);
+            else if (river) { m.Disc(hub + V(0, 0.008f, 0), 0.4f, 8, bank, 0.3f, 0.8f); m.Disc(hub + V(0, 0.016f, 0), 0.3f, 8, water, 0.3f, 0.8f); m.Disc(hub + V(0.05f, 0.022f, 0), 0.12f, 6, core, 0.3f, 0.8f); }
             else { var a = hub + V(-0.4f, 0, 0.13f); var b = hub + V(0.4f, 0, -0.13f); Lay(new List<Vector3> { a, hub, b }, (b - a).Normalized(), (b - a).Normalized(), false, y); }
             keep.Add((hub, 0.42f));
             return;
@@ -737,7 +751,8 @@ public sealed partial class TileBuilder
                 Lay(path, dir, ta, river, y);
             }
             // the meeting place (or a spring, or a road's end)
-            if (river) { float r = sides.Count == 1 ? 0.3f : 0.2f; m.Disc(hub + V(0, 0.008f, 0), r + 0.09f, 8, bank, 0.3f); m.Disc(hub + V(0, 0.016f, 0), r, 8, water, 0.3f); m.Disc(hub + V(0, 0.022f, 0), r * 0.4f, 6, core, 0.3f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
+            if (river && Mood.Cur.Textured) { GrimRiverPool(hub, sides.Count == 1 ? 0.26f : 0.2f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
+            else if (river) { float r = sides.Count == 1 ? 0.3f : 0.2f; m.Disc(hub + V(0, 0.008f, 0), r + 0.09f, 8, bank, 0.3f); m.Disc(hub + V(0, 0.016f, 0), r, 8, water, 0.3f); m.Disc(hub + V(0, 0.022f, 0), r * 0.4f, 6, core, 0.3f); if (sides.Count == 1) { AddProp(Prop.Rock, hub + V(0.24f, 0, -0.16f), 0.13f); AddProp(Prop.Rock, hub + V(-0.2f, 0, -0.2f), 0.1f); } }
             else { m.Disc(hub + V(0, 0.042f, 0), ROAD_W * 0.55f, 8, Pal.RoadD, 0.3f); m.Disc(hub + V(0, 0.048f, 0), ROAD_W * 0.33f, 8, Pal.Road, 0.3f); }
             keep.Add((hub, 0.3f));
         }
@@ -748,7 +763,8 @@ public sealed partial class TileBuilder
     void Lay(List<Vector3> path, Vector3 t0, Vector3 t1, bool river, float tileY)
     {
         var m = k.S;
-        if (river)
+        if (river && Mood.Cur.Textured) GrimRiver(path, t0, t1, tileY);
+        else if (river)
         {
             Ribbon(m, path, t0, t1, 0.52f, 0.008f, Pal.RiverBank, tileY);
             Ribbon(m, path, t0, t1, 0.36f, 0.016f, Pal.River, float.NaN);

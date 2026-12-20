@@ -1,4 +1,4 @@
-// Potential Graphic Change (a sample): new town models for the other ten peoples in the "Grim (textured)" mood: homes, the keep
+// Potential Graphic Change (a sample): new town models for the other ten peoples in every mood: homes, the keep
 // at each size, walls and their corner towers. Like GrimModels.cs, each part says what it is made of (MB.Force).
 using System;
 using Godot;

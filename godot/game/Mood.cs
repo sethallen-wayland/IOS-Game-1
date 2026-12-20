@@ -54,7 +54,10 @@ public sealed class Mood
     public Color Window = H("#5b7fa8"), WindowLight = H("#ffc76a"); public bool LitWindows;
     /// Torches at the gates of cities, with a pool of TorchPool light on the ground.
     /// The surfaces carry real textures (GrimTex): ground by terrain, and the textured races' figures and towns by material.
-    public bool Textured;
+    /// The texture set and the new models (GrimTex, GrimModels, GrimWonders, GrimLand): a setting of its own, in every mood.
+    public bool Textured => TexturesOn;
+    /// The setting "Textures" (profile.settings.textures), on unless turned off.
+    public static bool TexturesOn = true;
     public bool Torches; public Color TorchFlame = H("#ff9a2e"), TorchPool = H("#7a3a10");
 
     // ---------- every other colour ----------
@@ -167,14 +170,15 @@ public sealed class Mood
 
     // ---------- the moods ----------
     public static readonly Mood Bright = new() { SunEnergyFlat = 1.7f, ExposureFlat = 1.1f, BrightnessFlat = 1.05f, ContrastFlat = 1.125f };
-    public static readonly Mood Grim = Moods.Grim(), Dusk = Moods.Dusk(), Blighted = Moods.Blighted(), GrimReal = Moods.GrimReal();
-    public static readonly Mood[] All = { Bright, Grim, Dusk, Blighted, GrimReal };
+    /// Grim is the textured grim look (it replaced the flat-coloured one, which Moods.Grim() still holds as its base).
+    public static readonly Mood Grim = Moods.GrimReal(), Dusk = Moods.Dusk(), Blighted = Moods.Blighted();
+    public static readonly Mood[] All = { Bright, Grim, Dusk, Blighted };
     public const string Default = "bright";
 
     public static Mood Cur { get; private set; } = Bright;
     /// Raised after the mood in use has changed and everything built from the old one has been thrown away.
     public static event Action? Changed;
-    public static Mood? Find(string? id) { foreach (var m in All) if (m.Id == id) return m; return null; }
+    public static Mood? Find(string? id) { if (id == "grimreal") id = "grim"; foreach (var m in All) if (m.Id == id) return m; return null; }
     public static string Next(string? id) { int k = Array.IndexOf(All, Find(id) ?? Bright); return All[(k + 1) % All.Length].Id; }
     public static void Use(string? id)
     {
@@ -184,6 +188,16 @@ public sealed class Mood
         Map3D.Pal.Apply(next);
         Map3D.Map3DView.ForgetBuilt();
         Ui.ApplyMood(next);
+        Changed?.Invoke();
+    }
+    /// Turns the textures and new models on or off; the map builds itself again as for a new mood.
+    public static void UseTextures(bool on)
+    {
+        if (TexturesOn == on) return;
+        TexturesOn = on;
+        Map3D.Pal.Apply(Cur);
+        Map3D.Map3DView.ForgetBuilt();
+        Ui.ApplyMood(Cur);
         Changed?.Invoke();
     }
 }

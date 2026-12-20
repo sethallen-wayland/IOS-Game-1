@@ -1,4 +1,4 @@
-// Potential Graphic Change (a sample, not the game's look): real textures on the 3D map in the "Grim (textured)" mood.
+// Potential Graphic Change (a sample, not the game's look): real textures on the 3D map in every mood.
 // Twelve materials made by a script (see art/grim/README.md), each an albedo with roughness in its alpha (_ar) and a normal map
 // with metalness in its alpha (_nm). They are laid on the flat-shaded, vertex-coloured meshes by triplanar projection, so the
 // meshes need no UVs: the ground by terrain (Terrain3D), and the Gorrakh's figures and towns by matching their colours.
@@ -8,7 +8,7 @@ using Godot;
 
 namespace Meridian.Game.Map3D;
 
-public static class GrimTex
+public static partial class GrimTex
 {
     public const int Hide = 1, Iron = 2, Leather = 3, Sackcloth = 4, Bone = 5, Timber = 6, Stonewall = 7, Mud = 8, Turf = 9, Rock = 10, Dirt = 11, Snow = 12,
         /// (the sackcloth again, keeping the realm's colour: banners, shields, the base a figure stands on)
@@ -71,14 +71,21 @@ public static class GrimTex
         (49, 3.0f, 0.45f, 1.4f), (50, 3.6f, 0.3f, 1.2f), (51, 3.2f, 0.3f, 1.2f), (52, 3.5f, 0.35f, 1.1f),
         (53, 3.4f, 1.12f, 1.4f), (54, 1.5f, 0.9f, 1.0f),
     };
-    static float[] Col(Func<(int layer, float scale, float real, float depth), float> f) { var a = new float[Slots]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]); return a; }
+    static float[] Col(Func<(int layer, float scale, float real, float depth), float> f)
+    {
+        var a = new float[Slots]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]);
+        // the wonders' own materials sit at the top of the range (GrimWonders.cs), their pictures after the rest
+        for (int i = 0; i < WonderDefs.Length; i++) a[WonderFirst - 1 + i] = f(WonderDefs[i] with { layer = Names.Length + i });
+        return a;
+    }
     public static readonly float[] Scale = Col((d) => d.scale), Real = Col((d) => d.real), Depth = Col((d) => d.depth), Layer = Col((d) => d.layer);
 
     static Texture2DArray? ar, nm;
     static Image Load(string file)
     {
-        var bytes = FileAccess.GetFileAsBytes("res://art/grim/" + file);
-        var img = new Image(); img.LoadPngFromBuffer(bytes);
+        // through the importer (lossless), so it works in an exported build too: the raw .png is not packed, only its import
+        var img = GD.Load<Texture2D>("res://art/grim/" + file).GetImage();
+        if (img.IsCompressed()) img.Decompress();
         img.Convert(Image.Format.Rgba8); img.GenerateMipmaps();
         return img;
     }
@@ -87,6 +94,7 @@ public static class GrimTex
         if (ar != null) return;
         var a = new Godot.Collections.Array<Image>(); var n = new Godot.Collections.Array<Image>();
         foreach (var name in Names) { a.Add(Load(name + "_ar.png")); n.Add(Load(name + "_nm.png")); }
+        foreach (var name in WonderNames) { a.Add(Load(name + "_ar.png")); n.Add(Load(name + "_nm.png")); }
         ar = new Texture2DArray(); ar.CreateFromImages(a);
         nm = new Texture2DArray(); nm.CreateFromImages(n);
     }

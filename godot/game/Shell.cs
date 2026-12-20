@@ -466,6 +466,7 @@ public partial class Shell : Control
                     main.Perf.ApplyQuality();
                 }),
                 line("set-mood", T.settings.mood, () => T.settings.moodName(set.mood), () => false, () => main.SetMood(Mood.Next(set.mood))),
+                toggle("set-textures", T.settings.textures, () => set.textures, (v) => main.SetTextures(v)),
                 toggle("set-showfps", T.settings.showFps, () => set.showFps, (v) => { set.showFps = v; main.Perf.ShowOverlay(v); }),
                 Ui.Btn(T.settings.restore, "wide", () => { Sfx.tap(); flash(T.settings.restored(store.Restore().Count)); }, "restore"),
                 reset),

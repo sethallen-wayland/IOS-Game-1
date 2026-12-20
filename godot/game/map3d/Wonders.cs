@@ -13,6 +13,7 @@ public static class Wonders
 
     public static void Build(Kit k, string id, Color team)
     {
+        if (Mood.Cur.Textured && GrimWonders.Build(k, id, team)) return;   // the textured models, in every mood
         var m = k.S; Color marble = Hex("#efeadc"), marbleD = Hex("#d3ccba");
         m.Frustum(V(0, 0, 0), 0.34f, 0.32f, 0.03f, 8, Hex("#cfc6ae"));
         switch (id)
@@ -370,6 +371,7 @@ public static class Wonders
     }
     public static void Scaffold(Kit k, string id, Color team)
     {
+        if (Mood.Cur.Textured && GrimWonders.Scaffold(k, id, team)) return;
         k.S.Frustum(V(0, 0, 0), 0.34f, 0.32f, 0.03f, 8, Hex("#cfc6ae"));
         using var _ = k.At(V(0, 0.03f, 0));
         Works(k, 0.44f, id is "skyspire" or "greatwork" or "beacon" or "cloudforge" or "starfall" or "arcanenexus" or "eternalforum" or "admiralty" ? 1.3f : id is "ironbastion" or "mirror" or "emberthrone" ? 1.0f : 0.8f, team);
