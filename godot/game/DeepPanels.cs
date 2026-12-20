@@ -172,7 +172,7 @@ public partial class MatchScreen
         if (m.Schools.Any((c) => c.Studied > 0))
         {
             var cast = Ui.Btn(T.deep.toCast, "act", () => { if (!myTurn()) { toast(T.deep.notYourTurn); return; } openSpells(); }, "to-cast", T.deep.toCastTip);
-            cast.CustomMinimumSize = new Vector2(0, Ui.Px(34)); cast.SizeFlagsVertical = SizeFlags.ShrinkCenter; cast.AddThemeFontSizeOverride("font_size", Ui.Px(13));
+            cast.CustomMinimumSize = new Vector2(0, Ui.Px(34)); cast.SizeFlagsVertical = SizeFlags.ShrinkCenter; cast.AddThemeFontSizeOverride("font_size", Ui.Fs(13));
             sh.Head.AddChild(cast); sh.Head.MoveChild(cast, 4);
         }
         if (!m.Open && Y(m.ClosedWhy)) sh.Top.AddChild(Ui.Tip(m.ClosedWhy!, true, "tree-closed"));

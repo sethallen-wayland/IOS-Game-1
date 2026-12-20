@@ -21,6 +21,10 @@ public static class Ui
     public static Color Well;
     /// The theme in use: the race's while its match is on screen, the neutral one on the menus.
     public static UiTheme Cur { get; private set; } = UiTheme.Neutral;
+    /// The theme as it is worn: Cur, or Cur in the grim dress while the world has the textured mood (GrimUi).
+    public static UiTheme Look => GrimUi.On ? GrimUi.Tone(Cur) : Cur;
+    /// The grim dress is on (GrimUi): frames are drawn by GrimFrame, letters are Cinzel and Alegreya Sans.
+    public static bool Grim => GrimUi.On;
     static Ui() { Apply(); }
     /// Wears the theme of a race (null: the neutral one). Controls built afterwards have its colours and shapes.
     public static void UseTheme(string? race) { var t = UiTheme.For(race); if (t == Cur) return; Cur = t; Apply(); }
@@ -28,7 +32,7 @@ public static class Ui
     public static void ApplyMood(Mood m) => Apply();
     static void Apply(Mood? mood = null)
     {
-        var t = Cur; var m = mood ?? Mood.Cur;
+        var m = mood ?? Mood.Cur; var t = m.Textured ? GrimUi.Tone(Cur) : Cur;
         Color shade(Color c, float k = 1)
         {
             if (m.UiShadeAmount <= 0) return c;
@@ -91,8 +95,10 @@ public static class Ui
     /// CSS pixels of the page to units of the 1600 x 900 window.
     public const float K = 1.12f;
     public static int Px(double css) => Math.Max(1, (int)Math.Round(css * K));
+    /// A size of letters: Px, a little larger in the grim dress, whose letters are smaller for their size.
+    public static int Fs(double css) => Px(css * (Grim ? 1.12 : 1));
 
-    public static Font Font(int weight = 400, bool serif = false) => Canvas2D.FontFor(serif, weight);
+    public static Font Font(int weight = 400, bool serif = false) => (Grim ? GrimUi.Font(serif, weight) : null) ?? Canvas2D.FontFor(serif, weight);
 
     // ---- boxes ----
     public static StyleBoxFlat Box(Color bg, Color? border = null, int radius = 10, int borderWidth = 1, int padX = 14, int padY = 8)
@@ -104,12 +110,28 @@ public static class Ui
         b.ContentMarginTop = b.ContentMarginBottom = Px(padY);
         return b;
     }
+    /// A frame: in the grim dress a hand-drawn GrimFrame of the given kind (panel | plate | primary | well | bar), otherwise Box.
+    /// `shadow` is the size of the soft shadow under it (CSS pixels).
+    public static StyleBox Frame(string kind, Color bg, Color? border = null, int radius = 10, int borderWidth = 1, int padX = 14, int padY = 8, double shadow = 0)
+    {
+        if (!Grim)
+        {
+            var b = Box(bg, border, radius, borderWidth, padX, padY);
+            if (shadow > 0) { b.ShadowColor = new Color(0, 0, 0, 0.6f); b.ShadowSize = Px(shadow); b.ShadowOffset = new Vector2(0, Px(shadow * 0.4)); }
+            return b;
+        }
+        float cut = Math.Max(3, Math.Min(Rad(radius), Px(radius) * 0.75f));
+        if (radius >= 15) cut = Px(radius); // round picture buttons and pills keep their round ends as discs or deep cuts
+        var f = new GrimFrame(kind, bg, border ?? new Color(0, 0, 0, 0), Trim, cut, kind == "panel" ? Math.Max(3, borderWidth + 2) : borderWidth, Px(padX), Px(padY))
+        { Shadow = shadow > 0 ? Px(shadow) : 0, ShadowY = shadow > 0 ? Px(shadow * 0.35) : 0 };
+        return f;
+    }
     /// A corner radius of the page in the shape of the theme in use: scaled, and cut straight where the theme says so.
-    public static int Rad(double css) => Cur.Radius <= 0 ? 0 : Math.Max(1, (int)Math.Round(css * K * Cur.Radius));
+    public static int Rad(double css) => Look.Radius <= 0 ? 0 : Math.Max(1, (int)Math.Round(css * K * Look.Radius));
     public static void Round(StyleBoxFlat b, double css)
     {
         b.SetCornerRadiusAll(Rad(css));
-        if (Cur.Chamfer) b.CornerDetail = 1;
+        if (Look.Chamfer) b.CornerDetail = 1;
     }
     public static StyleBoxEmpty Pad(int x, int y)
     {
@@ -121,13 +143,12 @@ public static class Ui
     /// The theme every control of the match screen inherits: fonts, scroll bars, tooltips.
     public static Theme MakeTheme()
     {
-        var t = new Theme { DefaultFont = Font(), DefaultFontSize = Px(15) };
+        var t = new Theme { DefaultFont = Font(), DefaultFontSize = Fs(15) };
         t.SetColor("font_color", "Label", Ink);
         t.SetConstant("line_spacing", "Label", 2);
-        var tip = Box(Well, Trim, 8, 1, 10, 6);
-        t.SetStylebox("panel", "TooltipPanel", tip);
+        t.SetStylebox("panel", "TooltipPanel", Frame("well", Well, Trim, 8, 1, 10, 6));
         t.SetColor("font_color", "TooltipLabel", Ink);
-        t.SetFontSize("font_size", "TooltipLabel", Px(13));
+        t.SetFontSize("font_size", "TooltipLabel", Fs(13));
         t.SetFont("font", "TooltipLabel", Font());
         // thin scroll bars
         var track = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0.18f) }; track.SetCornerRadiusAll(4); track.ContentMarginLeft = track.ContentMarginRight = 4;
@@ -153,7 +174,7 @@ public static class Ui
     {
         var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
         l.AddThemeFontOverride("font", Font(weight, serif));
-        l.AddThemeFontSizeOverride("font_size", Px(size));
+        l.AddThemeFontSizeOverride("font_size", Fs(size));
         l.AddThemeColorOverride("font_color", color ?? Ink);
         if (wrap) { l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; l.CustomMinimumSize = new Vector2(Px(40), 0); }
         return l;
@@ -285,15 +306,23 @@ public static class Ui
             case "light": case "dark": radius = 16; padX = 12; padY = 2; minH = 32; size = 13.5; break;
             case "bare": padX = 0; padY = 0; minH = 32; minW = 32; size = 20; weight = 400; break;
         }
-        b.AddThemeStyleboxOverride("normal", Box(bg, border, radius, 1, padX, padY));
-        b.AddThemeStyleboxOverride("hover", Box(hover, border, radius, 1, padX, padY));
-        b.AddThemeStyleboxOverride("pressed", Box(down, border, radius, 1, padX, padY));
-        b.AddThemeStyleboxOverride("disabled", Box(new Color(bg, bg.A * 0.45f), new Color(border, 0.45f), radius, 1, padX, padY));
+        string fk = !Grim ? "plate" : kind is "primary" or "danger" or "wide-primary" or "bar-primary" ? "primary" : kind == "bare" ? "" : "plate";
+        StyleBox face(Color c, Color e, bool lit = false)
+        {
+            if (fk == "") return Box(c, e, radius, 1, padX, padY);
+            var f = Frame(fk, c, e, radius, 1, padX, padY);
+            if (lit && f is GrimFrame g) g.Glow = fk == "primary" ? new Color(1f, 0.45f, 0.12f, 0.35f) : new Color(Lit, 0.16f);
+            return f;
+        }
+        b.AddThemeStyleboxOverride("normal", face(bg, border));
+        b.AddThemeStyleboxOverride("hover", face(hover, border, true));
+        b.AddThemeStyleboxOverride("pressed", face(down, border));
+        b.AddThemeStyleboxOverride("disabled", face(new Color(bg, bg.A * 0.45f), new Color(border, 0.45f)));
         b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(c, ink);
         b.AddThemeColorOverride("font_disabled_color", new Color(ink, 0.4f));
         b.AddThemeFontOverride("font", Font(weight));
-        b.AddThemeFontSizeOverride("font_size", Px(size));
+        b.AddThemeFontSizeOverride("font_size", Fs(size));
         b.CustomMinimumSize = new Vector2(Px(minW), Px(minH));
     }
     /// button.off: looks unavailable but can still be pressed, to say why.
@@ -391,9 +420,11 @@ public partial class Tap : PanelContainer
 
     public Tap(Color bg, Color border, int radius = 8, int padX = 8, int padY = 6, int borderWidth = 1, Color? hoverBg = null)
     {
-        normal = Ui.Box(bg, border, radius, borderWidth, padX, padY);
-        hover = Ui.Box(hoverBg ?? bg.Lightened(0.07f), border, radius, borderWidth, padX, padY);
-        down = Ui.Box(bg.Darkened(0.12f), border, radius, borderWidth, padX, padY);
+        string kind = bg == Ui.Primary ? "primary" : "plate";
+        normal = Ui.Frame(kind, bg, border, radius, borderWidth, padX, padY);
+        hover = Ui.Frame(kind, hoverBg ?? bg.Lightened(0.07f), border, radius, borderWidth, padX, padY);
+        if (hover is GrimFrame g) g.Glow = kind == "primary" ? new Color(1f, 0.45f, 0.12f, 0.35f) : new Color(Ui.Lit, 0.14f);
+        down = Ui.Frame(kind, bg.Darkened(0.12f), border, radius, borderWidth, padX, padY);
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.PointingHand;
         FocusMode = FocusModeEnum.None;
@@ -435,7 +466,12 @@ public partial class IconView : Control
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
     }
     public IconView() : this("gold") { }
-    public override void _Draw() => Icons.Draw(this, kind, Size / 2, size, ink ?? Ui.Ink, mono);
+    public override void _Draw()
+    {
+        // in the grim dress single-ink pictures are struck into the metal: a dark copy a pixel lower first
+        if (Ui.Grim && mono) Icons.Draw(this, kind, Size / 2 + new Vector2(0, Mathf.Max(1, size / 18)), size, new Color(0, 0, 0, 0.55f), true);
+        Icons.Draw(this, kind, Size / 2, size, ink ?? Ui.Ink, mono);
+    }
 }
 
 /// A button that is a picture: alone in a round face (shape "round" and the smaller "mini"), or over a short label ("tile").
@@ -455,7 +491,7 @@ public partial class IconButton : Button
     public IconButton() : this("close", null) { }
     float IconSize => Ui.Px(Shape == "mini" ? 15 : Shape == "bar" ? 18 : Shape == "tile" ? 21 : Shape == "big" ? 24 : 20);
     static Font LabelFont => Ui.Font(600);
-    static int LabelSize => Ui.Px(10.5);
+    static int LabelSize => Ui.Fs(10.5);
     public void Set(string glyph, string? label, string tone) { Glyph = glyph; Label = label; Tone = tone; Restyle(); }
     public void Restyle()
     {
@@ -475,8 +511,14 @@ public partial class IconButton : Button
             float w = Label != null ? LabelFont.GetStringSize(Label, HorizontalAlignment.Left, -1, LabelSize).X : 0;
             min = new Vector2(Math.Max(Ui.Px(58), Mathf.Ceil(w) + Ui.Px(14)), Ui.Px(54));
         }
-        foreach (var (st, c) in new[] { ("normal", bg), ("hover", hover), ("pressed", down) }) AddThemeStyleboxOverride(st, Ui.Box(c, border, radius, 1, 0, 0));
-        AddThemeStyleboxOverride("disabled", Ui.Box(new Color(bg, bg.A * 0.45f), new Color(border, 0.45f), radius, 1, 0, 0));
+        string fk = Tone == "primary" ? "primary" : "plate";
+        foreach (var (st, c) in new[] { ("normal", bg), ("hover", hover), ("pressed", down) })
+        {
+            var f = Tone == "bare" ? Ui.Box(c, border, radius, 1, 0, 0) : Ui.Frame(fk, c, border, radius, Ui.Grim && Shape != "tile" ? 2 : 1, 0, 0);
+            if (st == "hover" && f is GrimFrame g) g.Glow = new Color(Tone == "primary" ? new Color(1f, 0.45f, 0.12f) : Ui.Lit, 0.2f);
+            AddThemeStyleboxOverride(st, f);
+        }
+        AddThemeStyleboxOverride("disabled", Tone == "bare" ? Ui.Box(new Color(bg, bg.A * 0.45f), new Color(border, 0.45f), radius, 1, 0, 0) : Ui.Frame(fk, new Color(bg, bg.A * 0.45f), new Color(border, 0.45f), radius, 1, 0, 0));
         AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         CustomMinimumSize = min;
         QueueRedraw();
@@ -485,13 +527,15 @@ public partial class IconButton : Button
     {
         var c = Disabled ? new Color(ink, 0.4f) : ink;
         float s = IconSize;
+        var sh = new Vector2(0, Mathf.Max(1, s / 18)); var shade = new Color(0, 0, 0, Disabled ? 0.25f : 0.55f);
         if (Shape == "tile" && Label != null)
         {
+            if (Ui.Grim) Icons.Draw(this, Glyph, new Vector2(Size.X / 2, Ui.Px(8) + s / 2) + sh, s, shade, true);
             Icons.Draw(this, Glyph, new Vector2(Size.X / 2, Ui.Px(8) + s / 2), s, c, true);
             float w = LabelFont.GetStringSize(Label, HorizontalAlignment.Left, -1, LabelSize).X;
             DrawString(LabelFont, new Vector2(Mathf.Round((Size.X - w) / 2), Size.Y - Ui.Px(9)), Label, HorizontalAlignment.Left, -1, LabelSize, c);
         }
-        else Icons.Draw(this, Glyph, Size / 2, s, c, true);
+        else { if (Ui.Grim) Icons.Draw(this, Glyph, Size / 2 + sh, s, shade, true); Icons.Draw(this, Glyph, Size / 2, s, c, true); }
         if (!string.IsNullOrEmpty(Badge))
         {
             var f = Ui.Font(700); int fs = Ui.Px(10.5);
@@ -544,7 +588,7 @@ public partial class Portrait : Control
     public override void _Draw()
     {
         var box = new StyleBoxFlat { BgColor = bg, AntiAliasing = true, BorderColor = Ui.Trim };
-        box.SetBorderWidthAll(Math.Max(2, Ui.Cur.Frame)); Ui.Round(box, size / Ui.K / 2);
+        box.SetBorderWidthAll(Math.Max(2, Ui.Look.Frame)); Ui.Round(box, size / Ui.K / 2);
         box.ShadowColor = new Color(0, 0, 0, 0.35f); box.ShadowSize = 3; box.ShadowOffset = new Vector2(0, 1);
         DrawStyleBox(box, new Rect2(Vector2.Zero, Size));
         Icons.Draw(this, glyph, Size / 2, size * 0.58f, ink, true);
@@ -558,9 +602,24 @@ public partial class Ornament : Control
     public override void _Draw()
     {
         float y = Mathf.Round(Size.Y / 2) + 0.5f, s = Ui.Px(12);
-        Icons.Draw(this, Ui.Cur.Emblem, new Vector2(s / 2, Size.Y / 2), s, Ui.Trim, true);
-        DrawLine(new Vector2(s + Ui.Px(6), y), new Vector2(Size.X, y), new Color(Ui.Trim, 0.75f), Ui.Cur.Frame);
-        if (Ui.Cur.Frame > 1) DrawLine(new Vector2(s + Ui.Px(6), y + 3), new Vector2(Size.X * 0.4f, y + 3), new Color(Ui.Trim, 0.4f), 1);
+        if (Ui.Grim) { Forged(y, s); return; }
+        Icons.Draw(this, Ui.Look.Emblem, new Vector2(s / 2, Size.Y / 2), s, Ui.Trim, true);
+        DrawLine(new Vector2(s + Ui.Px(6), y), new Vector2(Size.X, y), new Color(Ui.Trim, 0.75f), Ui.Look.Frame);
+        if (Ui.Look.Frame > 1) DrawLine(new Vector2(s + Ui.Px(6), y + 3), new Vector2(Size.X * 0.4f, y + 3), new Color(Ui.Trim, 0.4f), 1);
+    }
+    /// The grim dress's rule: a forged bar that tapers to points, the emblem on a small iron lozenge at its left, a dark groove under it.
+    void Forged(float y, float s)
+    {
+        float x0 = s + Ui.Px(10), x1 = Size.X, h = 2.2f;
+        var metal = Ui.Trim; var dark = new Color(0, 0, 0, 0.6f);
+        DrawColoredPolygon(new[] { new Vector2(x0, y), new Vector2(x0 + 18, y - h), new Vector2(x1 - 40, y - h * 0.6f), new Vector2(x1, y), new Vector2(x1 - 40, y + h * 0.6f), new Vector2(x0 + 18, y + h) }, new Color(metal, 0.8f));
+        DrawLine(new Vector2(x0 + 18, y + h + 1), new Vector2(x1 - 40, y + h * 0.6f + 1), dark, 1);
+        DrawLine(new Vector2(x0 + 18, y - h + 0.5f), new Vector2(x1 - 60, y - h * 0.6f + 0.5f), new Color(metal.Lightened(0.35f), 0.5f), 1);
+        float cx = s / 2 + 1, r = s * 0.78f;
+        var lozenge = new[] { new Vector2(cx, y - r), new Vector2(cx + r, y), new Vector2(cx, y + r), new Vector2(cx - r, y) };
+        DrawColoredPolygon(lozenge, Ui.Well);
+        DrawPolyline(new[] { lozenge[0], lozenge[1], lozenge[2], lozenge[3], lozenge[0] }, metal, 1.5f, true);
+        Icons.Draw(this, Ui.Look.Emblem, new Vector2(cx, Size.Y / 2), s * 0.85f, Ui.Lit, true);
     }
 }
 

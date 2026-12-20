@@ -33,8 +33,7 @@ public partial class MatchScreen
     {
         var sh = new Shell { Kind = kind, Width = Ui.Px(widthCss), Side = side };
         sh.Root = new PanelContainer { Name = $"panel-{kind}" };
-        var box = Ui.Box(Ui.PanelBg, Ui.Trim, 14, Ui.Cur.Frame, 16, 12);
-        box.ShadowColor = new Color(0, 0, 0, 0.6f); box.ShadowSize = Ui.Px(20); box.ShadowOffset = new Vector2(0, Ui.Px(8));
+        var box = Ui.Frame("panel", Ui.PanelBg, Ui.Trim, 14, Ui.Look.Frame, 16, 12, 20);
         sh.Root.AddThemeStyleboxOverride("panel", box);
         var h2 = Ui.Text(title, 21, Ui.Lit, 700, true, false); h2.SizeFlagsVertical = SizeFlags.ShrinkCenter; h2.SizeFlagsHorizontal = SizeFlags.ExpandFill; h2.ClipText = true;
         sh.Head = Ui.Row(10, h2, headRight);
@@ -195,7 +194,7 @@ public partial class MatchScreen
         if (past.Count > 0)
         {
             var clear = Ui.Btn(T.match.clearHistory, "act", () => { s.log = s.log.Where((l) => l.player != ME).ToList(); seenLog = s.log.Count > 0 ? s.log[^1] : null; save(); openNotes(); }, "clear-history");
-            clear.CustomMinimumSize = new Vector2(0, Ui.Px(32)); clear.AddThemeFontSizeOverride("font_size", Ui.Px(13));
+            clear.CustomMinimumSize = new Vector2(0, Ui.Px(32)); clear.AddThemeFontSizeOverride("font_size", Ui.Fs(13));
             head.AddChild(clear);
         }
         sh.Body.AddChild(Ui.Margin(head, 0, 12, 0, 2));
@@ -239,7 +238,7 @@ public partial class MatchScreen
             if (l.x != null && l.y != null)
             {
                 showBtn = Ui.Btn(T.match.showOnMap, "act", () => { closeOverlay(); centre(l.x.Value, l.y.Value); select(Sel.Tile(idx(s, l.x.Value, l.y.Value))); });
-                showBtn.CustomMinimumSize = new Vector2(0, Ui.Px(34)); showBtn.SizeFlagsVertical = SizeFlags.ShrinkCenter; showBtn.AddThemeFontSizeOverride("font_size", Ui.Px(13));
+                showBtn.CustomMinimumSize = new Vector2(0, Ui.Px(34)); showBtn.SizeFlagsVertical = SizeFlags.ShrinkCenter; showBtn.AddThemeFontSizeOverride("font_size", Ui.Fs(13));
             }
             row.AddChild(Ui.Row(8, text, showBtn));
             sh.Body.AddChild(Ui.Margin(row, 0, 3, 0, 3));

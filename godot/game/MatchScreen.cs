@@ -147,11 +147,12 @@ public partial class MatchScreen : Control
 
         // the top bar: whose realm this is, what it has, the age and turn, the bell and the menu
         topBar = new PanelContainer { Name = "topbar" };
-        var barBox = new StyleBoxFlat { BgColor = Ui.BarBg, BorderColor = Ui.Trim, BorderWidthBottom = Ui.Cur.Frame, ShadowColor = new Color(0, 0, 0, 0.4f), ShadowSize = Ui.Px(6), ShadowOffset = new Vector2(0, 2) };
-        barBox.ContentMarginLeft = Ui.Px(12); barBox.ContentMarginRight = Ui.Px(10); barBox.ContentMarginTop = barBox.ContentMarginBottom = Ui.Px(5);
+        StyleBox barBox = Ui.Grim ? new GrimFrame("bar", Ui.BarBg, Ui.Edge, Ui.Trim, 0, Ui.Look.Frame, 0, 0) { Shadow = Ui.Px(6), ShadowY = 2 }
+            : new StyleBoxFlat { BgColor = Ui.BarBg, BorderColor = Ui.Trim, BorderWidthBottom = Ui.Cur.Frame, ShadowColor = new Color(0, 0, 0, 0.4f), ShadowSize = Ui.Px(6), ShadowOffset = new Vector2(0, 2) };
+        barBox.ContentMarginLeft = Ui.Px(12); barBox.ContentMarginRight = Ui.Px(10); barBox.ContentMarginTop = Ui.Px(5); barBox.ContentMarginBottom = Ui.Px(5) + (Ui.Grim ? Ui.Look.Frame + 2 : 0);
         topBar.AddThemeStyleboxOverride("panel", barBox);
         var myRace = RACES[s.players[ME].race];
-        var emblem = Ui.Tipped(new Portrait(Ui.Cur.Emblem, Ui.C(myRace.color), Ui.C(myRace.ink), 32) { Name = "emblem", SizeFlagsVertical = SizeFlags.ShrinkCenter }, myRace.name);
+        var emblem = Ui.Tipped(new Portrait(Ui.Look.Emblem, Ui.C(myRace.color), Ui.C(myRace.ink), 32) { Name = "emblem", SizeFlagsVertical = SizeFlags.ShrinkCenter }, myRace.name);
         elTurn = Ui.Text("", 14.5, Ui.Lit, 600, true, false); elTurn.Name = "turn"; elTurn.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var turnBox = Ui.Tipped(Ui.Row(6, new IconView("hourglass", 14, Ui.Trim, true), elTurn), T.match.tip.turn);
         elStats = Ui.Row(20); elStats.Name = "statrow"; elStats.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -162,7 +163,7 @@ public partial class MatchScreen : Control
 
         // the map's lenses and the realm: a row of picture buttons at the right, under the bar
         lensTray = new PanelContainer { Name = "lenstray" };
-        lensTray.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(new Color(Ui.PanelBg, 0.88f), new Color(Ui.Trim, 0.7f), 26, 1, 6, 5), 5));
+        lensTray.AddThemeStyleboxOverride("panel", Ui.Grim ? Ui.Frame("panel", new Color(Ui.PanelBg, 0.94f), Ui.Trim, 10, 1, 6, 5, 5) : Shadowed(Ui.Box(new Color(Ui.PanelBg, 0.88f), new Color(Ui.Trim, 0.7f), 26, 1, 6, 5), 5));
         elLens = Ui.Row(6); elLens.Name = "lenses";
         lensTray.AddChild(elLens);
         AddChild(lensTray);
@@ -170,7 +171,7 @@ public partial class MatchScreen : Control
 
         // the hint of the first match
         elHint = new PanelContainer { Name = "hint", Visible = false };
-        elHint.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.Card, Ui.Trim, 10, 1, 12, 5), 6));
+        elHint.AddThemeStyleboxOverride("panel", Ui.Grim ? Ui.Frame("plate", Ui.Card, Ui.Trim, 10, 2, 12, 5, 6) : Shadowed(Ui.Box(Ui.Card, Ui.Trim, 10, 1, 12, 5), 6));
         hintLabel = Ui.Text("", 13.5);
         hintLabel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var hintIcon = new IconView("compass", 18, Ui.Lit, true);
@@ -179,7 +180,7 @@ public partial class MatchScreen : Control
 
         // whose turn it is while the computer players move
         elBanner = new PanelContainer { Name = "banner", Visible = false };
-        var bannerBox = Shadowed(Ui.Box(Ui.Light, null, 22, 0, 4, 4), 8); bannerBox.ContentMarginLeft = Ui.Px(16);
+        StyleBox bannerBox = Ui.Grim ? Ui.Frame("plate", Ui.Light, Ui.Edge, 10, 1, 4, 4, 8) : Shadowed(Ui.Box(Ui.Light, null, 22, 0, 4, 4), 8); bannerBox.ContentMarginLeft = Ui.Px(16);
         elBanner.AddThemeStyleboxOverride("panel", bannerBox);
         bannerLabel = Ui.Text("", 13.5, Ui.LightInk, 500, false, false); bannerLabel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         elBanner.AddChild(Ui.Row(10, bannerLabel, Ui.Btn(T.match.skip, "dark", () => { skipAI = true; }, "skip-ai")));
@@ -187,17 +188,17 @@ public partial class MatchScreen : Control
 
         // the sheet for what is selected, above Research and End Turn
         bottom = new PanelContainer { Name = "bottom" };
-        bottom.AddThemeStyleboxOverride("panel", Shadowed(Ui.Box(Ui.PanelBg, Ui.Trim, 12, Ui.Cur.Frame, 0, 0), 14));
+        bottom.AddThemeStyleboxOverride("panel", Ui.Grim ? Ui.Frame("panel", Ui.PanelBg, Ui.Trim, 12, Ui.Look.Frame, 0, 0, 14) : Shadowed(Ui.Box(Ui.PanelBg, Ui.Trim, 12, Ui.Cur.Frame, 0, 0), 14));
         sheetScroll = new AutoScroll(5) { Name = "sheet", MaxHeight = () => Size.Y * 0.46f };
         bottomBar = Ui.Row(8); bottomBar.Name = "bottombar";
         var barWell = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
-        var wellBox = new StyleBoxFlat { BgColor = Ui.Paper2, BorderColor = Ui.Line, BorderWidthTop = 1 };
+        StyleBox wellBox = Ui.Grim ? new GrimFrame("well", Ui.Paper2, Ui.Line, Ui.Trim, 3, 1, 0, 0) : new StyleBoxFlat { BgColor = Ui.Paper2, BorderColor = Ui.Line, BorderWidthTop = 1 };
         wellBox.ContentMarginLeft = wellBox.ContentMarginRight = Ui.Px(10); wellBox.ContentMarginTop = wellBox.ContentMarginBottom = Ui.Px(8);
         barWell.AddThemeStyleboxOverride("panel", wellBox);
         barWell.AddChild(bottomBar);
         // (the frame's own width is kept clear, so the well under the buttons meets it without covering it)
         bottom.AddChild(Ui.Margin(Ui.Col(0, Ui.Margin(sheetScroll, 13, 11, 3, 9), barWell), 0, 0, 0, 0));
-        { var bb = (StyleBoxFlat)bottom.GetThemeStylebox("panel"); bb.ContentMarginLeft = bb.ContentMarginRight = bb.ContentMarginTop = bb.ContentMarginBottom = Ui.Cur.Frame; }
+        { var bb = bottom.GetThemeStylebox("panel"); bb.ContentMarginLeft = bb.ContentMarginRight = bb.ContentMarginTop = bb.ContentMarginBottom = bb is GrimFrame gf ? gf.Rim : Ui.Cur.Frame; }
         AddChild(bottom);
         // a small tab on the panel's top edge folds the details away and opens them again
         sheetTab = new Tap(Ui.PanelBg, Ui.Trim, 8, 10, 3) { Name = "sheet-fold" };
@@ -206,7 +207,7 @@ public partial class MatchScreen : Control
         FoldSheet();
 
         elToast = new PanelContainer { Name = "toast", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
-        elToast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Well, 0.95f), Ui.Trim, 18, 1, 14, 8));
+        elToast.AddThemeStyleboxOverride("panel", Ui.Frame("well", new Color(Ui.Well, 0.95f), Ui.Trim, Ui.Grim ? 8 : 18, 1, 14, 8, Ui.Grim ? 6 : 0));
         toastLabel = Ui.Text("", 13.5, Ui.Ink, 400, false, false); toastLabel.HorizontalAlignment = HorizontalAlignment.Center;
         elToast.AddChild(toastLabel);
 
@@ -914,7 +915,7 @@ public partial class MatchScreen : Control
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);
-        btnEnd.CustomMinimumSize = new Vector2(0, Ui.Px(48)); btnEnd.AddThemeFontSizeOverride("font_size", Ui.Px(14));
+        btnEnd.CustomMinimumSize = new Vector2(0, Ui.Px(48)); btnEnd.AddThemeFontSizeOverride("font_size", Ui.Fs(14));
         btnEnd.SizeFlagsHorizontal = SizeFlags.ExpandFill; btnEnd.SizeFlagsStretchRatio = 1.25f; btnEnd.ClipText = true; btnEnd.Disabled = busy;
         Button? btnNext = null;
         if (need != null)

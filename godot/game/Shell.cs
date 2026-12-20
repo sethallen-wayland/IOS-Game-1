@@ -23,7 +23,7 @@ public partial class Shell : Control
     /// New matches use this seed instead of the clock (`--newseed=N`), so scripted runs can be repeated.
     public long? FixedSeed;
 
-    Control pageHost = null!; TextureRect bg = null!;
+    Control pageHost = null!; TextureRect bg = null!; EmberBackdrop? embers;
     Control? modal; Action? modalYes, modalNo;
     PanelContainer toast = null!; Label toastLabel = null!; ulong toastToken;
     Action? onBack, onEnter;
@@ -54,6 +54,9 @@ public partial class Shell : Control
         };
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(bg);
+        embers = new EmberBackdrop { Name = "embers", Visible = Ui.Grim };
+        embers.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(embers);
         pageHost = new Control { Name = "pages", MouseFilter = MouseFilterEnum.Ignore };
         pageHost.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(pageHost);
@@ -61,7 +64,7 @@ public partial class Shell : Control
         toastLabel = Ui.Text("", 13.5, Ui.Paper, 400, false, false);
         toastLabel.AddThemeColorOverride("font_color", Ui.Ink);
         toast = new PanelContainer { Name = "flash", Visible = false, MouseFilter = MouseFilterEnum.Ignore, ZIndex = 5 };
-        toast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Well, 0.95f), Ui.Trim, 18, 1, 16, 8));
+        toast.AddThemeStyleboxOverride("panel", Ui.Frame("well", new Color(Ui.Well, 0.95f), Ui.Trim, Ui.Grim ? 8 : 18, 1, 16, 8));
         toast.AddChild(toastLabel);
         AddChild(toast);
     }
@@ -84,7 +87,8 @@ public partial class Shell : Control
     {
         if (bg?.Texture is GradientTexture2D g) g.Gradient = new Gradient { Offsets = new[] { 0f, 0.72f }, Colors = new[] { Ui.Glow, Ui.Paper2 } };
         Theme = Ui.MakeTheme();
-        toast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Well, 0.95f), Ui.Trim, 18, 1, 16, 8));
+        if (embers != null) embers.Visible = Ui.Grim;
+        toast.AddThemeStyleboxOverride("panel", Ui.Frame("well", new Color(Ui.Well, 0.95f), Ui.Trim, Ui.Grim ? 8 : 18, 1, 16, 8));
         toastLabel.AddThemeColorOverride("font_color", Ui.Ink);
         if (!Visible || !rebuild) return;
         switch (Screen) { case "settings": settings(); break; case "title": home(); break; }
@@ -141,7 +145,7 @@ public partial class Shell : Control
     static PanelContainer card(Color bg, Color border, int radius, int padX, int padY, Control kid, int borderWidth = 1)
     {
         var c = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
-        c.AddThemeStyleboxOverride("panel", Ui.Box(bg, border, radius, borderWidth, padX, padY));
+        c.AddThemeStyleboxOverride("panel", Ui.Grim && bg == Ui.PanelBg ? Ui.Frame("panel", bg, border, radius, borderWidth, padX, padY, 18) : Ui.Frame("plate", bg, border, radius, borderWidth, padX, padY));
         c.AddChild(kid);
         return c;
     }
@@ -313,7 +317,7 @@ public partial class Shell : Control
                 {
                     string k = id;
                     var b = Ui.Btn(label, id == cur ? "lens-on" : "act", () => { Sfx.tap(); set(k); render(); }, $"opt-{id}");
-                    b.AddThemeFontSizeOverride("font_size", Ui.Px(13.5));
+                    b.AddThemeFontSizeOverride("font_size", Ui.Fs(13.5));
                     b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
                     b.CustomMinimumSize = new Vector2(0, Ui.Px(40));
                     b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -330,7 +334,7 @@ public partial class Shell : Control
             var left = Ui.Col(0, Ui.H4(T.newGame.race, 0), grid, Ui.Margin(info, 0, 10));
             left.CustomMinimumSize = new Vector2(Ui.Px(560), 0);
             var startBtn = Ui.Btn(T.newGame.start, "wide-primary", start, "start", "Enter");
-            startBtn.AddThemeFontSizeOverride("font_size", Ui.Px(17));
+            startBtn.AddThemeFontSizeOverride("font_size", Ui.Fs(17));
             startBtn.CustomMinimumSize = new Vector2(0, Ui.Px(52));
             var right = Ui.Col(0,
                 Ui.H4(T.newGame.size, 0), seg(T.newGame.sizes, size, (v) => size = v),

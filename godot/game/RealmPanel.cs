@@ -24,7 +24,7 @@ public partial class MatchScreen
     {
         var l = new RichTextLabel { BbcodeEnabled = true, FitContent = true, ScrollActive = false, MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         l.AddThemeFontOverride("normal_font", Ui.Font()); l.AddThemeFontOverride("bold_font", Ui.Font(700));
-        l.AddThemeFontSizeOverride("normal_font_size", Ui.Px(13)); l.AddThemeFontSizeOverride("bold_font_size", Ui.Px(13));
+        l.AddThemeFontSizeOverride("normal_font_size", Ui.Fs(13)); l.AddThemeFontSizeOverride("bold_font_size", Ui.Fs(13));
         l.AddThemeColorOverride("default_color", Ui.Ink2);
         l.AddThemeConstantOverride("line_separation", 2);
         l.Text = $"[color=#{Ui.Ink.ToHtml(false)}][b]{bold.Replace("[", "[lb]")}[/b][/color]{rest.Replace("[", "[lb]")}";
