@@ -110,6 +110,8 @@ public partial class MatchScreen
         if (!trad)
         {
             foreach (var (k, o) in race.units) if (UNITS[k].spellTier == null) mark(UNITS[k].tech, o.name, o.note);
+            // the race's own special unit, on the tech that unlocks it
+            foreach (var (k, d) in UNITS) if (d.special && d.onlyRace == p.race) mark(d.tech, d.name, T.match.specialUnit(d.note ?? ""));
             mark(BUILDINGS[race.building.replaces].tech, race.building.name, T.match.techReplaces(BUILDINGS[race.building.replaces].name, race.building.desc));
         }
 
@@ -437,11 +439,11 @@ public partial class MatchScreen
             own.TryGetValue(t.id, out var mine);
             // the deed that boosts it, until it is known: lit once done
             bool boost = !known && BOOST_BY_ID.ContainsKey(t.id), done = boost && boosted(s, ME, t.id);
-            var what = Ui.Text(t.unlocks, 11.5, quiet); what.MaxLinesVisible = boost ? 1 : 2; what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; what.AddThemeConstantOverride("line_spacing", 0);
+            var what = Ui.Text(t.unlocks, 11.5, quiet); what.MaxLinesVisible = boost || mine != null ? 1 : 2; what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; what.AddThemeConstantOverride("line_spacing", 0);
             what.CustomMinimumSize = new Vector2(Ui.Px(40), (float)Math.Ceiling(what.GetThemeFont("font").GetHeight(Ui.Px(11.5)) * what.MaxLinesVisible));
-            // what only this race gets stands in place of the unlocks line (which stays in the tooltip)
-            if (mine == null || known) col.AddChild(what);
-            if (mine != null && !known)
+            // what only this race gets stands under the unlocks line, known or not
+            col.AddChild(what);
+            if (mine != null)
                 foreach (var o in mine)
                 {
                     var line = Ui.Row(4, new IconView("star", 11, mark2, true) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, Ui.Text(o.name, 11.5, mark2, 700, false, false), Ui.Clip(o.note, 11.5, quiet));
