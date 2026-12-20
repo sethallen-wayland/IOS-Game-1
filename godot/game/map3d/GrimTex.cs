@@ -28,16 +28,17 @@ public static class GrimTex
     static readonly string[] Names = { "hide", "iron", "leather", "sackcloth", "bone", "timber", "stonewall", "mud", "turf", "rock", "dirt", "snow",
         "daub", "plaster", "terracotta", "cobbles", "ashlar", "slate", "flagstone", "froststone", "iceroof", "basalt", "scaletile", "ash" };
     /// Each material: its picture, repeats per unit of the map, how much of the texture's own colour replaces the painted colour
-    /// (0: the painted colour, with the texture's light and dark), and how deep its normal map is.
+    /// (0: the painted colour, with the texture's light and dark; above 1: all of it, and that much past 1 of its own brightness too),
+    /// and how deep its normal map is.
     static readonly (int layer, float scale, float real, float depth)[] Defs =
     {
         (0, 2.6f, 0.65f, 1.2f), (1, 2.2f, 0.5f, 1.1f), (2, 2.4f, 0.65f, 1.1f), (3, 2.6f, 0.6f, 1.0f), (4, 2.4f, 0.6f, 1.0f), (5, 1.4f, 0.5f, 1.2f),
         (6, 1.1f, 0.45f, 1.4f), (7, 0.55f, 0.35f, 0.9f), (8, 0.5f, 0.3f, 0.8f), (9, 0.42f, 0.35f, 1.2f), (10, 0.5f, 0.3f, 0.8f), (11, 0.5f, 0.3f, 0.6f),
         (3, 2.0f, 0.12f, 0.8f), (0, 3.2f, 0.06f, 0.45f), (0, 3.4f, 0.18f, 1.4f),
-        (12, 2.5f, 0.6f, 1.2f), (13, 3.3f, 0.7f, 1.0f), (14, 4.0f, 0.7f, 1.4f), (14, 4.0f, 0.15f, 1.4f), (15, 1.4f, 0.65f, 1.4f),
-        (16, 4.0f, 0.7f, 1.3f), (17, 4.5f, 0.7f, 1.3f), (17, 4.5f, 0.15f, 1.3f), (18, 1.3f, 0.6f, 1.2f),
-        (19, 4.0f, 0.7f, 1.4f), (20, 4.0f, 0.7f, 1.2f), (20, 4.0f, 0.2f, 1.2f),
-        (21, 2.5f, 0.75f, 1.4f), (22, 3.3f, 0.7f, 1.4f), (22, 3.3f, 0.15f, 1.4f), (23, 1.0f, 0.6f, 1.0f), (2, 2.4f, 0.15f, 1.1f),
+        (12, 2.5f, 1.5f, 1.2f), (13, 3.3f, 1.6f, 1.0f), (14, 4.0f, 1.6f, 1.4f), (14, 4.0f, 0.15f, 1.4f), (15, 1.4f, 1.5f, 1.4f),
+        (16, 4.0f, 1.6f, 1.3f), (17, 4.5f, 1.6f, 1.3f), (17, 4.5f, 0.15f, 1.3f), (18, 1.3f, 1.5f, 1.2f),
+        (19, 4.0f, 1.6f, 1.4f), (20, 4.0f, 1.6f, 1.2f), (20, 4.0f, 0.2f, 1.2f),
+        (21, 2.5f, 1.7f, 1.4f), (22, 3.3f, 1.6f, 1.4f), (22, 3.3f, 0.15f, 1.4f), (23, 1.0f, 1.5f, 1.0f), (2, 2.4f, 0.15f, 1.1f),
     };
     static float[] Col(Func<(int layer, float scale, float real, float depth), float> f) { var a = new float[Count]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]); return a; }
     public static readonly float[] Scale = Col((d) => d.scale), Real = Col((d) => d.real), Depth = Col((d) => d.depth), Layer = Col((d) => d.layer);
@@ -75,17 +76,19 @@ public static class GrimTex
         (L.id == "orcs" ? L.hair : L.leather, Leather), (L.cloth ?? L.tunic, Sackcloth), (Pal.Steel, Iron), (Pal.DSteel, Iron), (Pal.Leather, Leather), (Pal.Wood, Timber), (Pal.DWood, Timber),
     };
     /// The Gorrakh's towns.
+    /// A people's walls, roofs, roofs in its realm's colour, paving and stonework.
+    public static (int w, int r, int rt, int y, int st) RaceMats(string race) => race switch
+    {
+        "orcs" => (Timber, Leather, LeatherTeam, Mud, Daub),
+        "humans" => (Plaster, Terracotta, TerracottaTeam, Cobbles, Stonewall),
+        "dwarves" => (Ashlar, Slate, SlateTeam, Flagstone, Ashlar),
+        "rimeborn" => (Froststone, Iceroof, IceroofTeam, Snow, Froststone),
+        "drakkull" => (Basalt, Scaletile, ScaleTeam, Ash, Basalt),
+        _ => (Stonewall, Timber, Dyed, Mud, Stonewall),
+    };
     public static (Color, int)[] Town(string race, Color stone, Color wall, Color roof, Color ground, Color yard, Color team)
     {
-        var (w, r, rt, y, st) = race switch
-        {
-            "orcs" => (Timber, Leather, LeatherTeam, Mud, Daub),
-            "humans" => (Plaster, Terracotta, TerracottaTeam, Cobbles, Stonewall),
-            "dwarves" => (Ashlar, Slate, SlateTeam, Flagstone, Ashlar),
-            "rimeborn" => (Froststone, Iceroof, IceroofTeam, Snow, Froststone),
-            "drakkull" => (Basalt, Scaletile, ScaleTeam, Ash, Basalt),
-            _ => (Stonewall, Timber, Dyed, Mud, Stonewall),
-        };
+        var (w, r, rt, y, st) = RaceMats(race);
         return new[]
         {
             (team, rt), (Pal.Dk(team, 0.85f), rt), (stone, st), (wall, w), (roof, r), (ground, y), (yard, y),
@@ -94,11 +97,34 @@ public static class GrimTex
         };
     }
     /// Farms, mines, quarters and wonders out on the land (whoever built them): timber and stone where they are; the rest earthy.
-    public static (Color, int)[] Works() => new[]
+    public static (Color, int)[] Works(string? race, Color team)
     {
-        (Pal.Wood, Timber), (Pal.DWood, Timber), (Pal.LWood, Timber), (Pal.Stone, Stonewall), (Pal.StoneD, Stonewall), (Pal.Wall, Stonewall),
-        (Pal.RoofT, Leather), (Pal.Ivory, Bone),
-    };
+        if (race == null || !Wears(race)) return new[]
+        {
+            (Pal.Wood, Timber), (Pal.DWood, Timber), (Pal.LWood, Timber), (Pal.Stone, Stonewall), (Pal.StoneD, Stonewall), (Pal.Wall, Stonewall),
+            (Pal.RoofT, Leather), (Pal.Ivory, Bone),
+        };
+        // on a people's own land, its quarters, towers and houses are built in its own way
+        var (w, r, rt, y, st) = RaceMats(race);
+        return new[]
+        {
+            (Pal.Wood, Timber), (Pal.DWood, Timber), (Pal.LWood, Timber), (Pal.Stone, st), (Pal.StoneD, st), (Pal.Lt(Pal.Stone, 0.15f), st),
+            (Pal.Wall, w), (Pal.Cream, w), (new Color("#e6d3ae"), w), (new Color("#e3ddd0"), st),
+            (Pal.RoofT, r), (new Color("#b5552f"), r), (Pal.Ivory, Bone),
+            // (the Drakkull's colour is a pale grey, too near stone to tell apart: their works are basalt and scale throughout)
+            (team, race == "drakkull" ? st : rt), (Pal.Dk(team, 0.85f), race == "drakkull" ? st : rt),
+        };
+    }
+    /// For a people's own works: what faces up is paving, in its own way.
+    public static Dictionary<int, int>? Floors(string? race, bool paved = false)
+    {
+        if (race == null || !Wears(race)) return null;
+        var (w, r, rt, y, st) = RaceMats(race);
+        var d = new Dictionary<int, int> { [Stonewall] = y };
+        if (paved) d[Dirt] = y;
+        d[st] = y; d[w] = y;
+        return d;
+    }
     /// The ground of a tile, by what it is.
     public static int Ground(Meridian.Core.Tile t)
     {
@@ -140,8 +166,9 @@ varying float matv; varying vec3 tp; varying vec3 tnrm;
         vec3 mean = textureLod(grim_ar, vec3(0.5, 0.5, layer), 12.0).rgb;
         float lc = dot(c, vec3(0.3, 0.59, 0.11)), lm = max(dot(mean, vec3(0.3, 0.59, 0.11)), 0.02);
         vec3 painted = c * (ta.rgb / max(mean, vec3(0.02)));
-        vec3 own = ta.rgb * (lc / lm);
-        c = clamp(mix(painted, own, grim_real[mi - 1]), 0.0, 1.0);
+        float gr = grim_real[mi - 1];
+        vec3 own = mix(ta.rgb * (lc / lm), ta.rgb * 1.5, clamp(gr - 1.0, 0.0, 1.0));
+        c = clamp(mix(painted, own, min(gr, 1.0)), 0.0, 1.0);
         rough = ta.a;
         vec4 nx = texture(grim_nm, vec3(p.zy, layer)), ny = texture(grim_nm, vec3(p.xz, layer)), nz = texture(grim_nm, vec3(p.xy, layer));
         vec2 tx = nx.xy * 2.0 - 1.0, ty = ny.xy * 2.0 - 1.0, tz = nz.xy * 2.0 - 1.0;

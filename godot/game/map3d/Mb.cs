@@ -46,6 +46,8 @@ public class MB
     public int Mat;
     /// While set (a race's figures or town being built in a textured mood): colours near one of these are given its material.
     public static (Color c, int mat)[]? MatMap;
+    /// While set: what faces straight up takes this material instead (paving under a tower is not its wall).
+    public static Dictionary<int, int>? FloorSwap;
     int MatOf(Color raw)
     {
         if (MatMap == null || !Mood.Cur.Textured) return Mat;
@@ -108,7 +110,9 @@ public class MB
             var o = X * outRef.Value;
             if (n.Dot((a + b + c) / 3f - o) < 0) { (b, c) = (c, b); n = -n; }
         }
-        float mat = Glow ? 0 : MatOf(col);
+        int mi = Glow ? 0 : MatOf(col);
+        if (FloorSwap != null && n.Y > 0.85f && FloorSwap.TryGetValue(mi, out int fl)) mi = fl;
+        float mat = mi;
         if (!NoGrade && Mood.Cur.Grades) col = Mood.Cur.Grade(col);
         if (Burnt) col = BurntTint(col);
         if (Fog) col = FogTint(col);

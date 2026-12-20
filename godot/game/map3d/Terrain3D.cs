@@ -158,7 +158,8 @@ public sealed partial class TileBuilder
         if (owner != null && c.v.lens.borders) Border(i, p, y, nb, owner.Value, false);
 
         // Potential Graphic Change: what people built on the land, in the textured mood
-        if (md.Textured) { m.Mat = GrimTex.Dirt; MB.MatMap = GrimTex.Works(); }
+        string? ownRace = owner is int ow && ow >= 0 && ow < s.players.Count ? s.players[ow].race : null;
+        if (md.Textured) { m.Mat = GrimTex.Dirt; MB.MatMap = GrimTex.Works(ownRace, ownRace != null ? Pal.Team(RACES[ownRace].color) : Colors.White); MB.FloorSwap = GrimTex.Floors(ownRace, city == null && (t.quarter != null || t.wonder != null)); }
         try {
         if (city == null)
         {
@@ -170,7 +171,7 @@ public sealed partial class TileBuilder
             if (t.ruin) Ruin(); else if (t.lair) Lair();
             if (resource) Resource(t.resource!, false);
         }
-        } finally { m.Mat = 0; MB.MatMap = null; }
+        } finally { m.Mat = 0; MB.MatMap = null; MB.FloorSwap = null; }
         k.Fog = false; k.Burnt = false;
     }
 

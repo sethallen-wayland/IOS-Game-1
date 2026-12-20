@@ -60,8 +60,9 @@ public static partial class Cities
             string race = free ? "free" : s.players[c.owner].race;
             var look = LookOf(race, Tier(c.size));
             MB.MatMap = GrimTex.Wears(race) && Mood.Cur.Textured ? GrimTex.Town(race, look.stone, look.wall, look.roof2, look.ground, look.yard, team) : null;
+            MB.FloorSwap = MB.MatMap != null ? GrimTex.Floors(race) : null;
             Town(k, race, team, Tier(c.size), new HashSet<string>(c.buildings), c.capital, c.id % 3);
-            MB.MatMap = null;
+            MB.MatMap = null; MB.FloorSwap = null;
             if (Mood.Cur.Torches) { Torch(k, V(-0.5f, 0, 0.8f), 1.15f); Torch(k, V(0.5f, 0, 0.8f), 1.15f); if (Tier(c.size) >= 2) { Torch(k, V(-0.88f, 0, 0.1f)); Torch(k, V(0.88f, 0, 0.1f)); } }
             var all = Gallery ? new List<string>(c.wonders ?? new List<string>()) : new List<string>();
             string? hand = Gallery ? WonderInHand(c) : null;
