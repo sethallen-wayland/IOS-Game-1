@@ -287,6 +287,61 @@ public partial class MatchScreen : Control
         if (busy) stepComputers();
         else if (Autoplay && alive) stepAutoplay();
         Place();
+        if (now >= ambienceAt) { ambienceAt = now + 400; Ambience(); }
+    }
+    double ambienceAt;
+
+    // ---------- the sound of the land ----------
+    /// The kinds of land around the middle of the view, as the ambience's layers (SoundScape): each layer's share of the explored
+    /// tiles within a few tiles of the middle, lifted so that a little of something is still heard, plus the mood's own bed.
+    void Ambience()
+    {
+        if (!alive || Map == null) { SoundScape.Silence(); return; }
+        var size = Map.Node.Size;
+        if (size.X < 1) return;
+        var (cx, cy) = Map.TileAt(size / 2);
+        var count = new Dictionary<string, float>();
+        int seen = 0, all = 0;
+        var explored = s.players[ME].explored;
+        for (int dy = -4; dy <= 4; dy++)
+            for (int dx = -6; dx <= 6; dx++)
+            {
+                int y = cy + dy;
+                if (y < 0 || y >= s.h) continue;
+                all++;
+                int i = idx(s, cx + dx, y);
+                if (!Map.Reveal && (i >= explored.Count || explored[i] != 1)) continue;
+                seen++;
+                foreach (var (layer, w) in LandSound(s.tiles[i])) count[layer] = count.GetValueOrDefault(layer) + w;
+            }
+        var mix = new Dictionary<string, float>();
+        if (seen > 0)
+        {
+            float known = (float)seen / Math.Max(1, all);
+            foreach (var (k, n) in count) mix[k] = MathF.Pow(n / seen, 0.6f) * (0.35f + 0.65f * known);
+        }
+        var mood = Mood.Cur.Id;
+        if (mood is "grim" or "dusk" or "blighted") mix[mood] = 0.7f;
+        SoundScape.SetMix(mix);
+    }
+    static IEnumerable<(string, float)> LandSound(Tile t)
+    {
+        switch (t.terrain)
+        {
+            case "ocean": case "coast": yield return ("sea", 1); yield break;
+            case "packice": case "glacier": case "snow": yield return ("highwind", 1); yield break;
+            case "mountain": yield return ("highwind", 1); yield break;
+            case "tundra": yield return ("highwind", 0.6f); yield return ("wind", 0.4f); break;
+            case "desert": yield return ("wind", 1); break;
+            default: break;
+        }
+        switch (t.feature)
+        {
+            case "forest": yield return ("forest", 1); yield break;
+            case "jungle": yield return ("jungle", 1); yield break;
+            case "marsh": yield return ("marsh", 1); yield break;
+        }
+        if (t.terrain is "grassland" or "plains") { if (t.hills) { yield return ("fields", 0.6f); yield return ("wind", 0.4f); } else yield return ("fields", 1); }
     }
 
     // ---------- small things ----------
@@ -331,22 +386,24 @@ public partial class MatchScreen : Control
     {
         if (!myTurn()) return false;
         string? why = canDo(s, a);
-        if (Y(why)) { toast(why!); return false; }
+        if (Y(why)) { Sfx.deny(); toast(why!); return false; }
         var fx = damageBefore(a);
         int techs = s.players[ME].techs.Count;
-        try { applyAction(s, a); } catch (GameError e) { toast(e.Message); return false; }
+        var mover = a.type is "move" or "goto" ? unitById(s, a.unit) : null;
+        var kinds = mover != null ? Sfx.KindOf(unitDef(s, mover)) : ("foot", "melee");
+        try { applyAction(s, a); } catch (GameError e) { Sfx.deny(); toast(e.Message); return false; }
         routeTile = null;
         damageAfter(fx);
         switch (a.type)
         {
-            case "move": Sfx.move(); tutorial(3); break;
-            case "goto": if (a.on) Sfx.move(); else Sfx.tap(); break;
-            case "attack": case "attackCity": case "strike": case "pillage": Sfx.attack(); break;
+            case "move": Sfx.move(kinds.Item1); tutorial(3); break;
+            case "goto": if (a.on) Sfx.move(kinds.Item1); else Sfx.tap(); break;
+            case "attack": case "attackCity": case "strike": case "pillage": break; // damageAfter sounds the blow
             case "research": Sfx.tap(); tutorial(1); break;
             case "queue": Sfx.tap(); tutorial(2); break;
-            case "found": Sfx.build(); tutorial(0); break;
+            case "found": Sfx.found(); tutorial(0); break;
             case "work": case "rush": case "upgrade": case "buyTile": Sfx.build(); break;
-            case "promote": case "cast": Sfx.learn(); break;
+            case "promote": case "cast": Sfx.magic(); break;
         }
         if (s.players[ME].techs.Count > techs) Sfx.learn();
         if (s.over || !s.players[ME].alive) { refresh(); finish(); return true; }
@@ -375,18 +432,24 @@ public partial class MatchScreen : Control
         Place();
         refresh();
     }
-    sealed class Fx { public List<(Unit u, double hp, int i)> units = new(); public List<(City c, double hp)> cities = new(); public int striker = -1, at = -1, city = -1; }
+    sealed class Fx { public List<(Unit u, double hp, int i)> units = new(); public List<(City c, double hp, int owner)> cities = new(); public int striker = -1, at = -1, city = -1; public string blow = "melee"; }
     Fx damageBefore(Act a)
     {
         var fx = new Fx();
         void addU(int id) { var u = unitById(s, id); if (u != null) fx.units.Add((u, u.hp, idx(s, u.x, u.y))); }
         if (a.type == "attack") { addU(a.unit); addU(a.target); fx.striker = a.unit; if (fx.units.Count == 2) fx.at = fx.units[1].i; }
-        if (a.type == "attackCity") { addU(a.unit); var c = cityById(s, a.city); if (c != null) { fx.cities.Add((c, c.hp)); fx.striker = a.unit; fx.at = idx(s, c.x, c.y); } }
-        if (a.type == "strike") { addU(a.target); var c = cityById(s, a.city); if (c != null && fx.units.Count == 1) { fx.city = idx(s, c.x, c.y); fx.at = fx.units[0].i; } }
+        if (a.type == "attackCity") { addU(a.unit); var c = cityById(s, a.city); if (c != null) { fx.cities.Add((c, c.hp, c.owner)); fx.striker = a.unit; fx.at = idx(s, c.x, c.y); } }
+        if (a.type == "strike") { addU(a.target); var c = cityById(s, a.city); if (c != null && fx.units.Count == 1) { fx.city = idx(s, c.x, c.y); fx.at = fx.units[0].i; fx.blow = "ranged"; } }
+        if (a.type == "pillage") fx.blow = "melee";
+        if (fx.striker >= 0 && unitById(s, fx.striker) is Unit su) fx.blow = Sfx.KindOf(unitDef(s, su)).attack;
         return fx;
     }
+    /// Shows and sounds a fight: the blow, anyone killed, a city taken.
     void damageAfter(Fx fx)
     {
+        if (fx.units.Count > 0 || fx.cities.Count > 0) Sfx.attack(fx.blow);
+        if (fx.units.Any((e) => !s.units.Contains(e.u))) Sfx.death();
+        foreach (var e in fx.cities) if (e.c.owner != e.owner) Sfx.captured();
         if (fx.striker >= 0 && fx.at >= 0) Map.Strike(fx.striker, fx.at);
         if (fx.city >= 0 && fx.at >= 0) Map.CityStrike(fx.city, fx.at);
         for (int k = 0; k < fx.units.Count; k++)
@@ -708,7 +771,7 @@ public partial class MatchScreen : Control
                 if (e is not GameError) Fault($"computer player's {a.type}", e);
                 applyAction(s, new Act { type = "endTurn" });
             }
-            if (watch || fx.cities.Any((e) => vis[idx(s, e.c.x, e.c.y)] != 0)) { damageAfter(fx); Sfx.attack(); shown = true; break; }
+            if (watch || fx.cities.Any((e) => vis[idx(s, e.c.x, e.c.y)] != 0)) { damageAfter(fx); shown = true; break; }
         }
         Map.Refresh();
         aiResume = shown && !skipAI ? Now + (host.Fast ? 80 : 300) : 0;
@@ -743,6 +806,12 @@ public partial class MatchScreen : Control
         skipped.Clear();
         var news = freshNews();
         var alerts = news.Where((l) => l.alert).ToList(); var minor = news.Where((l) => !l.alert).ToList();
+        if (!Autoplay)
+        {
+            if (alerts.Count > 0) Sfx.notify();
+            else if (news.Any((l) => l.kind is "production" or "wonder" && l.text.Contains(" completed "))) Sfx.built();
+            else if (s.turn > 1) Sfx.turnStart();
+        }
         if (minor.Count > 0 && s.turn > 1) toast(string.Join(" · ", minor.Skip(Math.Max(0, minor.Count - 2)).Select((l) => l.text)));
         // show what rest and repairs gave back
         foreach (var u in s.units) if (u.owner == ME && u.healed is double hl && hl != 0) Map.AddEffect(idx(s, u.x, u.y), $"+{N(hl)}", "#7ddc6a");

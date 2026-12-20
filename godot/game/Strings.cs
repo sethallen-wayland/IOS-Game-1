@@ -67,6 +67,7 @@ public static class T
     public static class settings
     {
         public const string title = "Settings", sound = "Sound", fast = "Fast computer turns", on = "On", off = "Off", back = "Back";
+        public const string volMaster = "Volume", volMusic = "Music", volEffects = "Effects", volAmbience = "Ambience";
         public const string restore = "Restore purchases";
         public static string restored(double n) => $"{N(n)} purchase{S(n)} restored";
         public const string reset = "Reset all data", resetConfirm = "Tap again to erase everything";

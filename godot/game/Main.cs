@@ -81,6 +81,7 @@ public partial class Main : Node, IMatchHost
         SlowestSaveMs = Math.Max(SlowestSaveMs, ms); TotalSaveMs += ms; TimedSaves++;
     }
     public void SetSound(bool on) { profile.settings.sound = on; Sfx.SetSound(on); SaveProfile(); }
+    public static void ApplyVolumes(ProfileSettings set) => Sfx.SetVolumes(set.volMaster / 100.0, set.volMusic / 100.0, set.volEffects / 100.0, set.volAmbience / 100.0);
     public bool Map3D => profile.settings.map3d;
     public void SetMap3D(bool on) { profile.settings.map3d = on; SaveProfile(); }
     public string MoodId => Mood.Cur.Id;
@@ -197,6 +198,8 @@ public partial class Main : Node, IMatchHost
         });
         AddChild(new Sfx { Name = "Sfx" });
         Sfx.SetSound(loaded.settings.sound);
+        ApplyVolumes(loaded.settings);
+        AddChild(new SoundScape { Name = "SoundScape", Context = () => screen != null && screen.Alive ? Mood.Cur.Id : "menu" });
         Shell = new Shell(this, kv, loaded) { Visible = false };
         if (args.TryGetValue("newseed", out var ns) && long.TryParse(ns, out long nsv)) Shell.FixedSeed = nsv;
         AddChild(Shell);
