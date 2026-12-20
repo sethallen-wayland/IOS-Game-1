@@ -6,6 +6,29 @@ public static partial class Checks
 {
     static void Biomes()
     {
+        Test("true start: the known world is the same in every match, and each people starts in its own homeland", () =>
+        {
+            State make(long seed, List<string> races) => createGame(new GameConfig { seed = seed, size = "small", map = "truestart", players = races.Select(r => new PlayerConfig { race = r, ai = true }).ToList() });
+            var a = make(3, new() { "humans", "ashari", "rimeborn", "seaelves" });
+            var b = make(91, new() { "orcs", "dwarves", "lizardfolk", "elves" });
+            Eq(a.map, "truestart", "the world kept");
+            // away from the starts and city-states (whose land is fitted to them), every tile is the same
+            var fitted = new HashSet<int>();
+            foreach (var s in new[] { a, b }) foreach (var c in s.units.Select((u) => (u.x, u.y)).Concat(s.cities.Select((c) => (c.x, c.y)))) foreach (int k in within(s, c.x, c.y, 5)) fitted.Add(k);
+            bool sameLand = Enumerable.Range(0, a.tiles.Count).Where((i) => !fitted.Contains(i)).All((i) => a.tiles[i].terrain == b.tiles[i].terrain && a.tiles[i].hills == b.tiles[i].hills);
+            True(fitted.Count < a.tiles.Count * 4 / 5, "much of the world is compared");
+            True(sameLand, "the same seas and lands, whatever the seed (only the land round a start is fitted)");
+            foreach (var s in new[] { a, b })
+                foreach (var p in s.players)
+                {
+                    var u = s.units.First((e) => e.owner == p.id);
+                    var (hx, hy) = HOMELANDS[p.race];
+                    double fx = (hx + 0.5) * s.w / 48.0, fy = (hy + 0.5) * s.h / 30.0;
+                    True(dist(s, u.x, u.y, (int)fx, (int)fy) <= 6, $"the {p.race} start in their homeland");
+                }
+            var ash = a.players.First((p) => p.race == "ashari"); var au = a.units.First((e) => e.owner == ash.id);
+            True(within(a, au.x, au.y, 2).Count((k) => a.tiles[k].terrain == "desert") >= 3, "the Ashari among their deserts");
+        });
         Test("biomes: each new biome gives its own yield", () =>
         {
             var s = World();

@@ -143,7 +143,7 @@ public partial class Main : Node, IMatchHost
 
         long seed = args.TryGetValue("seed", out var sv) && long.TryParse(sv, out long sn) ? sn : (long)(Time.GetUnixTimeFromSystem() * 1000) % 2147483647;
         size = args.TryGetValue("size", out var zv) && Engine.MAP_SIZES.ContainsKey(zv) ? zv : "small";
-        world = args.TryGetValue("world", out var worldArg) && worldArg == "islands" ? "islands" : "continent";
+        world = args.TryGetValue("world", out var worldArg) && worldArg is "islands" or "truestart" ? worldArg : "continent";
         int turns = args.TryGetValue("turns", out var tv) && int.TryParse(tv, out int tn) ? tn : 0;
         player = args.TryGetValue("player", out var pv) && int.TryParse(pv, out int pn) ? pn : 0;
         shot = args.GetValueOrDefault("shot");

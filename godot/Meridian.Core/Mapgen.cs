@@ -238,11 +238,25 @@ public static partial class Engine
         var lakeTiles = lakes(s, elev);
         // rivers run downhill from rough ground to the sea, wandering as they go: each step leans away from the way it came,
         // so a river bends rather than running straight down a long smooth slope
+        carveRivers(s, elev, (i) => rough[i] >= hill);
+        // the coldest open sea freezes over
+        double iceSea = quantile(temp, 0.05, (i) => !isLandI(i));
+        for (int i = 0; i < s.tiles.Count; i++) if (s.tiles[i].terrain == "ocean" && temp[i] < iceSea) s.tiles[i] = new Tile { terrain = "packice" };
+        volcanoes(s);
+        oases(s);
+        reefs(s, temp, coolThird, lakeTiles);
+        return lakeTiles;
+    }
+
+    /// Rivers run downhill from rough ground (`source`) to the sea, wandering as they go: each step leans away from the way it
+    /// came, so a river bends rather than running straight down a long smooth slope.
+    static void carveRivers(State s, float[] elev, Func<int, bool> source)
+    {
         int rivers = Js.RoundI((s.w * s.h) / RIVER_AREA);
         for (int r = 0; r < rivers; r++)
         {
             int cur = randInt(s, s.tiles.Count);
-            if (!isOpenLand(s.tiles[cur]) || rough[cur] < hill) continue;
+            if (!isOpenLand(s.tiles[cur]) || !source(cur)) continue;
             var path = new List<int>();
             int lastDir = -1;
             for (int step = 0; step < 28; step++)
@@ -262,13 +276,6 @@ public static partial class Engine
             }
             if (path.Count >= 3) foreach (int i in path) s.tiles[i].river = true;
         }
-        // the coldest open sea freezes over
-        double iceSea = quantile(temp, 0.05, (i) => !isLandI(i));
-        for (int i = 0; i < s.tiles.Count; i++) if (s.tiles[i].terrain == "ocean" && temp[i] < iceSea) s.tiles[i] = new Tile { terrain = "packice" };
-        volcanoes(s);
-        oases(s);
-        reefs(s, temp, coolThird, lakeTiles);
-        return lakeTiles;
     }
 
     /// One smouldering peak in some long mountain ranges, ringed with ash.
@@ -468,6 +475,7 @@ public static partial class Engine
     public static MapResult generateMap(State s, List<string> races)
     {
         if (s.map == "islands") return generateIslands(s, races);
+        if (s.map == "truestart") return generateTrueStart(s, races);
         var cfg = MAP_SIZES[s.size];
         for (int attempt = 0; ; attempt++)
         {

@@ -39,7 +39,8 @@ public static class T
         public static string sizeNote(double w, double h, double rivals, bool big) => $"{N(w)} × {N(h)} tiles · {N(rivals)} rival{S(rivals)} · up to 1,000 turns{(big ? " · best on a large screen" : "")}";
         public static readonly (string id, string label)[] diffs = { ("easy", "Easy"), ("normal", "Normal"), ("hard", "Hard") };
         public const string world = "Land";
-        public static readonly (string id, string label)[] worlds = { ("continent", "Continent"), ("islands", "Islands") };
+        public static readonly (string id, string label)[] worlds = { ("continent", "Continent"), ("islands", "Islands"), ("truestart", "True Start") };
+        public const string trueStartNote = "The known world of Meridian, the same every match: each people starts in its own homeland (the Rimeborn in the frozen north, the Ashari in the southern desert, the Nerethi on the eastern isles). Homelands of peoples not in the match lie open to settle.";
         public const string continentNote = "One great landmass shared by every people, with a few islets offshore.";
         public const string islandsNote = "Each people on an island of its own, open ocean between: rivals and much of the room to grow lie over the sea, and only ships cross it.";
         public const string locked = "Locked", trial = "Trial ready", replace = "This replaces your match in progress.";

@@ -30,6 +30,7 @@ if (args.Length > 0 && args[0] == "check") return Checks.Run(args);
 if (args.Length > 0 && args[0] == "explore") return Explore.Run(args);
 if (args.Length > 0 && args[0] == "navy") return Navy.Run(args);
 if (args.Length > 0 && args[0] == "islands") return Islands.Run(args);
+if (args.Length > 0 && args[0] == "truestart") return TrueStart.Run(args);
 if (args.Length > 0 && args[0] == "record") return Record(args.Length > 1 ? args[1] : tracesArg ?? "traces", args.Length > 2 ? int.Parse(args[2]) : 4);
 string? tracesEnv = Environment.GetEnvironmentVariable("TRACES");
 string dir = !string.IsNullOrEmpty(tracesArg) ? tracesArg : !string.IsNullOrEmpty(tracesEnv) ? tracesEnv : FindTraces();

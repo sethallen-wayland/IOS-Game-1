@@ -336,7 +336,7 @@ public partial class Shell : Control
                 Ui.H4(T.newGame.size, 0), seg(T.newGame.sizes, size, (v) => size = v),
                 Ui.Margin(Ui.Named(Ui.Muted(T.newGame.sizeNote(ms.w, ms.h, ms.players - 1, size is "standard" or "large"), 13.5), "size-note"), 0, 6),
                 Ui.H4(T.newGame.world, 18), seg(T.newGame.worlds, world, (v) => world = v),
-                Ui.Margin(Ui.Named(Ui.Muted(world == "islands" ? T.newGame.islandsNote : T.newGame.continentNote, 13.5), "world-note"), 0, 6),
+                Ui.Margin(Ui.Named(Ui.Muted(world == "islands" ? T.newGame.islandsNote : world == "truestart" ? T.newGame.trueStartNote : T.newGame.continentNote, 13.5), "world-note"), 0, 6),
                 Ui.H4(T.newGame.difficulty, 18), seg(T.newGame.diffs, difficulty, (v) => difficulty = v),
                 Ui.Spacer(false, 0, 22),
                 Profiles.loadMatch(kv) != null ? Ui.Margin(mid(T.newGame.replace, 13.5, Ui.Ink2), 0, 0, 0, 8) : null,

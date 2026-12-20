@@ -273,7 +273,8 @@ public class State
     /// Generator cursor. Starts as the unsigned seed, then holds a signed 32-bit value, as in the TypeScript.
     public long rng;
     public string size = "";
-    /// The kind of world: "continent" (one main landmass) or "islands" (a large island for each player, open ocean between).
+    /// The kind of world: "continent" (one main landmass), "islands" (a large island for each player, open ocean between) or
+    /// "truestart" (the one fixed known world, each people starting in its homeland).
     public string map = "continent";
     public int w;
     public int h;
@@ -317,7 +318,8 @@ public class GameConfig
 {
     public long seed;
     public string size = "";
-    /// The kind of world: "continent" (one main landmass) or "islands" (a large island for each player, open ocean between).
+    /// The kind of world: "continent" (one main landmass), "islands" (a large island for each player, open ocean between) or
+    /// "truestart" (the one fixed known world, each people starting in its homeland).
     public string map = "continent";
     public List<PlayerConfig> players = new();
     public string? tag;
