@@ -91,7 +91,7 @@ public static partial class Checks
         // ---------- Rimeborn ----------
         Test("rimeborn: giants are stronger and dearer, in melee and spear only", () =>
         {
-            Eq((unitDefFor("rimeborn", "warrior").strength, unitDefFor("rimeborn", "warrior").cost), (30.0, 48.0), "the Rimehand");
+            Eq((unitDefFor("rimeborn", "warrior").strength, unitDefFor("rimeborn", "warrior").cost), (30.0, 44.0), "the Rimehand (a tenth dearer)");
             Eq(unitDefFor("rimeborn", "swordsman").strength, UNITS["swordsman"].strength + 6, "a swordsman");
             Eq(unitDefFor("rimeborn", "spearman").strength, UNITS["spearman"].strength + 6, "a spearman");
             Eq(unitDefFor("rimeborn", "archer").strength, UNITS["archer"].strength, "an archer is not a giant");
@@ -172,13 +172,16 @@ public static partial class Checks
             unitSlain(s, foe, 1);
             Eq(s.players[1].lore, hl, "the Ardeni gain nothing");
         });
-        Test("drakkull: a city near a mountain makes +1 gold", () =>
+        Test("drakkull: a city near a mountain makes +1 production, and one beside a mountain +1 gold", () =>
         {
             var s = World(new[] { "drakkull", "humans" });
             var c = C(s, 0, 8, 8, 3);
             double before = cityYields(s, c).total["gold"];
             T(s, 10, 8).terrain = "mountain";
-            Eq(cityYields(s, c).lines["gold"].Any(l => l.label == "Dragon hoard"), true, "the hoard");
+            Eq(cityYields(s, c).lines["production"].Any(l => l.label == "Mountain roost"), true, "the roost, 2 tiles away");
+            Eq(cityYields(s, c).lines["gold"].Any(l => l.label == "Dragon hoard"), false, "no hoard 2 tiles away");
+            T(s, 9, 8).terrain = "mountain";
+            Eq(cityYields(s, c).lines["gold"].Any(l => l.label == "Dragon hoard"), true, "the hoard beside a mountain");
             True(cityYields(s, c).total["gold"] >= before + 1, "+1 gold");
         });
         Test("ardeni: each quarter gives +1 housing, to no one else", () =>
@@ -205,14 +208,14 @@ public static partial class Checks
             var home = U(s, 0, "warrior", 5, 4); home.hp = 50;
             True(unitHealing(s, home).amount > 0, "at home");
         });
-        Test("barrowed: marsh and tundra give them +1 production and +1 mana; their cities are never blighted", () =>
+        Test("barrowed: marsh and tundra give them +1 production; their cities are never blighted", () =>
         {
             var s = World(new[] { "barrowed", "humans" });
             var c = C(s, 0, 8, 8, 3); var h = C(s, 1, 20, 8, 3);
             var m = tileYield(s, 0, new Tile { terrain = "grassland", feature = "marsh" }); var hm = tileYield(s, 1, new Tile { terrain = "grassland", feature = "marsh" });
-            Eq((m["production"] - hm["production"], m["mana"] - hm["mana"]), (1.0, 1.0), "marsh");
+            Eq((m["production"] - hm["production"], m["mana"] - hm["mana"]), (1.0, 0.0), "marsh");
             var t = tileYield(s, 0, new Tile { terrain = "tundra" }); var ht = tileYield(s, 1, new Tile { terrain = "tundra" });
-            Eq((t["production"] - ht["production"], t["mana"] - ht["mana"]), (1.0, 1.0), "tundra");
+            Eq((t["production"] - ht["production"], t["mana"] - ht["mana"]), (1.0, 0.0), "tundra");
             Eq(blightCity(s, c, "by a test"), false, "a Barrowed city cannot be blighted");
             Eq(blightCity(s, h, "by a test"), true, "anyone else's can");
             Eq(jobBlock(s, 0, idx(s, 9, 8), "blight"), "Unknown improvement", "no builder sours the land any more");

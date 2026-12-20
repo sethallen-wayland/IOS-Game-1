@@ -75,8 +75,10 @@ public static partial class Engine
         if (t.hills) y["production"] += 1;
         if (t.river) y["gold"] += 1;
         // the Barrowed work their misty moorland, marsh and tundra, the better
-        if (rule == "undying" && (t.feature == "marsh" || t.terrain == "tundra")) { y["production"] += BARROW_MOOR_PRODUCTION; y["mana"] += BARROW_MOOR_MANA; }
+        if (rule == "undying" && (t.feature == "marsh" || t.terrain == "tundra")) y["production"] += BARROW_MOOR_PRODUCTION;
         if ((t.regrown ?? 0) >= s.turn) y["food"] += 1;
+        // the Sylvaren trade the wood they never clear
+        if (rule == "forest" && t.improvement == "lumbercamp" && !t.pillaged) y["gold"] += SYLVAN_CAMP_GOLD;
         if (!string.IsNullOrEmpty(t.improvement) && !t.pillaged)
         {
             var imp = IMPROVEMENTS[t.improvement].yields;
@@ -399,9 +401,11 @@ public static partial class Engine
             add("production", "Capital", 1); add("gold", "Capital", 2); add("lore", "Capital", 1); add("culture", "Capital", 1);
             if (rule == "manaUpkeep") { add("mana", "Capital", 3); add("culture", "Dark court", 2); }
             if (rule == "flight") { add("production", "High eyrie", 1); add("lore", "High eyrie", 2); }
+            if (rule == "giants") add("gold", "Fur trade", RIME_FUR_GOLD);
         }
         if (rule == "hidden") { add("food", "Kitchen gardens", 1); add("gold", "Kitchen gardens", 1); }
-        if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) { add("production", "Mountain roost", 1); add("gold", "Dragon hoard", DRAGON_HOARD_GOLD); }
+        if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) add("production", "Mountain roost", 1);
+        if (rule == "flight" && neighbors(s, idx(s, c.x, c.y)).Any((i) => s.tiles[i].terrain == "mountain")) add("gold", "Dragon hoard", DRAGON_HOARD_GOLD);
         if (rule == "tidal" && !isCoastal(s, c)) add("food", "Far from the sea", -1);
         // worked tiles
         var w = WEIGHTS[c.focus];
@@ -612,7 +616,7 @@ public static partial class Engine
         foreach (var u in s.units) if (u.owner == pid && u.bound == null) { var d = unitDef(s, u); gold += d.upkeep * (1 + u.corps); mana += (d.manaUpkeep ?? 0) * (1 + u.corps); }
         var race = raceOf(s, pid);
         foreach (var c in s.cities) if (c.owner == pid) foreach (var id in c.buildings) gold += buildingDefFor(race, id).upkeep;
-        if (ruleOf(s, pid) == "manaUpkeep") { mana += Math.Ceiling(gold / 2); gold = 0; }
+        if (ruleOf(s, pid) == "manaUpkeep") { mana += Math.Ceiling(gold * NYXARI_UPKEEP); gold = 0; }
         return new Upkeep { gold = gold, mana = mana };
     }
 

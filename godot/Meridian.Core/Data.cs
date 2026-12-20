@@ -644,10 +644,15 @@ public static partial class Engine
     /// The Ardeni: housing each quarter gives, and the food surplus a city needs before the computer raises another quarter.
     public const double ARDENI_QUARTER_HOUSING = 1, ARDENI_QUARTER_FOOD = 2;
     /// The Gorrakh's spoils of battle (lore and culture for each foe slain) and the Drakkull's dragon hoard (gold in each city near a mountain).
-    public const double SPOILS_SHARE = 0.25, SPOILS_MIN = 5, DRAGON_HOARD_GOLD = 1;
+    /// The Nyxari pay their upkeep in mana, at this share of the gold it would have cost.
+    public const double NYXARI_UPKEEP = 0.85;
+    /// The Rimeborn capital's fur trade, in gold.
+    public const double RIME_FUR_GOLD = 3;
+    public const double SYLVAN_CAMP_GOLD = 1;
+    public const double SPOILS_SHARE = 0.35, SPOILS_MIN = 5, DRAGON_HOARD_GOLD = 1;
     public const double TAINT_BLIGHT_MIN = 10;
     /// What marsh and tundra give the Barrowed, on top of their yield.
-    public const double BARROW_MOOR_PRODUCTION = 1, BARROW_MOOR_MANA = 1;
+    public const double BARROW_MOOR_PRODUCTION = 1;
 
     // ---------- dread ----------
     public const double DREAD_MAX = 100;
@@ -1094,7 +1099,7 @@ public static partial class Engine
         new()
         {
             id = "elves", name = "Sylvaren", adjective = "Sylvaren", color = "#2f7d5b", ink = "#f6f1e1", free = true, rule = "forest",
-            ruleText = "Improvements and quarters are built inside forest and jungle, keep their yield, and the woods are never cleared. Units never catch jungle fever.",
+            ruleText = "Improvements and quarters are built inside forest and jungle, keep their yield, and the woods are never cleared; lumber camps make +1 gold. Units never catch jungle fever.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Eagle Rider", move = 6, strength = 44, note = "Flier with 6 moves" },
@@ -1120,7 +1125,7 @@ public static partial class Engine
         new()
         {
             id = "orcs", name = "Gorrakh", adjective = "Gorrakhi", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Every foe a Gorrakhi unit slays, raiders included, gives a quarter of its cost in lore and as much in culture. Gorrakhi units never catch jungle fever.",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Every foe a Gorrakhi unit slays, raiders included, gives about a third of its cost in lore and as much in culture. Gorrakhi units never catch jungle fever.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Wyvern Rider", strength = 54, note = "Flier: hits hardest of the fliers" },
@@ -1133,7 +1138,7 @@ public static partial class Engine
         new()
         {
             id = "darkelves", name = "Nyxari", adjective = "Nyxari", color = "#6b3fa0", ink = "#f6effb", free = false, rule = "manaUpkeep",
-            ruleText = "Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana and +2 culture.",
+            ruleText = "Upkeep is paid in mana (85% of the gold cost), mana can rush production, and the capital makes +3 mana and +2 culture.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Nightwing", strength = 44, killHeal = 15, note = "Giant bat: heals 15 on a kill" },
@@ -1172,7 +1177,7 @@ public static partial class Engine
         new()
         {
             id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#c9c3b8", ink = "#8c1c1c", free = false, rule = "flight",
-            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production and +1 gold, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
+            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production and every city beside one +1 gold, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Elder Drake", strength = 58, move = 4, cost = 150, note = "The greatest of the drakes" },
@@ -1192,7 +1197,7 @@ public static partial class Engine
                 ["galley"] = new() { name = "Wavecutter", strength = 34, move = 5, sight = 3, note = "Galley with strength 34, 5 moves and sight 3" },
                 ["spearman"] = new() { name = "Reefguard", shoreDefence = 6, wetHeal = 10, note = "Spearman: +6 defending beside water, heals 10 more on the coast" },
             },
-            building = new() { replaces = "lighthouse", name = "Tidehall", desc = "+1 food on coast tiles, +2 food, +1 gold, +1 housing", yields = dataNums(("food", 2), ("gold", 1)) },
+            building = new() { replaces = "lighthouse", name = "Tidehall", desc = "+1 food on coast tiles, +1 food, +1 housing", yields = dataNums(("food", 1)) },
             cities = new() { "Nerethis", "Coralhythe", "Saltmere", "Ithalassa", "Pearlwatch", "Varennor", "Tidesong", "Shellhaven", "Aelmara", "Driftholm", "Wavecrest", "Lirion" },
         },
         new()
@@ -1211,7 +1216,7 @@ public static partial class Engine
         new()
         {
             id = "rimeborn", name = "Rimeborn", adjective = "Rimeborn", color = "#9fc4dc", ink = "#12324a", free = false, rule = "giants",
-            ruleText = "Melee and spear soldiers have +6 strength but cost a fifth more. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier, and settlers can found cities on it.",
+            ruleText = "Melee and spear soldiers have +6 strength but cost a tenth more, and the capital makes +3 gold from the fur trade. Cities work tundra for +1 food and +1 production, and glacier for 1 food and 2 production. Units walk on glacier, and settlers can found cities on it.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Frost Owl", strength = 46, sight = 4, note = "Flier with sight 4" },
@@ -1224,7 +1229,7 @@ public static partial class Engine
         new()
         {
             id = "barrowed", name = "Barrowed", adjective = "Barrowed", color = "#3d3d4a", ink = "#b8e0c0", free = false, rule = "undying",
-            ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on marsh or tundra, or beside a Mage. Cities grow on a quarter less food. Marsh and tundra, their misty moorland, give them +1 production and +1 mana, and their cities are never blighted.",
+            ruleText = "A fallen soldier gives its nearest city a third of its cost in production, and an enemy soldier dying beside one of theirs gives a tenth of its cost in mana. Soldiers heal only in their own land, on marsh or tundra, or beside a Mage. Cities grow on a quarter less food. Marsh and tundra, their misty moorland, give them +1 production, and their cities are never blighted.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Bone Vulture", strength = 44, killHeal = 15, note = "Heals 15 on a kill" },
@@ -1246,7 +1251,7 @@ public static partial class Engine
     public const double CARAVAN_WALL_COST = 1.5;
     /// Rimeborn: melee and spear soldiers' extra strength and cost.
     public const double GIANT_STRENGTH = 6;
-    public const double GIANT_COST = 1.2;
+    public const double GIANT_COST = 1.1;
     /// Barrowed: a fallen soldier gives its nearest city this share of its cost in production; an enemy dying beside one
     /// of theirs gives this share of its cost in mana; their cities need this share of the usual food to grow.
     public const double UNDYING_REFUND = 1.0 / 3;
