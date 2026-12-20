@@ -30,8 +30,10 @@ public static class GrimTex
         Adobe = 53, Canvas = 54, CanvasTeam = 55, Brickpave = 56,
         Cryptstone = 57, Lead = 58, LeadTeam = 59, Blight = 60,
         // the land and what grows on it
-        Steppe = 61, Tundra = 62, Ice = 63, Needles = 64, Bark = 65, Pinefoliage = 66, Leaves = 67, Cactusskin = 68;
-    public const int Count = 68;
+        Steppe = 61, Tundra = 62, Ice = 63, Needles = 64, Bark = 65, Pinefoliage = 66, Leaves = 67, Cactusskin = 68,
+        /// the Ardeni castle's dressed limestone
+        Keepstone = 69;
+    public const int Count = 69;
     /// The size of the shader's arrays (room to add more).
     public const int Slots = 80;
     /// The peoples that wear the textures in this sample.
@@ -41,7 +43,7 @@ public static class GrimTex
         "daub", "plaster", "terracotta", "cobbles", "ashlar", "slate", "flagstone", "froststone", "iceroof", "basalt", "scaletile", "ash",
         "whitestone", "leafroof", "mossflag", "obsidian", "blackiron", "duskpave", "sandstone", "palmthatch", "jungleearth", "fieldstone", "thatch", "gravel",
         "seastone", "bluetile", "sand", "adobe", "canvas", "brickpave", "cryptstone", "lead", "blight", "steppe", "tundra", "ice", "needles", "bark",
-        "pinefoliage", "leaves", "cactusskin" };
+        "pinefoliage", "leaves", "cactusskin", "keepstone" };
     /// Each material: its picture, repeats per unit of the map, how much of the texture's own colour replaces the painted colour
     /// (0: the painted colour, with the texture's light and dark; above 1: all of it, and that much past 1 of its own brightness too),
     /// and how deep its normal map is.
@@ -65,6 +67,7 @@ public static class GrimTex
         // the ground (painted colour kept, as with turf) and the trees
         (45, 0.5f, 0.35f, 0.9f), (46, 0.5f, 0.35f, 0.9f), (47, 0.45f, 0.35f, 0.8f), (48, 0.55f, 0.35f, 0.9f),
         (49, 3.0f, 0.45f, 1.4f), (50, 3.6f, 0.3f, 1.2f), (51, 3.2f, 0.3f, 1.2f), (52, 3.5f, 0.35f, 1.1f),
+        (53, 3.4f, 1.12f, 1.4f),
     };
     static float[] Col(Func<(int layer, float scale, float real, float depth), float> f) { var a = new float[Slots]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]); return a; }
     public static readonly float[] Scale = Col((d) => d.scale), Real = Col((d) => d.real), Depth = Col((d) => d.depth), Layer = Col((d) => d.layer);
@@ -106,7 +109,7 @@ public static class GrimTex
     public static (int w, int r, int rt, int y, int st) RaceMats(string race) => race switch
     {
         "orcs" => (Timber, Leather, LeatherTeam, Mud, Daub),
-        "humans" => (Plaster, Terracotta, TerracottaTeam, Cobbles, Stonewall),
+        "humans" => (Plaster, Terracotta, TerracottaTeam, Cobbles, Keepstone),
         "dwarves" => (Ashlar, Slate, SlateTeam, Flagstone, Ashlar),
         "rimeborn" => (Froststone, Iceroof, IceroofTeam, Snow, Froststone),
         "drakkull" => (Basalt, Scaletile, ScaleTeam, Ash, Basalt),
@@ -155,7 +158,8 @@ public static class GrimTex
         var (w, r, rt, y, st) = RaceMats(race);
         var d = new Dictionary<int, int> { [Stonewall] = y };
         if (paved) d[Dirt] = y;
-        d[st] = y; d[w] = y;
+        if (st != Keepstone) d[st] = y;   // (the Ardeni castle's wall-walks and tops stay dressed stone)
+        d[w] = y;
         return d;
     }
     /// The trees, rocks and plants scattered over the land.

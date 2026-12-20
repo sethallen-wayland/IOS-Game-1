@@ -25,7 +25,7 @@ public static partial class Cities
         var m = k.S; int kind = i % 3; bool teamRoof = i % 2 == 0;
         float w = kind == 1 ? 0.3f : 0.22f, d = kind == 1 ? 0.16f : 0.17f, h1 = 0.085f, h2 = kind == 2 ? 0.16f : 0.08f;
         Color roof = teamRoof ? (i % 4 == 0 ? team : teamD) : Pal.RoofT;
-        using (Of(Stonewall)) m.BoxB(V(0, 0, 0), V(w * 1.04f, 0.028f, d * 1.06f), Pal.StoneD);
+        using (Of(Keepstone)) m.BoxB(V(0, 0, 0), V(w * 1.04f, 0.028f, d * 1.06f), Pal.StoneD);
         float y = 0.028f;
         using (Of(Plaster)) m.BoxB(V(0, y, 0), V(w, h1, d), Pal.Wall);
         y += h1;
@@ -55,7 +55,7 @@ public static partial class Cities
             using (Of(Terracotta)) m.Gable(V(-w * 0.1f, y + rh * 0.2f + 0.06f, d * 0.4f), 0.08f, 0.08f, 0.04f, Pal.RoofT, Pal.RoofT);
         }
         // the chimney, its cap, sometimes a thread of smoke
-        using (Of(Stonewall)) { m.BoxB(V(w * 0.36f, y - 0.02f, -d * 0.18f), V(0.045f, rh + 0.08f, 0.045f), Pal.StoneD); m.BoxB(V(w * 0.36f, y + rh + 0.06f, -d * 0.18f), V(0.058f, 0.014f, 0.058f), Pal.StoneD); }
+        using (Of(Keepstone)) { m.BoxB(V(w * 0.36f, y - 0.02f, -d * 0.18f), V(0.045f, rh + 0.08f, 0.045f), Pal.StoneD); m.BoxB(V(w * 0.36f, y + rh + 0.06f, -d * 0.18f), V(0.058f, 0.014f, 0.058f), Pal.StoneD); }
         if (i % 3 == 0) Smoke(k, V(w * 0.36f, y + rh + 0.08f, -d * 0.18f), 0.8f, new Color("#8a8884"));
         // the door, windows with shutters
         using (Of(Timber)) { m.Box(V(-w * 0.18f, 0.028f + 0.045f, d / 2 + 0.002f), V(0.042f, 0.09f, 0.01f), Pal.DWood); }
@@ -72,7 +72,7 @@ public static partial class Cities
     static void ArdeniTurret(Kit k, Vector3 p, float r, float h, Color roof, int roofMat, bool flag, Color team)
     {
         var m = k.S;
-        using (Of(Stonewall))
+        using (Of(Keepstone))
         {
             m.Frustum(p, r * 1.12f, r, h, 10, Pal.Stone, 0, null, 1, 0);
             m.Frustum(p + V(0, h, 0), r * 1.22f, r * 1.22f, r * 0.35f, 10, Pal.StoneD);
@@ -90,7 +90,7 @@ public static partial class Cities
     {
         var m = k.S; float T = tier;
         float kw = 0.34f + 0.05f * T, kd = 0.3f + 0.04f * T, kh = 0.5f + 0.14f * T;
-        using (Of(Stonewall))
+        using (Of(Keepstone))
         {
             m.Frustum(kp, kw * 0.78f, kw * 0.7f, 0.08f, 4, Pal.StoneD, Mathf.Pi / 4, null, 1, 0);   // the battered foot
             m.BoxB(kp + V(0, 0.06f, 0), V(kw, kh - 0.06f, kd), Pal.Stone, 0.96f, 0.96f);
@@ -112,7 +112,7 @@ public static partial class Cities
         if (tier >= 2) foreach (float sx in Sides) ArdeniTurret(k, kp + V(sx * kw * 0.52f, 0, -kd * 0.52f), tr * 1.1f, th + 0.14f, Pal.RoofT, Terracotta, false, team);
         // the gatehouse: two half-round towers either side of an arch with its portcullis
         var gt = kp + V(0, 0, kd * 0.5f + 0.12f); float gh = 0.2f + 0.03f * T;
-        using (Of(Stonewall))
+        using (Of(Keepstone))
         {
             m.BoxB(gt, V(0.16f, gh, 0.1f), Pal.Stone);
             m.BoxB(gt + V(0, gh, 0), V(0.18f, 0.025f, 0.12f), Pal.StoneD);
@@ -128,9 +128,9 @@ public static partial class Cities
             var cp = kp + V(0.52f, 0, 0.1f);
             using (k.At(cp, -90))
             {
-                using (Of(Stonewall)) m.BoxB(V(0, 0, 0), V(0.3f, 0.16f, 0.14f), Pal.Stone);
+                using (Of(Keepstone)) m.BoxB(V(0, 0, 0), V(0.3f, 0.16f, 0.14f), Pal.Stone);
                 using (Of(Slate)) m.Gable(V(0, 0.16f, 0), 0.32f, 0.18f, 0.12f, Pal.StoneD, Pal.Stone);
-                using (Of(Stonewall)) m.BoxB(V(0.17f, 0, 0), V(0.09f, 0.34f, 0.09f), Pal.Stone);
+                using (Of(Keepstone)) m.BoxB(V(0.17f, 0, 0), V(0.09f, 0.34f, 0.09f), Pal.Stone);
                 using (Of(Slate)) m.Frustum(V(0.17f, 0.34f, 0), 0.07f, 0, 0.3f, 4, Pal.StoneD, Mathf.Pi / 4);
                 k.G.Box(V(0, 0.09f, 0.071f), V(0.03f, 0.06f, 0.006f), Hex("#ffc76a"));
             }
@@ -144,7 +144,7 @@ public static partial class Cities
     static void ArdeniWallRun(Kit k, Color team, float len, float wh, bool gate)
     {
         var m = k.S; float th = 0.09f;
-        using (Of(Stonewall))
+        using (Of(Keepstone))
         {
             m.BoxB(V(0, 0, 0), V(len, wh, th), Pal.Stone, 1, 0.9f);
             m.BoxB(V(0, wh, 0), V(len, 0.025f, th * 1.3f), Pal.StoneD);

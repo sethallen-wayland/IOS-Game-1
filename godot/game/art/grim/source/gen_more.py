@@ -321,3 +321,21 @@ ALL = [whitestone, leafroof, mossflag, obsidian, blackiron, duskpave, sandstone,
        seastone, bluetile, sand, adobe, canvas, brickpave, cryptstone, lead, blight, steppe, tundra, ice, needles, bark, pinefoliage, leaves, cactusskin]
 for f in ALL:
     if not os.environ.get('ONLY') or f.__name__ in os.environ['ONLY'].split(','): f()
+
+# ---- the Ardeni castle: dressed, coursed limestone, weathered and stained, moss at the joints low down ----
+def keepstone():
+    edge, bid, fv, fu = blocks(7, 3, 701, wjit=0.25, warp_amt=2)
+    bevel = ss(0.0015, 0.012, edge)
+    tool = fbm(0.7, seed=702, lo=50, aniso=(1, 0.15))   # tooling marks across each face
+    chip = ss(0.8, 0.88, fbm(1.8, seed=703)) * (1 - ss(0.0, 0.02, edge))
+    stain = ss(0.35, 1.0, fbm(2.0, seed=704, aniso=(0.08, 1)))
+    moss = ss(0.62, 0.8, fbm(1.6, seed=705)) * (1 - bevel)
+    h = bevel * 0.55 + tool * 0.06 - chip * 0.25 + fbm(2.0, seed=706) * 0.08
+    st = lerp(lin('#8a8476'), lin('#726c60'), bid); st = lerp(st, lin('#9a9484'), ss(0.7, 1.0, bid) * 0.5)
+    st *= (0.88 + 0.16 * tool)[..., None]
+    alb = lerp(lin('#2a2620'), st, bevel)
+    alb = lerp(alb, lin('#3e3a30'), chip * 0.6)
+    alb = lerp(alb, lin('#4a4636'), stain * 0.35)
+    alb = lerp(alb, lin('#34401e'), moss * 0.7)
+    save('keepstone', alb, h, 0.82 + 0.1 * (1 - bevel), 7)
+if os.environ.get('ONLY') == 'keepstone': keepstone()
