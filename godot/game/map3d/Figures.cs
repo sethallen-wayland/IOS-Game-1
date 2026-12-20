@@ -101,6 +101,7 @@ public static partial class Figures
         var um = new UnitMesh();
         var k = new Kit(); k.S.Jit = 0.03f; k.Rigged();
         MB.MatMap = GrimTex.Wears(lookName) && Mood.Cur.Textured ? GrimTex.Figures(look, team) : null;
+        GrimFig = Mood.Cur.Textured;
         Kit? fl = null;
         cur = um;
         using (k.At(V(0, 0, 0), 0, U))
@@ -130,7 +131,7 @@ public static partial class Figures
                 if (def.hero) { using (k.At(V(0, um.height / U + 0.08f, 0))) Star(k.G, 0.1f); um.height += 0.3f; }
             }
         }
-        cur = null; MB.MatMap = null;
+        cur = null; MB.MatMap = null; GrimFig = false;
         um.body = k.S.Build();
         if (fl != null) um.floaty = fl.S.Build();
         cache[key] = um;
@@ -140,6 +141,7 @@ public static partial class Figures
     // ---------- shared parts ----------
     static void Base(Kit k, Color team, float r, int tier, bool civilian, bool hero = false)
     {
+        if (GrimFig) { GBase(k, team, r, tier, civilian, hero); return; }
         int n = civilian ? 6 : 18; float rot = civilian ? Mathf.Pi / 6 : 0;
         k.S.Frustum(V(0, 0, 0), r, r * 0.95f, 0.05f, n, Pal.Dark, rot);
         k.S.Frustum(V(0, 0.05f, 0), r * 0.9f, r * 0.86f, 0.03f, n, team, rot);

@@ -13,7 +13,7 @@ public static class PropMeshes
     static readonly ArrayMesh?[] cache = new ArrayMesh?[(int)Prop.Count];
     static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
     /// Props too small to matter from far away: hidden when the camera is high, and they cast no shadow.
-    public static bool Small(Prop p) => p == Prop.Tuft || p == Prop.Reed || p == Prop.Rock;
+    public static bool Small(Prop p) => p == Prop.Tuft || p == Prop.Reed || p == Prop.Rock || GrimFlora.Small(p);
     static readonly ArrayMesh?[] farCache = new ArrayMesh?[(int)Prop.Count];
     /// Throws the meshes away (the mood changed: they are built again in its colours and shapes when next asked for).
     public static void Forget() { Array.Clear(cache); Array.Clear(farCache); }
@@ -23,6 +23,7 @@ public static class PropMeshes
         if (farCache[(int)kind] is ArrayMesh have) return have;
         var m = new MB(); MB.MatMap = Mood.Cur.Textured ? GrimTex.Props() : null;
         try {
+        if (GrimFlora.BuildFar(m, kind)) return farCache[(int)kind] = m.Build();
         switch (kind)
         {
             case Prop.Conifer:
@@ -153,7 +154,8 @@ public static class PropMeshes
         var m = new MB(); var g = new Rng(3, (int)kind);
         MB.MatMap = Mood.Cur.Textured && kind != Prop.Cloud && kind != Prop.Tuft ? GrimTex.Props() : null;
         try {
-        if (Mood.Cur.Textured && GrimProp(m, kind)) { }
+        if (GrimFlora.Build(m, kind)) { }
+        else if (Mood.Cur.Textured && GrimProp(m, kind)) { }
         else switch (kind)
         {
             case Prop.Conifer:
@@ -343,9 +345,10 @@ public sealed partial class TileBuilder
                 }
             }
         }
-        if ((marsh || coastal) && MB.Hash(i, 8, 86) < md.Wisps * (marsh ? 1 : 0.3f))
+        if ((marsh || coastal) && !md.Textured && MB.Hash(i, 8, 86) < md.Wisps * (marsh ? 1 : 0.3f))
         {
-            // low mist lying over wet ground: thin sheets in the water's see-through mesh (so the plain water of the Low level has none)
+            // low mist lying over wet ground: thin sheets in the water's see-through mesh (so the plain water of the Low level has none);
+            // not in the textured mood, whose water shader draws them as flat grey slabs
             var wc = md.Raw(md.Wisp);
             for (int q = 0; q < 3; q++)
             {
@@ -379,6 +382,7 @@ public sealed partial class TileBuilder
         var team = owner != null ? Pal.Team(c.ColorOf(owner.Value)) : Pal.RoofT;
         var gi = new Rng(i, 5);
         using var _ = k.At(pt, 0); var m = k.S;
+        if (!(Mood.Cur.Textured && GrimWork(t, gi, team)))
         switch (t.improvement)
         {
             case "farm":
