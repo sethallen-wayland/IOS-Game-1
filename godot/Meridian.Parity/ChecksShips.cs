@@ -241,6 +241,62 @@ public static partial class Checks
             Eq(itemBlock(s, near, galley), null, "the same city once it has a Harbour on the shore");
             Eq(spawnTile(s, near, "galley"), I(s, 14, 19), "and its ship comes out at the Harbour");
         });
+        Test("ships: a melee ship attacks a coastal city and takes it once its defences are down, sailing into its harbour", () =>
+        {
+            var s = Sea((0, 0, 9, 23), (20, 0, 29, 23));
+            s.wars.Add(new War { a = 0, b = 1, since = -99 });
+            Tech(s, 0, "sailing", "shipbuilding", "cartography");
+            C(s, 0, 21, 5); C(s, 1, 3, 20); var c = C(s, 1, 9, 10);
+            var g = U(s, 0, "galley", 10, 10);
+            var hit = new Act { type = "attackCity", unit = g.id, city = c.id };
+            Eq(canDo(s, hit), null, "a Galley beside the city may attack it");
+            double hp = c.hp;
+            applyAction(s, hit);
+            True(c.hp < hp, "and wears it down");
+            Eq(c.owner, 1, "a city with defences left is not taken");
+            c.hp = 0; g.attacksLeft = 1; g.moves = 4; g.moved = false; g.hp = 100;
+            Eq(canDo(s, hit), null, "a Galley may storm a city with no defences left");
+            applyAction(s, hit);
+            Eq(c.owner, 0, "the ship takes the city");
+            True(g.x == 9 && g.y == 10, "and moves into the city centre");
+            g.moves = 4; g.moved = false;
+            Eq(canDo(s, new Act { type = "move", unit = g.id, x = 10, y = 10 }), null, "from where it may sail out again next turn");
+            var c2 = C(s, 1, 9, 17); c2.hp = 0; var tr = U(s, 0, "trireme", 10, 17);
+            Eq(canDo(s, new Act { type = "attackCity", unit = tr.id, city = c2.id }), "The city has no defences left: take it with a melee unit", "a ranged ship cannot take a city");
+        });
+        Test("ships: a ship docks in its own coastal city and sails out again; never in another's city or on open land", () =>
+        {
+            var s = Sea((0, 0, 9, 23));
+            Tech(s, 0, "sailing", "shipbuilding", "cartography");
+            var home = C(s, 0, 9, 5); var other = C(s, 1, 9, 15);
+            var g = U(s, 0, "galley", 10, 5);
+            Eq(canDo(s, new Act { type = "move", unit = g.id, x = 9, y = 5 }), null, "into its own city");
+            applyAction(s, new Act { type = "move", unit = g.id, x = 9, y = 5 });
+            True(g.x == 9 && g.y == 5, "the ship stands on the city centre");
+            True(g.moves > 0, "docking does not end its move");
+            Eq(canDo(s, new Act { type = "move", unit = g.id, x = 8, y = 5 }), "Ships keep to the water", "but goes no further inland");
+            Eq(canDo(s, new Act { type = "move", unit = g.id, x = 10, y = 6 }), null, "and may sail out again");
+            var h = U(s, 0, "galley", 10, 15);
+            True(canDo(s, new Act { type = "move", unit = h.id, x = 9, y = 15 }) != null, "not into another realm's city");
+        });
+        Test("ships: a computer player's melee ship takes a worn-down coastal city it is at war with", () =>
+        {
+            var s = Sea((0, 0, 9, 23), (20, 0, 29, 23));
+            s.wars.Add(new War { a = 0, b = 1, since = -99 });
+            s.players[0].ai = true; s.turn = 60;
+            Tech(s, 0, "sailing", "shipbuilding", "cartography");
+            C(s, 0, 21, 5); C(s, 1, 3, 20); var c = C(s, 1, 9, 10); c.hp = 0;
+            foreach (var p in s.players) for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 1;
+            U(s, 0, "galley", 13, 10);
+            for (int turn = 0; turn < 4 && c.owner != 0; turn++)
+            {
+                AiTurn(s);
+                applyAction(s, new Act { type = "endTurn" });
+                applyAction(s, new Act { type = "endTurn" });
+                c.hp = Math.Min(c.hp, 0);
+            }
+            Eq(c.owner, 0, "the computer's Galley took the city");
+        });
         Test("ships: a computer player ferries a settler to an island it cannot otherwise reach, and founds a city there", () =>
         {
             var s = Sea((2, 3, 6, 7), (15, 3, 21, 12), (26, 18, 28, 20));

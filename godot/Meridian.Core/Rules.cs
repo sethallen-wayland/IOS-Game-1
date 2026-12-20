@@ -83,7 +83,8 @@ public static partial class Engine
         if (d.flying) return t.terrain == "ocean" && s.map == "islands" ? null : new StepCost(1, false);
         if (d.cls == "naval")
         {
-            if (!isWater(t)) return null;
+            // a ship docks in its own city on the coast (the centre tile beside its water), as in a port
+            if (!isWater(t)) return cityAtI(s, toI)?.owner == u.owner && isWater(f) ? new StepCost(1, false) : null;
             if (t.terrain == "ocean" && !hasTech(s, u.owner, "cartography")) return null;
             if (t.terrain == "packice" && !hasTech(s, u.owner, "admiralty") && ruleOf(s, u.owner) != "tidal") return null;
             return new StepCost(1, reefStops(s, u, t));
@@ -533,7 +534,6 @@ public static partial class Engine
         }
         if (a.moves <= 0) return "No moves left";
         if (range != 1) return "Not adjacent";
-        if (ad.cls == "naval") return "Ships cannot storm a city";
         return null;
     }
     public static string? strikeBlock(State s, City c, Unit d)

@@ -991,7 +991,22 @@ public static partial class Ai
         int pid = u.owner; var p = s.players[pid];
         if (!Tr(upgradeBlock(s, u)) && p.gold - (upgradeCost(s, u) ?? 0) >= 60) return new Act { type = "upgrade", unit = u.id };
         bool laden = cargoCount(s, u) > 0;
-        var atk = laden ? null : bestAttack(s, u, null, false);
+        // ships join the war on a coastal city: ranged ones batter it, melee ones storm it once it is worn down
+        var target = pickTarget(s, m);
+        bool coastal(City c) => neighbors(s, idx(s, c.x, c.y)).Any((n) => sailable(s, pid, s.tiles[n]));
+        if (target != null && !coastal(target)) target = null;
+        // else a city at war worn down to nothing nearby, which a melee ship could take
+        if (target == null && !isRangedAttacker(unitDef(s, u)))
+        {
+            int bd = 9;
+            foreach (var c in s.cities)
+            {
+                if (c.owner == pid || c.hp > 0 || !atWar(s, pid, c.owner) || p.explored[idx(s, c.x, c.y)] == 0 || !coastal(c)) continue;
+                int dd = dist(s, u.x, u.y, c.x, c.y);
+                if (dd < bd) { bd = dd; target = c; }
+            }
+        }
+        var atk = laden ? null : bestAttack(s, u, target, false);
         if (atk != null) return atk;
         if (ferryDuty(s, m, u, occ, out var job)) return job;
         if (u.moves <= 0 || m.moved.Contains(u.id)) return null;
@@ -1006,13 +1021,17 @@ public static partial class Ai
             int dd = dist(s, x.x, x.y, u.x, u.y);
             if (dd < fd && dd <= 12 && (isWater(s.tiles[idx(s, x.x, x.y)]) || range > 1)) { fd = dd; foe = x; }
         }
-        int best = -1; double bv = foe != null ? -Math.Abs(fd - range) : 0;
+        // with no foe at sea, a healthy ship sails for the coastal city its realm is at war with
+        bool besiege = foe == null && target != null && !laden && u.hp >= 60 && dist(s, u.x, u.y, target.x, target.y) <= 16;
+        int best = -1; double bv = foe != null ? -Math.Abs(fd - range) : besiege ? -dist(s, u.x, u.y, target!.x, target.y) : 0;
         foreach (var kv in reachable(s, u, occ))
         {
             int i = kv.Key;
+            if (!isWater(s.tiles[i])) continue; // a ship docks in a city of its own only when it is told to
             int x = i % s.w, y = i / s.w;
             double v;
             if (foe != null) v = -Math.Abs(dist(s, x, y, foe.x, foe.y) - range);
+            else if (besiege) v = -dist(s, x, y, target!.x, target.y);
             else
             {
                 v = aiRand(m) * 0.5;

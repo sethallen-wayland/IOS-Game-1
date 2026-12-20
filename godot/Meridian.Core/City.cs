@@ -517,6 +517,8 @@ public static partial class Engine
         if (c.wonders != null) foreach (var id in c.wonders) refundWonder(s, id, c);
         c.hp = Js.Round(cityMaxHp(c) / 2.0);
         by.x = c.x; by.y = c.y; by.embarked = false;
+        // a ship that takes a coastal city sails into its harbour, with whatever it carries
+        if (unitDef(s, by).cls == "naval") carryCargo(s, by);
         markExplored(s, by.owner, c.x, c.y, 3);
         ensureCapital(s, by.owner);
         pushLog(s, $"{c.name} was captured", c.x, c.y, by.owner);

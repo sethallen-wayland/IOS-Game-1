@@ -538,9 +538,9 @@ public static partial class Engine
         u("djinn", "Djinn", "arcane", 2, 110, 30, 42, 2, 3, "mathematics", d => { d.special = true; d.onlyRace = "ashari"; d.flying = true; d.hidden = "desert"; d.upkeep = 0; d.manaCost = 40; d.manaUpkeep = 3; d.note = "Crosses any land; unseen in the desert; mana upkeep"; }),
         u("bonecolossus", "Bone Colossus", "melee", 2, 120, 44, 0, 0, 2, "engineering", d => { d.special = true; d.onlyRace = "barrowed"; d.killGrowth = true; d.note = "+2 strength for each foe it has slain, up to +10"; }),
         // melee ships board and ram; ranged ships shoot
-        u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "longship"; d.capacity = 2; }),
-        u("longship", "Longship", "naval", 2, 85, 42, 0, 0, 5, "searaiding", d => { d.upgradesTo = "ironprow"; d.capacity = 3; d.canPillage = true; d.note = "Melee ship: carries 3, raids the coast"; }),
-        u("ironprow", "Ironprow", "naval", 3, 150, 62, 0, 0, 5, "deephulls", d => { d.capacity = 3; d.note = "Melee ship: rams"; }),
+        u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "longship"; d.capacity = 2; d.note = "Melee ship: attacks and takes coastal cities"; }),
+        u("longship", "Longship", "naval", 2, 85, 42, 0, 0, 5, "searaiding", d => { d.upgradesTo = "ironprow"; d.capacity = 3; d.canPillage = true; d.note = "Melee ship: carries 3, raids the coast, takes coastal cities"; }),
+        u("ironprow", "Ironprow", "naval", 3, 150, 62, 0, 0, 5, "deephulls", d => { d.capacity = 3; d.note = "Melee ship: rams, takes coastal cities"; }),
         u("trireme", "Trireme", "naval", 1, 55, 20, 28, 1, 4, "shipbuilding", d => { d.upgradesTo = "warship"; d.capacity = 1; d.note = "Ranged ship"; }),
         u("warship", "Warship", "naval", 2, 100, 40, 45, 2, 4, "navigation", d => { d.upgradesTo = "manofwar"; d.capacity = 3; }),
         u("manofwar", "Man-of-war", "naval", 3, 160, 55, 60, 2, 5, "admiralty", d => { d.capacity = 4; }),
