@@ -169,7 +169,7 @@ public static partial class Ai
         bool magic = p.race == "darkelves" || p.race == "drakkull";
         var cities = citiesOf(s, p.id);
         double seaShare = cities.Count == 0 ? 0 : (double)cities.Count((c) => seaCity(s, c)) / cities.Count;
-        bool harbours = cities.Any((c) => activeQuarter(c, "harbour"));
+        bool shipyards = cities.Any((c) => shipCity(s, c));
         // on an island world, or once its settlers or soldiers have waited for a ship, the sea is the only way on
         bool seafaring = s.map == "islands" || ferryWanted(s, p.id);
         var list = new List<(double v, string x)>();
@@ -184,7 +184,7 @@ public static partial class Ai
             if (p.race == "ashari" && (id == "trade" || id == "guilds")) w += 1.5;
             if (p.race == "rimeborn" && (id == "bronze" || id == "masonry")) w += 1.5;
             if (p.race == "barrowed" && (id == "rites" || id == "enchanting")) w += 1.5;
-            // a realm on the sea learns to sail and build ships, and better ships once it has a harbour to build them in
+            // a realm on the sea learns to sail and build ships, and better ships once it has a coastal city to build them in
             if (seafaring)
             {
                 if (id == "sailing" || id == "shipbuilding" || id == "cartography") w += 6;
@@ -193,8 +193,8 @@ public static partial class Ai
             else if (seaShare > 0)
             {
                 if (id == "sailing" || id == "shipbuilding") w += 1.5 + 3 * seaShare;
-                if (harbours && (id == "cartography" || id == "navigation")) w += 1.5 + 1.5 * seaShare;
-                if (harbours && id == "admiralty") w += 1 + seaShare;
+                if (shipyards && (id == "cartography" || id == "navigation")) w += 1.5 + 1.5 * seaShare;
+                if (shipyards && id == "admiralty") w += 1 + seaShare;
             }
             // a realm hemmed in on its shore, with land to settle or take across the sea, learns to build and sail ships
             if (ferryWanted(s, p.id) && (id == "sailing" || id == "shipbuilding" || id == "cartography")) w += 3;
@@ -376,10 +376,11 @@ public static partial class Ai
                 if (type == "sanctum") w += p.race == "darkelves" ? 4 : p.race == "drakkull" ? 2 : 0;
                 if (type == "market" && inc.gold < 5) w += 5;
                 if (type == "garrison" && p.race == "orcs") w += 2;
-                // a city on open water wants a harbour, the first of the realm most of all
-                if (type == "harbour" && seaCity(s, c)) w += mine.Any((x) => activeQuarter(x, "harbour")) ? 2 : ferryWanted(s, pid) ? 8 : 4;
-                // on an island world the first harbour is wanted in any city that has room for one
-                else if (type == "harbour" && s.map == "islands") w += mine.Any((x) => activeQuarter(x, "harbour") || x.queue.Any((q) => q.kind == "quarter" && q.id == "harbour")) ? 1 : 8;
+                // a city on open water wants a harbour for its trade and food, the first of the realm most of all
+                // (ships need none on the coast, so a harbour is no longer the way to a ferry)
+                if (type == "harbour" && seaCity(s, c)) w += mine.Any((x) => activeQuarter(x, "harbour")) ? 2 : 4;
+                // on an island world, or one whose only way to build ships is a harbour, the first is wanted in any city with room
+                else if (type == "harbour" && (s.map == "islands" || !mine.Any((x) => shipCity(s, x)))) w += mine.Any((x) => activeQuarter(x, "harbour") || x.queue.Any((q) => q.kind == "quarter" && q.id == "harbour")) ? 1 : s.map == "islands" ? 4 : ferryWanted(s, pid) ? 8 : 0;
                 // a Plaza steadies a city whose loyalty is slipping
                 if (type == "plaza" && shaky) w += 6;
                 int bi = spots[0]; double bv = -1;
@@ -481,8 +482,8 @@ public static partial class Ai
             foreach (string t in order) if (ok(new QueueItem { kind = "unit", id = t })) { hero = t; break; }
             if (Tr(hero)) list.Add((13, new QueueItem { kind = "unit", id = hero! }));
         }
-        // 7. a few ships for a city with a harbour
-        if (inc.gold >= 2 && activeQuarter(c, "harbour"))
+        // 7. a few ships for a city on the coast (or with a harbour)
+        if (inc.gold >= 2 && shipCity(s, c))
         {
             int navy = 0;
             foreach (var u in s.units) if (u.owner == pid && unitDef(s, u).cls == "naval") navy++;
@@ -715,9 +716,9 @@ public static partial class Ai
                 else
                 {
                     seaSites.Remove(sk);
-                    // else a better site over the sea than any at home, once there is a ship to take it there, or a harbour to build one;
+                    // else a better site over the sea than any at home, once there is a ship to take it there, or a city to build one;
                     // or any site over the sea when there is none at home
-                    bool ferry = goal < 0 || hasTransport(s, pid) || s.cities.Any((c) => c.owner == pid && activeQuarter(c, "harbour"));
+                    bool ferry = goal < 0 || hasTransport(s, pid) || s.cities.Any((c) => c.owner == pid && shipCity(s, c));
                     var (og, ov) = ferry ? overseasSite(s, m, u) : (-1, double.NegativeInfinity);
                     if (og >= 0 && (goal < 0 || ov > bv + SEA_MARGIN)) { goal = og; m.overseas.Add(u.id); seaSites[sk] = og; }
                 }

@@ -1,4 +1,4 @@
-// Why computer players build few ships: how far they get along shipbuilding -> a coastal city's Harbour -> ships.
+// Why computer players build few ships: how far they get along shipbuilding -> a coastal city (a Harbour is optional) -> ships.
 //   dotnet run -c Release --project godot/Meridian.Parity -- navy [N=12] [size=small]
 using Meridian.Core;
 

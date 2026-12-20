@@ -222,6 +222,25 @@ public static partial class Checks
             True(isWater(s.tiles[I(s, g.x, g.y)]), "the ship is on the water");
             Eq((w.x, w.y, w.carrier), (g.x, g.y, (int?)g.id), "its cargo with it");
         });
+        Test("ships: any city on the sea coast builds ships without a Harbour; an inland or lakeside city needs one", () =>
+        {
+            var s = Sea((0, 0, 14, 23));
+            Tech(s, 0, "sailing", "shipbuilding");
+            var galley = new QueueItem { kind = "unit", id = "galley" };
+            var coast = C(s, 0, 14, 4);
+            Eq(itemBlock(s, coast, galley), null, "a city beside the sea, with no Harbour");
+            True(spawnTile(s, coast, "galley") >= 0 && isWater(s.tiles[spawnTile(s, coast, "galley")]), "and its ship is put out on the water");
+            var inland = C(s, 0, 5, 12);
+            Eq(itemBlock(s, inland, galley), "Needs a coastal city", "an inland city");
+            T(s, 4, 12).terrain = "coast";
+            Eq(itemBlock(s, inland, galley), "Needs a coastal city", "a city beside a pond only");
+            var near = C(s, 0, 11, 19);
+            Eq(itemBlock(s, near, galley), "Needs a coastal city", "a city two tiles from the sea");
+            T(s, 14, 19).terrain = "coast"; T(s, 14, 19).quarter = "harbour"; T(s, 14, 19).city = near.id;
+            near.quarters.Add(new CityQuarter { type = "harbour", x = 14, y = 19 });
+            Eq(itemBlock(s, near, galley), null, "the same city once it has a Harbour on the shore");
+            Eq(spawnTile(s, near, "galley"), I(s, 14, 19), "and its ship comes out at the Harbour");
+        });
         Test("ships: a computer player ferries a settler to an island it cannot otherwise reach, and founds a city there", () =>
         {
             var s = Sea((2, 3, 6, 7), (15, 3, 21, 12), (26, 18, 28, 20));
