@@ -404,6 +404,13 @@ public static class MapRender
     public static readonly Dictionary<string, string> GLYPH = new()
     {
         ["champion"] = "swordsman", ["pikeman"] = "spearman", ["crossbowman"] = "archer", ["trebuchet"] = "catapult", ["ranger"] = "scout", ["archmage"] = "mage", ["galley"] = "warship", ["manofwar"] = "warship", ["warlord"] = "swordsman", ["pathfinder"] = "archer", ["sage"] = "mage",
+        // the later roster borrows the nearest picture
+        ["outrider"] = "horseman", ["horsearcher"] = "horseman", ["cataphract"] = "knight", ["paladin"] = "knight", ["badgerriders"] = "horseman",
+        ["batteringram"] = "catapult", ["siegetower"] = "catapult", ["bombard"] = "catapult", ["ballista"] = "catapult", ["scorpion"] = "catapult",
+        ["cleric"] = "mage", ["highpriest"] = "mage", ["pyromancer"] = "mage", ["seer"] = "mage", ["oracle"] = "mage", ["warlock"] = "mage", ["necromancer"] = "mage", ["djinn"] = "mage",
+        ["mirage"] = "warrior", ["warbear"] = "warrior", ["wartroll"] = "warrior", ["boghydra"] = "warrior", ["cavespider"] = "warrior", ["treant"] = "spearman", ["bannerguard"] = "spearman",
+        ["runegolem"] = "swordsman", ["bonecolossus"] = "swordsman", ["emberwyrmling"] = "drakerider", ["skyrider"] = "drakerider",
+        ["longship"] = "warship", ["ironprow"] = "warship", ["trireme"] = "warship", ["tideserpent"] = "warship",
     };
     /// Pictograms for unit tokens, drawn around (0,0) in a 24px box.
     static void glyph(Canvas2D ctx, string type)

@@ -232,7 +232,8 @@ public partial class Shell : Control
     }
 
     // ---------- new game ----------
-    static string emblem(string race) => Engine.RACES[race].units.Keys.First();
+    /// The race's emblem: its first own unit that is not its flier (every race has a flier, so it tells them apart least).
+    static string emblem(string race) => Engine.RACES[race].units.Keys.FirstOrDefault((k) => !Engine.UNITS[k].flying) ?? Engine.RACES[race].units.Keys.First();
     static Control[] raceInfo(string r, double size = 14)
     {
         var d = Engine.RACES[r];
