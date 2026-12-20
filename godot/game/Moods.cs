@@ -50,6 +50,28 @@ public static class Moods
         UiShade = H("#191b1c"), UiShadeAmount = 0.2f, UiGrey = 0.35f,
     };
 
+    /// A sample of a grimmer, more realistic direction (Potential Graphic Change): the Grim look, darker and heavier, with real
+    /// textures on the ground and on the Gorrakh's figures and towns, torches at the gates and thicker mist.
+    public static Mood GrimReal()
+    {
+        var m = Grim();
+        m.Id = "grimreal"; m.Name = "Grim (textured)"; m.Textured = true;
+        m.Grass = H("#545f45"); m.Plains = H("#77704f"); m.Forest = H("#3a4a38"); m.Hill = H("#5f6849"); m.HillPlains = H("#716a4e");
+        m.Marsh = H("#3d4a40"); m.Soil = H("#4a3b2d"); m.SoilDeep = H("#33291f"); m.Desert = H("#8f7f63");
+        m.Saturation = 0.55f; m.Tint = new Color(0.8f, 0.82f, 0.84f); m.ToneAmount = 0.1f;
+        m.SkyTop = H("#4a5258"); m.SkyHorizon = H("#8a9296");
+        m.Ambient = H("#9aa4b0"); m.AmbientEnergy = 0.62f;
+        m.Sun = H("#e2e4e2"); m.SunPitch = -42; m.SunYaw = -38; m.SunEnergy = 0.95f; m.ShadowOpacity = 0.75f;
+        m.FillEnergy = 0.2f;
+        m.Haze = H("#8c9598"); m.HazeDensity = 0.95f; m.HazeBegin = 0.8f; m.HazeEnd = 2.1f; m.CloudShadow = 0.28f;
+        m.Exposure = 0.82f; m.Contrast = 1.16f; m.PictureSaturation = 0.85f;
+        m.Vignette = 0.42f;
+        m.Emission = 1.5f;
+        m.TeamSaturation = 0.78f; m.TeamValue = 0.8f;
+        m.DeadTrees = 0.45f; m.Crows = 0.08f; m.Gibbets = 0.02f;
+        return m;
+    }
+
     /// The ember hour: a low orange sun against blue-violet shade, long shadows, windows and torches lit, the forge glowing,
     /// dark water that catches the last light. Colours stay rich; it is the light that is going.
     public static Mood Dusk() => new()

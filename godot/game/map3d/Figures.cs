@@ -100,6 +100,7 @@ public static partial class Figures
         var def = UNITS[u.type];
         var um = new UnitMesh();
         var k = new Kit(); k.S.Jit = 0.03f; k.Rigged();
+        MB.MatMap = lookName == "orcs" && Mood.Cur.Textured ? GrimTex.OrcFigures(look, team) : null;
         Kit? fl = null;
         cur = um;
         using (k.At(V(0, 0, 0), 0, U))
@@ -129,7 +130,7 @@ public static partial class Figures
                 if (def.hero) { using (k.At(V(0, um.height / U + 0.08f, 0))) Star(k.G, 0.1f); um.height += 0.3f; }
             }
         }
-        cur = null;
+        cur = null; MB.MatMap = null;
         um.body = k.S.Build();
         if (fl != null) um.floaty = fl.S.Build();
         cache[key] = um;

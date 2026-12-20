@@ -139,7 +139,9 @@ public sealed partial class TileBuilder
         if (t.feature == "blightmoor") top = Pal.Blight;
         Color side = coastal ? Pal.Dk(Pal.Sand, 0.92f) : Pal.Dk(top, 0.8f);
         Color soil = t.terrain == "desert" ? Pal.SoilDesert : t.terrain == "tundra" || t.terrain == "glacier" ? Pal.SoilTundra : t.feature == "ashfield" ? Pal.AshD : mountain ? Pal.RockD : Pal.Soil;
+        if (md.Textured) m.Mat = GrimTex.Ground(t);
         Body(p, y, top, side, soil, nbTop);
+        m.Mat = 0;
 
         // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here
         bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.wonder != null || t.ruin || t.lair || c.QueuedAt(i) != null;
@@ -155,6 +157,9 @@ public sealed partial class TileBuilder
         if (city == null) Joins(t, i, nb, forest, mountain);
         if (owner != null && c.v.lens.borders) Border(i, p, y, nb, owner.Value, false);
 
+        // Potential Graphic Change: what people built on the land, in the textured mood
+        if (md.Textured) { m.Mat = GrimTex.Dirt; MB.MatMap = GrimTex.Works(); }
+        try {
         if (city == null)
         {
             if (t.wonder != null) WonderAt(t.wonder, owner, false);
@@ -165,6 +170,7 @@ public sealed partial class TileBuilder
             if (t.ruin) Ruin(); else if (t.lair) Lair();
             if (resource) Resource(t.resource!, false);
         }
+        } finally { m.Mat = 0; MB.MatMap = null; }
         k.Fog = false; k.Burnt = false;
     }
 
@@ -545,6 +551,12 @@ public sealed partial class TileBuilder
     void Peak(Vector3 b, float r, float h, bool snowCap, Color baseCol)
     {
         var m = k.S; var md = Mood.Cur; float jag = md.Jagged;
+        int was = m.Mat; var wasMap = MB.MatMap;
+        if (md.Textured) { m.Mat = GrimTex.Rock; MB.MatMap = new[] { (Pal.Snow, GrimTex.Snow) }; }
+        try { PeakBody(m, md, jag, b, r, h, snowCap, baseCol); } finally { m.Mat = was; MB.MatMap = wasMap; }
+    }
+    void PeakBody(MB m, Mood md, float jag, Vector3 b, float r, float h, bool snowCap, Color baseCol)
+    {
         // jagged: taller and narrower toward the top, the summit pushed off to one side
         h *= 1 + 0.32f * jag;
         if (snowCap && md.SnowCaps < 1) snowCap = MB.Hash((int)(b.X * 31), (int)(b.Z * 37), 5) < md.SnowCaps;

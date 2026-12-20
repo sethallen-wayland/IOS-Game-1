@@ -194,6 +194,7 @@ void fragment() {
         shotMeshes.Clear();
         shaderKind = -1;
         if (solidShader != null) SetShaders(Gfx.L);
+        foreach (var m in new[] { solidMat, dimMat, spentMat, figMat, figSpentMat }) if (m != null) GrimTex.Bind(m);
     }
     static Vector3 V3(Color c) => new Vector3(c.R, c.G, c.B);
     /// For tests: one part of the picture on or off, whatever the level says ("glow", "shadows"), or the sun's strength.
@@ -430,6 +431,7 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
     {
         var m = new ShaderMaterial { Shader = FigShader };
         m.SetShaderParameter("tint", tint); m.SetShaderParameter("grey", grey);
+        GrimTex.Bind(m);
         return m;
     }
     /// The solid material for figures that move part by part, and the same for the player's units with nothing left to do.
@@ -441,6 +443,7 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
     {
         var m = new ShaderMaterial { Shader = SolidShader };
         m.SetShaderParameter("tint", tint); m.SetShaderParameter("grey", grey);
+        GrimTex.Bind(m);
         return m;
     }
     static Shader? solidShader, waterShader; static int shaderKind = -1;
@@ -468,8 +471,19 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
             static float Top(Color c) => Math.Max(c.R, Math.Max(c.G, c.B));
             dim = $"(a > 0.8 ? {F(Top(MB.Store(md.WaterDeep)) / 0.85f)} : {F(Top(MB.Store(md.WaterShallow)) / 0.85f)})";
         }
+        string fig = solid;
+        if (md.Textured)
+        {
+            // Potential Graphic Change: the texture set (GrimTex) on the solid and figure shaders
+            const string lit = "    ALBEDO = c * (1.0 - glow);";
+            const string after = "    ROUGHNESS = 0.85;\n    SPECULAR = 0.3;";
+            solid = solid.Replace("varying vec3 wp;", GrimTex.Head + "varying vec3 wp;");
+            fig = solid.Replace(lit, GrimTex.Fragment(true) + lit).Replace(after, "    ROUGHNESS = rough;\n    METALLIC = metal;\n    SPECULAR = 0.45;");
+            solid = solid.Replace("    float a = COLOR.a;", GrimTex.SolidVertex + "    float a = COLOR.a;").Replace(lit, GrimTex.Fragment(false) + lit).Replace(after, "    ROUGHNESS = rough;\n    METALLIC = metal;\n    SPECULAR = 0.45;");
+        }
         solidShader.Code = solid.Replace("TIME", clock);
-        figShader.Code = solid.Replace("TIME", clock).Replace("varying vec3 wp;", FIGURE_HEAD + "varying vec3 wp;").Replace("void vertex() {", "void vertex() {" + FIGURE_BODY);
+        string figBody = md.Textured ? GrimTex.FigureVertex + FIGURE_BODY.Replace("float code = UV2.y;", "float code = UV2.y - matv * 1024.0;") : FIGURE_BODY;
+        figShader.Code = fig.Replace("TIME", clock).Replace("varying vec3 wp;", FIGURE_HEAD + "varying vec3 wp;").Replace("void vertex() {", "void vertex() {" + figBody);
         string w = water.Replace("TIME", clock);
         if (!L.ClearWater) w = w.Replace("ALBEDO = c;", "if (a < 0.6) discard; float dimk = clamp(max(COLOR.r, max(COLOR.g, COLOR.b)) / " + dim + ", 0.0, 1.0); " + flat).Replace("ALPHA = a;", "");
         waterShader.Code = w;

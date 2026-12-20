@@ -53,6 +53,8 @@ public sealed class Mood
     /// A house's window by day; with LitWindows it shines in WindowLight instead.
     public Color Window = H("#5b7fa8"), WindowLight = H("#ffc76a"); public bool LitWindows;
     /// Torches at the gates of cities, with a pool of TorchPool light on the ground.
+    /// The surfaces carry real textures (GrimTex): ground by terrain, and the textured races' figures and towns by material.
+    public bool Textured;
     public bool Torches; public Color TorchFlame = H("#ff9a2e"), TorchPool = H("#7a3a10");
 
     // ---------- every other colour ----------
@@ -150,8 +152,8 @@ public sealed class Mood
 
     // ---------- the moods ----------
     public static readonly Mood Bright = new() { SunEnergyFlat = 1.7f, ExposureFlat = 1.1f, BrightnessFlat = 1.05f, ContrastFlat = 1.125f };
-    public static readonly Mood Grim = Moods.Grim(), Dusk = Moods.Dusk(), Blighted = Moods.Blighted();
-    public static readonly Mood[] All = { Bright, Grim, Dusk, Blighted };
+    public static readonly Mood Grim = Moods.Grim(), Dusk = Moods.Dusk(), Blighted = Moods.Blighted(), GrimReal = Moods.GrimReal();
+    public static readonly Mood[] All = { Bright, Grim, Dusk, Blighted, GrimReal };
     public const string Default = "bright";
 
     public static Mood Cur { get; private set; } = Bright;
