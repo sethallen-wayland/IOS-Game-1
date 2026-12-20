@@ -54,6 +54,11 @@ public static partial class Engine
         string where = drilled ? "garrison" : c != null ? "city" : tileOwner(s, t) == u.owner ? "home" : "field";
         double amount = where == "garrison" ? 30 : where == "city" ? 20 : where == "home" ? 15 : 10;
         amount += promoSum(u, "heal");
+        // a Paladin (or any healer) beside it, and an Apothecary in or beside the city
+        double near = 0;
+        foreach (var o in s.units) if (o.owner == u.owner && o.carrier == null && dist(s, o.x, o.y, u.x, u.y) <= 1) near = Math.Max(near, unitDef(s, o).healsNear ?? 0);
+        amount += near;
+        if (s.cities.Any((k) => k.owner == u.owner && k.buildings.Contains("apothecary") && dist(s, k.x, k.y, u.x, u.y) <= 1)) amount += APOTHECARY_HEAL;
         if ((d.wetHeal ?? 0) != 0 && (t.feature == "marsh" || t.terrain == "coast")) amount += d.wetHeal!.Value;
         // the Barrowed mend only at home, on blightmoor or beside a Mage
         if (ruleOf(s, u.owner) == "undying" && where == "field" && t.feature != "blightmoor"
@@ -134,6 +139,8 @@ public static partial class Engine
             if (u.asleep && u.guard && s.units.Any((e) => hostile(s, e.owner, pid) && !isCivilian(e) && dist(s, u.x, u.y, e.x, e.y) <= 2)) { u.asleep = false; u.guard = false; u.resting = false; }
             u.attacksLeft = d.attacks ?? 1;
             u.moves = u.embarked ? EMBARKED_MOVE + (ruleOf(s, pid) == "tidal" ? TIDAL_SEA_MOVE : 0) : d.move + promoSum(u, "move");
+            // Logistics: a land unit that begins its turn in its own land has a move more
+            if (!u.embarked && d.cls != "naval" && !d.flying && hasTech(s, pid, "logistics") && tileOwner(s, s.tiles[idx(s, u.x, u.y)]) == pid) u.moves++;
             // a Frostwall chills the enemies at its foot
             if (frostbound(s, u)) u.moves = Math.Max(0, u.moves - 1);
             markExplored(s, pid, u.x, u.y, unitSight(s, u));
@@ -149,7 +156,7 @@ public static partial class Engine
             if (c.owner != pid) continue;
             var y = cityYields(s, c, cm);
             gold += y.total["gold"]; lore += y.total["lore"]; mana += y.total["mana"];
-            { double before = c.hp; if (!underAttack(s, c)) { c.hp = Math.Min(cityMaxHp(c), c.hp + cityRepair(s, c)); c.walls = Math.Min(wallMaxHp(c), c.walls + WALL_REPAIR); } if (c.hp > before) c.repaired = c.hp - before; else c.repaired = null; }
+            { double before = c.hp; if (!underAttack(s, c)) { c.hp = Math.Min(cityMaxHp(c), c.hp + cityRepair(s, c)); c.walls = Math.Min(wallMaxHp(s, c), c.walls + WALL_REPAIR); } if (c.hp > before) c.repaired = c.hp - before; else c.repaired = null; }
             c.struck = false;
             if (!y.unrest)
             {
@@ -290,7 +297,7 @@ public static partial class Engine
         neutralRound(s);
         biomeRound(s);
         realmRound(s);
-        foreach (var c in s.cities) if (c.owner == NEUTRAL) { if (c.hitTurn < s.turn - 1) { c.hp = Math.Min(cityMaxHp(c), c.hp + 20); c.walls = Math.Min(wallMaxHp(c), c.walls + WALL_REPAIR); } }
+        foreach (var c in s.cities) if (c.owner == NEUTRAL) { if (c.hitTurn < s.turn - 1) { c.hp = Math.Min(cityMaxHp(c), c.hp + 20); c.walls = Math.Min(wallMaxHp(s, c), c.walls + WALL_REPAIR); } }
         bool steel = s.turn > 2 * ageLength(s);
         foreach (var u in s.units) if (u.owner == NEUTRAL && string.IsNullOrEmpty(u.roams))
         {

@@ -150,7 +150,9 @@ public static partial class Ai
     // ---------- research ----------
     static readonly Dictionary<string, double> TECH_WEIGHT = new()
     {
-        { "farming", 3.2 }, { "wheel", 1.2 }, { "mining", 2.6 }, { "runes", 2.6 }, { "herding", 1.6 }, { "foraging", 1.6 }, { "woodcraft", 1.3 }, { "sailing", 0.8 }, { "rites", 1.5 },
+        { "farming", 3.2 }, { "wheel", 1.2 }, { "carpentry", 1.4 }, { "mathematics", 1.6 }, { "herbalism", 1.6 }, { "coinage", 2.4 },
+        { "stirrups", 1.6 }, { "barding", 1.8 }, { "horsearchery", 1.2 }, { "searaiding", 0.5 }, { "astronomy", 2.6 }, { "bastions", 1.8 },
+        { "chivalry", 2.0 }, { "thunderpowder", 2.0 }, { "deephulls", 0.4 }, { "logistics", 1.6 }, { "mining", 2.6 }, { "runes", 2.6 }, { "herding", 1.6 }, { "foraging", 1.6 }, { "woodcraft", 1.3 }, { "sailing", 0.8 }, { "rites", 1.5 },
         { "bronze", 3 }, { "archery", 3 }, { "masonry", 2.2 }, { "trade", 2.8 }, { "riding", 2.4 }, { "storytelling", 2.2 }, { "shipbuilding", 0.7 }, { "irrigation", 2.8 },
         { "ironworking", 3.4 }, { "engineering", 3 }, { "guilds", 3.2 }, { "scholarship", 3.6 }, { "enchanting", 1.8 }, { "drill", 1.6 }, { "cartography", 0.5 }, { "brewing", 2.8 },
         { "steel", 3.4 }, { "siegecraft", 2.4 }, { "crossbows", 3 }, { "banking", 3 }, { "academies", 3.6 }, { "starmetal", 2 }, { "navigation", 0.4 }, { "theatre", 2.2 },
@@ -230,10 +232,10 @@ public static partial class Ai
     static readonly string[] MELEE_LINE = { "champion", "swordsman", "warrior" };
     static readonly string[] RANGED_LINE = { "crossbowman", "archer" };
     static readonly string[] ANTICAV_LINE = { "pikeman", "spearman" };
-    static readonly string[] CAV_LINE = { "drakerider", "knight", "horseman" };
-    static readonly string[] SIEGE_LINE = { "trebuchet", "catapult" };
+    static readonly string[] CAV_LINE = { "drakerider", "paladin", "knight", "cataphract", "outrider", "horseman" };
+    static readonly string[] SIEGE_LINE = { "bombard", "trebuchet", "catapult", "batteringram" };
     static readonly string[] ARCANE_LINE = { "archmage", "mage" };
-    static readonly string[] NAVAL_LINE = { "manofwar", "warship", "galley" };
+    static readonly string[] NAVAL_LINE = { "manofwar", "ironprow", "warship", "longship", "galley" };
 
     /// Whether this player's stocks could keep one more unit of this type supplied: income covers the draw, or the store would last 20 turns.
     static bool sustains(State s, Memo m, int pid, string type)
@@ -411,6 +413,7 @@ public static partial class Ai
             if (pressed && yl != null && yl.Get("culture", 0) != 0) v += yl.Get("culture", 0) * 3;
             if (b.id == "walls") v += threatened ? 20 : a >= 1 ? 3 : 0.5;
             if (b.id == "barracks") v += p.race == "drakkull" ? 5 : 2;
+            if (b.id == "apothecary") v += s.wars.Any((w) => w.a == c.owner || w.b == c.owner) ? 4 : 0.5;
             if (b.id == "armoury") v += 3;
             if (b.id == "lighthouse" || b.id == "shipyard") v += 1;
             if (inc.gold < 1 && d.upkeep > 0 && ylGold == 0) continue;

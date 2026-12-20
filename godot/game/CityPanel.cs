@@ -36,7 +36,7 @@ public partial class MatchScreen
         var top = new List<Control?>();
         var kids = new List<Control?>();
         var figs = Figures(Fig("people", $"{T.match.size} {c.size}", $"{T.match.size} {c.size}"), Health("shield", c.hp, cityMaxHp(c), defences(c)), Fig("strength", N(cityStrength(s, c).Sum((l) => l.Item2)), T.match.cityStrength(cityStrength(s, c).Sum((l) => l.Item2))));
-        if (wallMaxHp(c) > 0) figs.AddChild(Health("walls", c.walls, wallMaxHp(c), T.match.wallHealth(c.walls, wallMaxHp(c))));
+        if (wallMaxHp(s, c) > 0) figs.AddChild(Health("walls", c.walls, wallMaxHp(s, c), T.match.wallHealth(c.walls, wallMaxHp(s, c))));
         if (c.capital) figs.AddChild(Fig("star", T.match.capital, T.match.capital, Ui.Lit));
         if (c.hp < cityMaxHp(c)) figs.AddChild(Ui.Text(underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c)), 12.5, Ui.Ink2, 400, false, false));
         figs.Name = "city-figures";

@@ -243,4 +243,6 @@ public static partial class Engine
     public static double cityMaxHp(City c) => 200;
     /// The most health a city's walls can have: WALL_HP with walls, 0 without.
     public static double wallMaxHp(City c) => c.buildings.Contains("walls") ? WALL_HP : 0;
+    /// Walls' full health for their owner: more with Bastions.
+    public static double wallMaxHp(State s, City c) => wallMaxHp(c) + (c.buildings.Contains("walls") && c.owner != NEUTRAL && hasTech(s, c.owner, "bastions") ? BASTION_WALLS : 0);
 }

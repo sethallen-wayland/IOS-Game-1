@@ -201,7 +201,7 @@ public static partial class Engine
         {
             if (!WONDER_BY_ID.TryGetValue(item.id, out var d) || d == null) return "Unknown wonder";
             var t = needTech(s, c, d.tech); if (!string.IsNullOrEmpty(t)) return t;
-            if (item.id == GREAT_WORK.id && p.techs.Count < TECH_LIST.Count) return $"Needs every tech ({p.techs.Count} of {TECH_LIST.Count})";
+            if (item.id == GREAT_WORK.id && p.techs.Count < LORE_TECHS) return $"Needs {LORE_TECHS} techs ({p.techs.Count} so far)";
             var at = wonderCity(s, item.id);
             if (at != null) return at.owner == c.owner ? $"Already stands in {at.name}" : "Already built elsewhere in the world";
             if (d.coastal && !isCoastal(s, c)) return "Needs a coastal city";

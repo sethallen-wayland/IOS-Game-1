@@ -330,6 +330,7 @@ public static partial class Engine
         if (hasPolicy(s, a.owner, "legacy-empire") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Imperial legacy", 2);
         if (ruleOf(s, a.owner) == "hidden") push("Hollish", -3);
         push(a.corps == 2 ? "Army" : "Corps", corpsStrength(a));
+        if (targetUnit != null) push("Against units", ad.vsUnits ?? 0);
         if (dedicated(s, a.owner, "glory")) push("Glory", 3);
         if (hasStateBonus(s, a.owner, "mercenaries") && tileOwner(s, s.tiles[idx(s, a.x, a.y)]) == a.owner) push("Mercenaries", 3);
         {
@@ -434,7 +435,9 @@ public static partial class Engine
         double attStr = sum(attLines), defStr = sum(defLines);
         double toAttacker = ranged ? 0 : damage(defStr - attStr);
         bool dies = toAttacker >= a.hp;
-        if (c.walls > 0)
+        // melee soldiers beside a siege tower of theirs go over the walls
+        bool overWalls = !ranged && ad.cls != "siege" && s.units.Any((o) => o.owner == a.owner && unitDef(s, o).siegeTower && dist(s, o.x, o.y, a.x, a.y) <= 1);
+        if (c.walls > 0 && !overWalls)
         {
             // standing walls take the blow: siege engines batter them at full strength, missiles at half, blades hardly at all
             double share = ad.cls == "siege" ? 1 : ranged ? WALL_SHARE_RANGED : WALL_SHARE_MELEE;
@@ -447,6 +450,8 @@ public static partial class Engine
         return new Preview { toDefender = toDefender, toAttacker = toAttacker, attStr = attStr, defStr = defStr, attLines = attLines, defLines = defLines, ranged = ranged, kills = !ranged && !dies && toDefender >= c.hp, dies = dies };
     }
     public static double strikeStrength(State s, City c) => Math.Max(15, c.bestRanged) + (hasTech(s, c.owner, "ballistics") ? 10 : 0);
+    /// How far a city strikes: 2 tiles, 3 with Bastions.
+    public static int strikeRange(State s, City c) => c.owner != NEUTRAL && hasTech(s, c.owner, "bastions") ? 3 : 2;
     public static bool canStrike(City c) => c.buildings.Contains("walls") && !c.struck;
     public static Preview previewStrike(State s, City c, Unit d)
     {
@@ -462,6 +467,7 @@ public static partial class Engine
     public static string? attackBlock(State s, Unit a, Unit d)
     {
         var ad = unitDef(s, a);
+        if (ad.siegeTower) return "A siege tower does not fight";
         if (a.owner == d.owner) return "That is your own unit";
         if (!hostile(s, a.owner, d.owner)) return "You are at peace: declare war first";
         if (isCivilian(a)) return "Civilians cannot attack";
@@ -489,6 +495,7 @@ public static partial class Engine
     public static string? cityAttackBlock(State s, Unit a, City c)
     {
         var ad = unitDef(s, a);
+        if (ad.siegeTower) return "A siege tower does not fight";
         if (a.owner == c.owner) return "That is your own city";
         if (!hostile(s, a.owner, c.owner)) return "You are at peace: declare war first";
         if (isCivilian(a)) return "Civilians cannot attack";
@@ -516,7 +523,7 @@ public static partial class Engine
         if (!hostile(s, c.owner, d.owner)) return "You are at peace: declare war first";
         if (isCivilian(d)) return "Not a military unit";
         if (d.carrier != null) return "That unit is aboard a ship";
-        if (dist(s, c.x, c.y, d.x, d.y) > 2) return "Out of range";
+        if (dist(s, c.x, c.y, d.x, d.y) > strikeRange(s, c)) return "Out of range";
         if (cityAtI(s, idx(s, d.x, d.y)) != null) return "Cannot strike a unit inside a city";
         if (!canSeeUnit(s, c.owner, d)) return "Target is not visible";
         return null;

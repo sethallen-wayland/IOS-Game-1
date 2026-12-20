@@ -109,7 +109,7 @@ public static partial class Figures
                 um.ship = true; um.height = 1.0f; um.kind = 2; um.stride = 1.6f;
                 using (k.Group(Rg.Ship, V(0, 0, 0), 1)) { Rowboat(k, team); using (k.Locked(Rg.Ship, V(0, 0, 0), 1)) using (k.At(V(0, 0.02f, -0.02f), 0, 0.7f)) Figure(k, u.type, team, look, lookName, false); }
             }
-            else if (def.cls == "naval") { using (k.Group(Rg.Ship, V(0, 0, 0), 1)) Ship(k, u.type, team); um.ship = true; um.height = u.type == "galley" ? 1.3f : 1.7f; um.kind = 2; um.stride = 1.6f; }
+            else if (def.cls == "naval") { using (k.Group(Rg.Ship, V(0, 0, 0), 1)) Ship(k, u.type, team); um.ship = true; um.height = u.type is "galley" or "trireme" or "longship" ? 1.3f : 1.7f; um.kind = 2; um.stride = 1.6f; }
             else if (def.flying)
             {
                 Base(k, team, 0.5f, def.tier, false);
@@ -180,6 +180,51 @@ public static partial class Figures
         Shoots(k, 7, "rock", a + V(0, 0.82f, 0.12f), false);
         s.Box(V(0, 0.3f, 0.34f), V(0.26f, 0.22f, 0.02f), team, 0.8f, 1); s.Box(V(0, 0.31f, 0.352f), V(0.08f, 0.08f, 0.01f), Pal.Gold);
         s.Blob(V(0.3f, 0.06f, 0.3f), V(0.055f, 0.05f, 0.055f), Pal.Rock, 5, 3, 0.2f, 5); s.Blob(V(0.36f, 0.05f, 0.2f), V(0.05f, 0.045f, 0.05f), Pal.RockD, 5, 3, 0.2f, 6);
+    }
+    /// A battering ram: an iron-headed log slung under a roofed frame on four wheels.
+    static void Ram(Kit k, Color team, RaceLook L)
+    {
+        var s = k.S; Crew(k, team, L, V(-0.36f, 0, -0.3f));
+        using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
+        foreach (float sx in Sides) { Wheel(k, V(sx * 0.24f, 0.12f, -0.26f), 0.12f); Wheel(k, V(sx * 0.24f, 0.12f, 0.24f), 0.12f); s.Box(V(sx * 0.19f, 0.36f, 0), V(0.04f, 0.42f, 0.04f), Pal.DWood); s.Box(V(sx * 0.19f, 0.36f, -0.3f), V(0.04f, 0.42f, 0.04f), Pal.DWood); s.Box(V(sx * 0.19f, 0.36f, 0.3f), V(0.04f, 0.42f, 0.04f), Pal.DWood); }
+        s.Box(V(0, 0.16f, 0), V(0.42f, 0.05f, 0.7f), Pal.Wood);
+        // the roof of hides, in the owner's colour along its ridge
+        foreach (float sx in Sides) s.Quad2(V(sx * 0.26f, 0.56f, -0.38f), V(sx * 0.26f, 0.56f, 0.38f), V(0, 0.74f, 0.38f), V(0, 0.74f, -0.38f), sx < 0 ? Pal.Leather : Pal.Dk(Pal.Leather, 0.85f));
+        s.Box(V(0, 0.745f, 0), V(0.05f, 0.03f, 0.78f), team);
+        // the log and its iron head, hung on two chains
+        s.Rod(V(0, 0.34f, -0.42f), V(0, 0.34f, 0.5f), 0.07f, 0.06f, Pal.LWood, 6);
+        s.Frustum(V(0, 0.34f, 0.5f), 0.08f, 0.04f, 0.12f, 6, Pal.DSteel, 0, null, 1, 2);
+        foreach (float z in new[] { -0.2f, 0.2f }) s.Rod(V(0, 0.56f, z), V(0, 0.38f, z), 0.008f, Pal.DSteel, 3);
+    }
+    /// A siege tower: a tall timber tower on wheels, hides on its face, a drawbridge at the top and the owner's banner.
+    static void Tower(Kit k, Color team, RaceLook L)
+    {
+        var s = k.S; Crew(k, team, L, V(-0.36f, 0, 0.3f));
+        using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
+        foreach (float sx in Sides) foreach (float z in new[] { -0.22f, 0.22f }) Wheel(k, V(sx * 0.25f, 0.1f, z), 0.1f);
+        s.BoxB(V(0, 0.14f, 0), V(0.44f, 1.2f, 0.46f), Pal.Wood, 0.82f, 0.82f, Pal.LWood);
+        for (int q = 1; q <= 3; q++) s.Box(V(0, 0.14f + q * 0.3f, 0.235f), V(0.46f, 0.03f, 0.02f), Pal.DWood);
+        s.Box(V(0, 0.6f, 0.24f), V(0.3f, 0.5f, 0.012f), Pal.Leather);
+        // the drawbridge, raised
+        s.Box(V(0, 1.2f, 0.25f), V(0.3f, 0.26f, 0.025f), Pal.LWood);
+        s.Rod(V(0.12f, 1.34f, 0), V(0.12f, 1.62f, 0), 0.01f, Pal.DWood, 3); s.Flag(V(0.12f, 1.62f, 0), V(0.22f, 0, 0.02f), 0.13f, team, false);
+    }
+    /// A ballista (or, heavier and iron-armed, the scorpion): a great crossbow on a tripod, loosing bolts.
+    static void Ballista(Kit k, Color team, RaceLook L, bool heavy)
+    {
+        var s = k.S; Crew(k, team, L, V(-0.34f, 0, -0.24f));
+        using var machine = k.Group(Rg.Machine, V(0, 0, 0), 0.3f);
+        float sc = heavy ? 1.15f : 1f; Color arm = heavy ? Pal.DSteel : Pal.LWood;
+        foreach (var (x, z) in new[] { (-0.2f, -0.2f), (0.2f, -0.2f), (0f, 0.22f) }) s.Rod(V(x, 0.02f, z), V(0, 0.42f, 0), 0.022f, Pal.DWood, 4);
+        using (k.Rot(V(0, 0.46f, 0), -12, 0, 0))
+        {
+            s.Box(V(0, 0, -0.08f), V(0.07f, 0.06f, 0.7f * sc), Pal.Wood);
+            foreach (float sx in Sides) s.Rod(V(0, 0.02f, 0.2f), V(sx * 0.34f * sc, 0.02f, 0.08f), 0.02f, 0.014f, arm, 4);
+            foreach (float sx in Sides) s.Rod(V(sx * 0.34f * sc, 0.02f, 0.08f), V(0, 0.03f, -0.22f), 0.004f, Pal.Ivory, 3);
+            s.Rod(V(0, 0.05f, -0.2f), V(0, 0.05f, 0.34f), 0.012f, Pal.DSteel, 4);
+            s.Box(V(0, 0.02f, -0.34f), V(0.12f, 0.08f, 0.06f), team);
+            Shoots(k, 7, "bolt", V(0, 0.06f, 0.4f), false);
+        }
     }
     static void Trebuchet(Kit k, Color team, RaceLook L)
     {
@@ -271,10 +316,19 @@ public static partial class Figures
     static void Ship(Kit k, string type, Color team)
     {
         var s = k.S;
-        if (type == "galley")
+        if (type is "galley" or "trireme" or "longship")
         {
-            using var _ = k.At(V(0, 0, 0), 0, 0.98f);
+            using var _ = k.At(V(0, 0, 0), 0, type == "longship" ? 1.06f : 0.98f);
             Hull(k, team, 1, 1, 1, false);
+            if (type == "longship")
+            {
+                // a dragon at the prow, and shields along the rail
+                s.Rod(V(0, 0.3f, 0.74f), V(0, 0.7f, 0.9f), 0.03f, 0.02f, Pal.DWood); s.Blob(V(0, 0.72f, 0.94f), V(0.05f, 0.05f, 0.09f), Pal.Gold, 5, 3, 0, 2);
+                for (int i = 0; i < 4; i++) foreach (float sx in Sides) using (k.Rot(V(sx * 0.23f, 0.17f, -0.3f + i * 0.2f), 0, 0, -sx * 90)) s.Frustum(V(0, 0, 0), 0.07f, 0.065f, 0.02f, 8, i % 2 == 0 ? team : Pal.Cream);
+                Mast(k, team, 0.05f, 1.1f, 0.44f, 1, true);
+                return;
+            }
+            if (type == "trireme") { s.Box(V(0, 0.2f, 0.3f), V(0.26f, 0.08f, 0.26f), Pal.Wood); Shoots(k, 2, "arrow", V(0, 0.4f, 0.4f), false); }
             s.Rod(V(0, 0.3f, 0.74f), V(0, 0.52f, 0.86f), 0.03f, 0.025f, Pal.DWood); s.Rod(V(0, 0.52f, 0.86f), V(0, 0.64f, 0.8f), 0.025f, 0.02f, Pal.DWood); s.Blob(V(0, 0.66f, 0.82f), V(0.035f, 0.04f, 0.06f), Pal.Gold, 5, 3, 0, 1);
             s.Rod(V(0, 0.3f, -0.7f), V(0, 0.5f, -0.82f), 0.03f, 0.025f, Pal.DWood);
             s.Rod(V(0, 0.05f, 0.72f), V(0, 0.02f, 0.9f), 0.03f, 0, Pal.DSteel, 4);
@@ -292,6 +346,16 @@ public static partial class Figures
             return;
         }
         bool big = type == "manofwar";
+        if (type == "ironprow")
+        {
+            // a heavy oared warship plated in iron, with a long iron ram
+            Hull(k, team, 1.15f, 1.25f, 1.25f, false);
+            foreach (float sx in Sides) for (int i = 0; i < 5; i++) s.Box(V(sx * 0.25f, 0.12f, -0.4f + i * 0.2f), V(0.02f, 0.08f, 0.17f), Pal.DSteel);
+            s.Rod(V(0, 0.04f, 0.8f), V(0, 0.0f, 1.12f), 0.06f, 0, Pal.DSteel, 5);
+            s.BoxB(V(0, 0.16f, -0.5f), V(0.26f, 0.2f, 0.26f), Pal.DSteel, 0.9f, 0.9f, team);
+            Mast(k, team, 0.1f, 1.2f, 0.42f, 1, true);
+            return;
+        }
         float len = big ? 1.22f : 1.08f, beam = big ? 1.4f : 1.2f, high = big ? 1.75f : 1.35f;
         Hull(k, team, len, beam, high, true);
         float deck = 0.14f * high;

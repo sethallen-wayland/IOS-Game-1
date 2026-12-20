@@ -276,7 +276,7 @@ public static class T
             public static readonly Dictionary<string, Func<double, string>> goals = new()
             {
                 ["conquest"] = (n) => $"Hold all {N(n)} first cities", ["wonders"] = (n) => $"Hold {N(n)} wonders",
-                ["league"] = (n) => $"Be the ally of {N(n)} city-states", ["lore"] = (n) => "Learn every tech, then build the Great Work",
+                ["league"] = (n) => $"Be the ally of {N(n)} city-states", ["lore"] = (n) => $"Learn {N(n - 1)} techs, then build the Great Work",
             };
             public const string closed = "Not possible yet", closedLeague = "Too few city-states remain";
             public static string youHave(double have, double need) => $"You {N(have)}/{N(need)}";
@@ -604,7 +604,7 @@ public static class T
             ["conquest"] = "Conquest: one realm holds every realm's first capital at once. Guard your own capital to deny it.",
             ["wonders"] = "Wonder: one realm has five wonders standing in its cities. Build wonders first, or capture a city that holds one.",
             ["league"] = "League: one realm is the ally of most city-states. Gifts and trade routes win them over.",
-            ["lore"] = "Lore: a realm that has researched every technology builds the Great Work in one of its cities. You are warned when a rival knows every technology; capturing the city that is building it stops them.",
+            ["lore"] = "Lore: a realm that has researched all but 8 of the technologies builds the Great Work in one of its cities. You are warned when a rival knows enough technologies; capturing the city that is building it stops them.",
             ["fame"] = "Fame: nobody won outright by the last turn, so the realm with the most Fame wins.",
             ["last"] = "Every other realm has fallen.",
         };

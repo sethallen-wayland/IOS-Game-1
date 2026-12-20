@@ -1195,7 +1195,7 @@ public partial class MatchScreen : Control
         HFlowContainer? figs = null;
         if (seen)
         {
-            figs = Figures(Health("shield", c.hp, cityMaxHp(c), defences(c)), wallMaxHp(c) > 0 ? Health("walls", c.walls, wallMaxHp(c), T.match.wallHealth(c.walls, wallMaxHp(c))) : null, Fig("strength", N(str), T.match.cityStrength(str)), Fig("people", N(c.size), $"{T.match.size} {c.size}"));
+            figs = Figures(Health("shield", c.hp, cityMaxHp(c), defences(c)), wallMaxHp(s, c) > 0 ? Health("walls", c.walls, wallMaxHp(s, c), T.match.wallHealth(c.walls, wallMaxHp(s, c))) : null, Fig("strength", N(str), T.match.cityStrength(str)), Fig("people", N(c.size), $"{T.match.size} {c.size}"));
             if (c.capital) figs.AddChild(Fig("star", T.match.capital, T.match.capital, Ui.Lit));
         }
         kids.Add(Head(c.name, c.dark ? sideTag(T.match.shadow, "#2a1838") : raceTag(c.owner), new Portrait("city", tc, ti), figs));

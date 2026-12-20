@@ -95,6 +95,15 @@ public static partial class Figures
             case "sage": Robed(k, team, L, 1.2f, 3); break;
             case "horseman": Rider(k, team, L, false); break;
             case "knight": Rider(k, team, L, true); break;
+            case "outrider": Rider(k, team, L, false, "outrider"); break;
+            case "horsearcher": Rider(k, team, L, false, "archer"); break;
+            case "cataphract": Rider(k, team, L, true, "cataphract"); break;
+            case "paladin": Rider(k, team, L, true, "paladin"); break;
+            case "batteringram": Ram(k, team, L); break;
+            case "siegetower": Tower(k, team, L); break;
+            case "ballista": Ballista(k, team, L, false); break;
+            case "scorpion": Ballista(k, team, L, true); break;
+            case "bombard": ThunderRam(k, team, L); break;
             case "catapult": if (id == "dwarves") ThunderRam(k, team, L); else Catapult(k, team, L); break;
             case "trebuchet": Trebuchet(k, team, L); break;
             case "settler": Wagon(k, team, L); break;
@@ -814,7 +823,9 @@ public static partial class Figures
         return y + gir * 1.05f;
     }
     /// Horseman (light: leather, spear) and knight (plate, lance with pennon, a caparison on the beast), on the race's mount.
-    static void Rider(Kit k, Color team, RaceLook L, bool knight)
+    /// (`style`: "" the plain horseman or knight; "outrider" light with a scarf and a short spear; "archer" a bow in place of the
+    /// lance; "cataphract" scale-armoured, a round shield and no pennon; "paladin" a white cape and a glow of gold.)
+    static void Rider(Kit k, Color team, RaceLook L, bool knight, string style = "")
     {
         using var _ = k.At(V(0, 0, 0), 0, 1.02f);
         var s = k.S;
@@ -829,21 +840,35 @@ public static partial class Figures
         float hy = 0.5f + bh + 0.08f * L.head;
         using (k.Part(Rg.Head, V(0, 0.5f + bh, L.hunch ? 0.03f : -0.01f))) Head(k, L, V(0, hy, L.hunch ? 0.03f : -0.01f), 0.08f * L.head, knight ? "plume" : "cap", team);
         using var cape = k.Part(Rg.Cape, V(0, 0.5f + bh * 0.9f, -0.09f));
-        if (knight && !L.wings) s.Box(V(0, 0.5f + bh * 0.3f, -0.1f), V(0.22f, bh * 1.2f, 0.02f), team, 0.8f, 1);
+        if (knight && !L.wings) s.Box(V(0, 0.5f + bh * 0.3f, -0.1f), V(0.22f, bh * 1.2f, 0.02f), style == "paladin" ? Hex("#f2eee2") : team, 0.8f, 1);
+        if (style == "outrider") s.Box(V(0, 0.5f + bh * 0.85f, -0.07f), V(0.2f, 0.05f, 0.08f), team, 1, 1);
+        if (style == "paladin") k.G.Disc(V(0, hy, -0.1f), 0.13f, 12, Hex("#ffe9a0"));
         if (L.wings) foreach (float sx in Sides) { Vector3 a = V(sx * 0.04f, 0.5f + bh * 0.8f, -0.08f), b = V(sx * 0.3f, 0.5f + bh + 0.2f, -0.26f), c2 = V(sx * 0.22f, 0.45f, -0.3f); s.Rod(a, b, 0.014f, 0.01f, L.skin, 3); s.Tri2(a, b, c2, knight ? team : Hex("#7a1c1c")); }
         cape.Dispose();
         if (L.tail) using (k.Part(Rg.Tail, V(0, 0.52f, -0.08f))) s.Rod(V(0, 0.52f, -0.08f), V(0, 0.36f, -0.36f), 0.04f, 0.01f, L.skin, 4);
         float sh = 0.5f + bh - 0.04f;
         using var lance = k.Part(Rg.ArmR, V(0.12f, sh, 0));
-        var a0 = V(0.2f, sh - 0.3f, -0.25f); var b0 = knight ? V(0.2f, sh + 0.58f, 0.2f) : V(0.2f, sh + 0.4f, 0.12f);
-        s.Rod(a0, b0, 0.016f, L.id == "darkelves" ? Pal.Dark : Pal.LWood, 5);
-        using (k.Push(new Transform3D(new Basis(new Quaternion(Vector3.Up, (b0 - a0).Normalized())), b0))) Tip(k, L, V(0, 0, 0), false, team);
-        if (knight) { var pt = a0.Lerp(b0, 0.93f); s.Tri2(pt, a0.Lerp(b0, 0.78f), a0.Lerp(b0, 0.85f) + V(0, 0.02f, -0.28f), team); }
+        if (style == "archer")
+        {
+            // a short horn bow held out to the side, and the arrows it looses
+            var g = V(0.24f, sh - 0.02f, 0.08f);
+            s.Rod(g + V(0, 0.22f, -0.04f), g, 0.012f, Pal.DWood, 4); s.Rod(g, g + V(0, -0.22f, -0.04f), 0.012f, Pal.DWood, 4);
+            s.Rod(g + V(0, 0.22f, -0.04f), g + V(0, -0.22f, -0.04f), 0.003f, Pal.Ivory, 3);
+            Shoots(k, 2, "arrow", g + V(0, 0, 0.05f), true);
+        }
+        else
+        {
+            var a0 = V(0.2f, sh - 0.3f, -0.25f); var b0 = knight ? V(0.2f, sh + 0.58f, 0.2f) : style == "outrider" ? V(0.2f, sh + 0.3f, 0.1f) : V(0.2f, sh + 0.4f, 0.12f);
+            s.Rod(a0, b0, 0.016f, L.id == "darkelves" ? Pal.Dark : Pal.LWood, 5);
+            using (k.Push(new Transform3D(new Basis(new Quaternion(Vector3.Up, (b0 - a0).Normalized())), b0))) Tip(k, L, V(0, 0, 0), false, team);
+            if (knight && style != "cataphract") { var pt = a0.Lerp(b0, 0.93f); s.Tri2(pt, a0.Lerp(b0, 0.78f), a0.Lerp(b0, 0.85f) + V(0, 0.02f, -0.28f), style == "paladin" ? Pal.Gold : team); }
+        }
         s.Rod(V(0.12f, sh, 0), V(0.2f, sh - 0.1f, -0.1f), 0.04f, arm);
         lance.Dispose();
         using var shieldArm = k.Part(Rg.ArmL, V(-0.12f, sh, 0));
         s.Rod(V(-0.12f, sh, 0), V(-0.18f, sh - 0.12f, 0.06f), 0.04f, arm);
-        using (k.Rot(V(-0.2f, sh - 0.12f, 0.05f), 0, 0, 90)) Shield(k, L, knight ? "kite" : "round", team, knight ? 0.95f : 0.75f);
+        if (style != "archer" && style != "outrider")
+            using (k.Rot(V(-0.2f, sh - 0.12f, 0.05f), 0, 0, 90)) Shield(k, L, knight && style != "cataphract" ? "kite" : "round", team, knight ? 0.95f : 0.75f);
     }
     /// The dwarves' catapult: a bronze bombard with a ram's head, on a gun carriage, and its gunner.
     static void ThunderRam(Kit k, Color team, RaceLook L)

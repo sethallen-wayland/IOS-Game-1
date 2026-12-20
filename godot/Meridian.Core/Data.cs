@@ -65,6 +65,12 @@ public class UnitDef
 {
     /// A caster trained once a spell of this tier (any school) has been studied, in place of a tech.
     public int? spellTier;
+    /// Strength added when it attacks a unit (not a city).
+    public double? vsUnits;
+    /// Heals the units of its owner beside it (and itself) by this much more each turn.
+    public double? healsNear;
+    /// A siege tower: it does not fight, and melee soldiers of its owner beside it strike a city past its walls.
+    public bool siegeTower;
     public string type = "";
     public string name = "";
     public string cls = "";
@@ -369,24 +375,34 @@ public static partial class Engine
         t("trade", "Trade", 2, new[] { "farming" }, "Market quarter; plantations"),
         t("riding", "Riding", 2, new[] { "herding" }, "Horseman"),
         t("storytelling", "Storytelling", 2, new[] { "runes" }, "Plaza quarter; Monument"),
-        t("shipbuilding", "Shipbuilding", 2, new[] { "sailing" }, "Harbour quarter; Galley"),
+        t("shipbuilding", "Shipbuilding", 2, new[] { "sailing" }, "Harbour quarter; Galley; Trireme"),
         t("irrigation", "Irrigation", 2, new[] { "farming" }, "Granary; Watermill"),
+        t("carpentry", "Carpentry", 2, new[] { "woodcraft" }, "Battering Ram"),
+        t("mathematics", "Mathematics", 2, new[] { "runes" }, "Ballista"),
+        t("herbalism", "Herbalism", 2, new[] { "foraging" }, "Apothecary"),
+        t("coinage", "Coinage", 2, new[] { "mining" }, "Mint"),
         t("ironworking", "Iron Working", 3, new[] { "bronze" }, "Swordsman"),
-        t("engineering", "Engineering", 3, new[] { "masonry" }, "Catapult; Aqueduct; lumber camps by rivers +1 production"),
+        t("engineering", "Engineering", 3, new[] { "masonry" }, "Catapult; Siege Tower; Aqueduct; lumber camps by rivers +1 production"),
         t("guilds", "Guilds", 3, new[] { "trade" }, "Bazaar; Workshop"),
         t("scholarship", "Scholarship", 3, new[] { "runes" }, "College; Hall of Records"),
         t("enchanting", "Enchanting", 3, new[] { "rites" }, "Shrine; tier 3 spells"),
         t("drill", "Drill", 3, new[] { "bronze" }, "Garrison quarter; Barracks"),
         t("cartography", "Cartography", 3, new[] { "shipbuilding" }, "Ships cross the ocean; Lighthouse"),
         t("brewing", "Brewing", 3, new[] { "irrigation" }, "Tavern"),
+        t("stirrups", "Stirrups", 3, new[] { "riding" }, "Outrider"),
+        t("barding", "Barding", 3, new[] { "riding", "bronze" }, "Cataphract"),
+        t("horsearchery", "Horse Archery", 3, new[] { "riding", "archery" }, "Horse Archer"),
+        t("searaiding", "Sea Raiding", 3, new[] { "shipbuilding" }, "Longship"),
         t("steel", "Steel", 4, new[] { "ironworking", "riding" }, "Knight; Armoury"),
         t("siegecraft", "Siegecraft", 4, new[] { "engineering" }, "Trebuchet"),
-        t("crossbows", "Crossbows", 4, new[] { "archery", "engineering" }, "Crossbowman; Ranger"),
+        t("crossbows", "Crossbows", 4, new[] { "archery", "engineering" }, "Crossbowman; Ranger; Scorpion"),
         t("banking", "Banking", 4, new[] { "guilds" }, "Counting house"),
         t("academies", "Academies", 4, new[] { "scholarship" }, "+2 lore from every College; Sky Spire"),
         t("starmetal", "Starmetal", 4, new[] { "ironworking" }, "Reveals starmetal; +1 production in every city with a Forge quarter"),
         t("navigation", "Navigation", 4, new[] { "cartography" }, "Warship"),
         t("theatre", "Theatre", 4, new[] { "storytelling", "brewing" }, "Theatre"),
+        t("astronomy", "Astronomy", 4, new[] { "scholarship", "cartography" }, "Observatory"),
+        t("bastions", "Bastions", 4, new[] { "engineering" }, "Walls +50 health; cities strike 3 tiles away"),
         t("plate", "Plate", 5, new[] { "steel", "starmetal" }, "Champion"),
         t("arcana", "Arcana", 5, new[] { "academies", "enchanting" }, "Spire; tier 4 spells and masteries"),
         t("foundries", "Foundries", 5, new[] { "steel", "banking" }, "Foundry"),
@@ -395,6 +411,10 @@ public static partial class Engine
         t("admiralty", "Admiralty", 5, new[] { "navigation" }, "Shipyard; Man-of-war"),
         t("tactics", "Tactics", 5, new[] { "drill", "steel" }, "Pikeman"),
         t("loreofages", "Lore of Ages", 5, new[] { "academies" }, "+10% lore; the Great Work"),
+        t("chivalry", "Chivalry", 5, new[] { "steel", "barding" }, "Paladin"),
+        t("thunderpowder", "Thunderpowder", 5, new[] { "siegecraft", "starmetal" }, "Bombard"),
+        t("deephulls", "Deep Hulls", 5, new[] { "searaiding", "navigation" }, "Ironprow"),
+        t("logistics", "Logistics", 5, new[] { "tactics" }, "+1 move inside your own borders"),
     };
     public static readonly JsMap<TechDef> TECHS = dataById(TECH_LIST, x => x.id);
     public static readonly SortedDictionary<int, double> TECH_COST = new() { [1] = 25, [2] = 60, [3] = 120, [4] = 200, [5] = 300 };
@@ -456,15 +476,30 @@ public static partial class Engine
         u("pikeman", "Pikeman", "anticav", 2, 100, 45, 0, 0, 2, "tactics"),
         u("archer", "Archer", "ranged", 1, 45, 15, 25, 2, 2, "archery", d => { d.upgradesTo = "crossbowman"; }),
         u("crossbowman", "Crossbowman", "ranged", 2, 95, 25, 40, 2, 2, "crossbows"),
-        u("horseman", "Horseman", "cavalry", 1, 60, 34, 0, 0, 4, "riding", d => { d.needs = dataNums(("horses", 5)); d.upgradesTo = "knight"; }),
-        u("knight", "Knight", "cavalry", 2, 110, 50, 0, 0, 4, "steel", d => { d.needs = dataNums(("horses", 5), ("iron", 5)); }),
+        // light cavalry: quick and cheap, for flanks and raids
+        u("horseman", "Horseman", "cavalry", 1, 60, 34, 0, 0, 4, "riding", d => { d.needs = dataNums(("horses", 5)); d.upgradesTo = "outrider"; }),
+        u("outrider", "Outrider", "cavalry", 2, 90, 42, 0, 0, 5, "stirrups", d => { d.needs = dataNums(("horses", 5)); d.freePillage = true; d.note = "Light cavalry: 5 moves; pillages without stopping"; }),
+        u("horsearcher", "Horse Archer", "cavalry", 2, 95, 25, 36, 1, 4, "horsearchery", d => { d.needs = dataNums(("horses", 5)); d.note = "Ranged cavalry: shoots from the saddle"; }),
+        // heavy cavalry: slower, and it hits hard
+        u("cataphract", "Cataphract", "cavalry", 2, 100, 46, 0, 0, 3, "barding", d => { d.needs = dataNums(("horses", 5)); d.upgradesTo = "knight"; d.note = "Heavy cavalry: 3 moves, hits hard"; }),
+        u("knight", "Knight", "cavalry", 2, 110, 50, 0, 0, 4, "steel", d => { d.needs = dataNums(("horses", 5), ("iron", 5)); d.upgradesTo = "paladin"; }),
+        u("paladin", "Paladin", "cavalry", 3, 170, 62, 0, 0, 4, "chivalry", d => { d.needs = dataNums(("horses", 5), ("iron", 5)); d.healsNear = 10; d.note = "Heavy cavalry; your units beside it heal 10 more a turn"; }),
+        u("batteringram", "Battering Ram", "siege", 1, 50, 26, 0, 0, 2, "carpentry", d => { d.cityBonus = 15; d.note = "Melee siege: +15 against cities, and walls take its full blow"; }),
+        u("siegetower", "Siege Tower", "siege", 1, 80, 20, 0, 0, 2, "engineering", d => { d.siegeTower = true; d.note = "Does not fight: your melee soldiers beside it strike a city past its walls"; }),
         u("catapult", "Catapult", "siege", 1, 70, 20, 35, 2, 2, "engineering", d => { d.upgradesTo = "trebuchet"; }),
-        u("trebuchet", "Trebuchet", "siege", 2, 120, 30, 50, 2, 2, "siegecraft"),
+        u("trebuchet", "Trebuchet", "siege", 2, 120, 30, 50, 2, 2, "siegecraft", d => { d.upgradesTo = "bombard"; }),
+        u("bombard", "Bombard", "siege", 3, 180, 35, 70, 2, 2, "thunderpowder", d => { d.needs = dataNums(("iron", 5)); }),
+        u("ballista", "Ballista", "siege", 1, 65, 15, 32, 2, 2, "mathematics", d => { d.vsUnits = 10; d.upgradesTo = "scorpion"; d.note = "Field siege: +10 against units"; }),
+        u("scorpion", "Scorpion", "siege", 2, 110, 22, 48, 2, 2, "crossbows", d => { d.vsUnits = 10; d.note = "Field siege: +10 against units"; }),
         u("scout", "Scout", "scout", 1, 30, 10, 0, 0, 3, null, d => { d.upgradesTo = "ranger"; }),
         u("ranger", "Ranger", "scout", 2, 70, 20, 20, 2, 3, "crossbows"),
         u("mage", "Mage", "arcane", 1, 60, 15, 35, 2, 2, null, d => { d.spellTier = 2; d.manaCost = 30; d.upkeep = 0; d.manaUpkeep = 2; d.upgradesTo = "archmage"; }),
         u("archmage", "Archmage", "arcane", 2, 120, 20, 55, 2, 2, null, d => { d.spellTier = 3; d.manaCost = 60; d.upkeep = 0; d.manaUpkeep = 3; }),
-        u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "warship"; d.capacity = 2; }),
+        // melee ships board and ram; ranged ships shoot
+        u("galley", "Galley", "naval", 1, 50, 30, 0, 0, 4, "shipbuilding", d => { d.upgradesTo = "longship"; d.capacity = 2; }),
+        u("longship", "Longship", "naval", 2, 85, 42, 0, 0, 5, "searaiding", d => { d.upgradesTo = "ironprow"; d.capacity = 3; d.canPillage = true; d.note = "Melee ship: carries 3, raids the coast"; }),
+        u("ironprow", "Ironprow", "naval", 3, 150, 62, 0, 0, 5, "deephulls", d => { d.capacity = 3; d.note = "Melee ship: rams"; }),
+        u("trireme", "Trireme", "naval", 1, 55, 20, 28, 1, 4, "shipbuilding", d => { d.upgradesTo = "warship"; d.capacity = 1; d.note = "Ranged ship"; }),
         u("warship", "Warship", "naval", 2, 100, 40, 45, 2, 4, "navigation", d => { d.upgradesTo = "manofwar"; d.capacity = 3; }),
         u("manofwar", "Man-of-war", "naval", 3, 160, 55, 60, 2, 5, "admiralty", d => { d.capacity = 4; }),
         u("settler", "Settler", "civilian", 1, 70, 0, 0, 0, 2, null),
@@ -810,7 +845,10 @@ public static partial class Engine
         new() { id = "skyspire", name = "Sky Spire", cost = 320, tech = "academies", yields = dataNums(("lore", 4), ("culture", 4)), quarter = "plaza", desc = "+4 lore, +4 culture" },
     };
     /// The last project of a realm that knows everything: finishing it wins the match. Any number of realms may race for it.
-    public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = "Needs every tech. Finishing it wins the match." };
+    /// The Lore victory: the Great Work needs every tech but this many (any the realm chose to pass over).
+    public const int LORE_SPARE = 8;
+    public static int LORE_TECHS => TECH_LIST.Count - LORE_SPARE;
+    public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = $"Needs {TECH_LIST.Count - LORE_SPARE} techs, Lore of Ages among them. Finishing it wins the match." };
     public static readonly JsMap<WonderDef> WONDER_BY_ID = dataById(WONDERS.Append(GREAT_WORK), x => x.id);
     public const int WONDER_VICTORY = 5;
     public const double WONDER_FAME = 12;
@@ -861,6 +899,9 @@ public static partial class Engine
     public const double WALL_SHARE_MELEE = 0.15;
     /// Strength a defender gains for each friendly soldier beside it (the mirror of flanking).
     public const double SUPPORT_BONUS = 2;
+    /// Bastions: walls this much stronger.
+    public const double BASTION_WALLS = 50;
+    public const double APOTHECARY_HEAL = 10;
     /// Moves it costs a land unit to step out of a tile beside enemy fighters.
     public const double DISENGAGE_COST = 1;
     public const int BUILDER_CHARGES = 3;
@@ -938,6 +979,9 @@ public static partial class Engine
     public static readonly List<BuildingDef> BUILDING_LIST = new()
     {
         b("granary", "Granary", 60, "irrigation", "+1 food, +2 housing", d => { d.yields = dataNums(("food", 1)); d.housing = 2; }),
+        b("apothecary", "Apothecary", 70, "herbalism", "Your units in or beside the city heal 10 more a turn", d => { }),
+        b("mint", "Mint", 80, "coinage", "+2 gold, +2 more with a Market quarter", d => { d.yields = dataNums(("gold", 2)); }),
+        b("observatory", "Observatory", 120, "astronomy", "+3 lore, +1 for each mountain beside the Academy", d => { d.quarter = "academy"; d.yields = dataNums(("lore", 3)); }),
         b("monument", "Monument", 50, "storytelling", "+2 culture", d => { d.yields = dataNums(("culture", 2)); }),
         b("walls", "Walls", 80, "masonry", "Walls of 100 health that must fall before the city can be harmed (siege engines break them fastest), and a ranged strike", d => { d.upkeep = 0; }),
         b("watermill", "Watermill", 70, "irrigation", "+1 food, +1 production (river city)", d => { d.yields = dataNums(("food", 1), ("production", 1)); d.needsRiver = true; }),

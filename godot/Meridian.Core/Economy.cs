@@ -449,6 +449,12 @@ public static partial class Engine
                 add("food", d.name, neighbors(s, idx(s, q.x, q.y)).Where((n) => isWoods(s.tiles[n])).Count());
             }
             if (id == "foundry" && rule == "mountains") add("production", d.name, half ? Math.Floor(mines / 2.0) : mines);
+            if (id == "mint" && activeQuarter(c, "market")) add("gold", d.name, 2);
+            if (id == "observatory")
+            {
+                var aq = c.quarters.First((x) => x.type == "academy");
+                add("lore", d.name, neighbors(s, idx(s, aq.x, aq.y)).Count((n) => s.tiles[n].terrain == "mountain"));
+            }
         }
         if (!neutral)
         {

@@ -385,3 +385,20 @@ State version 18.
 - Balance (720 matches, small): humans 65, elves 69, dwarves 53, orcs 39, darkelves 76, lizardfolk 56, halflings 52, drakkull 53,
   seaelves 88, ashari 62, rimeborn 51, barrowed 56. Victories fame 468, league 113, lore 34, wonders 105. The Gorrakh, who live
   by war, lose most from the extra peace.
+
+## Roster step 1, as built (2026-12-20)
+
+- 15 new techs: Carpentry, Mathematics, Herbalism, Coinage (tier 2); Stirrups, Barding, Horse Archery, Sea Raiding (3); Astronomy,
+  Bastions (4); Chivalry, Thunderpowder, Deep Hulls, Logistics (5). Each has a boost. The lore tree has 57 techs.
+- Light cavalry: Horseman → Outrider (5 moves, pillages without stopping); Horse Archer (ranged on horseback). Heavy cavalry:
+  Cataphract (3 moves) → Knight → Paladin (units beside it heal 10 more).
+- Siege: Battering Ram (melee, +15 against cities, full blows to walls); Siege Tower (does not fight; melee soldiers beside it strike
+  a city past its walls); Catapult → Trebuchet → Bombard; Ballista → Scorpion (+10 against units).
+- Ships: melee Galley → Longship (carries 3, raids the coast) → Ironprow; ranged Trireme → Warship → Man-of-war.
+- Apothecary (units in or beside the city heal 10 more), Mint (+2 gold, +2 with a Market), Observatory (Academy: +3 lore, +1 per
+  mountain beside the Academy). Bastions: walls +50 and city strikes reach 3 tiles. Logistics: +1 move for land units that begin
+  their turn in your own land.
+- The Lore victory needs all but 8 of the techs (49 of 57), Lore of Ages among them, so the larger tree does not lengthen it.
+- New 3D figures for the riders, the ram, tower, ballista and scorpion, and the three ships (the Bombard uses the bronze cannon).
+- Balance (720 matches, small): humans 77, elves 61, dwarves 59, orcs 41, darkelves 87, lizardfolk 57, halflings 48, drakkull 49,
+  seaelves 86, ashari 63, rimeborn 39, barrowed 53. Victories fame 453, league 140, lore 32, wonders 95.

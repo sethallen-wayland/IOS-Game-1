@@ -1,6 +1,6 @@
 # Roster proposal: new techs, troops, spellcasters and spells (2026-12-20)
 
-For discussion; nothing here is built yet.
+Approved 2026-12-20 (with the race specials below); built in the order at the end.
 
 ## Troops
 
@@ -63,8 +63,25 @@ caster at tier 3. Each race's own mage (the Barrowed Bonecaller, for example) be
 | Shadow | Curse | 2 | An enemy unit −7 strength for 3 turns |
 | Shadow | Drain | 3 | 20 damage to an enemy unit; one of yours beside it heals as much |
 
+## Race specials (one each, at most 2 at a time)
+
+| Race | Special | Rule |
+|---|---|---|
+| Rimeborn | Warbear (armoured polar bear) | Strong melee; +5 on snow, tundra and glacier, which don't slow it; heals in the cold |
+| Ardeni | Banner Guard | Melee; soldiers beside it fight at +2 |
+| Sylvaren | Treant | Slow, very tough; heals fully in forest; plants forest on open land |
+| Durn | Rune Golem | Never ill-supplied, no upkeep; +10 against cities |
+| Gorrakh | War Troll | Heals 20 a turn anywhere |
+| Nyxari | Cave Spider | Hidden in forest and hills; its bite takes the target's next move |
+| Sszathi | Bog Hydra | Attacks twice; marsh and coast as land |
+| Hollin | Badger Riders | Light cavalry hidden in woods; hills and forest don't slow it |
+| Drakkull | Ember Wyrmling | Ranged fire; the tile hit burns for 2 turns |
+| Nerethi | Tide Serpent | Strongest melee at sea; heals at sea |
+| Ashari | Djinn | Arcane; crosses any land; unseen in desert; mana upkeep |
+| Barrowed | Bone Colossus | +2 strength a kill (to +10); heals only on blightmoor |
+
 ## Order of work
 
 1. Techs, cavalry, siege and ships (the figure kit covers most of these).
-2. School casters and the new spells.
+2. School casters, the new spells and the race specials.
 3. The twelve fliers (the most art).

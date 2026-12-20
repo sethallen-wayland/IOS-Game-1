@@ -353,7 +353,9 @@ public static class Icons
     {
         ["fame"] = "star", ["strike"] = "ranged", ["cancel"] = "close", ["clear"] = "lumbercamp", ["blight"] = "dread", ["manage"] = "city", ["rush"] = "bolt", ["research"] = "flask",
         ["turns"] = "hourglass", ["settings"] = "gearwheel", ["size"] = "people", ["housing"] = "house", ["contentment"] = "smile", ["growth"] = "sprout",
-        ["balanced"] = "scales", ["study"] = "sage", ["wonder"] = "greatwork", ["policy"] = "records", ["government"] = "realm", ["state"] = "city", ["defence"] = "shield",
+        ["balanced"] = "scales", ["study"] = "sage", ["wonder"] = "greatwork", ["policy"] = "records", ["outrider"] = "horseman", ["horsearcher"] = "archer", ["cataphract"] = "knight", ["paladin"] = "knight",
+        ["batteringram"] = "catapult", ["siegetower"] = "walls", ["ballista"] = "crossbowman", ["scorpion"] = "crossbowman", ["bombard"] = "trebuchet",
+        ["longship"] = "galley", ["ironprow"] = "warship", ["trireme"] = "galley", ["apothecary"] = "heart", ["mint"] = "gold", ["observatory"] = "compass", ["government"] = "realm", ["state"] = "city", ["defence"] = "shield",
     };
     /// What stands for each research: the most telling of the things it opens (a picture of its own where none of them would do).
     public static readonly Dictionary<string, string> TRADITION_ICON = new()
@@ -365,7 +367,9 @@ public static class Icons
     };
     public static readonly Dictionary<string, string> TECH_ICON = new()
     {
-        ["farming"] = "farm", ["wheel"] = "road", ["herding"] = "pasture", ["mining"] = "mine", ["foraging"] = "game", ["sailing"] = "boats", ["runes"] = "runes", ["woodcraft"] = "lumbercamp", ["rites"] = "sanctum",
+        ["farming"] = "farm", ["wheel"] = "road", ["carpentry"] = "lumbercamp", ["mathematics"] = "scales", ["herbalism"] = "heart", ["coinage"] = "gold",
+        ["stirrups"] = "horseman", ["barding"] = "knight", ["horsearchery"] = "archer", ["searaiding"] = "galley", ["astronomy"] = "compass", ["bastions"] = "walls",
+        ["chivalry"] = "knight", ["thunderpowder"] = "trebuchet", ["deephulls"] = "warship", ["logistics"] = "moves", ["herding"] = "pasture", ["mining"] = "mine", ["foraging"] = "game", ["sailing"] = "boats", ["runes"] = "runes", ["woodcraft"] = "lumbercamp", ["rites"] = "sanctum",
         ["bronze"] = "spearman", ["archery"] = "archer", ["masonry"] = "walls", ["trade"] = "market", ["riding"] = "horseman", ["storytelling"] = "monument", ["shipbuilding"] = "galley", ["irrigation"] = "irrigation",
         ["ironworking"] = "swordsman", ["engineering"] = "aqueduct", ["guilds"] = "workshop", ["scholarship"] = "library", ["enchanting"] = "mage", ["drill"] = "garrison", ["cartography"] = "explore", ["brewing"] = "tavern",
         ["steel"] = "knight", ["siegecraft"] = "trebuchet", ["crossbows"] = "crossbowman", ["banking"] = "countinghouse", ["academies"] = "college", ["starmetal"] = "starmetal", ["navigation"] = "warship", ["theatre"] = "theatre",

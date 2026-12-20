@@ -21,7 +21,7 @@ public static partial class Engine
         r["conquest"] = new Progress { have = seats.Where((c) => c.owner == pid).Count(), need = seats.Count, open = everyoneSeated && seats.Count >= 2 };
         r["wonders"] = new Progress { have = mine.Aggregate(0, (n, c) => n + (c.wonders ?? new List<string>()).Where((id) => id != GREAT_WORK.id).Count()), need = (int)WONDER_VICTORY, open = true };
         r["league"] = new Progress { have = states.Where((c) => standing(s, c, pid) == "ally").Count(), need = leagueNeed, open = states.Count >= leagueNeed };
-        r["lore"] = new Progress { have = s.players[pid].techs.Count + (done ? 1 : 0), need = TECH_LIST.Count() + 1, open = true };
+        r["lore"] = new Progress { have = Math.Min(LORE_TECHS, s.players[pid].techs.Count) + (done ? 1 : 0), need = LORE_TECHS + 1, open = true };
         return r;
     }
     /// One step from winning. Holding only your own first city does not count towards Conquest.
