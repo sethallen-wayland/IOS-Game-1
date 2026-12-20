@@ -108,6 +108,9 @@ public partial class MatchScreen : Control
     Label elTurn = null!, toastLabel = null!, bannerLabel = null!, hintLabel = null!;
     HBoxContainer elStats = null!, elLens = null!, bottomBar = null!;
     AutoScroll sheetScroll = null!;
+    /// The tab on the bottom-right panel that folds its details away (leaving the bar of Research, Traditions and End Turn).
+    Tap sheetTab = null!;
+    bool sheetFolded;
     ColorRect overlay = null!;
 
     public MatchScreen(State state, IMatchHost host, int me = 0)
@@ -195,6 +198,11 @@ public partial class MatchScreen : Control
         bottom.AddChild(Ui.Margin(Ui.Col(0, Ui.Margin(sheetScroll, 13, 11, 3, 9), barWell), 0, 0, 0, 0));
         { var bb = (StyleBoxFlat)bottom.GetThemeStylebox("panel"); bb.ContentMarginLeft = bb.ContentMarginRight = bb.ContentMarginTop = bb.ContentMarginBottom = Ui.Cur.Frame; }
         AddChild(bottom);
+        // a small tab on the panel's top edge folds the details away and opens them again
+        sheetTab = new Tap(Ui.PanelBg, Ui.Trim, 8, 10, 3) { Name = "sheet-fold" };
+        sheetTab.Pressed += () => { sheetFolded = !sheetFolded; Sfx.tap(); FoldSheet(); };
+        AddChild(sheetTab);
+        FoldSheet();
 
         elToast = new PanelContainer { Name = "toast", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
         elToast.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.Well, 0.95f), Ui.Trim, 18, 1, 14, 8));
@@ -247,9 +255,20 @@ public partial class MatchScreen : Control
         bottom.Size = new Vector2(bw, 0);
         float bh = bottom.GetCombinedMinimumSize().Y;
         bottom.Size = new Vector2(bw, bh); bottom.Position = new Vector2(W - bw - m, H - bh - m);
+        var tabSize = sheetTab.GetCombinedMinimumSize();
+        sheetTab.Size = tabSize; sheetTab.Position = new Vector2(bottom.Position.X + bw - tabSize.X - Ui.Px(14), bottom.Position.Y - tabSize.Y + Ui.Px(1));
         PlacePanel();
     }
 
+    /// Folds the bottom-right panel down to its bar, or opens it again; the tab says which it will do.
+    void FoldSheet()
+    {
+        ((Control)sheetScroll.GetParent()).Visible = !sheetFolded;
+        Ui.Clear(sheetTab);
+        sheetTab.AddChild(Ui.Row(4, new IconView(sheetFolded ? "up" : "down", 12, Ui.Ink2, true), Ui.Text(sheetFolded ? T.match.sheetShow : T.match.sheetHide, 11.5, Ui.Ink2, 600, false, false)));
+        sheetTab.TooltipText = sheetFolded ? T.match.sheetShowTip : T.match.sheetHideTip;
+
+    }
     public override void _Process(double delta)
     {
         if (host == null) return;
