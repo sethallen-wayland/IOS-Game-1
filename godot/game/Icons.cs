@@ -339,7 +339,7 @@ public static class Icons
         ["pact"] = new() { line = $"{dot(8.3, 12, 5.6)} {dot(15.7, 12, 5.6)}" },
         ["dread"] = new() { fill = burst(12, 12, 5.8, 11, 8), cut = "M12 6.800c1.700 1.700 2.400 3.400 2.400 5.200s-.700 3.500-2.400 5.200c-1.700-1.700-2.400-3.400-2.400-5.200s.700-3.500 2.400-5.200z" },
         ["taint"] = new() { fill = "M12 2c3.800 4.800 7 8.500 7 12.700a7 7 0 0 1-14 0C5 10.500 8.200 6.800 12 2z", cut = "M12.800 8.500l-2.900 4.700 2.500 1.400-1.900 5 1 .400 3-6-2.500-1.400 1.800-3.600z" },
-        // ---- the emblems of the eight peoples, and of no one in particular ----
+        // ---- the emblems of the twelve peoples, and of no one in particular ----
         ["em-humans"] = new() { fill = "M6 3h3v2.500h1.500V3h3v2.500H15V3h3v6l-2 2v7h2v3H6v-3h2v-7L6 9z" },
         ["em-elves"] = new() { fill = "M12 2c5 3 8 7 8 11 0 4-3.500 7-8 9-4.500-2-8-5-8-9 0-4 3-8 8-11z", cut = "M11.400 6h1.200v14h-1.200z M12 12l4-3 .700.9-4 3z M12 15.500l-4-3-.700.9 4 3z" },
         ["em-dwarves"] = new() { fill = $"{box(4.5, 3, 15, 7.5)} {box(10.5, 10.5, 3, 11)}" },

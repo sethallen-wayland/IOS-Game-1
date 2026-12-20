@@ -17,7 +17,7 @@ public static class T
     public static string signed(double n) => $"{(n >= 0 ? "+" : "")}{Js.Str(n)}";
 
     public const string title = "Meridian";
-    public const string tagline = "Eight peoples, one unbroken world";
+    public const string tagline = "Twelve peoples, one unbroken world";
 
     public const string preview = "Preview build · working title";
 

@@ -85,6 +85,10 @@ public static partial class GrimTex
         return a;
     }
     public static readonly float[] Scale = Col((d) => d.scale), Real = Col((d) => d.real), Depth = Col((d) => d.depth), Layer = Col((d) => d.layer);
+    /// 1 where a material lays only its picture's light and dark on the painted colour, not its hue: the flesh, whose hide picture
+    /// has red-brown spots that showed as pink specks on pale skin and on the white fliers that match it.
+    public static readonly float[] Grey = Grays();
+    static float[] Grays() { var a = new float[Slots]; a[Flesh - 1] = 1; return a; }
 
     static Texture2DArray? ar, nm;
     static Image Load(string file)
@@ -110,7 +114,7 @@ public static partial class GrimTex
         if (!Mood.Cur.Textured) return;
         Ensure();
         m.SetShaderParameter("grim_ar", ar); m.SetShaderParameter("grim_nm", nm);
-        m.SetShaderParameter("grim_scale", Scale); m.SetShaderParameter("grim_real", Real); m.SetShaderParameter("grim_depth", Depth); m.SetShaderParameter("grim_layer", Layer);
+        m.SetShaderParameter("grim_scale", Scale); m.SetShaderParameter("grim_real", Real); m.SetShaderParameter("grim_depth", Depth); m.SetShaderParameter("grim_layer", Layer); m.SetShaderParameter("grim_grey", Grey);
     }
 
     /// The Gorrakh's figures: what each of their colours is made of.
@@ -212,6 +216,7 @@ uniform float grim_scale[80];
 uniform float grim_real[80];
 uniform float grim_depth[80];
 uniform float grim_layer[80];
+uniform float grim_grey[80];
 varying float matv; varying vec3 tp; varying vec3 tnrm;
 ";
     /// For the solid shader's vertex(): the material and the place it is projected from (the world; UV.y -7 marks a material).
@@ -234,7 +239,7 @@ varying float matv; varying vec3 tp; varying vec3 tnrm;
         vec4 ta = ax * w.x + ay * w.y + az * w.z;
         vec3 mean = textureLod(grim_ar, vec3(0.5, 0.5, layer), 12.0).rgb;
         float lc = dot(c, vec3(0.3, 0.59, 0.11)), lm = max(dot(mean, vec3(0.3, 0.59, 0.11)), 0.02);
-        vec3 painted = c * (ta.rgb / max(mean, vec3(0.02)));
+        vec3 painted = c * mix(ta.rgb / max(mean, vec3(0.02)), vec3(dot(ta.rgb, vec3(0.3, 0.59, 0.11)) / lm), grim_grey[mi - 1]);
         float gr = grim_real[mi - 1];
         vec3 own = mix(ta.rgb * (lc / lm), ta.rgb * 1.5, clamp(gr - 1.0, 0.0, 1.0));
         c = clamp(mix(painted, own, min(gr, 1.0)), 0.0, 1.0);

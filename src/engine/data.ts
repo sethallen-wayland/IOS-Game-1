@@ -554,7 +554,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     cities: ['Appledown', 'Bramblewick', 'Tuckhollow', 'Puddleby', 'Nettlecombe', 'Mossford', 'Little Barrow', 'Hazelbank', 'Cloverlea', 'Underbough', 'Willowmere', 'Thistledown'],
   },
   drakkull: {
-    id: 'drakkull', name: 'Drakkull', adjective: 'Drakkull', color: '#c9c3b8', ink: '#8c1c1c', free: false, rule: 'flight',
+    id: 'drakkull', name: 'Drakkull', adjective: 'Drakkull', color: '#8e2b1a', ink: '#f0d29a', free: false, rule: 'flight',
     ruleText: 'Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production, and the capital makes +2 production and +2 lore.',
     units: {
       drakerider: { name: 'Drake rider', note: 'Flying cavalry, strength 45: ignores terrain and zones of control. Costs mana.' },
