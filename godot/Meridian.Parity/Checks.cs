@@ -104,7 +104,7 @@ public static partial class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); More(); Roster(); Specials(); NoticeKinds(); Promises(); Contact();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); More(); Roster(); Specials(); NoticeKinds(); Promises(); Contact(); WallBar();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }

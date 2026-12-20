@@ -271,4 +271,10 @@ public static partial class Engine
     /// Walls' full health for their owner: more with Bastions.
     public static double wallMaxHp(State s, City c) => wallMaxHp(c) + (c.buildings.Contains("walls") && c.owner != NEUTRAL && hasTech(s, c.owner, "bastions") ? BASTION_WALLS : 0)
         + (c.buildings.Contains("walls") && c.owner != NEUTRAL && hasWonder(s, c.owner, "ironbastion") ? IRON_BASTION_WALLS : 0);
+    /// How whole a city's walls are, 0 (broken) to 1 (whole), for the bar over its name plate; null where the city has no walls.
+    public static double? wallShare(State s, City c)
+    {
+        double max = wallMaxHp(s, c);
+        return max > 0 ? Math.Clamp(c.walls / max, 0, 1) : null;
+    }
 }

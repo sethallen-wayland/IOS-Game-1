@@ -21,7 +21,7 @@ namespace Meridian.Game;
 ///   the figures' moves on the 3D map: stage:<type>[,<rival's type>[,<tiles apart>]] (a unit and a rival's on cleared ground)   hold:MS (the map's clock stands at MS)   zoomcap:F (how close the view may come)
 ///   anim:walk|attack|hit|ready|die|fort|sleep|wake|spawn,x,y[,tx,ty[,type]] (one move of the unit at x,y, begun at the clock's time)   rig:off|on
 ///   pick (every tile is picked at its centre and corners)   blob (the lit tiles are the rules' reach)   centre:x,y   zoom:F
-///   test-only states of the deeper rules: loyal:N[,capital]   gov:<id>   turmoil:N   stock:iron=3,horses=0   short:<resource>
+///   test-only states of the deeper rules: walls:N|full[,hp] (the first city of mine walled, with N health) loyal:N[,capital]   gov:<id>   turmoil:N   stock:iron=3,horses=0   short:<resource>
 ///   adopt:<policy>[,..]   culture:N   learn:<tech>[,..]   log:N (the last lines of the log)   notes (what the bell lists)
 ///   the spell tree, opinions and dread: open:spelltree   open:dread   deep:none|closed|early|mid|late (a made-up state, for pictures)
 ///   dread:N   taint:N   mana:N   gold:N   crystal:N   spells:id,id   opinion:N   meet   dark (dread 50: the Citadel rises as the round turns)
@@ -924,6 +924,18 @@ public partial class TestDriver : Node
                 }
                 case "breakaway": { var c = s.cities.First((x) => x.owner == me && !x.capital); Engine.breakAway(s, c, arg == "" ? Engine.NEUTRAL : int.Parse(arg)); screen.refresh(); result = $"{c.name} now held by {c.owner}"; break; }
                 case "gov": { Engine.setGovernment(s, me, arg); s.players[me].govTurn = -99; screen.refresh(); result = $"government {s.players[me].government}, age {Engine.age(s)}, turmoil until {s.players[me].turmoilUntil?.ToString() ?? "none"}"; break; }
+                case "walls":
+                {
+                    // walls:N[,hp] (the first city of mine gets walls with N health, N may be "full", and the city hp health) and is selected
+                    var q = arg.Split(',');
+                    var c = s.cities.First((x) => x.owner == me);
+                    if (!c.buildings.Contains("walls")) c.buildings.Add("walls");
+                    c.walls = q[0] == "full" ? Engine.wallMaxHp(s, c) : double.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture);
+                    if (q.Length > 1) c.hp = double.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture);
+                    screen.SelectCity(c.id); screen.refresh();
+                    result = $"{c.name} walls {c.walls}/{Engine.wallMaxHp(s, c)}, bar {Engine.wallShare(s, c)}";
+                    break;
+                }
                 case "turmoil": { s.players[me].turmoilUntil = s.turn + int.Parse(arg) - 1; screen.refresh(); result = $"in turmoil {Engine.inTurmoil(s, me)} through turn {s.players[me].turmoilUntil}"; break; }
                 case "stock": { foreach (string kv in arg.Split(',')) { var q = kv.Split('='); s.players[me].stock[q[0]] = double.Parse(q[1]); } Engine.refreshSupply(s, me); screen.refresh(); result = string.Join(", ", Engine.STRATEGICS.Select((k) => $"{k} {s.players[me].stock[k]}")); break; }
                 case "short":

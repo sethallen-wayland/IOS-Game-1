@@ -611,6 +611,7 @@ public static class MapRender
             ctx.fillStyle = c.hp > max * 0.6 ? "#5f9e4a" : c.hp > max * 0.3 ? "#d6a21f" : "#c2452f";
             ctx.fillRect(lx + 5, ly - 6, ((w - 10) * Math.Max(0, c.hp)) / max, 4);
         }
+        if (wallShare(s, c) is double wf) wallBar(ctx, lx + 2, c.hp < max ? ly - 17 : ly - 10, w - 4, wf);
         if (making != null)
         {
             ctx.font = "600 10px system-ui, sans-serif";
@@ -636,6 +637,44 @@ public static class MapRender
             ctx.beginPath();
             for (int k = 0; k < 10; k++) { double r = k % 2 != 0 ? 3 : 7, a = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(px + 14 + Math.Cos(a) * r, py + 14 + Math.Sin(a) * r); }
             ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    /// The walls' picture (the "walls" glyph of Icons.cs), as paths for the canvas; made when first drawn.
+    static (Path2D fill, Path2D cut)? wallGlyph;
+    static (Path2D fill, Path2D cut) WALL_GLYPH => wallGlyph ??= (new Path2D("M3 21V7h3.500v3H10V7h4v3h3.500V7H21v14z"), new Path2D("M10 21v-5.500a2 2 0 0 1 4 0V21z"));
+    /// The walls' health over a city's plate: the walls' picture, then a strip of stone in the mood's own colours, coursed like
+    /// masonry, with merlons on top so it reads as walls and not as the city's own health. It goes red once the walls are nearly down.
+    public static void wallBar(Canvas2D ctx, double x, double y, double w, double share)
+    {
+        var m = Mood.Cur;
+        string stone = "#" + m.Stone.ToHtml(false), joint = "#" + m.StoneDark.ToHtml(false);
+        share = Math.Clamp(share, 0, 1);
+        ctx.save();
+        // the walls' picture (the same one as in the city's panel), in the mood's wall colour
+        ctx.save();
+        ctx.translate(x - 1, y - 2); ctx.scale(12 / 24.0, 12 / 24.0);
+        ctx.lineJoin = "round"; ctx.fillStyle = share > 0.3 ? "#" + m.Wall.ToHtml(false) : "#e0664c"; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+        ctx.stroke(WALL_GLYPH.fill); ctx.fill(WALL_GLYPH.fill);
+        ctx.fillStyle = INK; ctx.fill(WALL_GLYPH.cut);
+        ctx.restore();
+        double bx = x + 13, bw = w - 13;
+        ctx.fillStyle = INK;
+        ctx.fillRect(bx, y, bw, 8);
+        foreach (double mx in new[] { bx, bx + bw / 2 - 2.5, bx + bw - 5 }) ctx.fillRect(mx, y - 3, 5, 3.5);
+        ctx.fillStyle = "rgba(255,255,255,0.14)";
+        ctx.fillRect(bx + 1, y + 1, bw - 2, 6);
+        double fw = (bw - 2) * share;
+        ctx.fillStyle = share > 0.3 ? stone : "#c2452f";
+        ctx.fillRect(bx + 1, y + 1, fw, 6);
+        if (share > 0.3)
+        {
+            // courses and joints: a line along the middle, and staggered joints above and below it
+            ctx.fillStyle = joint;
+            ctx.fillRect(bx + 1, y + 3.6, fw, 0.9);
+            for (double jx = bx + 5; jx < bx + fw - 1; jx += 6) ctx.fillRect(jx, y + 1, 0.9, 2.6);
+            for (double jx = bx + 8; jx < bx + fw - 1; jx += 6) ctx.fillRect(jx, y + 4.5, 0.9, 2.5);
         }
         ctx.restore();
     }
