@@ -1027,6 +1027,7 @@ public static partial class Ai
         foreach (var kv in reachable(s, u, occ))
         {
             int i = kv.Key;
+            if (!isWater(s.tiles[i])) continue; // a ship docks in a city of its own only when it is told to
             int x = i % s.w, y = i / s.w;
             double v;
             if (foe != null) v = -Math.Abs(dist(s, x, y, foe.x, foe.y) - range);
