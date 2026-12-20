@@ -126,8 +126,23 @@ public static partial class Engine
         if (!string.IsNullOrEmpty(t.wonder) || c.queue.Any((q) => q.kind == "wonder" && q.x != null && q.y != null && idx(s, q.x.Value, q.y.Value) == i)) return false;
         // a queued quarter without a tile gives NaN in the TypeScript, which equals nothing
         if (c.queue.Any((q) => q.kind == "quarter" && q.x != null && q.y != null && idx(s, q.x.Value, q.y.Value) == i && q.id != type)) return false;
-        return type == "harbour" ? t.terrain == "coast" : isOpenLand(t);
+        return type == "harbour" ? t.terrain == "coast" && openWater(s, i) : isOpenLand(t);
     }
+    /// True when this water tile belongs to the open sea, not an inland lake: its water reaches the ocean or spreads over more than
+    /// LAKE_MAX tiles.
+    public static bool openWater(State s, int i)
+    {
+        var seen = new HashSet<int> { i }; var todo = new Queue<int>(); todo.Enqueue(i);
+        while (todo.Count > 0)
+        {
+            int k = todo.Dequeue();
+            if (s.tiles[k].terrain == "ocean" || seen.Count > LAKE_MAX) return true;
+            foreach (int n in neighbors(s, k)) if (isWater(s.tiles[n]) && seen.Add(n)) todo.Enqueue(n);
+        }
+        return false;
+    }
+    /// The most tiles an inland lake has (a larger enclosed water is a sea).
+    public const int LAKE_MAX = 12;
     /// True when a wonder may be raised on tile `i`: the city's own open land within 3 tiles, not its centre, a quarter or another
     /// wonder, with no resource showing; beside the city's quarter that anchors it (or, for the Gardens, beside a river or a farm);
     /// and for a coastal wonder beside the water. An improvement there is cleared for it.

@@ -416,7 +416,7 @@ public static partial class Engine
                 }
                 else t.improvement = a.job;
                 u.charges = (u.charges ?? 1) - 1;
-                if (u.charges <= 0) removeUnit(s, u);
+                if (u.charges <= 0) { removeUnit(s, u); pushLog(s, $"Your {unitDef(s, u).name} is worn out and goes home", u.x, u.y, s.current, false, "unit"); }
                 break;
             }
             case "pillage":

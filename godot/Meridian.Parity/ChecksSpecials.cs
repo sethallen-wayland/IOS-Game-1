@@ -81,3 +81,21 @@ public static partial class Checks
         });
     }
 }
+public static partial class Checks
+{
+    static void NoticeKinds()
+    {
+        Test("notices: every notice of a played match has a kind, and the new ones are told", () =>
+        {
+            var races = Balance.RacesFor("small", 2);
+            var all = new List<LogEntry>();
+            Balance.Play(4321, "small", races, (st, a) => { foreach (var l in st.log) if (l.turn == st.turn) all.Add(l); });
+            var kinds = all.Where((l) => l.kind != null).GroupBy((l) => l.kind!).ToDictionary((g) => g.Key, (g) => g.Count());
+            var plain = all.Where((l) => l.kind == "news").Select((l) => l.text).Distinct().Take(12).ToList();
+            if (Environment.GetEnvironmentVariable("SHOW_NEWS") != null) foreach (var t in plain) Console.WriteLine("   news: " + t);
+            True(all.All((l) => l.kind != null), "every notice has a kind");
+            True(plain.Count == 0, $"none left uncatalogued (e.g. {string.Join(" | ", plain.Take(3))})");
+            foreach (var k in new[] { "growth", "research", "production", "diplomacy" }) True(kinds.ContainsKey(k), $"{k} notices are told");
+        });
+    }
+}

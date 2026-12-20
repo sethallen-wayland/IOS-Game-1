@@ -137,6 +137,13 @@ public static partial class Engine
                     if (c.owner != NEUTRAL && bestWonderSpot(s, c, id) is int wi) s.tiles[wi].wonder = id;
         }
         if (s.version == 18) s.version = 19;
+        // version 20 gave notices their kinds and realms a list of those they have met (filled now, so nobody is told again).
+        if (s.version == 19)
+        {
+            s.version = 20;
+            foreach (var p in s.players) { p.metRealms = s.players.Where((o) => o.id != p.id && hasMet(s, p.id, o.id)).Select((o) => o.id).ToList(); }
+            foreach (var l in s.log) l.kind ??= noticeKind(l.text);
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
@@ -163,9 +170,9 @@ public static partial class Engine
         return string.IsNullOrEmpty(tech) || hasTech(s, owner, tech);
     }
 
-    public static void pushLog(State s, string text, int? x = null, int? y = null, int? player = null, bool alert = false)
+    public static void pushLog(State s, string text, int? x = null, int? y = null, int? player = null, bool alert = false, string? kind = null)
     {
-        s.log.Add(alert ? new LogEntry { turn = s.turn, text = text, x = x, y = y, player = player, alert = alert } : new LogEntry { turn = s.turn, text = text, x = x, y = y, player = player });
+        s.log.Add(new LogEntry { turn = s.turn, text = text, x = x, y = y, player = player, alert = alert, kind = kind ?? noticeKind(text) });
         if (s.log.Count > 240) Js.Splice(s.log, 0, s.log.Count - 240);
     }
 

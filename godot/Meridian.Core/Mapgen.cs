@@ -99,7 +99,61 @@ public static partial class Engine
     /// What carrying straight on costs a river, in elevation: it would rather turn.
     const double RIVER_STRAIGHT = 0.03;
     static readonly int[][] RIVER_DIRS = { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } };
-    static void terrain(State s, double landShare, List<(int at, double r)>? isles = null)
+    /// One inland lake is tried for each this many tiles of the map (a small map gets about three).
+    const double LAKE_AREA = 700;
+    /// Lakes keep this far from the sea (and from one another) at their seed tile, and two tiles clear of other water as they grow.
+    const int LAKE_INLAND = 3;
+    /// Small inland lakes of shallow water, each grown from a low seed tile out over neighbouring open land. A lake never touches other
+    /// water, so it can't join the sea, and stays off the map's rim. Returns the lake tiles.
+    static HashSet<int> lakes(State s, float[] elev)
+    {
+        var lake = new HashSet<int>();
+        int N = s.w * s.h;
+        double area = N / LAKE_AREA;
+        int want = Math.Max(1, Js.RoundI(area * (0.75 + 0.5 * rand(s))));
+        bool inside(int i) { int x = i % s.w, y = i / s.w; return x >= 2 && x < s.w - 2 && y >= 2 && y < s.h - 2; }
+        bool fits(int i) { var t = s.tiles[i]; return inside(i) && isOpenLand(t) && !t.volcano && !lake.Contains(i); }
+        int made = 0;
+        for (int tries = 0; made < want && tries < want * 40; tries++)
+        {
+            // the lowest of a few random spots, so lakes lie in hollows
+            int seed = -1;
+            for (int k = 0; k < 4; k++)
+            {
+                int c = randInt(s, N);
+                if (!fits(c) || within(s, c % s.w, c / s.w, LAKE_INLAND).Any((q) => isWater(s.tiles[q]) || lake.Contains(q))) continue;
+                if (seed < 0 || elev[c] < elev[seed]) seed = c;
+            }
+            if (seed < 0) continue;
+            double r = rand(s);
+            int size = r < 0.2 ? 1 : r < 0.9 ? 2 + randInt(s, 3) : 5 + randInt(s, 2);
+            var mine = new List<int> { seed };
+            while (mine.Count < size)
+            {
+                var edge = new List<int>();
+                foreach (int m in mine)
+                    foreach (int n in neighbors(s, m))
+                    {
+                        if (edge.Contains(n) || mine.Contains(n) || !fits(n)) continue;
+                        // never within two tiles of any water but this lake's own
+                        if (within(s, n % s.w, n / s.w, 2).Any((q) => (isWater(s.tiles[q]) || lake.Contains(q)) && !mine.Contains(q))) continue;
+                        edge.Add(n);
+                    }
+                if (edge.Count == 0) break;
+                mine.Add(edge[randInt(s, edge.Count)]);
+            }
+            foreach (int i in mine) lake.Add(i);
+            made++;
+        }
+        foreach (int i in lake)
+        {
+            var t = s.tiles[i];
+            t.terrain = "coast"; t.hills = false; t.feature = null; t.resource = null; t.river = false;
+        }
+        return lake;
+    }
+
+    static HashSet<int> terrain(State s, double landShare, List<(int at, double r)>? isles = null)
     {
         float[] elev = fbm(s, 10), moist = fbm(s, 8), temp = fbm(s, 14), rough = fbm(s, 5);
         // islands: each is a ragged chain of lobes laid down by a wandering walk from its middle, the ground pushed about by a second
@@ -180,6 +234,8 @@ public static partial class Engine
         }
         for (int i = 0; i < s.tiles.Count; i++)
             if (s.tiles[i].terrain == "ocean" && neighbors(s, i).Any((n) => !isWater(s.tiles[n]))) s.tiles[i].terrain = "coast";
+        // inland lakes, before the rivers, so a river may run down into one
+        var lakeTiles = lakes(s, elev);
         // rivers run downhill from rough ground to the sea, wandering as they go: each step leans away from the way it came,
         // so a river bends rather than running straight down a long smooth slope
         int rivers = Js.RoundI((s.w * s.h) / RIVER_AREA);
@@ -211,7 +267,8 @@ public static partial class Engine
         for (int i = 0; i < s.tiles.Count; i++) if (s.tiles[i].terrain == "ocean" && temp[i] < iceSea) s.tiles[i] = new Tile { terrain = "packice" };
         volcanoes(s);
         oases(s);
-        reefs(s, temp, coolThird);
+        reefs(s, temp, coolThird, lakeTiles);
+        return lakeTiles;
     }
 
     /// One smouldering peak in some long mountain ranges, ringed with ash.
@@ -258,18 +315,18 @@ public static partial class Engine
         }
     }
     /// Coral off warm shores.
-    static void reefs(State s, float[] temp, double coolThird)
+    static void reefs(State s, float[] temp, double coolThird, HashSet<int> lake)
     {
         for (int i = 0; i < s.tiles.Count; i++)
         {
             var t = s.tiles[i];
-            if (t.terrain != "coast" || temp[i] < coolThird) continue;
+            if (t.terrain != "coast" || temp[i] < coolThird || lake.Contains(i)) continue;
             bool warm = neighbors(s, i).Any((n) => { var o = s.tiles[n]; return o.terrain == "grassland" || o.terrain == "plains" || o.feature == "jungle"; });
             if (warm && rand(s) < 1.0 / 6) t.feature = "reef";
         }
     }
 
-    static void scatterResources(State s)
+    static void scatterResources(State s, HashSet<int> lake)
     {
         int land = s.tiles.Count((t) => isOpenLand(t));
         var plan = new List<(string, double)>
@@ -286,6 +343,8 @@ public static partial class Engine
                 int i = randInt(s, s.tiles.Count);
                 var t = s.tiles[i];
                 if (!resourceFits(t, r)) continue;
+                // fish swim in lakes, but pearls are of the sea
+                if (r == "pearls" && lake.Contains(i)) continue;
                 if (neighbors(s, i).Any((k) => !string.IsNullOrEmpty(s.tiles[k].resource))) continue;
                 t.resource = r; placed++;
             }
@@ -413,14 +472,15 @@ public static partial class Engine
         for (int attempt = 0; ; attempt++)
         {
             s.rng = unchecked((uint)(s.seed + attempt * 7919L));
-            terrain(s, Math.Min(0.75, 0.52 + attempt * 0.03));
-            scatterResources(s);
+            var lake = terrain(s, Math.Min(0.75, 0.52 + attempt * 0.03));
+            scatterResources(s, lake);
             var main = largestComponent(s);
             var sites = main.Where((i) =>
             {
                 var t = s.tiles[i];
                 // and well clear of any volcano
-                return !t.hills && neighbors(s, i).Count((n) => isOpenLand(s.tiles[n])) >= 4
+                // and not on a lake's shore
+                return !t.hills && neighbors(s, i).Count((n) => isOpenLand(s.tiles[n])) >= 4 && !neighbors(s, i).Any(lake.Contains)
                     && !within(s, i % s.w, i / s.w, 3).Any((k) => s.tiles[k].volcano);
             }).ToList();
             Js.Sort(sites, (a, b) => a - b);
@@ -495,8 +555,8 @@ public static partial class Engine
             if (isles.Count < n && attempt < 80) { islandFails[0]++; continue; }
             int smalls = n + cfg.towns / 2;
             for (int k = 0; k < smalls; k++) { int c = spot(small * 1.4 + 3); if (c >= 0) isles.Add((c, small * (0.7 + 0.5 * rand(s)))); }
-            terrain(s, 0.36, isles);
-            scatterResources(s);
+            var lake = terrain(s, 0.36, isles);
+            scatterResources(s, lake);
             // the starts: one on each player's island, on good open ground near its middle
             var starts = new List<int>(); var homes = new List<HashSet<int>>(); bool ok = true;
             int need = Js.RoundI(N * 0.30 / n * 0.55);
@@ -534,7 +594,7 @@ public static partial class Engine
             int least = homes.Min((h) => h.Count), most = homes.Max((h) => h.Count);
             if (most > least * (n >= 6 ? 1.5 : 1.35)) { islandFails[5]++; if (attempt < 80) continue; return fallbackContinent(s, races); }
             var towns = new List<int>();
-            var sites = Enumerable.Range(0, N).Where((i) => isOpenLand(s.tiles[i]) && string.IsNullOrEmpty(s.tiles[i].resource) && neighbors(s, i).Count((q) => isOpenLand(s.tiles[q])) >= 3).ToList();
+            var sites = Enumerable.Range(0, N).Where((i) => isOpenLand(s.tiles[i]) && string.IsNullOrEmpty(s.tiles[i].resource) && neighbors(s, i).Count((q) => isOpenLand(s.tiles[q])) >= 3 && !neighbors(s, i).Any(lake.Contains)).ToList();
             bool far(int i, List<int> list, int d) => list.All((o) => dist(s, i % s.w, i / s.w, o % s.w, o / s.w) >= d);
             // city-states first on the smaller islands, then, if room is short, on the players' own islands far from their starts
             for (int pass = 0; pass < 2 && towns.Count < cfg.towns; pass++)

@@ -407,6 +407,8 @@ public static class T
         }
 
         public const string techTitle = "Research";
+        public static string noticesMore(int n) => $"+{n} more";
+        public const string noticeHint = "(Right-click to put this away for the turn.)", noticesClear = "Put every notification away for this turn.";
         public const string sheetHide = "Minimize", sheetShow = "Details", sheetHideTip = "Fold this panel down to its bar of buttons.", sheetShowTip = "Open this panel again.";
         public const string boosted = "Boosted: 40% off";
         public static string boostTip(string deed, bool trad) => $"{(trad ? "Inspiration" : "Insight")}: {deed} to take 40% off its cost.";

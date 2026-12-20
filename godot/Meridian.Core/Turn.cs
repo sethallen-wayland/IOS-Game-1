@@ -39,6 +39,7 @@ public static partial class Engine
             p.techs.Add(p.research);
             addMomentum(s, pid, MOMENTUM_TECH);
             pushLog(s, $"Researched {TECHS[p.research].name}", null, null, pid);
+            foreach (var (res, tech) in RESOURCE_REVEAL) if (tech == p.research) pushLog(s, $"{RESOURCE_NAME[res]} revealed: you can now see it on the map", null, null, pid, false, "discovery");
             if (p.path.Count > 0) { p.research = p.path[0]; p.path.RemoveAt(0); } else p.research = null;
         }
     }
@@ -139,7 +140,7 @@ public static partial class Engine
             // jungle fever and blightmoor
             double harm = groundHarm(s, u);
             if (harm > 0) { u.hp -= harm; u.healed = null; }
-            if (u.resting && u.hp >= 100) { u.resting = false; u.asleep = false; u.guard = false; }
+            if (u.resting && u.hp >= 100) { u.resting = false; u.asleep = false; u.guard = false; pushLog(s, $"{unitDef(s, u).name} has been healed", u.x, u.y, pid, false, "unit"); }
             // a Treant that rested last turn on open land at home plants a forest there
             if (d.plantsForest && !u.moved && !u.attacked)
             {
@@ -186,6 +187,7 @@ public static partial class Engine
                 if (c.size < cap && c.food >= growthNeeded(s, c))
                 {
                     c.food -= growthNeeded(s, c); c.size++;
+                    pushLog(s, $"{c.name} has grown to size {c.size}", c.x, c.y, pid, false, "growth");
                     if (c.size >= cap) full.Add(c);
                 }
                 produce(s, c, y.total["production"]);
@@ -262,6 +264,7 @@ public static partial class Engine
             }
         }
         routeRoads(s, pid);
+        noticeRound(s, pid);
         boostRound(s, pid);
         research(s, pid);
         if (string.IsNullOrEmpty(p.research) && p.techs.Count < TECHS.Count) pushLog(s, "Choose what to research", null, null, pid);

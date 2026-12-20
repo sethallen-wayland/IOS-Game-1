@@ -212,6 +212,8 @@ public class Player
     public List<string> boosts = new();
     /// Momentum gathered in this age; the kind of age this realm is in (golden, lean or normal); and a golden age's dedication.
     public double momentum;
+    /// Realms this one has met (each is told once, when it happens).
+    public List<int> metRealms = new();
     public string era = "normal";
     public string? dedication;
     /// The turn cards may be taken out for nothing: when a tradition was completed or the government changed.
@@ -244,7 +246,8 @@ public class Player
     public SortedDictionary<int, int>? scry;
 }
 
-public class LogEntry { public int turn; public string text = ""; public int? x; public int? y; public int? player; public bool alert; }
+/// A notice: `kind` is its notification type (Notices.cs), which the screen draws and opens by.
+public class LogEntry { public int turn; public string text = ""; public int? x; public int? y; public int? player; public bool alert; public string? kind; }
 
 /// The dark power. `dread` runs 0 to 100; `band` is how many of its thresholds (25, 50, 75, 100) are in force;
 /// `losses` counts soldiers lost in wars between players toward the next point of dread;
@@ -361,6 +364,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 19;
+    public const int STATE_VERSION = 20;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

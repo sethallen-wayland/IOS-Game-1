@@ -166,6 +166,7 @@ public partial class MatchScreen : Control
         elLens = Ui.Row(6); elLens.Name = "lenses";
         lensTray.AddChild(elLens);
         AddChild(lensTray);
+        BuildNoticeHolder();
 
         // the hint of the first match
         elHint = new PanelContainer { Name = "hint", Visible = false };
@@ -232,6 +233,9 @@ public partial class MatchScreen : Control
         topBar.Position = Vector2.Zero; topBar.Size = new Vector2(W, topH);
         var ls = lensTray.GetCombinedMinimumSize();
         lensTray.Size = ls; lensTray.Position = new Vector2(W - ls.X - m, topH + Ui.Px(10));
+        // the notification stack hangs down the right edge under the lens tray
+        var ns = elNotices.GetCombinedMinimumSize();
+        elNotices.Size = ns; elNotices.Position = new Vector2(W - ns.X - m - Ui.Px(4), lensTray.Position.Y + ls.Y + Ui.Px(12));
         if (elHint.Visible)
         {
             float hw = Math.Min(Ui.Px(560), W - ls.X - 3 * m);
@@ -905,6 +909,7 @@ public partial class MatchScreen : Control
         var list = myTurn() ? notes() : new List<Note>();
         btnNotes.Badge = list.Count > 0 ? list.Count.ToString() : null;
         btnNotes.Set("bell", null, list.Any((n) => n.blocking) ? "armed" : "plain");
+        RefreshNotices(list);
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);

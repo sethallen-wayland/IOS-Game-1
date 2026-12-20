@@ -94,6 +94,7 @@ public static partial class Engine
         }
         else if (t.owner != NEUTRAL && by != NEUTRAL && by != t.owner && !isCivilian(t))
         {
+            pushLog(s, $"Your {unitDef(s, t).name} was slain by the {raceName(s, by)}", t.x, t.y, t.owner, false, "combat");
             warLoss(s, by, t.x, t.y);
             s.players[t.owner].weariness += WEARY_LOSS * wearyRate(s, t.owner);
         }
