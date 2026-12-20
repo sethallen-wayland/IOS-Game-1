@@ -155,7 +155,7 @@ public static class PropMeshes
         MB.MatMap = Mood.Cur.Textured && kind != Prop.Cloud && kind != Prop.Tuft ? GrimTex.Props() : null;
         try {
         if (GrimFlora.Build(m, kind)) { }
-        else if (Mood.Cur.Textured && GrimProp(m, kind)) { }
+        else if (Mood.Cur.Models && GrimProp(m, kind)) { }
         else switch (kind)
         {
             case Prop.Conifer:
@@ -345,7 +345,7 @@ public sealed partial class TileBuilder
                 }
             }
         }
-        if ((marsh || coastal) && !md.Textured && MB.Hash(i, 8, 86) < md.Wisps * (marsh ? 1 : 0.3f))
+        if ((marsh || coastal) && !md.Models && MB.Hash(i, 8, 86) < md.Wisps * (marsh ? 1 : 0.3f))
         {
             // low mist lying over wet ground: thin sheets in the water's see-through mesh (so the plain water of the Low level has none);
             // not in the textured mood, whose water shader draws them as flat grey slabs
@@ -382,7 +382,7 @@ public sealed partial class TileBuilder
         var team = owner != null ? Pal.Team(c.ColorOf(owner.Value)) : Pal.RoofT;
         var gi = new Rng(i, 5);
         using var _ = k.At(pt, 0); var m = k.S;
-        if (!(Mood.Cur.Textured && GrimWork(t, gi, team)))
+        if (!(Mood.Cur.Models && GrimWork(t, gi, team)))
         switch (t.improvement)
         {
             case "farm":

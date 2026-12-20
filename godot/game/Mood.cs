@@ -56,6 +56,10 @@ public sealed class Mood
     /// The surfaces carry real textures (GrimTex): ground by terrain, and the textured races' figures and towns by material.
     /// The texture set and the new models (GrimTex, GrimModels, GrimWonders, GrimLand): a setting of its own, in every mood.
     public bool Textured => TexturesOn;
+    /// The new models (GrimModels, GrimFigures, GrimWonders, GrimLand): the game's models in every mood, textured or not;
+    /// `--models=old` brings back the old ones, for before/after pictures.
+    public bool Models => ModelsOn;
+    public static bool ModelsOn = true;
     /// The setting "Textures" (profile.settings.textures), on unless turned off.
     public static bool TexturesOn = true;
     public bool Torches; public Color TorchFlame = H("#ff9a2e"), TorchPool = H("#7a3a10");

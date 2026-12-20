@@ -1,7 +1,7 @@
 // Landscape pass for every mood: fuller woods with undergrowth, rolling hills with rock, tree lines under the
 // mountains, beaches, reedy marsh pools, rivers that run with real water, dunes, snowfields, and the land's works (farms, mines,
 // quarries, lumber camps, pastures, camps, plantations) built in earnest. Every other mood keeps its own look: all of this is
-// reached only where Mood.Cur.Textured is set (always, but for --textures=off).
+// reached only where Mood.Cur.Models is set (always, but for --models=old); textured or flat by Mood.Cur.Textured.
 using System;
 using System.Collections.Generic;
 using Godot;

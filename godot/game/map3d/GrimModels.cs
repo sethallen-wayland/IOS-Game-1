@@ -9,7 +9,7 @@ namespace Meridian.Game.Map3D;
 public static partial class Cities
 {
     /// The peoples with their own models in the textured mood.
-    static bool Grim(string race) => Mood.Cur.Textured && GrimTex.Wears(grimRace);
+    static bool Grim(string race) => Mood.Cur.Models && GrimTex.Wears(grimRace);
 
     /// What is built inside the scope is of this material, whatever its colour.
     struct Made : IDisposable { int was; public Made(int mat) { was = MB.Force; MB.Force = mat; } public void Dispose() => MB.Force = was; }
