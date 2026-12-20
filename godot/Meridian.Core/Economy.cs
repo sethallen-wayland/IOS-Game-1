@@ -612,7 +612,7 @@ public static partial class Engine
         foreach (var u in s.units) if (u.owner == pid && u.bound == null) { var d = unitDef(s, u); gold += d.upkeep * (1 + u.corps); mana += (d.manaUpkeep ?? 0) * (1 + u.corps); }
         var race = raceOf(s, pid);
         foreach (var c in s.cities) if (c.owner == pid) foreach (var id in c.buildings) gold += buildingDefFor(race, id).upkeep;
-        if (ruleOf(s, pid) == "manaUpkeep") { mana += Math.Ceiling(gold / 2); gold = 0; }
+        if (ruleOf(s, pid) == "manaUpkeep") { mana += Math.Ceiling(gold * NYXARI_UPKEEP); gold = 0; }
         return new Upkeep { gold = gold, mana = mana };
     }
 

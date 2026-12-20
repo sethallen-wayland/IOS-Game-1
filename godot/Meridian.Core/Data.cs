@@ -644,6 +644,8 @@ public static partial class Engine
     /// The Ardeni: housing each quarter gives, and the food surplus a city needs before the computer raises another quarter.
     public const double ARDENI_QUARTER_HOUSING = 1, ARDENI_QUARTER_FOOD = 2;
     /// The Gorrakh's spoils of battle (lore and culture for each foe slain) and the Drakkull's dragon hoard (gold in each city near a mountain).
+    /// The Nyxari pay their upkeep in mana, at this share of the gold it would have cost.
+    public const double NYXARI_UPKEEP = 0.75;
     public const double SPOILS_SHARE = 0.25, SPOILS_MIN = 5, DRAGON_HOARD_GOLD = 1;
     public const double TAINT_BLIGHT_MIN = 10;
     /// What marsh and tundra give the Barrowed, on top of their yield.
@@ -1133,7 +1135,7 @@ public static partial class Engine
         new()
         {
             id = "darkelves", name = "Nyxari", adjective = "Nyxari", color = "#6b3fa0", ink = "#f6effb", free = false, rule = "manaUpkeep",
-            ruleText = "Upkeep is paid in mana (half the gold cost), mana can rush production, and the capital makes +3 mana and +2 culture.",
+            ruleText = "Upkeep is paid in mana (three quarters of the gold cost), mana can rush production, and the capital makes +3 mana and +2 culture.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Nightwing", strength = 44, killHeal = 15, note = "Giant bat: heals 15 on a kill" },
