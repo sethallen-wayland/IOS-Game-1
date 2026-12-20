@@ -32,7 +32,7 @@ namespace Meridian.Game;
 ///   mood:bright|grim|dusk|blighted (as the setting; a match's screen is built again)   moodonly:<mood> (the 3D map alone, in place)
 ///   gfx:low|medium|high|auto   scale:F   f3   f4   perf   stepped   resting   bench:N   pan:N (frame times, still and while dragging)
 ///   key:Esc|Enter|F11   page (which page is up)   text:<id> (what a control says)   hash (the match on screen and the saved one)
-///   profile   sfx (every sound once)   waitover (until the match has ended)   endnow (end the turn without waiting)
+///   profile   sfx (every sound once)   music (what plays now)   waitover (until the match has ended)   endnow (end the turn without waiting)
 ///   midquit (close the window in the middle of a computer player's turn)   focusout   wmclose   quit
 /// Move orders over several turns: seeall (every tile explored)   selunit:<type>   far:N (tap, once, the nearest open land N+ turns away)
 ///   oceanfar (tap land reached only across the ocean; gives Sailing if needed to find one)   goinfo   pickgo (select a unit under way)
@@ -114,9 +114,13 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "sfx":
-                    Sfx.tap(); Sfx.move(); Sfx.attack(); Sfx.build(); Sfx.turn(); Sfx.learn(); Sfx.win(); Sfx.lose();
-                    result = Sfx.Describe;
+                    Sfx.tap(); Sfx.deny(); Sfx.open();
+                    foreach (var k in new[] { "foot", "horse", "ship", "wheels", "wings" }) Sfx.move(k);
+                    foreach (var k in new[] { "melee", "ranged", "siege", "magic" }) Sfx.attack(k);
+                    Sfx.death(); Sfx.found(); Sfx.captured(); Sfx.built(); Sfx.build(); Sfx.turn(); Sfx.turnStart(); Sfx.learn(); Sfx.magic(); Sfx.notify(); Sfx.win(); Sfx.lose();
+                    result = $"{Sfx.Describe}; played {Sfx.Played.Count} kinds; {SoundScape.Describe}";
                     break;
+                case "music": result = SoundScape.Describe; break;
                 case "waitover": waitOver = true; break;
                 case "endnow": screen.endTurn(true); result = $"my turn {screen.MyTurn}, current {s.current}"; break;
                 case "midquit":

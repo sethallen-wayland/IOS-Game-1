@@ -304,6 +304,7 @@ public partial class MatchScreen
     /// Stops the screen for good (the match is being left).
     void destroy()
     {
+        SoundScape.Silence();
         alive = false; saveAt = 0; finishAt = 0; busy = false;
         Map.KeyboardEnabled = false;
     }

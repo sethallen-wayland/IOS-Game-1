@@ -436,14 +436,38 @@ public partial class Shell : Control
             return t;
         }
         Tap toggle(string id, string label, Func<bool> get, Action<bool> put) => line(id, label, () => get() ? T.settings.on : T.settings.off, get, () => put(!get()));
+        // a volume: label, slider (steps of 5%), percent; the effects slider plays a click as it is let go, at its new level
+        Control volume(string id, string label, Func<int> get, Action<int> put, bool click = false)
+        {
+            var box = new PanelContainer { Name = id, CustomMinimumSize = new Vector2(0, Ui.Px(44)) };
+            box.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Face, Ui.Edge, 10, 1, 14, 6));
+            var l = Ui.Text(label, 15, Ui.Ink, 400, false, false); l.SizeFlagsVertical = SizeFlags.ShrinkCenter; l.CustomMinimumSize = new Vector2(Ui.Px(96), 0);
+            var v = Ui.Text($"{get()}%", 15, Ui.Ink, 700, false, false); v.Name = "value"; v.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            v.CustomMinimumSize = new Vector2(Ui.Px(52), 0); v.HorizontalAlignment = HorizontalAlignment.Right;
+            var sl = new HSlider { Name = "slider", MinValue = 0, MaxValue = 100, Step = 5, Value = get(), SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, FocusMode = FocusModeEnum.All };
+            var track = Ui.Box(Ui.Well, Ui.Edge, 4, 1, 0, 3);
+            var fill = Ui.Box(Ui.Good, Ui.Good, 4, 1, 0, 3);
+            sl.AddThemeStyleboxOverride("slider", track);
+            sl.AddThemeStyleboxOverride("grabber_area", fill);
+            sl.AddThemeStyleboxOverride("grabber_area_highlight", fill);
+            sl.ValueChanged += (x) => { put((int)x); v.Text = $"{(int)x}%"; Main.ApplyVolumes(set); };
+            sl.DragEnded += (changed) => { persist(); if (click) Sfx.tap(); };
+            sl.FocusExited += persist;
+            box.AddChild(Ui.Row(10, l, sl, v));
+            return box;
+        }
         var reset = Ui.Confirm("wide", T.settings.reset, T.settings.resetConfirm, () =>
         {
-            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Sfx.SetSound(true); Mood.Use(profile.settings.mood); Restyle(); main.ApplyDisplay(); main.Perf.ApplyQuality(); main.Perf.ShowOverlay(false); home();
+            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Sfx.SetSound(true); Main.ApplyVolumes(profile.settings); Mood.Use(profile.settings.mood); Restyle(); main.ApplyDisplay(); main.Perf.ApplyQuality(); main.Perf.ShowOverlay(false); home();
         }, "reset");
         page("settings", 520, false, home, null,
             header(T.settings.title, home),
             Ui.Col(10,
                 toggle("set-sound", T.settings.sound, () => set.sound, (v) => { set.sound = v; Sfx.SetSound(v); }),
+                volume("set-vol-master", T.settings.volMaster, () => set.volMaster, (x) => set.volMaster = x, true),
+                volume("set-vol-music", T.settings.volMusic, () => set.volMusic, (x) => set.volMusic = x),
+                volume("set-vol-effects", T.settings.volEffects, () => set.volEffects, (x) => set.volEffects = x, true),
+                volume("set-vol-ambience", T.settings.volAmbience, () => set.volAmbience, (x) => set.volAmbience = x),
                 toggle("set-fast", T.settings.fast, () => set.fast, (v) => set.fast = v),
                 toggle("set-map3d", T.settings.map3d, () => set.map3d, (v) => set.map3d = v),
                 toggle("set-fullscreen", T.settings.fullscreen, () => set.fullscreen, (v) => { set.fullscreen = v; main.ApplyDisplay(); }),

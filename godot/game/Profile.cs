@@ -129,6 +129,8 @@ public class ProfileSettings
 {
     public bool sound = true;
     public bool fast;
+    /// Volumes in percent (desktop only): everything, music, effects, and the sounds of the land.
+    public int volMaster = 80, volMusic = 60, volEffects = 80, volAmbience = 60;
     // the desktop version's own settings (not in the web profile; absent keys take these defaults)
     public bool map3d = true;
     public bool fullscreen;
