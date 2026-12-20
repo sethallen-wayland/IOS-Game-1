@@ -1118,7 +1118,7 @@ public static partial class Engine
         new()
         {
             id = "orcs", name = "Gorrakh", adjective = "Gorrakhi", color = "#5d7d2a", ink = "#f3f7e4", free = false, rule = "restless",
-            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fevermoor.",
+            ruleText = "Cities ignore contentment, but lose 10% of yields if no Gorrakhi unit has fought for 25 turns. Gorrakhi units never catch jungle fever.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Wyvern Rider", strength = 54, note = "Flier: hits hardest of the fliers" },
