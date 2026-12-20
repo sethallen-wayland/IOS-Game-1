@@ -324,6 +324,7 @@ public static partial class Figures
     static void Ship(Kit k, string type, Color team)
     {
         var s = k.S;
+        if (GrimFig) { GShip(k, type, team); return; }
         if (type == "tideserpent") { TideSerpent(k, team); return; }
         if (type is "galley" or "trireme" or "longship")
         {
