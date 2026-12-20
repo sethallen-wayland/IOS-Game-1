@@ -26,10 +26,7 @@ public static partial class Checks
         Test("sea elves: the sea feeds their cities, and inland ones go hungry", () =>
         {
             var s = World(new[] { "seaelves", "humans" });
-            var hc = C(s, 0, 14, 14, 3); T(s, 15, 14).terrain = "coast"; T(s, 15, 14).city = hc.id;
-            Eq(tileYield(s, 0, T(s, 15, 14))["production"], 0.0, "no production from the coast before Shipbuilding");
-            Tech(s, 0, "shipbuilding");
-            Eq(tileYield(s, 0, T(s, 15, 14))["production"], 1.0, "coast gives production once Shipbuilding is known");
+            Eq(tileYield(s, 0, new Tile { terrain = "coast" })["production"], 1.0, "coast gives production");
             Eq(tileYield(s, 1, new Tile { terrain = "coast" })["production"], 0.0, "not for others");
             var inland = C(s, 0, 8, 8, 3);
             True(cityYields(s, inland).lines["food"].Any((l) => l.label == "Far from the sea" && l.n == -1), "an inland city loses a food");

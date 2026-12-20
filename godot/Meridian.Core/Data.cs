@@ -1190,7 +1190,7 @@ public static partial class Engine
         new()
         {
             id = "seaelves", name = "Nerethi", adjective = "Nerethi", color = "#2a5fa8", ink = "#eef6ff", free = false, rule = "tidal",
-            ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Once Shipbuilding is known, cities work coast and ocean for +1 production. Sailing is known from the start. Cities not on the coast make 1 less food.",
+            ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production. Sailing is known from the start. Cities not on the coast make 1 less food.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Storm Albatross", move = 6, strength = 42, sight = 4, note = "Flier with 6 moves and sight 4" },

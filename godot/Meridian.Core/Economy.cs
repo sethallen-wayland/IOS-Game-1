@@ -52,8 +52,8 @@ public static partial class Engine
             case "grassland": y["food"] = 2; break;
             case "plains": y["food"] = 1; y["production"] = 1; break;
             case "tundra": y["food"] = 1; if (rule == "giants") { y["food"] += 1; y["production"] += 1; } break;
-            case "coast": y["food"] = 1; y["gold"] = 1; if (rule == "tidal" && tidalHarbour(s, t)) y["production"] += 1; break;
-            case "ocean": y["food"] = 1; if (rule == "tidal" && tidalHarbour(s, t)) y["production"] += 1; break;
+            case "coast": y["food"] = 1; y["gold"] = 1; if (rule == "tidal") y["production"] += 1; break;
+            case "ocean": y["food"] = 1; if (rule == "tidal") y["production"] += 1; break;
             case "desert": if (rule == "caravan") { y["food"] = 1; y["gold"] += 1; } break;
             case "glacier": if (rule == "giants") { y["food"] = 1; y["production"] = 2; } break;
             case "mountain":
@@ -120,9 +120,6 @@ public static partial class Engine
         if (b != null) y[b.yield] += b.n;
         return y;
     }
-
-    /// The Nerethi work the sea for +1 production once they know Shipbuilding.
-    static bool tidalHarbour(State s, Tile t) => t.city != null && cityById(s, t.city.Value) is City c && c.owner != NEUTRAL && hasTech(s, c.owner, "shipbuilding");
 
     public static int quarterLimit(State s, City c)
     {
