@@ -166,6 +166,7 @@ public static partial class Cities
     {
         var m = k.S; var g = new Rng(tier * 7 + variant, 11); bool free = race == "free";
         var L = LookOf(race, tier); Color teamD = Pal.Dk(team, 0.85f);
+        grimRace = race;
         race = Arch(race);
         bool walls = has.Contains("walls");
         m.Disc(V(0, 0.012f, 0), tier == 0 ? 0.76f : 0.88f, 6, L.ground, Mathf.Pi / 6);
@@ -220,7 +221,7 @@ public static partial class Cities
     {
         var m = k.S; bool alt = i % 3 == 2;
         using var _ = k.At(p, yaw, sc);
-        if (Grim(race)) { if (race == "humans") ArdeniHome(k, team, teamD, i, g); else DrakkullHome(k, team, i, g); return; }
+        if (GrimHome(k, race, team, teamD, i, g)) return;
         switch (race)
         {
             case "elves":
@@ -302,7 +303,7 @@ public static partial class Cities
             return;
         }
         float top;   // where the capital's gold goes
-        if (Grim(race)) { if (race == "humans") ArdeniKeep(k, team, tier, capital, ref kp, out top); else DrakkullKeep(k, team, tier, capital, ref kp, out top); }
+        if (GrimKeep(k, race, team, tier, capital, ref kp, out top)) { }
         else switch (race)
         {
             case "elves":
@@ -470,7 +471,7 @@ public static partial class Cities
             bool gate = i == 0;   // the south side
             using (k.At((a + b) / 2, yaw))
             {
-                if (Grim(race)) { if (race == "humans") ArdeniWallRun(k, team, len, wh, gate); else DrakkullWallRun(k, team, len, wh, gate); }
+                if (GrimWallRun(k, race, team, len, wh, gate)) { }
                 else switch (race)
                 {
                     case "orcs":
@@ -504,7 +505,7 @@ public static partial class Cities
                 }
             }
             // the corners
-            if (Grim(race)) { if (race == "humans") ArdeniTurret(k, a, 0.08f, wh * 1.6f, team, GrimTex.TerracottaTeam, false, team); else DrakkullWallCorner(k, a, wh, team, i); }
+            if (GrimCorner(k, race, a, wh, team, i)) { }
             else switch (race)
             {
                 case "orcs": m.Rod(a, a + V(0, wh * 1.9f, 0), 0.035f, 0.02f, Pal.DWood, 5); m.Blob(a + V(0, wh * 1.95f, 0), V(0.045f, 0.05f, 0.045f), Pal.Ivory, 5, 3, 0, i); m.Pennant(a + V(0, wh * 1.7f, 0), a + V(0, wh * 1.3f, 0), a + V(0.14f, wh * 1.45f, 0.02f), team); break;

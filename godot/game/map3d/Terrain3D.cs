@@ -554,7 +554,44 @@ public sealed partial class TileBuilder
         var m = k.S; var md = Mood.Cur; float jag = md.Jagged;
         int was = m.Mat; var wasMap = MB.MatMap;
         if (md.Textured) { m.Mat = GrimTex.Rock; MB.MatMap = new[] { (Pal.Snow, GrimTex.Snow) }; }
-        try { PeakBody(m, md, jag, b, r, h, snowCap, baseCol); } finally { m.Mat = was; MB.MatMap = wasMap; }
+        try { if (md.Textured) GrimPeak(m, b, r, h, snowCap, baseCol); else PeakBody(m, md, jag, b, r, h, snowCap, baseCol); } finally { m.Mat = was; MB.MatMap = wasMap; }
+    }
+    /// Potential Graphic Change: a craggier mountain for the textured mood: more faces, a ridged summit, buttresses of rock at
+    /// its foot and snow lying on the upper ledges.
+    void GrimPeak(MB m, Vector3 b, float r, float h, bool snowCap, Color baseCol)
+    {
+        var x = new Rng((int)(b.X * 41) + 3, (int)(b.Z * 43) + 5);
+        h *= 1.25f; int n = 11;
+        float[] fy = { 0, 0.2f, 0.42f, 0.62f, 0.8f, 0.92f }; float[] fr = { 1, 0.78f, 0.56f, 0.38f, 0.22f, 0.1f };
+        var apexOff = V(x.R(-0.2f, 0.2f) * r, 0, x.R(-0.2f, 0.2f) * r);
+        int R = fy.Length; var rings = new Vector3[R, n];
+        for (int a = 0; a < R; a++) for (int j = 0; j < n; j++)
+        {
+            float an = Mathf.Tau * (j + 0.5f * a) / n + x.R(-0.15f, 0.15f); float rr = r * fr[a] * x.R(0.75f, 1.2f) * (j % 3 == 0 ? 1.12f : 1);
+            rings[a, j] = b + apexOff * fy[a] + V(Mathf.Cos(an) * rr, h * fy[a] * x.R(0.88f, 1.12f), Mathf.Sin(an) * rr);
+        }
+        var apex = b + apexOff + V(x.R(-0.04f, 0.04f), h, x.R(-0.04f, 0.04f)); var o = b + V(0, h * 0.3f, 0);
+        Color rock = Pal.Rock, rockD = Pal.RockD, snow = Pal.Snow;
+        for (int a = 0; a < R - 1; a++)
+            for (int j = 0; j < n; j++)
+            {
+                int j2 = (j + 1) % n; bool hi = a >= 3;
+                Color ca = a == 0 ? baseCol.Lerp(rock, 0.3f) : (j % 2 == 0 ? rock : rockD), cb = (a + j) % 3 == 0 ? rockD : rock;
+                // snow lies on the faces that look up, high on the mountain
+                if (snowCap && hi && x.F() < 0.7f) ca = snow; if (snowCap && a >= 2 && x.F() < 0.35f) cb = snow;
+                m.Tri(rings[a, j], rings[a, j2], rings[a + 1, j], ca, o); m.Tri(rings[a, j2], rings[a + 1, j2], rings[a + 1, j], cb, o);
+            }
+        for (int j = 0; j < n; j++) m.Tri(rings[R - 1, j], rings[R - 1, (j + 1) % n], apex, snowCap ? snow : rock, o);
+        // buttresses: lesser crags leaning on its flanks
+        int count = r > 0.6f ? 4 : 2;
+        for (int q = 0; q < count; q++)
+        {
+            float a = x.R(0, Mathf.Tau), d = r * x.R(0.5f, 0.8f), sh = h * x.R(0.3f, 0.5f), sr = r * x.R(0.25f, 0.38f);
+            var foot = b + V(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+            m.Frustum(foot, sr, sr * 0.15f, sh, 6, q % 2 == 0 ? rock : rockD, a, snowCap && x.F() < 0.4f ? snow : null, 1, 0);
+        }
+        // scree at the foot
+        for (int q = 0; q < 5; q++) { float a = x.R(0, Mathf.Tau), d = r * x.R(0.85f, 1.05f); m.Blob(b + V(Mathf.Cos(a) * d, 0.02f, Mathf.Sin(a) * d), V(0.05f, 0.03f, 0.04f), rockD, 5, 2, 0.3f, q); }
     }
     void PeakBody(MB m, Mood md, float jag, Vector3 b, float r, float h, bool snowCap, Color baseCol)
     {

@@ -21,12 +21,27 @@ public static class GrimTex
         Daub = 16, Plaster = 17, Terracotta = 18, TerracottaTeam = 19, Cobbles = 20,
         Ashlar = 21, Slate = 22, SlateTeam = 23, Flagstone = 24,
         Froststone = 25, Iceroof = 26, IceroofTeam = 27,
-        Basalt = 28, Scaletile = 29, ScaleTeam = 30, Ash = 31, LeatherTeam = 32;
-    public const int Count = 32;
+        Basalt = 28, Scaletile = 29, ScaleTeam = 30, Ash = 31, LeatherTeam = 32,
+        Whitestone = 33, Leafroof = 34, LeafroofTeam = 35, Mossflag = 36,
+        Obsidian = 37, Blackiron = 38, BlackironTeam = 39, Duskpave = 40,
+        Sandstone = 41, Palmthatch = 42, PalmthatchTeam = 43, Jungleearth = 44,
+        Fieldstone = 45, Thatch = 46, ThatchTeam = 47, Gravel = 48,
+        Seastone = 49, Bluetile = 50, BluetileTeam = 51, Sand = 52,
+        Adobe = 53, Canvas = 54, CanvasTeam = 55, Brickpave = 56,
+        Cryptstone = 57, Lead = 58, LeadTeam = 59, Blight = 60,
+        // the land and what grows on it
+        Steppe = 61, Tundra = 62, Ice = 63, Needles = 64, Bark = 65, Pinefoliage = 66, Leaves = 67, Cactusskin = 68;
+    public const int Count = 68;
+    /// The size of the shader's arrays (room to add more).
+    public const int Slots = 80;
     /// The peoples that wear the textures in this sample.
-    public static bool Wears(string race) => race is "orcs" or "humans" or "dwarves" or "rimeborn" or "drakkull";
+    public static bool Wears(string race) => race is "orcs" or "humans" or "dwarves" or "rimeborn" or "drakkull"
+        or "elves" or "darkelves" or "lizardfolk" or "halflings" or "seaelves" or "ashari" or "barrowed";
     static readonly string[] Names = { "hide", "iron", "leather", "sackcloth", "bone", "timber", "stonewall", "mud", "turf", "rock", "dirt", "snow",
-        "daub", "plaster", "terracotta", "cobbles", "ashlar", "slate", "flagstone", "froststone", "iceroof", "basalt", "scaletile", "ash" };
+        "daub", "plaster", "terracotta", "cobbles", "ashlar", "slate", "flagstone", "froststone", "iceroof", "basalt", "scaletile", "ash",
+        "whitestone", "leafroof", "mossflag", "obsidian", "blackiron", "duskpave", "sandstone", "palmthatch", "jungleearth", "fieldstone", "thatch", "gravel",
+        "seastone", "bluetile", "sand", "adobe", "canvas", "brickpave", "cryptstone", "lead", "blight", "steppe", "tundra", "ice", "needles", "bark",
+        "pinefoliage", "leaves", "cactusskin" };
     /// Each material: its picture, repeats per unit of the map, how much of the texture's own colour replaces the painted colour
     /// (0: the painted colour, with the texture's light and dark; above 1: all of it, and that much past 1 of its own brightness too),
     /// and how deep its normal map is.
@@ -39,8 +54,19 @@ public static class GrimTex
         (16, 4.0f, 1.6f, 1.3f), (17, 4.5f, 1.6f, 1.3f), (17, 4.5f, 0.15f, 1.3f), (18, 1.3f, 1.5f, 1.2f),
         (19, 4.0f, 1.6f, 1.4f), (20, 4.0f, 1.6f, 1.2f), (20, 4.0f, 0.2f, 1.2f),
         (21, 2.5f, 1.7f, 1.4f), (22, 3.3f, 1.6f, 1.4f), (22, 3.3f, 0.15f, 1.4f), (23, 1.0f, 1.5f, 1.0f), (2, 2.4f, 0.15f, 1.1f),
+        // elves, dark elves, lizardfolk, halflings, sea elves, Ashari, the Barrowed: walls, roof, roof in the realm's colour, paving
+        (24, 3.0f, 1.55f, 1.2f), (25, 4.0f, 1.6f, 1.3f), (25, 4.0f, 0.15f, 1.3f), (26, 1.6f, 1.5f, 1.1f),
+        (27, 2.2f, 1.6f, 0.8f), (28, 3.5f, 1.6f, 1.2f), (28, 3.5f, 0.15f, 1.2f), (29, 1.8f, 1.5f, 1.0f),
+        (30, 2.6f, 1.6f, 1.3f), (31, 3.5f, 1.6f, 1.2f), (31, 3.5f, 0.15f, 1.2f), (32, 1.0f, 1.5f, 1.0f),
+        (33, 2.8f, 1.6f, 1.4f), (34, 3.2f, 1.6f, 1.3f), (34, 3.2f, 0.18f, 1.3f), (35, 1.4f, 1.5f, 1.0f),
+        (36, 3.0f, 1.6f, 1.2f), (37, 4.0f, 1.6f, 1.3f), (37, 4.0f, 0.15f, 1.3f), (38, 0.9f, 1.5f, 0.8f),
+        (39, 2.4f, 1.6f, 1.2f), (40, 3.0f, 1.55f, 0.8f), (40, 3.0f, 0.15f, 0.8f), (41, 1.6f, 1.5f, 1.1f),
+        (42, 2.6f, 1.6f, 1.4f), (43, 3.0f, 1.6f, 1.1f), (43, 3.0f, 0.15f, 1.1f), (44, 1.0f, 1.5f, 1.0f),
+        // the ground (painted colour kept, as with turf) and the trees
+        (45, 0.5f, 0.35f, 0.9f), (46, 0.5f, 0.35f, 0.9f), (47, 0.45f, 0.35f, 0.8f), (48, 0.55f, 0.35f, 0.9f),
+        (49, 3.0f, 0.45f, 1.4f), (50, 3.6f, 0.3f, 1.2f), (51, 3.2f, 0.3f, 1.2f), (52, 3.5f, 0.35f, 1.1f),
     };
-    static float[] Col(Func<(int layer, float scale, float real, float depth), float> f) { var a = new float[Count]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]); return a; }
+    static float[] Col(Func<(int layer, float scale, float real, float depth), float> f) { var a = new float[Slots]; for (int i = 0; i < Count; i++) a[i] = f(Defs[i]); return a; }
     public static readonly float[] Scale = Col((d) => d.scale), Real = Col((d) => d.real), Depth = Col((d) => d.depth), Layer = Col((d) => d.layer);
 
     static Texture2DArray? ar, nm;
@@ -72,7 +98,7 @@ public static class GrimTex
     public static (Color, int)[] Figures(RaceLook L, Color team) => new[]
     {
         (team, Dyed), (Pal.Dk(team, 0.8f), Dyed),
-        (L.skin, L.id == "orcs" ? Hide : L.id == "drakkull" ? Scales : Flesh), (L.metal, Iron), (L.metalD, Iron), (L.leather, Leather), (L.tunic, Sackcloth), (L.wood, Timber), (Pal.Ivory, Bone),
+        (L.skin, L.id == "orcs" ? Hide : L.id is "drakkull" or "lizardfolk" ? Scales : L.id == "barrowed" ? Bone : Flesh), (L.metal, Iron), (L.metalD, Iron), (L.leather, Leather), (L.tunic, Sackcloth), (L.wood, Timber), (Pal.Ivory, Bone),
         (L.id == "orcs" ? L.hair : L.leather, Leather), (L.cloth ?? L.tunic, Sackcloth), (Pal.Steel, Iron), (Pal.DSteel, Iron), (Pal.Leather, Leather), (Pal.Wood, Timber), (Pal.DWood, Timber),
     };
     /// The Gorrakh's towns.
@@ -84,6 +110,13 @@ public static class GrimTex
         "dwarves" => (Ashlar, Slate, SlateTeam, Flagstone, Ashlar),
         "rimeborn" => (Froststone, Iceroof, IceroofTeam, Snow, Froststone),
         "drakkull" => (Basalt, Scaletile, ScaleTeam, Ash, Basalt),
+        "elves" => (Whitestone, Leafroof, LeafroofTeam, Mossflag, Whitestone),
+        "darkelves" => (Obsidian, Blackiron, BlackironTeam, Duskpave, Obsidian),
+        "lizardfolk" => (Sandstone, Palmthatch, PalmthatchTeam, Jungleearth, Sandstone),
+        "halflings" => (Fieldstone, Thatch, ThatchTeam, Gravel, Fieldstone),
+        "seaelves" => (Seastone, Bluetile, BluetileTeam, Sand, Seastone),
+        "ashari" => (Adobe, Canvas, CanvasTeam, Brickpave, Adobe),
+        "barrowed" => (Cryptstone, Lead, LeadTeam, Blight, Cryptstone),
         _ => (Stonewall, Timber, Dyed, Mud, Stonewall),
     };
     public static (Color, int)[] Town(string race, Color stone, Color wall, Color roof, Color ground, Color yard, Color team)
@@ -125,13 +158,29 @@ public static class GrimTex
         d[st] = y; d[w] = y;
         return d;
     }
+    /// The trees, rocks and plants scattered over the land.
+    public static (Color, int)[] Props() => new[]
+    {
+        (Pal.DWood, Bark), (Pal.Trunk, Bark), (Pal.DeadWood, Bark), (Pal.Lt(Pal.DeadWood, 0.1f), Bark), (Pal.Wood, Bark),
+        (Pal.Conifer, Pinefoliage), (Pal.Lt(Pal.Conifer, 0.08f), Pinefoliage), (Pal.Lt(Pal.Conifer, 0.16f), Pinefoliage), (Pal.ConiferSnowy, Pinefoliage),
+        (Pal.Lt(Pal.Conifer, 0.5f), Snow), (Pal.Snow, Snow),
+        (Pal.Broadleaf, Leaves), (Pal.Lt(Pal.Broadleaf, 0.14f), Leaves), (Pal.Dk(Pal.Broadleaf, 0.86f), Leaves), (Pal.Dk(Pal.Broadleaf, 0.9f), Leaves),
+        (Pal.Cactus, Cactusskin), (Pal.Rock, Rock), (Pal.RockD, Rock), (Pal.Rock.Lerp(Pal.RockD, 0.4f), Rock), (Pal.Reed, Leaves), (Pal.ReedHead, Bark),
+    };
     /// The ground of a tile, by what it is.
     public static int Ground(Meridian.Core.Tile t)
     {
         if (t.terrain == "mountain") return Rock;
-        if (t.feature == "marsh" || t.feature == "blightmoor" || t.feature == "ashfield") return Mud;
-        if (t.terrain == "tundra" || t.terrain == "glacier") return Snow;
-        if (t.terrain == "desert") return Dirt;
+        if (t.feature == "marsh") return Mud;
+        if (t.feature == "blightmoor") return Blight;
+        if (t.feature == "ashfield") return Ash;
+        if (t.feature == "jungle") return Jungleearth;
+        if (t.terrain == "glacier" || t.terrain == "packice") return Ice;
+        if (t.terrain == "snow") return Snow;
+        if (t.terrain == "tundra") return Tundra;
+        if (t.terrain == "desert") return t.feature == "oasis" ? Turf : Sand;
+        if (t.feature == "forest") return Needles;
+        if (t.terrain == "plains") return Steppe;
         return Turf;
     }
 
@@ -139,10 +188,10 @@ public static class GrimTex
     public const string Head = @"
 uniform sampler2DArray grim_ar : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray grim_nm : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float grim_scale[32];
-uniform float grim_real[32];
-uniform float grim_depth[32];
-uniform float grim_layer[32];
+uniform float grim_scale[80];
+uniform float grim_real[80];
+uniform float grim_depth[80];
+uniform float grim_layer[80];
 varying float matv; varying vec3 tp; varying vec3 tnrm;
 ";
     /// For the solid shader's vertex(): the material and the place it is projected from (the world; UV.y -7 marks a material).
@@ -157,7 +206,7 @@ varying float matv; varying vec3 tp; varying vec3 tnrm;
     public static string Fragment(bool figure) => @"
     float rough = 0.85, metal = 0.0;
     int mi = int(matv + 0.5);
-    if (mi > 0 && mi <= 32) {
+    if (mi > 0 && mi <= 80) {
         float layer = grim_layer[mi - 1];
         vec3 w = pow(abs(normalize(tnrm)), vec3(4.0)); w /= (w.x + w.y + w.z);
         vec3 p = tp * grim_scale[mi - 1];
