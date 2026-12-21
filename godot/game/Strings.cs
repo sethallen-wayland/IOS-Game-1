@@ -201,6 +201,8 @@ public static partial class T
         public const string chooseTech = "Choose now", techNone = "All known", chooseTrad = "Choose now", tradNone = "All completed";
         public static string turn(string age, double turn) => $"{age} · Turn {N(turn)}";
         public static string thinking(string race) => $"The {race} are moving…";
+        /// The turn of a realm not yet met: who it is stays hidden.
+        public const string thinkingUnknown = "An unknown realm is moving…";
         public const string skip = "Skip";
         public const string idle = "Tap a unit, city or tile.", hp = "Health", strength = "Strength";
         public static string ranged(double n, double r) => $"ranged {N(n)}, reach {N(r)}";

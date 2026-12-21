@@ -393,7 +393,7 @@ public static partial class Engine
             if (item.id == "starfall") for (int k = 0; k < s.tiles.Count; k++) p.explored[k] = 1;
             // rivals racing for it get their work back as gold
             refundWonder(s, item.id, c);
-            foreach (var q in s.players) if (q.alive && q.id != c.owner) pushLog(s, $"The {RACES[p.race].name} have raised {(name.StartsWith("The ", StringComparison.Ordinal) ? name : $"the {name}")}", null, null, q.id);
+            foreach (var q in s.players) if (q.alive && q.id != c.owner) pushLog(s, $"{knownAs(s, q.id, c.owner, "have", "has")} raised {(name.StartsWith("The ", StringComparison.Ordinal) ? name : $"the {name}")}", null, null, q.id);
         }
         else if (item.kind == "quarter")
         {
@@ -522,7 +522,7 @@ public static partial class Engine
         markExplored(s, by.owner, c.x, c.y, 3);
         ensureCapital(s, by.owner);
         pushLog(s, $"{c.name} was captured", c.x, c.y, by.owner);
-        if (old != NEUTRAL && by.owner != old) pushLog(s, $"{c.name} has fallen to {(by.owner == NEUTRAL ? "raiders" : $"the {RACES[s.players[by.owner].race].name}")}", c.x, c.y, old, true);
+        if (old != NEUTRAL && by.owner != old) pushLog(s, $"{c.name} has fallen to {(by.owner == NEUTRAL ? "raiders" : knownName(s, old, by.owner))}", c.x, c.y, old, true);
         pruneRoutes(s);
         // a city taken by force feeds the dread, and its old owner will not forget
         addDread(s, DREAD_CAPTURE, by.owner, c.x, c.y);

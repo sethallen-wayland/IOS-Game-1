@@ -110,5 +110,36 @@ public static partial class Checks
             foreach (var p in end.players) foreach (var o in end.players)
                 if (p.id != o.id && p.alive && o.alive && hasMet(end, p.id, o.id)) True(p.metRealms.Contains(o.id), $"{p.race} has {o.race} in metRealms");
         });
+        Test("contact: a notice never names a people its reader has not met (wonders, borders, cities taken or lost)", () =>
+        {
+            var s = World(new[] { "humans", "elves", "orcs" }, 30, 24, true);
+            s.players[0].metRealms = new List<int> { 1 }; s.players[1].metRealms = new List<int> { 0 };
+            Eq(knownAs(s, 0, 1, "have", "has"), "The Sylvaren have", "a realm met is named");
+            Eq(knownAs(s, 0, 2, "have", "has"), "An unknown realm has", "one not met is not");
+            Eq(knownName(s, 0, 2), "an unknown realm", "nor inside a sentence");
+            Eq(noticeKind("An unknown realm has raised the Great Library"), "wonder", "still a wonder notice");
+            var w = World(null, 30, 24, true); var c = C(w, 0, 10, 10, 9);
+            Tech(w, 0, "runes", "scholarship", "academies", "irrigation", "farming", "storytelling");
+            for (int x = 7; x <= 13; x++) for (int y = 7; y <= 13; y++) T(w, x, y).city = c.id;
+            T(w, 12, 10).quarter = "academy"; c.quarters.Add(new CityQuarter { type = "academy", x = 12, y = 10 });
+            foreach (var q in w.players) { q.metRealms.Clear(); for (int i = 0; i < q.explored.Count; i++) q.explored[i] = 0; }
+            var next = neighbors(w, idx(w, 12, 10)).First((i) => i != idx(w, 11, 10) && i != idx(w, 10, 10) && w.tiles[i].quarter == null);
+            applyAction(w, new Act { type = "queue", city = c.id, item = new QueueItem { kind = "wonder", id = "records", x = next % w.w, y = next / w.w } });
+            c.progress[itemKey(c.queue[0])] = 9999; produce(w, c, 0);
+            True(!hasMet(w, 1, 0), "the other realm has not met the builder");
+            Eq(Log1(w, 1, "raised").text.Split(" raised")[0], "An unknown realm has", "a wonder raised by a realm not met: the builder is not named");
+            var races = Balance.RacesFor("small", 4);
+            var seen = new HashSet<LogEntry>(); var bad = new List<string>();
+            Balance.Play(97531, "small", races, (st, a) =>
+            {
+                foreach (var l in st.log)
+                {
+                    if (!seen.Add(l) || l.player is not int to || to < 0) continue;
+                    foreach (var o in st.players)
+                        if (o.id != to && !hasMet(st, to, o.id) && l.text.Contains(RACES[o.race].name, StringComparison.Ordinal)) bad.Add($"{st.players[to].race}: {l.text}");
+                }
+            }, 150);
+            True(bad.Count == 0, $"no unmet people named ({bad.Count}: {string.Join(" | ", bad.Take(3))})");
+        });
     }
 }
