@@ -24,7 +24,6 @@ namespace Meridian.Game;
 ///   test-only states of the deeper rules: loyal:N[,capital]   gov:<id>   turmoil:N   stock:iron=3,horses=0   short:<resource>
 ///   adopt:<policy>[,..]   culture:N   learn:<tech>[,..]   log:N (the last lines of the log)   notes (what the bell lists)
 ///   the spell tree, opinions and dread: open:spelltree   open:dread   deep:none|closed|early|mid|late (a made-up state, for pictures)
-///   era:golden|lean|normal[,momentum] (the player's age, and its momentum)
 ///   dread:N   taint:N   mana:N   gold:N   crystal:N   spells:id,id   opinion:N   meet   dark (dread 50: the Citadel rises as the round turns)
 ///   clickspot (a real click on the last highlighted spot)   lay:x,y (rivers and roads around a tile, to look at)   dump:/abs/state.json
 /// Steps that also work on the menu pages (`--do` without the straight-to-a-match arguments starts at the menu):
@@ -419,7 +418,6 @@ public partial class TestDriver : Node
                     screen.refresh(); result = $"{met} rivals met; opinions {string.Join(", ", s.players.Where((o) => o.id != me && o.alive && Engine.hasMet(s, me, o.id)).Select((o) => $"{o.race} {Js.Str(Engine.opinion(s, o.id, me))}"))}";
                     break;
                 }
-                case "era": { var pl = s.players[me]; var parts = arg.Split(','); pl.era = parts[0]; pl.dedication = null; if (parts.Length > 1) pl.momentum = double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); result = $"era {pl.era}, momentum {pl.momentum}, golden at {Engine.goldenNeed(s, me, Engine.age(s))}"; break; }
                 case "meet": { int n = 0; foreach (var o in s.players) if (o.id != me && o.alive && !Engine.hasMet(s, me, o.id)) { foreach (var c in s.cities) if (c.owner == o.id) s.players[me].explored[Engine.idx(s, c.x, c.y)] = 1; n++; } Engine.contactRound(s); screen.refresh(); result = $"met {n} more"; break; }
                 // ---- diplo: relations for checks and pictures ----
                 case "calm": // peace with every rival, no truce or emergency in the way, and the computer players think nothing of the player

@@ -291,7 +291,6 @@ public static partial class Engine
             if (p.culture < cost) return;
             p.culture -= cost;
             p.traditions.Add(p.tradition);
-            addMomentum(s, pid, MOMENTUM_TRADITION);
             p.swapTurn = s.turn;
             pushLog(s, $"Tradition completed: {TRADITIONS[p.tradition].name}. Unlocks {TRADITIONS[p.tradition].unlocks}", null, null, pid);
             if (p.tradition == "enlightenment") p.bonusFame += ENLIGHTENMENT_FAME;

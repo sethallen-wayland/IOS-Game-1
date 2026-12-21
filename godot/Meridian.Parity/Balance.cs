@@ -11,7 +11,6 @@ public static class Balance
     {
         public int k; public int turn; public string winner = "none"; public string victory = "?"; public List<string> races = new();
         public int dread100 = -1; public int citadel = -1; public int peak; public long ms; public int actions; public string hash = ""; public string extra = "";
-        public Dictionary<(int, int), double> mom = new(); public Dictionary<(int, int), string> era = new();
     }
 
     public static List<string> RacesFor(string size, int shift)
@@ -150,13 +149,6 @@ public static class Probe
         if (r.citadel < 0 && s.dark.city != null) r.citadel = s.turn;
         if (r.dread100 < 0 && s.dark.dread >= 100) r.dread100 = s.turn;
         if (s.dark.dread > r.peak) r.peak = (int)s.dark.dread;
-        // ages: the momentum each realm ends each age with, and the kind of age each realm is in
-        int age = Engine.age(s);
-        foreach (var p in s.players) if (p.alive)
-        {
-            r.mom[(p.id, age)] = Math.Max(r.mom.GetValueOrDefault((p.id, age)), p.momentum);
-            r.era[(p.id, age)] = p.era ?? "normal";
-        }
     }
     public static Dictionary<string, int> Extra(State s, Balance.Result r)
     {
@@ -165,8 +157,6 @@ public static class Probe
             ["spellsKnown"] = s.players.Sum(p => p.spells.Count), ["masteries"] = s.players.Sum(p => p.spells.Count(id => Engine.SPELL_BY_ID[id].mastery)),
             ["citadelThrownDown"] = s.dark.fallen ? 1 : 0, ["pactsStanding"] = s.pacts.Count, ["fearedAtEnd"] = s.feared.Count,
         };
-        foreach (var kv in r.era) if (kv.Key.Item2 > 0) d["era" + kv.Key.Item2 + ":" + kv.Value] = d.GetValueOrDefault("era" + kv.Key.Item2 + ":" + kv.Value) + 1;
-        foreach (var kv in r.mom) if (kv.Key.Item2 < 4) { string key = "mom" + kv.Key.Item2 + ":" + Math.Min(60, (int)kv.Value).ToString("00", CultureInfo.InvariantCulture); d[key] = d.GetValueOrDefault(key) + 1; }
         // why each realm feared at the end is feared
         var alive = s.players.Where(p => p.alive).ToList();
         foreach (int id in s.feared)

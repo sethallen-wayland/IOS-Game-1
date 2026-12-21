@@ -310,7 +310,6 @@ public static partial class Engine
             case "slot": return slotBlock(s, s.current, a.policy ?? "");
             case "unslot": return unslotBlock(s, s.current, a.policy ?? "");
             case "tradition": return traditionBlock(s, s.current, a.tradition ?? "");
-            case "dedicate": return dedicateBlock(s, s.current, a.job ?? "");
             case "ally": return allianceBlock(s, s.current, a.player, a.job ?? "");
             case "denounce": return denounceBlock(s, s.current, a.player);
             case "envoy": return envoyBlock(s, s.current, a.player);
@@ -534,7 +533,6 @@ public static partial class Engine
             case "denounce": denounce(s, s.current, a.player); break;
             case "envoy": sendEnvoy(s, s.current, a.player); break;
             case "propose": proposeDeal(s, s.current, a.player, a.terms!); break;
-            case "dedicate": p.dedication = a.job; pushLog(s, $"This golden age is dedicated to {DEDICATIONS[a.job!].name}: {DEDICATIONS[a.job!].desc.ToLowerInvariant()}", null, null, s.current); break;
             case "merge": merge(s, unitById(s, a.unit)!, unitById(s, a.target)!); break;
             case "govern": setGovernment(s, s.current, a.government!); break;
             case "route": openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;

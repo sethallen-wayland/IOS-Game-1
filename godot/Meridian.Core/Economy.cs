@@ -337,7 +337,6 @@ public static partial class Engine
             }
             if (inTurmoil(s, pid)) lines.Add(new Line("Turmoil", -TURMOIL_CONTENT));
             if (hasPolicy(s, pid, "festivals")) lines.Add(new Line("Festivals", 1));
-            if (golden(s, pid)) lines.Add(new Line("Golden age", GOLDEN_CONTENT));
             if (untainted) lines.Add(new Line("Untainted by dread", 1));
             double supply = lines.Aggregate(0.0, (n, l) => n + l.n);
             res[c.id] = new Content { need = need, supply = supply, balance = supply - need, lines = lines };
@@ -476,7 +475,6 @@ public static partial class Engine
             if (c.capital) foreach (var (_, lv) in alliesOf(s, c.owner, "trade")) add("gold", "Trade alliance", 2 * lv);
             if (hasStateBonus(s, c.owner, "sages") && activeQuarter(c, "academy")) add("lore", "Sages", 1);
             if (c.capital && hasStateBonus(s, c.owner, "herders")) add("food", "Herders", 2);
-            if (dedicated(s, c.owner, "exodus")) add("food", "Exodus", DEDICATE_FOOD);
             if (c.capital && hasStateBonus(s, c.owner, "pilgrims")) add("culture", "Pilgrims", 2);
             if (hasTech(s, c.owner, "academies") && c.buildings.Contains("college") && activeQuarter(c, "academy")) add("lore", "Academies", 2);
             if (hasTech(s, c.owner, "starmetal") && activeQuarter(c, "forge")) add("production", "Starmetal", 1);
@@ -545,7 +543,6 @@ public static partial class Engine
                 unrest = content.balance <= -3;
             }
             if (cityRestless(c)) percentLines.Add(new Line($"Restless (loyalty {Js.Str(Math.Floor(c.loyalty))})", -RESTLESS_PENALTY));
-            if (golden(s, c.owner)) percentLines.Add(new Line("Golden age", GOLDEN_YIELD));
             var p = s.players[c.owner];
             if (p.ai && p.difficulty == "hard") percentLines.Add(new Line("Hard difficulty", 25));
         }
@@ -559,8 +556,6 @@ public static partial class Engine
             if (k == "food" && (c.blightedUntil ?? 0) >= s.turn) { double lost = Math.Floor(v * 0.5); add("food", "Blight", -lost); v -= lost; }
             if (k == "lore" && hasTech(s, c.owner, "loreofages")) { double extra = Math.Floor(v * 0.1); add("lore", "Lore of Ages", extra); v += extra; }
             if (k == "production" && (c.kindledUntil ?? -1) >= s.turn) { double extra = Math.Floor(v * KINDLE_SHARE); add("production", "Kindled forge", extra); v += extra; }
-            if (k == "lore" && dedicated(s, c.owner, "inquiry")) { double extra = Math.Floor(v * DEDICATE_SHARE / 100); add("lore", "Free Inquiry", extra); v += extra; }
-            if (k == "gold" && dedicated(s, c.owner, "prosperity")) { double extra = Math.Floor(v * DEDICATE_SHARE / 100); add("gold", "Prosperity", extra); v += extra; }
             if (turmoil && (k == "lore" || k == "culture")) { add(k, "Turmoil", -v); v = 0; }
             total[k] = Math.Max(0, Math.Floor((v * (100 + percent)) / 100));
         }
