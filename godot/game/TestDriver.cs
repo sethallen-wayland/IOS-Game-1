@@ -33,6 +33,8 @@ namespace Meridian.Game;
 ///   gfx:low|medium|high|auto   scale:F   f3   f4   perf   stepped   resting   bench:N   pan:N (frame times, still and while dragging)
 ///   key:Esc|Enter|F11   page (which page is up)   text:<id> (what a control says)   hash (the match on screen and the saved one)
 ///   profile   sfx (every sound once)   music (what plays now)   waitover (until the match has ended)   endnow (end the turn without waiting)
+///   diplomacy (group "diplo"): calm (peace with every rival, no grudges)   tier:<player>,<1|2|3> (an envoy; a pact and an alliance)   diplo (each rival and the ledger)
+///   rstock:<player>,<resource>=N (a rival's stock)   rect:<name>[,<name>..] (where controls are on screen)
 ///   midquit (close the window in the middle of a computer player's turn)   focusout   wmclose   quit
 /// Move orders over several turns: seeall (every tile explored)   selunit:<type>   far:N (tap, once, the nearest open land N+ turns away)
 ///   oceanfar (tap land reached only across the ocean; gives Sailing if needed to find one)   goinfo   pickgo (select a unit under way)
@@ -408,6 +410,32 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "meet": { int n = 0; foreach (var o in s.players) if (o.id != me && o.alive && !Engine.hasMet(s, me, o.id)) { foreach (var c in s.cities) if (c.owner == o.id) s.players[me].explored[Engine.idx(s, c.x, c.y)] = 1; n++; } Engine.contactRound(s); screen.refresh(); result = $"met {n} more"; break; }
+                // ---- diplo: relations for checks and pictures ----
+                case "calm": // peace with every rival, no truce or emergency in the way, and the computer players think nothing of the player
+                {
+                    s.wars.RemoveAll((w) => w.a == me || w.b == me); s.truces.RemoveAll((t) => t.a == me || t.b == me); s.emergencies.Clear();
+                    s.memories.RemoveAll((m) => m.of == me || m.holder == me); s.offers.Clear(); s.pactOffers.Clear(); s.deals?.Clear();
+                    screen.refresh(); result = "at peace with all"; break;
+                }
+                case "tier": // tier:<player>,<1|2|3>: an envoy (2), or a pact and an alliance (3), with that rival
+                {
+                    var q = arg.Split(','); int o = int.Parse(q[0]), n = int.Parse(q[1]);
+                    if (n >= 2) { s.embassies.RemoveAll((e) => e.from == me && e.at == o); s.embassies.Add(new Embassy { from = me, at = o, turn = s.turn }); }
+                    if (n >= 3) { s.pacts.RemoveAll((x) => (x.a == me && x.b == o) || (x.a == o && x.b == me)); s.pacts.Add(new Pact { a = me, b = o, until = int.MaxValue / 2 }); s.alliances.Add(new Alliance { a = me, b = o, kind = "research", since = s.turn }); }
+                    screen.refresh(); result = $"access to {o}: {Engine.accessTier(s, me, o)}"; break;
+                }
+                case "rstock": // rstock:<player>,<resource>=N: a rival's stock, for the deal table
+                {
+                    var q = arg.Split(','); var kv = q[1].Split('='); s.players[int.Parse(q[0])].stock[kv[0]] = double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture);
+                    screen.refresh(); break;
+                }
+                case "rect": // rect:<name>[,<name>..]: where each control is on screen, as x,y,w,h in window units ("hidden" when not shown)
+                    result = string.Join(" ", arg.Split(',').Select((n) => screen.FindChild(n, true, false) is Control c ? $"{n}={(c.IsVisibleInTree() ? $"{c.GetGlobalRect().Position.X:F0},{c.GetGlobalRect().Position.Y:F0},{c.GetGlobalRect().Size.X:F0},{c.GetGlobalRect().Size.Y:F0}" : "hidden")}" : $"{n}=none"));
+                    break;
+                case "diplo": // each rival as the rules see them, and the ledger
+                    result = "\n" + string.Join("\n", s.players.Where((o) => o.id != me && o.alive).Select((o) => $"  {o.id} {o.race}: met {Engine.hasMet(s, me, o.id)}, tier {Engine.accessTier(s, me, o.id)}, war {Engine.atWar(s, me, o.id)}, pact {Engine.pactUntil(s, me, o.id)}, opinion {Js.Str(Engine.opinion(s, o.id, me))}, cause in {Engine.denounceCauseIn(s, me, o.id)}, ai {o.ai}"))
+                        + "\n  ledger: " + string.Join(" | ", Engine.ledger(s, me).Select((l) => $"{l.kind}:{l.other}:{l.turnsLeft}"));
+                    break;
                 case "stats": result = screen.Map.Stats; break;
                 case "reveal": screen.Map.Reveal = arg != "0"; break;
                 case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;

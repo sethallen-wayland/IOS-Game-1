@@ -171,6 +171,7 @@ public partial class MatchScreen : Control
         lensTray.AddChild(elLens);
         AddChild(lensTray);
         BuildNoticeHolder();
+        BuildRibbon(); // diplo: the ribbon of met rivals (DiploUi.cs)
 
         // the hint of the first match
         elHint = new PanelContainer { Name = "hint", Visible = false };
@@ -238,11 +239,14 @@ public partial class MatchScreen : Control
         var ls = lensTray.GetCombinedMinimumSize();
         lensTray.Size = ls; lensTray.Position = new Vector2(W - ls.X - m, topH + Ui.Px(10));
         // the notification stack hangs down the right edge under the lens tray
+        // diplo: the ribbon of met rivals sits left of the lens tray; the hint and the banner keep clear of it
+        var rib = PlaceRibbon(W, topH, m);
         var ns = elNotices.GetCombinedMinimumSize();
         elNotices.Size = ns; elNotices.Position = new Vector2(W - ns.X - m - Ui.Px(4), lensTray.Position.Y + ls.Y + Ui.Px(12));
         if (elHint.Visible)
         {
             float hw = Math.Min(Ui.Px(560), W - ls.X - 3 * m);
+            if (rib.Size.X > 0) hw = Math.Min(hw, rib.Position.X - 2 * m); // diplo
             elHint.Size = new Vector2(hw, 0); elHint.Size = new Vector2(hw, elHint.GetCombinedMinimumSize().Y);
             elHint.Position = new Vector2(m, topH + Ui.Px(10));
         }
@@ -250,6 +254,7 @@ public partial class MatchScreen : Control
         {
             var bs = elBanner.GetCombinedMinimumSize();
             elBanner.Size = bs; elBanner.Position = new Vector2((float)Math.Round((W - bs.X) / 2), topH + Ui.Px(10));
+            if (rib.Size.X > 0 && elBanner.Position.X + bs.X > rib.Position.X) elBanner.Position = new Vector2(elBanner.Position.X, rib.End.Y + Ui.Px(6)); // diplo
         }
         if (elToast.Visible)
         {
@@ -257,6 +262,7 @@ public partial class MatchScreen : Control
             elToast.Size = ts;
             // Over an open panel the message sits at the foot of the screen, clear of the panel's title, status line and close button.
             float ty = overlay.Visible ? H - ts.Y - Ui.Px(10) : topH + Ui.Px(elBanner.Visible ? 58 : 14);
+            if (!overlay.Visible && rib.Size.X > 0 && (W + ts.X) / 2 > rib.Position.X) ty = Math.Max(ty, (elBanner.Visible ? elBanner.Position.Y + elBanner.Size.Y : rib.End.Y) + Ui.Px(6)); // diplo
             elToast.Position = new Vector2((float)Math.Round((W - ts.X) / 2), ty);
         }
         float bw = Math.Min(Ui.Px(470), W - 2 * m);
@@ -953,6 +959,7 @@ public partial class MatchScreen : Control
             kids.Add(Ui.Tipped(pill, T.match.realm.turmoilNow(p.turmoilUntil.Value)));
         }
         Ui.Fill(elStats, kids);
+        RefreshRibbon(); // diplo
 
         // the two trees, side by side: research paid with lore, traditions with culture
         Tap treeBtn(bool trad)

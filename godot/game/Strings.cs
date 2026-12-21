@@ -652,4 +652,85 @@ public static class T
         /// A realm not yet met, on the scoreboard: neither its people nor its Fame are known.
         public const string unknown = "Unknown realm", unknownFame = "?";
     }
+
+    // ---------- diplomacy: the rival ribbon, the war sheet, the deal table, the ledger and access (group "diplo") ----------
+    public static class diplo
+    {
+        public static readonly Dictionary<int, string> tier = new() { [1] = "Met", [2] = "Envoy", [3] = "Allied" };
+        public static readonly Dictionary<int, string> tierTip = new()
+        {
+            [1] = "Met: you see who they are, war or peace, their pact, the armies compared, their temperament, and their mood toward you with its total. Send an envoy, open a trade route or sign a pact to see more.",
+            [2] = "Envoy, trade route or pact: you also see what makes up their opinion, their stocks and gold, their capital's yields, and gossip about them.",
+            [3] = "Allied: you also see all their cities and yields, and their hidden trait.",
+        };
+        public static string ribbonTip(string name, string mood, string opinion, string state, string? pact, double mine, double theirs, double fame) =>
+            $"{name} · {mood} ({opinion}) · {state}{(pact != null ? $" · {pact}" : "")} · armies {N(mine)} to {N(theirs)} · Fame {N(fame)}";
+        public const string ribbonWaits = "They wait for your answer", ribbonOpen = "Click for their card in Diplomacy";
+        public static string atWar(double turns) => $"at war {N(turns)} turn{S(turns)}";
+        public static string truce(double until) => $"truce until turn {N(until)}";
+        public const string peace = "at peace";
+        public static string pactTo(double until) => $"pact until turn {N(until)}";
+        public static string allied(string kind) => kind;
+        public static string topLines(IEnumerable<string> l) => $"What makes it up: {string.Join(", ", l)}";
+        public static string stocks(string list) => $"They hold {list}";
+        public static string capital(string name, string y) => $"Their capital {name}: {y}";
+        public static string realm(int cities, string y) => $"{N(cities)} cit{(cities == 1 ? "y" : "ies")}: {y}";
+        public static string trait(string t) => $"Hidden trait: {t}";
+        public const string traitHidden = "Hidden trait: unknown until you are allied (or scry them)";
+        public static string temper(string t) => $"Temperament: {t}";
+        public const string linesHidden = "What makes up their opinion is hidden: send an envoy, open a trade route or sign a pact to see it.";
+        public static string yields(double food, double prod, double gold, double lore, double culture) => $"{N(food)} food, {N(prod)} production, {N(gold)} gold, {N(lore)} lore, {N(culture)} culture";
+        public static string cityList(IEnumerable<string> l) => $"Cities: {string.Join(", ", l)}";
+        // actions on the card
+        public static string envoy(double cost) => $"Send an envoy · {N(cost)} gold";
+        public const string envoyTip = "An envoy at their court lets you see what makes up their opinion, their stocks and their capital, and hear gossip about them. They think a little better of you for it.";
+        public const string envoyThere = "Your envoy is at their court";
+        public const string denounce = "Denounce", denounceArmed = "Tap again to denounce them";
+        public static string denounceTip(int turns, int cause) => $"Denounce them before the world: they think worse of you, every realm that knows you both hears of it, and in {N(cause)} turns you have cause for war on them (it stands {N(turns)} turns).";
+        public static string countdown(int n) => n > 0 ? $"You denounced them: cause for war in {N(n)} turn{S(n)}" : "You denounced them: you have cause for war";
+        public const string denouncedYou = "They have denounced you";
+        public const string declare = "Declare war…", deal = "Propose a deal…";
+        // the war sheet
+        public static string warTitle(string name) => $"War on the {name}?";
+        public const string warCause = "Cause", warSurprise = "No cause: a surprise war";
+        public static string warSurpriseCost(double op, double weary) => $"Every realm that knows you thinks {N(-op)} worse of you, and your people's weariness rises by {N(weary)} at once.";
+        public static string warFormalCost(double op) => $"Every realm that knows you thinks {N(-op)} worse of you (half a surprise war), with no weariness at once.";
+        public const string warWrongCost = "A just war: no realm thinks the worse of you for it.";
+        public const string warOpinion = "What each realm will think";
+        public static string warLine(string name, double n, string why) => $"{name}: {(n == 0 ? "no change" : T.signed(n))} ({why})";
+        public const string warWeary = "Weariness";
+        public static string warWearyLine(double now, double perTurn) => now > 0 ? $"+{N(now)} at once, then +{N(perTurn)} a turn while the war lasts" : $"+{N(perTurn)} a turn while the war lasts";
+        public const string warBreaks = "What breaks";
+        public const string warPact = "Your pact with them is broken: they and every realm that knows you will remember it";
+        public static string warAlliance(string kind) => $"Your {kind.ToLowerInvariant()} with them ends";
+        public static string warAllies(string name, string kind) => $"The {name} are their allies ({kind.ToLowerInvariant()})";
+        public static string warStates(IEnumerable<string> names) => $"City-states allied to them: {string.Join(", ", names)}";
+        public static string warRoutes(int n) => $"{N(n)} trade route{S(n)} between you will be cut";
+        public static string warPays(int n) => $"{N(n)} deal{S(n)} paying gold each turn will end";
+        public const string warEnvoy = "Envoys are sent home";
+        public const string warNothing = "No pact, alliance, route or deal stands between you";
+        public const string warArmies = "Armies";
+        public static string warArmyLine(double mine, double theirs) => $"Yours {N(mine)}, theirs {N(theirs)}{(mine >= theirs * 1.25 ? " · you are stronger" : theirs >= mine * 1.25 ? " · they are stronger" : " · evenly matched")}";
+        public const string warOk = "Declare war", warCancel = "Cancel";
+        // the deal table
+        public static string dealTitle(string name) => $"A deal with the {name}";
+        public const string youGive = "You give", theyGive = "They give";
+        public const string lump = "Gold", perTurn = "Gold a turn", pact = "A pact";
+        public static string perTurnFor(int turns) => $"for {N(turns)} turns";
+        public static string have(double n) => $"have {N(n)}";
+        public const string unknownStock = "?";
+        public static string pactLine(int turns) => $"A pact: {N(turns)} turns without war";
+        public const string ask = "What would you want for this?", clear = "Clear", propose = "Propose";
+        public const string askNone = "No amount of gold would make this a deal for them";
+        public const string meterYes = "They would accept", meterPerson = "A person answers this on their own turn";
+        public static string meterShort(double gold) => $"They want about {N(gold)} gold more";
+        public static string meterMargin(double gold) => $"They would accept, with {N(gold)} gold to spare";
+        public const string empty = "Put something on the table";
+        public static string offer(string give, string get) => $"They offer {give} for {get}.";
+        // the ledger
+        public const string ledger = "Agreements and grievances", ledgerNone = "No pacts, alliances, denouncements, envoys or deals stand.";
+        public static string turnsLeft(int n) => n == 1 ? "1 turn left" : $"{N(n)} turns left";
+        public const string standing = "while it stands";
+        public const string pactAllied = "Pact: it holds as long as your alliance stands";
+    }
 }
