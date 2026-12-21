@@ -9,7 +9,7 @@ using Meridian.Core;
 namespace Meridian.Game;
 
 #pragma warning disable CS8981 // keys keep the TypeScript names
-public static class T
+public static partial class T
 {
     public const string backTip = "Back (Esc)";
     static string N(double n) => Js.Str(n);
@@ -771,6 +771,7 @@ public static class T
         public const string nextUnit = "Next unit", skipUnit = "Skip this unit", fortify = "Fortify or sleep", centre = "Centre on the selected unit";
         public const string nextCity = "Next city", prevCity = "Previous city", research = "Research", traditions = "Traditions", realm = "Realm", diplomacy = "Diplomacy";
         public const string notes = "What needs you, and the history", search = "Search the encyclopedia", overlay = "Show the keys", minimap = "Minimap", pin = "Pin a note on the map";
+        public const string pedia = "Encyclopedia", reports = "Reports";
         public static string lens(int n) => n switch { 1 => "Lens: yields", 2 => "Lens: borders", 3 => "Lens: resources", _ => $"Lens {n}" };
         public static string summary(IEnumerable<(string key, string what)> keys, string overlay) => $"Keys: {string.Join(" · ", keys.Select((k) => $"{k.key} {k.what.ToLowerInvariant()}"))} · {overlay} all keys";
         public const string overlayTitle = "Keys", overlayNote = "Keys can be changed in Settings → Keys.";

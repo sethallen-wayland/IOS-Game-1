@@ -356,6 +356,9 @@ public static class Icons
         ["em-rimeborn"] = new() { fill = "M12 8.500l3 1.750v3.500L12 15.500l-3-1.750v-3.500z", line = "M12 2v20 M3.300 7l17.400 10 M3.300 17L20.700 7" },
         // a skull
         ["em-barrowed"] = new() { fill = "M12 3c4.400 0 8 3 8 7.500 0 2.500-1 4-2.500 5V19h-11v-3.500C5 14.500 4 13 4 10.500 4 6 7.600 3 12 3z", cut = "M8.300 9.200h2.800v3H8.300z M12.900 9.200h2.800v3h-2.800z M10.500 16h1v3h-1z M12.500 16h1v3h-1z" },
+        // ---- panels: the Reports panel (a ledger with columns) and the encyclopedia (a closed book with a clasp) ----
+        ["reports"] = new() { fill = "M4 3h16v18H4z", cut = "M7 7h4v1.600H7z M13 7h4v1.600h-4z M7 11h4v1.600H7z M13 11h4v1.600h-4z M7 15h4v1.600H7z M13 15h4v1.600h-4z" },
+        ["pedia"] = new() { fill = "M5 3h11.500a2.500 2.500 0 0 1 2.500 2.500V21H7.500A2.500 2.500 0 0 1 5 18.500z", cut = "M7.500 17.200h9.800v1.800H7.500z M9 6h6v1.500H9z M9 9h6v1.500H9z" },
     };
     /// Glyphs that stand for another: the same picture under a second name.
     static readonly Dictionary<string, string> ALIAS = new()

@@ -74,7 +74,7 @@ public partial class MatchScreen
         var ring = new MoodRing(ink, Ui.Px(mood is "hostile" or "friendly" ? 4 : mood == "neutral" ? 2 : 3)) { Size = new Vector2(d, d) };
         stack.AddChild(ring);
         float e = d - Ui.Px(10);
-        var em = new Portrait($"em-{o.race}", Ui.C(r.color), Ui.C(r.ink), e / Ui.K) { Position = new Vector2((d - e) / 2, (d - e) / 2) };
+        var em = new Portrait($"em-{o.race}", Palette.PlayerColor(o.race), Ui.C(Palette.Ink(o.race)), e / Ui.K) { Position = new Vector2((d - e) / 2, (d - e) / 2) };
         stack.AddChild(em);
         // a small round mark at a corner of the emblem
         void mark(string icon, Color c, float x, float y, string name)
@@ -228,7 +228,7 @@ public partial class MatchScreen
         var sh = MakeShell("war", T.diplo.warTitle(name), CloseBtn("close-war-sheet", back), 600);
         var col = Ui.Col(6); col.Name = "war-sheet";
         var r = RACES[s.players[id].race];
-        col.AddChild(Ui.Row(10, new Portrait($"em-{s.players[id].race}", Ui.C(r.color), Ui.C(r.ink), 40) { SizeFlagsVertical = SizeFlags.ShrinkCenter },
+        col.AddChild(Ui.Row(10, new Portrait($"em-{s.players[id].race}", Palette.PlayerColor(s.players[id].race), Ui.C(Palette.Ink(s.players[id].race)), 40) { SizeFlagsVertical = SizeFlags.ShrinkCenter },
             Ui.Expand(Ui.Col(2, Ui.Text(name, 16, Ui.Ink, 700), Ui.Muted(T.diplo.warArmyLine(f.armyMine, f.armyTheirs), 12.5)))));
         Control section(string icon, string head, Color ink, params Control?[] kids)
         {

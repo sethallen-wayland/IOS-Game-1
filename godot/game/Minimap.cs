@@ -112,7 +112,7 @@ public partial class MinimapView : Control
             if (v.lens.borders && o != null)
             {
                 var race = o.Value == NEUTRAL ? null : RACES[s.players[o.Value].race];
-                var oc = Ui.C(race?.color ?? MapRender.NEUTRAL_COLOR);
+                var oc = Ui.C(Palette.Seat(s, o.Value));
                 bool edge = neighbors(s, i).Any((n) => ownerOf[n] != o);
                 c = c.Lerp(oc, edge ? 0.85f : 0.4f);
             }
@@ -176,7 +176,7 @@ public partial class MinimapView : Control
             var p = TilePx(c.x, c.y) * k;
             float r = Math.Max(2.5f, TW * k * (c.capital ? 0.75f : 0.6f));
             DrawCircle(p, r + 1.2f, new Color(0.04f, 0.05f, 0.06f));
-            DrawCircle(p, r, c.dark ? new Color(0.35f, 0.15f, 0.45f) : Ui.C(race?.color ?? MapRender.NEUTRAL_COLOR));
+            DrawCircle(p, r, c.dark ? new Color(0.35f, 0.15f, 0.45f) : Ui.C(Palette.Seat(s, c.owner)));
             if (c.owner == me) DrawArc(p, r + 2.2f, 0, Mathf.Tau, 16, Ui.Lit, 1.2f);
         }
         // pins

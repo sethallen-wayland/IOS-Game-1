@@ -1162,7 +1162,7 @@ public partial class TestDriver : Node
                 case "pins": result = $"{screen.Pins.Count} pins [{screen.PinsText()}] key {screen.PinKey}"; break;
                 case "pindel": result = screen.RemovePin(int.Parse(arg)) ? $"deleted; {screen.Pins.Count} pins" : "NO SUCH PIN"; break;
                 case "pinrename": { var q = arg.Split(',', 2); result = screen.RenamePin(int.Parse(q[0]), q[1]) ? $"renamed: {screen.PinsText()}" : "NO SUCH PIN"; break; }
-                default: result = "UNKNOWN STEP"; break;
+                                default: result = PanelsStep(cmd, arg) ?? "UNKNOWN STEP"; break; // panels: the steps of TestDriverPanels.cs
             }
         }
         catch (InvalidOperationException e) when (main.Match == null) { result = e.Message; }

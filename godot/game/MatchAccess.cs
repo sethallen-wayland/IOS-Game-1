@@ -54,8 +54,10 @@ public partial class MatchScreen
         }
         Keys.On("minimap", () => { FoldMinimap(!minimapFolded); return true; });
         Keys.On("pin", () => { TogglePins(); return true; });
-        PanelsKeys();
-    }
+        // the encyclopedia, its search, and the reports (Pedia.cs, Reports.cs)
+        Keys.On("pedia", () => { if (shell?.Kind == "pedia" && overlay.Visible) { closeOverlay(); refresh(); } else openPedia(); });
+        Keys.On("search", () => { if (shell?.Kind != "pedia" || !overlay.Visible) openPedia(); (FindChild("pedia-search", true, false) as LineEdit)?.GrabFocus(); });
+        Keys.On("reports", () => { if (overlay.Visible && shell?.Kind != "reports") return false; if (overlay.Visible) { closeOverlay(); refresh(); } else openReports(); return true; });
     }
     /// Esc: stops aiming a spell or placing, closes a panel, or lets go of the selection.
     void backKey()

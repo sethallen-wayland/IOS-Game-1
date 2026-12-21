@@ -38,7 +38,7 @@ check "the Keys page shows the new key" "$work/1.txt" "text:bind-fortify -> Fort
 
 # ---- 2. a match on that profile ----
 run --userdir="$user" --seed=7 --turns=40 --window=1280x720 --mood=grim --do="frames:5;access;select:unit;\
-key:F;say;key:N;key:J;keyoverlay;key:F1;frames:3;shot:$pics/key-overlay-grim.png;key:F1;\
+key:F;say;key:N;key:J;keyoverlay;key:F2;frames:3;shot:$pics/key-overlay-grim.png;key:F2;\
 sentry;sentry;frames:3;list:notice-sentry;open:notes;frames:2;hist;press:hist-filter-war;frames:2;hist;press:hist-filter-cities;frames:2;hist;\
 press:hist-filter-war;press:hist-0;frames:2;hist;select:unit;key:C;hist;key:Comma;say;key:Tab;say;key:1;key:Ctrl+F;\
 open:none;select:city;frames:4;shot:$pics/match-130-grim.png;measure:topbar;measure:bottom" > "$work/2.txt"
@@ -47,7 +47,7 @@ check "big moments brief: first contact is a message, not a sheet" "$work/2.txt"
 check "the swapped key F now selects the next unit" "$work/2.txt" "key:F -> used"
 check "the old key N does nothing now" "$work/2.txt" "key:N -> ignored"
 check "the rebound key J fortifies" "$work/2.txt" "key:J -> used"
-check "F1 overlay lists the keys in force" "$work/2.txt" "keyoverlay -> .*Next unit = F; .*Fortify or sleep = J; .*Show the keys = F1"
+check "F1 overlay lists the keys in force" "$work/2.txt" "keyoverlay -> .*Next unit = F; .*Fortify or sleep = J; .*Show the keys = F2"
 check "sentry: an enemy coming into view is told of" "$work/2.txt" "sentry -> .*warrior #[0-9]+ at .*; sentry \[t41 @[0-9]+,[0-9]+: [A-Za-z]+ Warrior sighted near [A-Za-z]+\]; toast [A-Za-z]+ Warrior sighted"
 check "sentry: the stack has its notification" "$work/2.txt" "list:notice-sentry -> notice-sentry"
 check "history filter war shows only war" "$work/2.txt" "hist -> filter war: [1-9][0-9]* lines, kinds \[war\]"
@@ -55,7 +55,7 @@ check "history filter cities shows only cities" "$work/2.txt" "hist -> filter ci
 check "tapping a history line selects its place and closes the panel" "$work/2.txt" "hist -> filter war: .*; selected tile [0-9]+; camera .*; panel none"
 check "Tab selects a city" "$work/2.txt" "key:Tab -> used"
 check "keys C, comma and 1 are used" "$work/2.txt" "key:C -> used"
-check "Ctrl+F with no encyclopedia yet does nothing" "$work/2.txt" "key:Ctrl\+F -> ignored"
+check "Ctrl+F opens the encyclopedia search" "$work/2.txt" "key:Ctrl\+F -> used"
 check "at 130% in a 1280x720 window the top bar fits" "$work/2.txt" "measure:topbar -> size 1231x[0-9]+ units"
 nocheck "no exceptions" "$work/2.txt" "EXCEPTION"
 nocheck "no faults" "$work/2.txt" "faults [1-9]"
