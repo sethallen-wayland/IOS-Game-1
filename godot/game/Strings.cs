@@ -652,4 +652,46 @@ public static class T
         /// A realm not yet met, on the scoreboard: neither its people nor its Fame are known.
         public const string unknown = "Unknown realm", unknownFame = "?";
     }
+
+    // ---------- access: interface size, text size, colours, interruptions, notifications (Access.cs, ShellAccess.cs, MatchAccess.cs) ----------
+    public static class access
+    {
+        public const string heading = "Interface and access", interruptions = "Interruptions";
+        public const string uiScale = "Interface size", uiScaleTip = "Makes every button, panel and letter larger or smaller. The map itself is drawn the same.";
+        public const string textSize = "Text size", tipDelay = "Tooltip delay", hoverDelay = "Hover card delay", lensAuto = "Lenses follow the selected unit";
+        public const string colours = "Colours", moments = "Big moments", follow = "Camera follows the next unit";
+        public const string muted = "Muted notifications", mutedNote = "Muted kinds stay out of the stack down the right edge but are kept in the history.";
+        public const string keysPage = "Keys";
+        public static string textSizeName(string id) => id switch { "large" => "Large", "larger" => "Larger", _ => "Normal" };
+        public static string delayName(string id) => id switch { "short" => "Short", "long" => "Long", _ => "Normal" };
+        public static string ms(double n) => n <= 0 ? "At once" : $"{N(n / 1000)} s";
+        public static string coloursName(string id) => id == "safe" ? "Colour-blind safe" : "Standard";
+        public static string momentsName(string id) => id switch { "brief" => "Brief message", "off" => "Notification only", _ => "Full sheet" };
+        public static string kindName(string id) => id switch { "war" => "War", "cities" => "Cities", "research" => "Research", "diplomacy" => "Diplomacy", "magic" => "Magic", _ => "Other" };
+        public static string muteTip(string kind, bool on) => on ? $"{kind} notifications are muted: tap to show them again" : $"Tap to keep {kind.ToLowerInvariant()} notifications out of the stack";
+        public const string all = "All", filterTip = "Show only this kind of event";
+        /// The first contact, told briefly instead of with the introduction.
+        public static string met(IEnumerable<string> names) => $"You have met {string.Join(", ", names)}. The bell's history has more.";
+        /// An enemy coming into view near your land or units.
+        public static string sentry(string who, string unit, string near) => $"{who} {unit} sighted near {near}";
+        public const string sentryTip = "Enemies sighted near your cities or units this turn";
+        public static string nearUnit(string unit) => $"your {unit}";
+    }
+    public static class keys
+    {
+        public const string title = "Keys", intro = "Tap an action, then press the key you want for it. Esc cancels. A key another action has is swapped between the two.";
+        public const string waiting = "Press a key…", reset = "Reset all keys", resetDone = "Every key is back to its default", none = "—", or = " or ";
+        public const string bindTip = "Tap, then press a new key", fixedTip = "This key cannot be changed", numEnter = "Num Enter", space = "Space", comma = "Comma", period = "Full stop";
+        public static string pressNow(string action) => $"Press the new key for “{action}”. Esc cancels.";
+        public static string swapped(string key, string other, string now) => $"{key} was {other}'s key: {other} now has {now}";
+        public static string taken(string key, string other) => $"{key} is kept for {other}";
+        public static string group(string id) => id switch { "turn" => "Turn", "units" => "Units", "cities" => "Cities", "panels" => "Panels", _ => "Map" };
+        public const string endTurn = "End turn, or go to what needs you", endAnyway = "End the turn anyway", back = "Back, cancel, close";
+        public const string nextUnit = "Next unit", skipUnit = "Skip this unit", fortify = "Fortify or sleep", centre = "Centre on the selected unit";
+        public const string nextCity = "Next city", prevCity = "Previous city", research = "Research", traditions = "Traditions", realm = "Realm", diplomacy = "Diplomacy";
+        public const string notes = "What needs you, and the history", search = "Search the encyclopedia", overlay = "Show the keys", minimap = "Minimap", pin = "Pin a note on the map";
+        public static string lens(int n) => n switch { 1 => "Lens: yields", 2 => "Lens: borders", 3 => "Lens: resources", _ => $"Lens {n}" };
+        public static string summary(IEnumerable<(string key, string what)> keys, string overlay) => $"Keys: {string.Join(" · ", keys.Select((k) => $"{k.key} {k.what.ToLowerInvariant()}"))} · {overlay} all keys";
+        public const string overlayTitle = "Keys", overlayNote = "Keys can be changed in Settings → Keys.";
+    }
 }

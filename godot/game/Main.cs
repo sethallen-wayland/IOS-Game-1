@@ -34,6 +34,7 @@ namespace Meridian.Game;
 ///   --mood=bright|grim|dusk|blighted   the look of the 3D world (as the setting "World mood")   --textures=on   the texture set (off in the game for now: the same models in flat colours)   --models=old   the old models
 ///   --gfx=low|medium|high|auto   graphics quality (straight-to-a-match runs use high unless told)   --scale=F   the 3D picture's share of the resolution
 ///   --adapter=NAME   pretend the graphics adapter is called this (for Auto)   --f3   show the diagnostics overlay   --rest   let the game rest when idle, as outside tests
+///   --uiscale=80|90|100|115|130|150 --textsize=normal|large|larger --colours=standard|safe --moments=full|brief|off   the access settings (Access.cs)
 ///   --dump=/abs/state.json   --maponly [--demo]   the bare map as before (with every highlight lit, for --demo)
 public partial class Main : Node, IMatchHost
 {
@@ -180,6 +181,12 @@ public partial class Main : Node, IMatchHost
         // the textures are off in the game for now (the setting is hidden, whatever a saved profile says); --textures=on for pictures
         Mood.TexturesOn = args.TryGetValue("textures", out var texArg) && texArg == "on";
         Mood.Use(loaded.settings.mood);
+        // access (Access.cs): --uiscale=130 --textsize=large --colours=safe --moments=brief for pictures and tests, then the settings in force
+        if (args.TryGetValue("uiscale", out var usv) && int.TryParse(usv, out int usn)) loaded.settings.uiScale = usn;
+        if (args.TryGetValue("textsize", out var tsv)) loaded.settings.textSize = tsv;
+        if (args.TryGetValue("colours", out var cov)) loaded.settings.colours = cov;
+        if (args.TryGetValue("moments", out var mov)) loaded.settings.moments = mov;
+        Access.Apply(loaded.settings, GetWindow());
         if (args.TryGetValue("map", out var mv)) loaded.settings.map3d = mv != "2d";
         else if (direct) loaded.settings.map3d = true;
         if (direct) loaded.tutorial = args.ContainsKey("tutorial") ? 0 : turns > 0 || autoplay || args.ContainsKey("do") ? MatchScreen.TUTORIAL_DONE : 0;

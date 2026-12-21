@@ -42,7 +42,7 @@ public partial class MatchScreen
     Tap NoticeButton(string id, string kind, int count, bool waits, string tip, Action press, Action? putAway)
     {
         var (icon, col) = NOTICE_LOOK.TryGetValue(kind, out var look) ? look : NOTICE_LOOK["news"];
-        Color c = Ui.C(col);
+        Color c = Ui.C(Palette.Notice(kind, col)); // access: the colour-blind-safe colour where the colour means something
         var b = new Tap(c.Darkened(0.55f), waits ? Ui.Gold : c, 24, 8, 8, waits ? 3 : 2) { Name = id, TooltipText = tip, CustomMinimumSize = new Vector2(Ui.Px(46), Ui.Px(46)) };
         var face = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         face.AddChild(new IconView(icon, 22, c.Lightened(0.25f), true));
@@ -90,12 +90,23 @@ public partial class MatchScreen
         foreach (var g in now.GroupBy((l) => l.kind ?? "news").Reverse())
         {
             if (noticesAway.Contains(g.Key)) continue;
+            if (Access.Muted.Contains(Access.KindOf(g.Key))) continue; // access: muted kinds stay in the history only
             var list = g.ToList();
             string kind = g.Key;
             string tip = list.Count == 1 ? list[0].text : string.Join("\n", list.Take(6).Select((l) => "• " + l.text)) + (list.Count > 6 ? $"\n{T.match.noticesMore(list.Count - 6)}" : "");
             items.Add(NoticeButton($"notice-{kind}", kind, list.Count, false, tip + "\n" + T.match.noticeHint, () => OpenNotice(kind, list), () => { noticesAway.Add(kind); refreshBars(); }));
         }
-        int max = Math.Max(3, (int)((Size.Y - Ui.Px(360)) / Ui.Px(52)));
+        // access: enemies the sentry saw come into view since the turn was last ended (MatchAccess.cs)
+        if (sentryStack.Count > 0 && !noticesAway.Contains("sentry") && !Access.Muted.Contains("war"))
+        {
+            var seen = sentryStack.ToList();
+            string tip = string.Join("\n", seen.TakeLast(6).Select((l) => "• " + l.text));
+            items.Insert(0, NoticeButton("notice-sentry", "threat", seen.Count, false, $"{T.access.sentryTip}\n{tip}\n{T.match.noticeHint}",
+                () => { var l = seen[^1]; closeOverlay(); centre(l.x!.Value, l.y!.Value); select(Sel.Tile(idx(s, l.x.Value, l.y.Value))); }, () => { noticesAway.Add("sentry"); refreshBars(); }));
+        }
+        // (access: as many as fit above the bottom-right panel, whatever the interface's size)
+        float room = bottom != null && bottom.Position.Y > 0 ? bottom.Position.Y - elNotices.Position.Y - Ui.Px(48) : Size.Y - Ui.Px(360);
+        int max = Math.Max(2, (int)(room / Ui.Px(52)));
         foreach (var it in items.Take(max)) elNotices.AddChild(it);
         if (items.Count > max) elNotices.AddChild(Ui.Text(T.match.noticesMore(items.Count - max), 11.5, Ui.Ink2, 600, false, false));
         if (items.Count > 0)
