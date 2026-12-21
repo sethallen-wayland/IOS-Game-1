@@ -11,7 +11,12 @@ namespace Meridian.Game;
 
 public sealed class Camera { public double x; public double y; public double zoom = 1; }
 public sealed class Effect { public int i; public string text = ""; public string color = ""; public double t0; }
-public sealed class Lens { public bool yields; public bool borders = true; public bool resources = true; }
+public sealed class Lens
+{
+    public bool yields; public bool borders = true; public bool resources = true;
+    /// The context lens on (ui-map): "settler" | "builder" | "threat" | "dread", or null. Its tiles are in View.tint.
+    public string? mode;
+}
 public sealed class Pending { public int? unit; public int? city; }
 public sealed class Making { public string text = ""; public bool idle; }
 public sealed class View
@@ -40,6 +45,12 @@ public sealed class View
     public string? spotsKind;
     public HashSet<int>? worked;
     public Lens lens = new();
+    // ---- map extras (ui-map) ----
+    /// The context lens's colour for each tile it marks (a CSS colour), and a short figure on some of them (a site's score).
+    public Dictionary<int, string>? tint;
+    public Dictionary<int, string>? tintText;
+    /// The person's map pins for this match (kept in the profile, never in the match).
+    public List<MapPin>? pins;
     public List<Effect> effects = new();
     public double now;
     /// What each of the player's cities is building, shown under its name.
@@ -502,7 +513,7 @@ public static class MapRender
         }
         ctx.fillStyle = "rgba(5,12,14,0.4)";
         ctx.beginPath(); ctx.ellipse(1, 20, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = race != null ? race.color : u.roams == "thrall" ? DARK_COLOR : !string.IsNullOrEmpty(u.roams) ? RAIDER_COLOR : NEUTRAL_COLOR;
+        ctx.fillStyle = race != null ? Palette.Player(race.id) : u.roams == "thrall" ? DARK_COLOR : !string.IsNullOrEmpty(u.roams) ? RAIDER_COLOR : NEUTRAL_COLOR;
         ctx.strokeStyle = INK;
         ctx.lineWidth = 2;
         if (UNITS[u.type].hero) { ctx.save(); ctx.strokeStyle = "#d9a514"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 22.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
@@ -510,7 +521,7 @@ public static class MapRender
         if (civ) ctx.roundRect(-17, -17, 34, 34, 7); else ctx.arc(0, 0, 19, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
         gloss(ctx, civ);
-        ctx.strokeStyle = ctx.fillStyle = race != null ? race.ink : "#f4efe2";
+        ctx.strokeStyle = ctx.fillStyle = race != null ? Palette.Ink(race.id) : "#f4efe2";
         ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round";
         glyph(ctx, u.type);
         int tier = UNITS[u.type].tier;
@@ -528,7 +539,7 @@ public static class MapRender
             ctx.fillStyle = u.hp > 60 ? "#5f9e4a" : u.hp > 30 ? "#d6a21f" : "#c2452f";
             ctx.fillRect(-15, 24, (30 * Math.Max(0, u.hp)) / 100, 4);
         }
-        if (UNITS[u.type].capacity > 0) { int n = cargoCount(s, u); if (n > 0) cargoBadge(ctx, -19, -19, n, race?.color ?? NEUTRAL_COLOR); }
+        if (UNITS[u.type].capacity > 0) { int n = cargoCount(s, u); if (n > 0) cargoBadge(ctx, -19, -19, n, (race != null ? Palette.Player(race.id) : NEUTRAL_COLOR)); }
         ctx.restore();
     }
     /// How many units a ship carries: a small tag with that many heads (up to four) and the number.
@@ -551,7 +562,7 @@ public static class MapRender
     static void drawCity(Canvas2D ctx, State s, City c, double px, double py, Making? making)
     {
         var race = raceOfOwner(s, c.owner);
-        string color = race != null ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
+        string color = race != null ? Palette.Player(race.id) : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
         ctx.save();
         ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
         if (c.buildings.Contains("walls"))
@@ -587,7 +598,7 @@ public static class MapRender
     public static void cityBanner(Canvas2D ctx, State s, City c, double px, double py, Making? making = null, bool star = true)
     {
         var race = raceOfOwner(s, c.owner);
-        string color = race != null ? race.color : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
+        string color = race != null ? Palette.Player(race.id) : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
         ctx.save();
         ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
         ctx.font = "600 11px Georgia, \"Times New Roman\", serif";
@@ -599,7 +610,7 @@ public static class MapRender
         ctx.beginPath(); ctx.roundRect(lx, ly, w, 15, 7.5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = color;
         ctx.beginPath(); ctx.roundRect(lx, ly, 19, 15, new[] { 7.5, 0, 0, 7.5 }); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = race != null ? race.ink : "#fff";
+        ctx.fillStyle = race != null ? Palette.Ink(race.id) : "#fff";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(Js.Str(c.size), lx + 9.5, ly + 8);
         ctx.fillStyle = "#f2ead6";
@@ -726,7 +737,7 @@ public static class MapRender
             if (t.city == null || !known(i) || veiledAt(i)) return null;
             return owners.TryGetValue(t.city.Value, out int o) ? o : null;
         }
-        string colorOf(int o) => o == NEUTRAL ? NEUTRAL_COLOR : RACES[s.players[o].race].color;
+        string colorOf(int o) => o == NEUTRAL ? NEUTRAL_COLOR : Palette.Player(s.players[o].race);
         void each(EachTile f)
         {
             for (int ty = y0; ty <= y1; ty++) for (int tx = x0; tx <= x1; tx++) f(tx, ty, idx(s, tx, ty), tx * TILE + ((ty & 1) != 0 ? TILE / 2.0 : 0), ty * ROW + (HEX_H - TILE) / 2);
@@ -846,7 +857,7 @@ public static class MapRender
             int? o = ownerAt(tx, ty);
             if (detail && !cityAtI.ContainsKey(i)) up(py, () =>
             {
-                if (!string.IsNullOrEmpty(t.quarter) && !concealed && o != null) { var r = o == NEUTRAL ? null : RACES[s.players[o.Value].race]; drawQuarter(ctx, t, r != null ? r.color : NEUTRAL_COLOR, r != null ? r.ink : "#fff", px, py); }
+                if (!string.IsNullOrEmpty(t.quarter) && !concealed && o != null) { var r = o == NEUTRAL ? null : RACES[s.players[o.Value].race]; drawQuarter(ctx, t, r != null ? Palette.Player(r.id) : NEUTRAL_COLOR, r != null ? Palette.Ink(r.id) : "#fff", px, py); }
                 if (!string.IsNullOrEmpty(t.resource) && v.lens.resources && resourceVisible(s, v.player, t))
                     badge(ctx, px + TILE - 19, py + 19, t.resource!, RES_COLOR[RESOURCE_KIND[t.resource!]], "#fff");
                 if (t.ruin) badge(ctx, px + 17, py + TILE - 17, "ruin", "#d8cfc0", INK);
@@ -891,7 +902,11 @@ public static class MapRender
                 if (mine(sideAfter(before))) joint(ca, before);
                 if (mine(sideAfter(cb))) joint(cb, after);
             }
+            // access: with the colour-blind-safe colours each realm's border has its own pattern (Palette.Pattern)
+            int pat = o.Value == NEUTRAL ? 0 : Palette.Pattern(s.players[o.Value].race);
+            if (pat > 0) ctx.setLineDash(pat == 1 ? new double[] { 14, 6 } : pat == 2 ? new double[] { 6, 5 } : new double[] { 1.5, 5.5 });
             ctx.stroke();
+            if (pat > 0) ctx.setLineDash();
         });
         each((tx, ty, i, px, py) =>
         {
@@ -901,6 +916,14 @@ public static class MapRender
         // haze over land that is known but not in sight
         ctx.fillStyle = "rgba(8,16,20,0.38)";
         each((tx, ty, i, px, py) => { if (known(i) && !seen(i)) { hexagon(ctx, px, py); ctx.fill(); } });
+        // ui-map: the context lens's tint, and its figures (a site's score)
+        if (v.tint != null) each((tx, ty, i, px, py) =>
+        {
+            if (!v.tint.TryGetValue(i, out var css)) return;
+            ctx.fillStyle = css; hexagon(ctx, px, py, 3); ctx.fill();
+            if (v.tintText != null && detail && v.tintText.TryGetValue(i, out var txt))
+                up(py, () => { ctx.font = "700 13px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 3; ctx.strokeStyle = PAPER; ctx.fillStyle = "#fff6dc"; ctx.strokeText(txt, px + TILE / 2, py + TILE * 0.78); ctx.fillText(txt, px + TILE / 2, py + TILE * 0.78); });
+        });
         // worked tiles, moves and placement spots
         if (v.worked != null) each((tx, ty, i, px, py) =>
         {
@@ -959,6 +982,13 @@ public static class MapRender
             ctx.strokeStyle = INK; ctx.lineWidth = 6; hexagon(ctx, px, py, 2.5); ctx.stroke();
             ctx.strokeStyle = "#ffd866"; ctx.lineWidth = 3; hexagon(ctx, px, py, 2.5); ctx.stroke();
         });
+        // ui-map: the person's map pins
+        if (v.pins != null && v.pins.Count > 0)
+        {
+            var at = new Dictionary<int, MapPin>();
+            foreach (var pin in v.pins) at[idx(s, pin.x, pin.y)] = pin;
+            each((tx, ty, i, px, py) => { if (at.TryGetValue(i, out var pin)) up(py, () => MapPins.Draw(ctx, pin, px + TILE / 2, py + TILE / 2)); });
+        }
         // floating numbers
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         foreach (var e in v.effects)

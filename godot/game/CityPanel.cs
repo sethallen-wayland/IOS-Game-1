@@ -15,7 +15,7 @@ public partial class MatchScreen
         var c = cityById(s, id);
         if (c == null || c.owner != ME) return;
         // the panel is put up first: refresh() draws it when it sees `panelCity`
-        var sh = MakeShell("city", c.name, CloseBtn("close-city", closeOverlay), 520, true);
+        var sh = MakeShell("city", c.name, CityHeadButtons(c, CloseBtn("close-city", () => { closeOverlay(); refresh(); })), 520, true); // panels: previous and next city
         ShowPanel(sh);
         panelCity = id; sel = Sel.City(id); clearPending(); casting = null;
         refresh();
@@ -41,6 +41,7 @@ public partial class MatchScreen
         if (c.hp < cityMaxHp(c)) figs.AddChild(Ui.Text(underAttack(s, c) ? T.match.noRepairs : T.match.repairs(cityRepair(s, c)), 12.5, Ui.Ink2, 400, false, false));
         figs.Name = "city-figures";
         top.Add(figs);
+        top.Add(LastBuiltLine(c)); // panels
         // yields with a breakdown
         var yields = Ui.Grid(6); yields.Name = "yields";
         foreach (string k in YIELDS)
@@ -133,10 +134,10 @@ public partial class MatchScreen
                 b.Disabled = !on || !mine;
                 return b;
             }
-            kids.Add(QRow($"queue-{k}", itemName(s, c, item), $"{T.match.city.progress(have, cost)} · {(Y(wait) ? wait : T.match.turns(turns))}", Icons.ForItem(item.kind, item.id), have / Math.Max(1, cost),
+            kids.Add(PediaLink(QRow($"queue-{k}", itemName(s, c, item), $"{T.match.city.progress(have, cost)} · {(Y(wait) ? wait : T.match.turns(turns))}", Icons.ForItem(item.kind, item.id), have / Math.Max(1, cost),
                 btn("up", $"up-{k}", T.match.tip.queueUp, new Act { type = "reorder", city = c.id, from = k, to = k - 1 }, k > 0),
                 btn("down", $"down-{k}", T.match.tip.queueDown, new Act { type = "reorder", city = c.id, from = k, to = k + 1 }, k < c.queue.Count - 1),
-                btn("close", $"remove-{k}", T.match.tip.queueRemove, new Act { type = "unqueue", city = c.id, index = k })));
+                btn("close", $"remove-{k}", T.match.tip.queueRemove, new Act { type = "unqueue", city = c.id, index = k })), PediaOfItem(item.kind, item.id)));
             if (k == 0 && rushCost(s, c) is double rc)
             {
                 Control rush(bool mana)
@@ -154,13 +155,13 @@ public partial class MatchScreen
         Tap option(QueueItem item, string sub, string id, Action? onPick = null)
         {
             string? why = c.queue.Count >= 5 ? T.match.city.queueFull : itemBlock(s, c, item);
-            return Option(id, itemName(s, c, item), why, sub, Y(why), () =>
+            return PediaLink(Option(id, itemName(s, c, item), why, sub, Y(why), () =>
             {
                 if (!mine) return;
                 if (Y(why)) { toast(why!); return; }
                 if (onPick != null) { onPick(); return; }
                 if (act(new Act { type = "queue", city = c.id, item = item })) refresh();
-            }, Icons.ForItem(item.kind, item.id), Y(why) ? null : WithBuy(item, CostLine(itemCost(s, c, item), T.match.turns(turnsFor(item, ahead)))));
+            }, Icons.ForItem(item.kind, item.id), Y(why) ? null : WithBuy(item, CostLine(itemCost(s, c, item), T.match.turns(turnsFor(item, ahead))))), PediaOfItem(item.kind, item.id));
         }
         // units and buildings may also be bought outright, without the queue
         Control WithBuy(QueueItem item, Control line)

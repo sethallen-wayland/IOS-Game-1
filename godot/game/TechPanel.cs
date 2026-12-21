@@ -468,12 +468,19 @@ public partial class MatchScreen
                 node.AddChild(stack);
             }
             else node.AddChild(body);
-            node.TooltipText = string.Join("\n", tips);
+            // panels: the hover card with every unlock, the goal's flag, and the page on a right-click (PanelsTech.cs)
+            { var tt = t; string lab = label; var extra = tips.Skip(3).ToList(); RichTips.Attach(node, () => TechCard(tt, trad, lab, extra, known, cur)); }
+            PediaLink(node, trad ? $"trad:{t.id}" : $"tech:{t.id}");
+            if (TechGoal(trad) == t.id) { var flag = GoalFlag(); flag.Position = pos[t.id] + new Vector2(nodeW - Ui.Px(58), -Ui.Px(9)); flag.ZIndex = 2; tree.AddChild(flag); }
             node.Pressed += () => { if (known) return; if (act(trad ? new Act { type = "tradition", tradition = t.id } : new Act { type = "research", tech = t.id })) { openTree(trad); refreshBars(); } };
             tree.AddChild(node);
         }
 
         scroll.AddChild(tree);
+        // panels: the search box and the goal, in the head
+        { var gc = GoalChip(trad); if (gc != null) { sh.Head.AddChild(gc); sh.Head.MoveChild(gc, 2); } }
+        var searchRow = TreeSearch(kind, tree, $"{kind}-", (id) => TechHay(id, trad), scroll, trad ? T.panels.tech.searchTrad : T.panels.tech.search);
+        sh.Head.AddChild(searchRow); sh.Head.MoveChild(searchRow, 1);
         sh.Wanted = new Vector2(treeSize.X + Ui.Px(16) * 2 + Ui.Px(2) * 2 + 2 + Ui.Px(4), treeSize.Y + chrome.Y + Ui.Px(2) * 2 + 2 + BAR + 2);
         PlacePanel();
         // opened afresh, it shows what is being researched (or the first thing that could be), a little in from the left

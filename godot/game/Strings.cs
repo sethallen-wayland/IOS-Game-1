@@ -9,7 +9,7 @@ using Meridian.Core;
 namespace Meridian.Game;
 
 #pragma warning disable CS8981 // keys keep the TypeScript names
-public static class T
+public static partial class T
 {
     public const string backTip = "Back (Esc)";
     static string N(double n) => Js.Str(n);
@@ -651,5 +651,190 @@ public static class T
         public const string you = " (you)", fallen = " — fallen";
         /// A realm not yet met, on the scoreboard: neither its people nor its Fame are known.
         public const string unknown = "Unknown realm", unknownFame = "?";
+    }
+
+    // ---------- diplomacy: the rival ribbon, the war sheet, the deal table, the ledger and access (group "diplo") ----------
+    public static class diplo
+    {
+        public static readonly Dictionary<int, string> tier = new() { [1] = "Met", [2] = "Envoy", [3] = "Allied" };
+        public static readonly Dictionary<int, string> tierTip = new()
+        {
+            [1] = "Met: you see who they are, war or peace, their pact, the armies compared, their temperament, and their mood toward you with its total. Send an envoy, open a trade route or sign a pact to see more.",
+            [2] = "Envoy, trade route or pact: you also see what makes up their opinion, their stocks and gold, their capital's yields, and gossip about them.",
+            [3] = "Allied: you also see all their cities and yields, and their hidden trait.",
+        };
+        public static string ribbonTip(string name, string mood, string opinion, string state, string? pact, double mine, double theirs, double fame) =>
+            $"{name} · {mood} ({opinion}) · {state}{(pact != null ? $" · {pact}" : "")} · armies {N(mine)} to {N(theirs)} · Fame {N(fame)}";
+        public const string ribbonWaits = "They wait for your answer", ribbonOpen = "Click for their card in Diplomacy";
+        public static string atWar(double turns) => $"at war {N(turns)} turn{S(turns)}";
+        public static string truce(double until) => $"truce until turn {N(until)}";
+        public const string peace = "at peace";
+        public static string pactTo(double until) => $"pact until turn {N(until)}";
+        public static string allied(string kind) => kind;
+        public static string topLines(IEnumerable<string> l) => $"What makes it up: {string.Join(", ", l)}";
+        public static string stocks(string list) => $"They hold {list}";
+        public static string capital(string name, string y) => $"Their capital {name}: {y}";
+        public static string realm(int cities, string y) => $"{N(cities)} cit{(cities == 1 ? "y" : "ies")}: {y}";
+        public static string trait(string t) => $"Hidden trait: {t}";
+        public const string traitHidden = "Hidden trait: unknown until you are allied (or scry them)";
+        public static string temper(string t) => $"Temperament: {t}";
+        public const string linesHidden = "What makes up their opinion is hidden: send an envoy, open a trade route or sign a pact to see it.";
+        public static string yields(double food, double prod, double gold, double lore, double culture) => $"{N(food)} food, {N(prod)} production, {N(gold)} gold, {N(lore)} lore, {N(culture)} culture";
+        public static string cityList(IEnumerable<string> l) => $"Cities: {string.Join(", ", l)}";
+        // actions on the card
+        public static string envoy(double cost) => $"Send an envoy · {N(cost)} gold";
+        public const string envoyTip = "An envoy at their court lets you see what makes up their opinion, their stocks and their capital, and hear gossip about them. They think a little better of you for it.";
+        public const string envoyThere = "Your envoy is at their court";
+        public const string denounce = "Denounce", denounceArmed = "Tap again to denounce them";
+        public static string denounceTip(int turns, int cause) => $"Denounce them before the world: they think worse of you, every realm that knows you both hears of it, and in {N(cause)} turns you have cause for war on them (it stands {N(turns)} turns).";
+        public static string countdown(int n) => n > 0 ? $"You denounced them: cause for war in {N(n)} turn{S(n)}" : "You denounced them: you have cause for war";
+        public const string denouncedYou = "They have denounced you";
+        public const string declare = "Declare war…", deal = "Propose a deal…";
+        // the war sheet
+        public static string warTitle(string name) => $"War on the {name}?";
+        public const string warCause = "Cause", warSurprise = "No cause: a surprise war";
+        public static string warSurpriseCost(double op, double weary) => $"Every realm that knows you thinks {N(-op)} worse of you, and your people's weariness rises by {N(weary)} at once.";
+        public static string warFormalCost(double op) => $"Every realm that knows you thinks {N(-op)} worse of you (half a surprise war), with no weariness at once.";
+        public const string warWrongCost = "A just war: no realm thinks the worse of you for it.";
+        public const string warOpinion = "What each realm will think";
+        public static string warLine(string name, double n, string why) => $"{name}: {(n == 0 ? "no change" : T.signed(n))} ({why})";
+        public const string warWeary = "Weariness";
+        public static string warWearyLine(double now, double perTurn) => now > 0 ? $"+{N(now)} at once, then +{N(perTurn)} a turn while the war lasts" : $"+{N(perTurn)} a turn while the war lasts";
+        public const string warBreaks = "What breaks";
+        public const string warPact = "Your pact with them is broken: they and every realm that knows you will remember it";
+        public static string warAlliance(string kind) => $"Your {kind.ToLowerInvariant()} with them ends";
+        public static string warAllies(string name, string kind) => $"The {name} are their allies ({kind.ToLowerInvariant()})";
+        public static string warStates(IEnumerable<string> names) => $"City-states allied to them: {string.Join(", ", names)}";
+        public static string warRoutes(int n) => $"{N(n)} trade route{S(n)} between you will be cut";
+        public static string warPays(int n) => $"{N(n)} deal{S(n)} paying gold each turn will end";
+        public const string warEnvoy = "Envoys are sent home";
+        public const string warNothing = "No pact, alliance, route or deal stands between you";
+        public const string warArmies = "Armies";
+        public static string warArmyLine(double mine, double theirs) => $"Yours {N(mine)}, theirs {N(theirs)}{(mine >= theirs * 1.25 ? " · you are stronger" : theirs >= mine * 1.25 ? " · they are stronger" : " · evenly matched")}";
+        public const string warOk = "Declare war", warCancel = "Cancel";
+        // the rival sheet, opened from a rival's city on the map
+        public static string rivalTitle(string name) => $"The {name}";
+        public const string rivalOpen = "Their realm", rivalOpenTip = "See this realm: what you know of them, what they think of you, and war, peace or a deal";
+        public const string rivalFull = "Full diplomacy", rivalClose = "Close";
+        public static string rivalCity(string city) => $"Seen from {city}";
+        // the deal table
+        public static string dealTitle(string name) => $"A deal with the {name}";
+        public const string youGive = "You give", theyGive = "They give";
+        public const string lump = "Gold", perTurn = "Gold a turn", pact = "A pact";
+        public static string perTurnFor(int turns) => $"for {N(turns)} turns";
+        public static string have(double n) => $"have {N(n)}";
+        public const string unknownStock = "?";
+        public static string pactLine(int turns) => $"A pact: {N(turns)} turns without war";
+        public const string ask = "What would you want for this?", clear = "Clear", propose = "Propose";
+        public const string askNone = "No amount of gold would make this a deal for them";
+        public const string meterYes = "They would accept", meterPerson = "A person answers this on their own turn";
+        public static string meterShort(double gold) => $"They want about {N(gold)} gold more";
+        public static string meterMargin(double gold) => $"They would accept, with {N(gold)} gold to spare";
+        public const string empty = "Put something on the table";
+        public static string offer(string give, string get) => $"They offer {give} for {get}.";
+        // the ledger
+        public const string ledger = "Agreements and grievances", ledgerNone = "No pacts, alliances, denouncements, envoys or deals stand.";
+        public static string turnsLeft(int n) => n == 1 ? "1 turn left" : $"{N(n)} turns left";
+        public const string standing = "while it stands";
+        public const string pactAllied = "Pact: it holds as long as your alliance stands";
+    }
+
+    // ---------- access: interface size, text size, colours, interruptions, notifications (Access.cs, ShellAccess.cs, MatchAccess.cs) ----------
+    public static class access
+    {
+        public const string heading = "Interface and access", interruptions = "Interruptions";
+        public const string uiScale = "Interface size", uiScaleTip = "Makes every button, panel and letter larger or smaller. The map itself is drawn the same.";
+        public const string textSize = "Text size", tipDelay = "Tooltip delay", hoverDelay = "Hover card delay", lensAuto = "Lenses follow the selected unit";
+        public const string colours = "Colours", moments = "Big moments", follow = "Camera follows the next unit";
+        public const string muted = "Muted notifications", mutedNote = "Muted kinds stay out of the stack down the right edge but are kept in the history.";
+        public const string keysPage = "Keys";
+        public static string textSizeName(string id) => id switch { "large" => "Large", "larger" => "Larger", _ => "Normal" };
+        public static string delayName(string id) => id switch { "short" => "Short", "long" => "Long", _ => "Normal" };
+        public static string ms(double n) => n <= 0 ? "At once" : $"{N(n / 1000)} s";
+        public static string coloursName(string id) => id == "safe" ? "Colour-blind safe" : "Standard";
+        public static string momentsName(string id) => id switch { "brief" => "Brief message", "off" => "Notification only", _ => "Full sheet" };
+        public static string kindName(string id) => id switch { "war" => "War", "cities" => "Cities", "research" => "Research", "diplomacy" => "Diplomacy", "magic" => "Magic", _ => "Other" };
+        public static string muteTip(string kind, bool on) => on ? $"{kind} notifications are muted: tap to show them again" : $"Tap to keep {kind.ToLowerInvariant()} notifications out of the stack";
+        public const string all = "All", filterTip = "Show only this kind of event";
+        /// The first contact, told briefly instead of with the introduction.
+        public static string met(IEnumerable<string> names) => $"You have met {string.Join(", ", names)}. The bell's history has more.";
+        /// An enemy coming into view near your land or units.
+        public static string sentry(string who, string unit, string near) => $"{who} {unit} sighted near {near}";
+        public const string sentryTip = "Enemies sighted near your cities or units this turn";
+        public static string nearUnit(string unit) => $"your {unit}";
+    }
+    public static class keys
+    {
+        public const string title = "Keys", intro = "Tap an action, then press the key you want for it. Esc cancels. A key another action has is swapped between the two.";
+        public const string waiting = "Press a key…", reset = "Reset all keys", resetDone = "Every key is back to its default", none = "—", or = " or ";
+        public const string bindTip = "Tap, then press a new key", fixedTip = "This key cannot be changed", numEnter = "Num Enter", space = "Space", comma = "Comma", period = "Full stop";
+        public static string pressNow(string action) => $"Press the new key for “{action}”. Esc cancels.";
+        public static string swapped(string key, string other, string now) => $"{key} was {other}'s key: {other} now has {now}";
+        public static string taken(string key, string other) => $"{key} is kept for {other}";
+        public static string group(string id) => id switch { "turn" => "Turn", "units" => "Units", "cities" => "Cities", "panels" => "Panels", _ => "Map" };
+        public const string endTurn = "End turn, or go to what needs you", endAnyway = "End the turn anyway", back = "Back, cancel, close";
+        public const string nextUnit = "Next unit", skipUnit = "Skip this unit", fortify = "Fortify or sleep", centre = "Centre on the selected unit";
+        public const string nextCity = "Next city", prevCity = "Previous city", research = "Research", traditions = "Traditions", realm = "Realm", diplomacy = "Diplomacy";
+        public const string notes = "What needs you, and the history", search = "Search the encyclopedia", overlay = "Show the keys", minimap = "Minimap", pin = "Pin a note on the map";
+        public const string pedia = "Encyclopedia", reports = "Reports";
+        public static string lens(int n) => n switch { 1 => "Lens: yields", 2 => "Lens: borders", 3 => "Lens: resources", _ => $"Lens {n}" };
+        public static string summary(IEnumerable<(string key, string what)> keys, string overlay) => $"Keys: {string.Join(" · ", keys.Select((k) => $"{k.key} {k.what.ToLowerInvariant()}"))} · {overlay} all keys";
+        public const string overlayTitle = "Keys", overlayNote = "Keys can be changed in Settings → Keys.";
+    }
+
+    // ---- map extras (ui-map): the tile hover card, the minimap, the context lenses and map pins ----
+    public static class mapx
+    {
+        // the hover card
+        public static string workedBy(string city) => $"Worked by {city}";
+        public static string inBorders(string city) => $"In the lands of {city}";
+        public const string notWorked = "Not worked";
+        public static string moveCost(double n) => $"Move cost {N(n)}";
+        public const string impassable = "Impassable on foot";
+        public const string roadMove = "Road: half a move between road tiles";
+        public static string unitLine(string side, string name, double hp) => $"{side} {name} · {N(hp)} health";
+        public const string noYield = "No yield";
+        public const string fogged = "Last seen";
+        // the context lenses
+        public static readonly Dictionary<string, string> lens = new() { ["settler"] = "Settler", ["builder"] = "Builder", ["threat"] = "Threat", ["dread"] = "Dread", ["pins"] = "Pins" };
+        public static readonly Dictionary<string, string> lensWhat = new()
+        {
+            ["settler"] = "how good each explored tile is for a new city (green good, amber fair, red poor)",
+            ["builder"] = "tiles in your borders a builder can still improve",
+            ["threat"] = "where enemy units can move (orange) or strike (red) next turn",
+            ["dread"] = "blighted cities, lairs and the Citadel's reach",
+            ["pins"] = "your map pins: add, rename, jump to and delete them",
+        };
+        public static string lensTip(string name, string what, bool on, int key) => $"{name} lens ({N(key)}): {what} ({(on ? "shown" : "hidden")})";
+        public static readonly Dictionary<string, string> grade = new() { ["good"] = "Good city site", ["fair"] = "Fair city site", ["poor"] = "Poor city site" };
+        public static string siteScore(string grade, double n) => $"{grade} · score {N(n)}";
+        public static string cannotSettle(string why) => $"No city here: {why}";
+        public static string rFood(double n) => $"{T.signed(n)} food and production around";
+        public static string rGold(double n) => $"{T.signed(n)} from gold around";
+        public static string rRes(double n) => $"{T.signed(n)} resources in reach";
+        public const string rWater = "+5 fresh water (river or oasis)";
+        public const string rCoast = "+1.5 on the coast";
+        public const string rNoCoast = "-6 the Nerethi need the shore";
+        public static string rFar(double n) => $"{T.signed(n)} far from the capital (loyalty)";
+        public static string rClaimed(double n) => $"{T.signed(n)} tiles already claimed";
+        public static string rVolcano(double n) => $"{T.signed(n)} beside a volcano";
+        public const string rPeaks = "+6 peaks for the drake riders";
+        public static string canBuild(string jobs) => $"A builder can make: {jobs}";
+        public static string threatReach(string who) => $"In reach of {who} next turn";
+        public static string threatStrike(string who) => $"Can be struck by {who} next turn";
+        public static string blighted(double until) => $"Blighted: half the food is lost until turn {N(until)}";
+        public const string lairHere = "A lair: raiders gather here";
+        public const string citadelReach = "Within the Citadel's blight";
+        public const string citadelHere = "The Citadel";
+        public static string dreadNow(double n) => $"Dread {N(n)} of 100";
+        // the minimap
+        public const string minimap = "Minimap: click or drag to look there";
+        public const string minimapTitle = "World";
+        public const string minimapHide = "Hide the minimap", minimapShow = "Show the minimap";
+        // map pins
+        public const string pinsTitle = "Map pins", pinHere = "Pin here", pinPlace = "Click a tile to place the pin (Esc cancels)", noPins = "No pins yet";
+        public const string pinLabel = "Label", pinDefault = "Pin", jump = "Jump to", rename = "Rename", delete = "Delete", close = "Close";
+        public static readonly Dictionary<string, string> pinIcon = new() { ["star"] = "Star", ["target"] = "Target", ["found"] = "City site", ["attack"] = "Battle", ["compass"] = "Explore" };
+        public static string pinAt(string label, int x, int y) => $"{label} ({x},{y})";
     }
 }

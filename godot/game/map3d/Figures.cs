@@ -84,7 +84,7 @@ public static partial class Figures
     /// The colour and people of a unit's side.
     public static (string colour, string look) Side(State s, Unit u)
     {
-        if (u.owner != NEUTRAL) { string race = s.players[u.owner].race; return (RACES[race].color, race); }
+        if (u.owner != NEUTRAL) { string race = s.players[u.owner].race; return (Palette.Player(race), race); }
         return u.roams == "thrall" ? (MapRender.DARK_COLOR, "thrall") : !string.IsNullOrEmpty(u.roams) ? (MapRender.RAIDER_COLOR, "raider") : (MapRender.NEUTRAL_COLOR, "raider");
     }
     public static string Key(State s, Unit u) { var (col, look) = Side(s, u); return $"{u.type}|{col}|{look}|{(u.embarked ? 1 : 0)}"; }

@@ -518,7 +518,7 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
     public void SetState(State s, int player)
     {
         State = s; View.player = player;
-        View.cam.zoom = Math.Min(1.1, Math.Max(0.6, Size.X / (7.5 * MapRender.TILE)));
+        View.cam.zoom = Math.Min(1.1, Math.Max(0.6, Size.X * Access.UiScale / (7.5 * MapRender.TILE)));
         object? first = (object?)s.cities.FirstOrDefault((c) => c.owner == player && c.capital) ?? (object?)s.cities.FirstOrDefault((c) => c.owner == player) ?? s.units.FirstOrDefault((u) => u.owner == player);
         NewWorld();
         if (first is City fc) CenterOn(fc.x, fc.y); else if (first is Unit fu) CenterOn(fu.x, fu.y);
@@ -624,7 +624,9 @@ mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(vec3(c, s, 0.0), ve
     {
         float t = Mathf.Clamp((float)((zoom - 0.55) / 1.6), 0, 1); t = t * t * (3 - 2 * t);
         p = PitchOverride is float po ? Mathf.DegToRad(po) : Mathf.DegToRad(Mathf.Lerp(57, 43, t));
-        d = (Math.Max(100f, Size.Y) / 2) / TanHalf / (PX * (float)zoom);
+        // (access: the control's size is in interface units; times the interface's size it is the window's, so the world is
+        // drawn the same at any interface size)
+        d = (Math.Max(100f, Size.Y * Access.UiScale) / 2) / TanHalf / (PX * (float)zoom);
         var back = new Vector3(Mathf.Sin(yawNow) * Mathf.Cos(p), Mathf.Sin(p), Mathf.Cos(yawNow) * Mathf.Cos(p));
         offset = back * d;
         var right = new Vector3(Mathf.Cos(yawNow), 0, -Mathf.Sin(yawNow));

@@ -1236,12 +1236,25 @@ public static partial class Ai
             var a = ok(new Act { type = "declareWar", player = e.target });
             if (a != null) return a;
         }
-        // war: declared when the army has picked a rival's city
+        // war: declared when the army has picked a rival's city. With time to spare (no cause yet, and the rival is neither about to
+        // win nor feared), the formal way: denounce them first, and declare once the denouncement gives cause.
         var target = pickTarget(s, m);
         if (target != null && target.owner != NEUTRAL && !atWar(s, pid, target.owner))
         {
-            var a = ok(new Act { type = "declareWar", player = target.owner });
-            if (a != null) return a;
+            int o = target.owner;
+            bool urgent = s.feared.Contains(o) || EARLY_VICTORIES.Any((k) => nearVictory(k, victoryProgress(s, o)[k]));
+            bool waiting = false;
+            if (!urgent && causeKind(s, pid, o) == null)
+            {
+                var d = ok(new Act { type = "denounce", player = o });
+                if (d != null) return d;
+                waiting = denounceCauseIn(s, pid, o) > 0;
+            }
+            if (!waiting)
+            {
+                var a = ok(new Act { type = "declareWar", player = o });
+                if (a != null) return a;
+            }
         }
         // peace: a long war going nowhere, or one being lost
         foreach (var w in s.wars)
@@ -1301,7 +1314,18 @@ public static partial class Ai
                         if (!rested(o.id) || o.stock[r] < 2 * TRADE_LOT || regard(s, m, o.id) < TRADE_OPINION) continue;
                         // tradeQuote(...)! : a null quote counts as 0 in the TypeScript's comparison
                         double price = o.ai ? (tradeQuote(s, pid, o.id, "buy", r) ?? 0) : Js.Round(GOOD_VALUE[r] * TRADE_LOT * 1.25);
-                        if (price > p.gold - 60) continue;
+                        if (price > p.gold - 60)
+                        {
+                            // short of gold at hand but with an income: pay for it over ten turns instead (the deal table's gold each turn)
+                            if (!o.ai || inc.gold < 4) continue;
+                            var terms = new DealTerms { turns = DEAL_TURNS[0] };
+                            terms.get.goods[r] = TRADE_LOT;
+                            terms.give.perTurn = Math.Ceiling(price / (DEAL_TURNS[0] * PER_TURN_WORTH));
+                            if (terms.give.perTurn > inc.gold - 2 || (s.payments ?? new()).Any((x) => x.from == pid)) continue;
+                            var pa = new Act { type = "propose", player = o.id, terms = terms };
+                            if (!Tr(canDo(s, pa))) return pa;
+                            continue;
+                        }
                         var a = new Act { type = "trade", player = o.id, give = new Bundle { kind = "gold", n = price }, get = lot };
                         if (!Tr(canDo(s, a))) return a;
                     }
@@ -1355,6 +1379,14 @@ public static partial class Ai
                 var a = ok(new Act { type = "ally", player = o.id, job = kind });
                 if (a != null) return a;
             }
+            // an envoy to a realm met and not hostile, when gold is spare: it pleases them, and shows more of them
+            if (inc.gold >= 2 && p.gold >= envoyCost(s) + AI_ENVOY_PURSE)
+                foreach (var o in peers)
+                {
+                    if (target != null && target.owner == o.id) continue;
+                    var a = ok(new Act { type = "envoy", player = o.id });
+                    if (a != null) return a;
+                }
             if (!m.gifted && inc.gold >= 3 && p.gold >= AI_GIFT_PURSE)
             {
                 int best = -1; double bv = 0;
@@ -1380,6 +1412,8 @@ public static partial class Ai
     /// Gold a computer player sends as a gift, and the purse it must hold before it sends any.
     const int AI_GIFT = 100;
     const double AI_GIFT_PURSE = 220;
+    /// Gold a computer player keeps back after paying for an envoy.
+    const double AI_ENVOY_PURSE = 80;
     static Act? spellPhase(State s, Memo m)
     {
         int pid = s.current; var p = s.players[pid];

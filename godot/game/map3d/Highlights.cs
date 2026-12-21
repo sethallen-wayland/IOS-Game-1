@@ -72,6 +72,18 @@ void fragment() {
         if (s == null || ctx == null) return;
         var m = new MB { Jit = 0, NoGrade = true }; var hot = new MB { Jit = 0, NoGrade = true }; var md = Mood.Cur;
         Color ink = md.LitInk;
+        // ui-map: the context lens's tint over each tile it marks
+        if (v.tint != null)
+        {
+            var cols = new Dictionary<string, Color>();
+            foreach (var (i, css) in v.tint)
+            {
+                if (!cols.TryGetValue(css, out var col)) cols[css] = col = Canvas2D.ParseColor(css);
+                var p = LitAt(i);
+                if (p.DistanceTo(viewMid) > 60) continue;
+                HexFill(m, p - new Vector3(0, 0.004f, 0), 0.97f, col);
+            }
+        }
         if (v.worked != null) foreach (int i in v.worked)
         {
             var p = LitAt(i);

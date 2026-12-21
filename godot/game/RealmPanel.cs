@@ -98,20 +98,10 @@ public partial class MatchScreen
         var pages = REALM_TABS.ToDictionary((t) => t.id, (t) => new List<Control?>());
         var kids = pages["overview"];
 
-        // ways to win
-        kids.Add(Ui.H4(T.match.realm.victory, 2, "star")); kids.Add(Ui.Muted(T.match.realm.victoryInfo, 13.5));
-        var mineP = victoryProgress(s, ME);
-        var rivalsP = s.players.Where((o) => o.id != ME && o.alive).Select((o) => (o, pr: victoryProgress(s, o.id))).ToList();
-        var victories = Ui.Col(3); victories.Name = "victories";
-        foreach (string k in EARLY_VICTORIES)
-        {
-            var me = mineP[k];
-            var lead = Js.Sorted(rivalsP.Where((x) => hasMet(s, ME, x.o.id)), (a, b) => b.pr[k].have - a.pr[k].have).Select((x) => ((Player o, JsMap<Progress> pr)?)x).FirstOrDefault();
-            double need = k == "conquest" && !me.open ? s.players.Count : me.need;
-            bool show = me.open && lead != null && lead.Value.pr[k].have > (k == "conquest" ? 1 : 0);
-            victories.AddChild(BoldLine(T.match.realm.kinds[k], $" · {T.match.realm.goals[k](need)} · {(me.open ? T.match.realm.youHave(me.have, me.need) : k == "league" ? T.match.realm.closedLeague : T.match.realm.closed)}{(show ? $" · {T.match.realm.rivalHas(RACES[lead!.Value.o.race].name, lead.Value.pr[k].have, lead.Value.pr[k].need)}" : "")}"));
-        }
-        kids.Add(victories);
+        // ways to win: bars for every realm met, the leader marked, your next step, and your Fame by its parts (panels: VictoryBars.cs)
+        kids.AddRange(VictorySection());
+        // diplo: what stands between this realm and others
+        kids.Add(LedgerList("ledger-overview"));
 
         // this age: how much momentum, what it will make of the next age, and a golden age's dedication
         {
@@ -234,6 +224,7 @@ public partial class MatchScreen
         var others = s.players.Where((o) => o.id != ME && o.alive).ToList();
         var met = others.Where((o) => hasMet(s, ME, o.id)).ToList();
         if (met.Count == 0) kids.Add(Ui.Muted(T.match.realm.noRivals, 13.5));
+        else kids.Add(LedgerList("ledger")); // diplo
         // emergencies called on a realm for taking a capital
         foreach (var e in s.emergencies.Where((e) => e.until >= s.turn && e.target != ME && hasMet(s, ME, e.target)))
             kids.Add(Ui.Named(Ui.Row(7, new IconView("target", 16, Ui.Warn, true), Ui.Text(T.match.realm.emergency(raceName(e.target), e.until, atWar(s, ME, e.target)), 13, Ui.Warn)), $"emergency-{e.target}"));
@@ -253,11 +244,13 @@ public partial class MatchScreen
             else
             {
                 string? why = declareBlock(s, ME, o.id);
-                row.Add(Y(why) ? Ui.Off(Ui.Btn(T.match.realm.declare, "act", () => toast(why!), $"war-{o.id}"), true)
-                    : Ui.Confirm("danger", T.match.realm.declare, T.match.realm.declareConfirm, () => go(new Act { type = "declareWar", player = o.id }), $"war-{o.id}"));
+                // diplo: the war sheet says what war would cost before it is declared
+                row.Add(Y(why) ? Ui.Off(Ui.Btn(T.diplo.declare, "act", () => toast(why!), $"war-{o.id}"), true)
+                    : Ui.Btn(T.diplo.declare, "danger", () => { if (mine) openWarSheet(o.id); }, $"war-{o.id}"));
+                row.AddRange(RivalOrders(o.id, mine, go));
             }
             string state = $"{(w != null ? T.match.realm.war(s.turn - w.since) : tr != 0 ? T.match.realm.truce(tr) : T.match.realm.peace)} · {T.match.realm.army(armyStrength(s, ME), armyStrength(s, o.id))}{(offer != null ? $" · {T.match.realm.offered}" : "")}";
-            var block = new List<Control?> { Ui.Row(8, raceTag(o.id), Ui.Text(state, 12.5, Ui.Ink2)),
+            var block = new List<Control?> { Ui.Row(8, raceTag(o.id), Ui.Text(state, 12.5, Ui.Ink2)), RivalKnown(o.id), DenounceCountdown(o.id),
                 OpinionBlock(regard, mine, (f) => { if (!mine) return; if (f()) { refresh(); if (!s.over) openRealm(true); } }),
                 // war now would break a pact: what that costs is said before the button is pressed
                 regard is { WarBreaksPact: true, WarWarning: not null } && w == null ? Ui.Named(Ui.Row(7, new IconView("pact", 15, Ui.Warn, true), Ui.Text(regard.WarWarning, 12.5, Ui.Warn)), $"war-warning-{o.id}") : null,
@@ -266,7 +259,7 @@ public partial class MatchScreen
             {
                 // cause for war, or the cost of a surprise
                 string? cause = casusBelli(s, ME, o.id);
-                block.Insert(2, Ui.Named(Ui.Row(7, new IconView(cause != null ? "target" : "opinion", 14, cause != null ? Ui.Good : Ui.Ink2, true), Ui.Text(cause != null ? T.match.realm.cause(cause) : T.match.realm.noCause, 12.5, cause != null ? Ui.Good : Ui.Ink2)), $"cause-{o.id}"));
+                block.Insert(4, Ui.Named(Ui.Row(7, new IconView(cause != null ? "target" : "opinion", 14, cause != null ? Ui.Good : Ui.Ink2, true), Ui.Text(cause != null ? T.match.realm.cause(cause) : T.match.realm.noCause, 12.5, cause != null ? Ui.Good : Ui.Ink2)), $"cause-{o.id}"));
                 // alliances: one standing, one offered to us, or the three that may be offered under a pact
                 var al = allianceOf(s, ME, o.id);
                 var alOffer = allianceOfferFrom(s, o.id, ME);
@@ -288,7 +281,7 @@ public partial class MatchScreen
                 if (deal != null)
                 {
                     string? why = dealBlock(s, o.id, ME, true);
-                    var dealBox = Ui.Col(6, Ui.Tip(T.match.realm.trade.offer(good(deal.give), good(deal.get)), true), Ui.Flow(
+                    var dealBox = Ui.Col(6, Ui.Tip(deal.terms != null ? T.diplo.offer(dealSideText(deal.terms.give, deal.terms.turns), dealSideText(deal.terms.get, deal.terms.turns)) : T.match.realm.trade.offer(good(deal.give), good(deal.get)), true), Ui.Flow(
                         offBtn($"deal-yes-{o.id}", T.match.realm.trade.accept, why, () => go(new Act { type = "deal", player = o.id, accept = true }), "primary"),
                         Ui.Btn(T.match.realm.decline, "act", () => go(new Act { type = "deal", player = o.id, accept = false }), $"deal-no-{o.id}")));
                     dealBox.Name = $"deal-{o.id}";
@@ -304,7 +297,8 @@ public partial class MatchScreen
                         var dealt = STRATEGICS.Where((r) => tradeQuote(s, ME, o.id, "buy", r) != null).ToList();
                         List<string> part(Player who, JsMap<double> inc, JsMap<double> draw) => dealt.Where((r) => who.stock.Get(r, 0) != 0 || inc.Get(r, 0) != 0 || draw.Get(r, 0) != 0)
                             .Select((r) => T.match.realm.trade.stock(RESOURCE_NAME[r], who.stock.Get(r, 0), inc.Get(r, 0), draw.Get(r, 0) / SUPPLY_EVERY)).ToList();
-                        var mineParts = part(p, mi, md); var theirParts = part(o, oi, od);
+                        // diplo: their stocks only from access 2 (an envoy, a trade route or a pact), or while scried
+                        var mineParts = part(p, mi, md); var theirParts = accessTier(s, ME, o.id) >= 2 || scries(s, ME, o.id) ? part(o, oi, od) : new List<string>();
                         if (mineParts.Count > 0 || theirParts.Count > 0)
                             block.Add(Ui.Named(Ui.Muted(string.Join(" — ", new[] { mineParts.Count > 0 ? T.match.realm.trade.stocks(T.match.realm.trade.you, mineParts) : "", theirParts.Count > 0 ? T.match.realm.trade.stocks(T.match.realm.trade.they, theirParts) : "" }.Where((x) => x != "")), 13), $"stocks-{o.id}"));
                     }

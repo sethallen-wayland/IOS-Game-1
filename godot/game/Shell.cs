@@ -91,7 +91,7 @@ public partial class Shell : Control
         toast.AddThemeStyleboxOverride("panel", Ui.Frame("well", new Color(Ui.Well, 0.95f), Ui.Trim, Ui.Grim ? 8 : 18, 1, 16, 8));
         toastLabel.AddThemeColorOverride("font_color", Ui.Ink);
         if (!Visible || !rebuild) return;
-        switch (Screen) { case "settings": settings(); break; case "title": home(); break; }
+        switch (Screen) { case "settings": settings(); break; case "title": home(); break; case "keys": keysPage(); break; }
     }
     /// Drops the page on screen (a match is about to cover it).
     public void Clear() { closeModal(false); Ui.Clear(pageHost); Screen = ""; onBack = null; onEnter = null; }
@@ -458,7 +458,7 @@ public partial class Shell : Control
         }
         var reset = Ui.Confirm("wide", T.settings.reset, T.settings.resetConfirm, () =>
         {
-            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Sfx.SetSound(true); Main.ApplyVolumes(profile.settings); Mood.Use(profile.settings.mood); Restyle(); main.ApplyDisplay(); main.Perf.ApplyQuality(); main.Perf.ShowOverlay(false); home();
+            profile = Profiles.defaultProfile(); persist(); Profiles.clearMatch(kv); Access.Apply(profile.settings, GetWindow()); Sfx.SetSound(true); Main.ApplyVolumes(profile.settings); Mood.Use(profile.settings.mood); Restyle(); main.ApplyDisplay(); main.Perf.ApplyQuality(); main.Perf.ShowOverlay(false); home();
         }, "reset");
         page("settings", 520, false, home, null,
             header(T.settings.title, home),
@@ -491,6 +491,8 @@ public partial class Shell : Control
                 }),
                 line("set-mood", T.settings.mood, () => T.settings.moodName(set.mood), () => false, () => main.SetMood(Mood.Next(set.mood))),
                 toggle("set-showfps", T.settings.showFps, () => set.showFps, (v) => { set.showFps = v; main.Perf.ShowOverlay(v); }),
+                // access: the interface's size and letters, tooltips, colours, interruptions, muted notifications, keys (ShellAccess.cs)
+                accessRows(line),
                 Ui.Btn(T.settings.restore, "wide", () => { Sfx.tap(); flash(T.settings.restored(store.Restore().Count)); }, "restore"),
                 reset),
             Ui.Margin(mid(T.settings.keys, 12, Ui.Ink2), 0, 22),
@@ -548,7 +550,7 @@ public partial class Shell : Control
             return c;
         }
         Control line(string label, double v, bool total = false) => Ui.Row(8, Ui.Text(label, total ? 18 : 15, Ui.Ink, total ? 700 : 400, total), Ui.Text(N(v), total ? 18 : 15, Ui.Ink, 700, total, false));
-        var table = rows(Js.Sorted(s.players, (a, c) => Engine.fame(s, c.id) - Engine.fame(s, a.id)).Select((q) => (Control)Ui.Row(8, new Dot(Ui.C(Engine.RACES[q.race].color)),
+        var table = rows(Js.Sorted(s.players, (a, c) => Engine.fame(s, c.id) - Engine.fame(s, a.id)).Select((q) => (Control)Ui.Row(8, new Dot(Palette.PlayerColor(q.race)),
             Ui.Text($"{Engine.RACES[q.race].name}{(q.id == me ? T.result.you : "")}{(q.alive ? "" : T.result.fallen)}", 15, Ui.Ink, q.id == me ? 700 : 400), Ui.Text(N(Engine.fame(s, q.id)), 15, Ui.Ink, 700, false, false))));
         table.Name = "result-table";
         var lines = new List<Control> { line(T.result.population, b.population), line(T.result.techs, b.techs), line(T.result.quarters, b.quarters), line(T.result.buildings, b.buildings), line(T.result.conquest2, b.conquest), line(T.result.awards, b.awards) };

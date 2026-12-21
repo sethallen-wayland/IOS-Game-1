@@ -18,10 +18,10 @@ public static partial class Engine
         return c != null && s.players[viewer].explored[idx(s, c.x, c.y)] != 0 ? c : null;
     }
     /// A notice to `to` about realm `about`, pointing at that realm's seat when it has been found.
-    static void realmNews(State s, int to, int about, string text, bool alert = false)
+    static void realmNews(State s, int to, int about, string text, bool alert = false, string? kind = null)
     {
         var c = seatSeen(s, to, about);
-        pushLog(s, text, c?.x, c?.y, to, alert);
+        pushLog(s, text, c?.x, c?.y, to, alert, kind);
     }
 
     /// A notice to `to` about one or several realms: `before` + "the Elves" (or "the Elves and the Orcs") + `after`, with a capital at the start.
@@ -60,6 +60,7 @@ public static partial class Engine
     public static void remember(State s, int holder, int of, string kind, double n)
     {
         if (holder == NEUTRAL || of == NEUTRAL || holder == of || n == 0 || !s.players[holder].alive || !s.players[of].alive) return;
+        n = tempered(s, holder, kind, n);
         s.memories.Add(new Memory { holder = holder, of = of, kind = kind, n = n, turn = s.turn });
     }
     /// True when both are at war with the same third realm.
@@ -79,10 +80,12 @@ public static partial class Engine
             if (n != 0) lines.Add(new Line(kv.Value, n));
         }
         if (commonEnemy(s, holder, of)) lines.Add(new Line(OPINION_ENEMY_LABEL, OPINION_ENEMY));
+        temperLines(s, holder, of, lines);
         // neighbours who have kept the peace, with no war between them still remembered, come to trust each other
         if (!atWar(s, holder, of) && !s.memories.Any((m) => ((m.holder == holder && m.of == of) || (m.holder == of && m.of == holder)) && (m.kind == "war" || m.kind == "broke" || m.kind == "surprise")))
         {
-            double peace = Math.Min(OPINION_PEACE_CAP, Math.Floor(s.turn / OPINION_PEACE_TURNS));
+            // a martial people tires of a long peace: it counts for less with them
+            double peace = Math.Min(temperOf(s, holder) == "martial" ? TEMPER_N : OPINION_PEACE_CAP, Math.Floor(s.turn / OPINION_PEACE_TURNS));
             if (peace > 0) lines.Add(new Line(OPINION_PEACE_LABEL, peace));
         }
         if (s.feared.Contains(of)) lines.Add(new Line(OPINION_FEAR_LABEL, OPINION_FEAR));

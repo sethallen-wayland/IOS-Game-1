@@ -159,6 +159,13 @@ public static partial class Engine
             foreach (var p in s.players) { p.metRealms ??= new(); p.metOn ??= new(); p.greeted = p.metRealms.ToList(); }
             contactRound(s);
         }
+        // version 23 brought denouncements, envoys at other courts, gold paid each turn under deals, and whole deals waiting for
+        // an answer (Deal.terms). An older match has none of them.
+        if (s.version == 22)
+        {
+            s.version = 23;
+            s.denounces ??= new(); s.embassies ??= new(); s.payments ??= new();
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

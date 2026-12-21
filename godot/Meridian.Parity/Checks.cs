@@ -104,7 +104,7 @@ public static partial class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); More(); Roster(); Specials(); NoticeKinds(); Promises(); Contact(); WallBar();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); Ages(); WonderTiles(); More(); Roster(); Specials(); NoticeKinds(); Promises(); Contact(); Relations(); Breakdowns(); WallBar();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }
@@ -341,7 +341,8 @@ public static partial class Checks
             // a war on a realm with no pact breaks nothing: a witness thinks less only of the surprise
             var p = Met();
             applyAction(p, new Act { type = "declareWar", player = 1 });
-            Eq(opinion(p, 2, 0), OPINION_SURPRISE, "no pact: only the surprise");
+            // (the Gorrakh are martial: they respect a realm at war, which takes back some of the surprise)
+            Eq(opinion(p, 2, 0), OPINION_SURPRISE + TEMPER_N, "no pact: only the surprise");
             Eq(Logs(p, 1, "have declared war on you").Count, 1, "the plain notice of war");
         });
     }
@@ -1039,6 +1040,9 @@ public static partial class Checks
             Eq((r.name, r.met, r.opinion, r.mood, r.canGift, r.giftUseful, r.canPact, r.pactWhy), ("Sylvaren", true, 0.0, "neutral", true, 120, false, "They do not think well enough of you: a pact needs +30 (now 0)"), "a stranger");
             applyAction(s, new Act { type = "giftGold", player = 1, gold = 120 }); Recall(s, 1, 0, "trade", 20); Recall(s, 1, 0, "settled", -10);
             r = rivalView(s, 0, 1);
+            Eq((r.access, r.lines.Count), (1, 0), "met only: the total, not what makes it up");
+            s.embassies.Add(new Embassy { from = 0, at = 1, turn = s.turn });
+            r = rivalView(s, 0, 1);
             Eq((r.opinion, r.mood, r.canPact, r.giftStanding, r.canGift, r.giftWhy), (22.0, "warm", false, 12.0, false, "Needs 10 gold"), "after a gift");
             Eq(string.Join("|", r.lines.Select(l => $"{l.label} {l.n}")), "Settled by the border -10|Trade 20|Gifts of gold 12", "the lines, worst first");
             s.players[0].gold = 1000; r = rivalView(s, 0, 1);
@@ -1164,7 +1168,8 @@ public static partial class Checks
             bool war(Action<State>? set = null)
             {
                 var s = Front(8); set?.Invoke(s);
-                return AiTurn(s).Any(a => a.type == "declareWar" && a.player == 1);
+                // war, or its formal first step: denouncing them (Relations.cs)
+                return AiTurn(s).Any(a => (a.type == "declareWar" || a.type == "denounce") && a.player == 1);
             }
             True(war(), "the set-up: with nothing between them it goes to war");
             True(!war(s => { Recall(s, 0, 1, "gift", 25); Recall(s, 0, 1, "trade", 20); }), "not at +45");
@@ -1176,7 +1181,8 @@ public static partial class Checks
             bool war(int soldiers, Action<State>? set = null)
             {
                 var s = Front(soldiers); set?.Invoke(s);
-                return AiTurn(s).Any(a => a.type == "declareWar" && a.player == 1);
+                // war, or its formal first step: denouncing them (Relations.cs)
+                return AiTurn(s).Any(a => (a.type == "declareWar" || a.type == "denounce") && a.player == 1);
             }
             int least = Enumerable.Range(1, 12).First(n => war(n));
             True(least >= 4, $"the set-up: an army is needed before war ({least})");
@@ -1226,17 +1232,20 @@ public static partial class Checks
     {
         Test($"state: version {STATE_VERSION}, with every new field written and read back", () =>
         {
-            Eq(STATE_VERSION, 22, "the state version");
+            Eq(STATE_VERSION, 23, "the state version");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
-            Eq(s.version, 22, "a new game");
+            Eq(s.version, 23, "a new game");
             Eq((s.dark.dread, s.dark.band, s.dark.losses, s.dark.rose, s.dark.city, s.dark.fallen), (0.0, 0, 0, (int?)null, (int?)null, false), "dread starts at nothing");
             var p = s.players[0];
             p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 7; p.cooldown["hallow"] = 33; p.taint = 4; p.mood[1] = -1; p.warcallUntil = 9; p.foresightUntil = 8; p.scry = new SortedDictionary<int, int> { [1] = 12 };
             s.memories.Add(new Memory { holder = 1, of = 0, kind = "war", n = -40, turn = 1 }); s.pacts.Add(new Pact { a = 0, b = 1, until = 31 }); s.pactOffers.Add(new Offer { from = 0, to = 1, turn = 1 });
             s.fires.Add(new Fire { owner = 0, tiles = new List<int> { 1, 2, 3 }, until = 5 }); s.feared.Add(1); s.dark.dread = 51; s.dark.band = 2; s.dark.losses = 2; s.dark.rose = 3;
             s.tiles[0].regrown = 11; s.tiles[1].volcano = true; s.tiles[2].feature = "marsh"; s.dark.blighted = 2; s.units[0].bound = 4; s.units[0].veiled = 6; s.units[1].carrier = 77; s.cities.Add(new City { id = 999, owner = 0, sanctuaryUntil = 3, blightedUntil = 4 });
+            s.denounces.Add(new Denouncement { by = 0, of = 1, turn = 2, until = 32 }); s.embassies.Add(new Embassy { from = 1, at = 0, turn = 3 }); s.payments.Add(new Payment { from = 0, to = 1, gold = 4, since = 2, until = 12 });
+            s.deals = new List<Deal> { new Deal { from = 1, to = 0, turn = 3, terms = new DealTerms { turns = 20, give = new DealSide { perTurn = 3, pact = true }, get = new DealSide { gold = 5 } } } };
+            s.deals[0].terms!.get.goods["iron"] = 5;
             string text = Json.Text(s);
-            foreach (var key in new[] { "\"spells\"", "\"study\"", "\"studyPts\"", "\"cooldown\"", "\"taint\"", "\"mood\"", "\"warcallUntil\"", "\"foresightUntil\"", "\"scry\"", "\"memories\"", "\"pacts\"", "\"pactOffers\"", "\"fires\"", "\"feared\"", "\"dread\"", "\"band\"", "\"losses\"", "\"rose\"", "\"regrown\"", "\"bound\"", "\"veiled\"", "\"sanctuaryUntil\"", "\"blightedUntil\"", "\"carrier\"", "\"volcano\"", "\"marsh\"", "\"blighted\"", "\"traditions\"", "\"tradPath\"", "\"legacies\"", "\"swapTurn\"", "\"boosts\"", "\"metRealms\"", "\"greeted\"" })
+            foreach (var key in new[] { "\"denounces\"", "\"embassies\"", "\"payments\"", "\"terms\"", "\"perTurn\"", "\"spells\"", "\"study\"", "\"studyPts\"", "\"cooldown\"", "\"taint\"", "\"mood\"", "\"warcallUntil\"", "\"foresightUntil\"", "\"scry\"", "\"memories\"", "\"pacts\"", "\"pactOffers\"", "\"fires\"", "\"feared\"", "\"dread\"", "\"band\"", "\"losses\"", "\"rose\"", "\"regrown\"", "\"bound\"", "\"veiled\"", "\"sanctuaryUntil\"", "\"blightedUntil\"", "\"carrier\"", "\"volcano\"", "\"marsh\"", "\"blighted\"", "\"traditions\"", "\"tradPath\"", "\"legacies\"", "\"swapTurn\"", "\"boosts\"", "\"metRealms\"", "\"greeted\"" })
                 True(text.Contains(key), $"{key} is saved");
             True(!text.Contains("\"arrives\""), "the old arrival turn is gone from the save");
             var back = Json.Parse<State>(text);

@@ -83,6 +83,25 @@ public partial class Map3DView
             MapRender.spotNumber(ctx2, n, v.spotsKind, 0, 0, true);
         }
 
+        // ui-map: the context lens's figures (a site's score), and the person's map pins
+        if (v.tintText != null && detail) foreach (var (i, txt) in v.tintText)
+        {
+            var sp = Project(LitAt(i) + new Vector3(0, 0, 0.42f));
+            if (!screen.HasPoint(sp)) continue;
+            at(sp, k);
+            ctx2.font = "700 13px Georgia, serif"; ctx2.textAlign = "center"; ctx2.textBaseline = "middle";
+            ctx2.lineWidth = 3; ctx2.strokeStyle = "#10191b"; ctx2.fillStyle = "#fff6dc";
+            ctx2.strokeText(txt, 0, 0); ctx2.fillText(txt, 0, 0);
+        }
+        if (v.pins != null) foreach (var pin in v.pins)
+        {
+            int i = idx(s, pin.x, pin.y);
+            var sp = Project(LitAt(i) + new Vector3(0, 0.1f, 0));
+            if (!screen.HasPoint(sp)) continue;
+            at(sp, k);
+            MapPins.Draw(ctx2, pin, 0, 0);
+        }
+
         // units: health, a promotion waiting, sleep
         foreach (var a in actors.Values)
         {
@@ -103,7 +122,7 @@ public partial class Map3DView
                 var tag = Project(a.pos + new Vector3(0.42f * a.scale, a.mesh.height * a.scale * 0.8f, 0));
                 at(tag, us);
                 var race = MapRender.raceOfOwner(s, u.owner);
-                MapRender.cargoBadge(ctx2, 0, 0, a.cargo, race?.color ?? MapRender.NEUTRAL_COLOR);
+                MapRender.cargoBadge(ctx2, 0, 0, a.cargo, (race != null ? Palette.Player(race.id) : MapRender.NEUTRAL_COLOR));
             }
             bool mine = u.owner == v.player;
             if (mine && (u.asleep || u.promos.Count < (u.xp >= 15 ? 1 : 0) + (u.xp >= 45 ? 1 : 0) + (u.xp >= 90 ? 1 : 0)))
