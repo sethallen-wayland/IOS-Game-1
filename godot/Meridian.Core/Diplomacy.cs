@@ -13,7 +13,19 @@ public static partial class Engine
         if (s.emergencies.Any((e) => e.target == b && e.until >= s.turn)) return "an emergency has been called on them";
         foreach (var (kind, text) in CAUSES)
             if (s.memories.Any((m) => m.holder == a && m.of == b && m.kind == kind && memoryNow(s, m.n, m.turn) != 0)) return text;
+        // a denouncement made long enough ago (Relations.cs)
+        if (denouncementOf(s, a, b) is Denouncement d && s.turn - d.turn >= DENOUNCE_CAUSE) return $"you denounced them {s.turn - d.turn} turns ago";
         return null;
+    }
+    /// A war with the cause a denouncement gives: every realm that knows the one who declares it thinks a little less of it, and no
+    /// weariness comes of it at once.
+    static void formalWar(State s, int a, int b)
+    {
+        foreach (var o in s.players)
+        {
+            if (o.id == a || o.id == b || !o.alive || !hasMet(s, o.id, a)) continue;
+            remember(s, o.id, a, "formal", OPINION_FORMAL);
+        }
     }
     /// A war without cause: every realm that knows the one who declares it thinks less of it, and its own people grow weary.
     static void surpriseWar(State s, int a, int b)
@@ -56,6 +68,7 @@ public static partial class Engine
         string name = ALLIANCE_KINDS[kind].name;
         pushNamed(s, a, $"A {name.ToLowerInvariant()} is made with ", "", b);
         pushNamed(s, b, $"A {name.ToLowerInvariant()} is made with ", "", a, true);
+        gossip(s, a, b, $"the {raceName(s, a)} and the {raceName(s, b)} have made a {name.ToLowerInvariant()}");
     }
     /// `a` offers `b` an alliance: a computer player answers at once; a person finds it waiting with their pact offers.
     public static void offerAlliance(State s, int a, int b, string kind)

@@ -9,9 +9,10 @@ public static partial class Engine
     static Regex rx(string p) => new(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     /// The catalogue: a notice's words → its kind. Kinds: research, boost, tradition, government, spell, magic, dread, production,
     /// growth, city, loyalty, wonder, war, combat, threat, diplomacy, trade, citystate, era, discovery, victory, supply, disaster,
-    /// unit, emergency.
+    /// unit, emergency, contact, gossip (what rivals do to each other, told to realms that see into them).
     public static readonly (string kind, Regex rx)[] NOTICE_KINDS =
     {
+        ("gossip", rx("^gossip:")),
         ("victory", rx("one step from a|victory")),
         ("emergency", rx("^emergency|emergency on|emergency has been")),
         ("boost", rx("^insight:|^inspiration:")),
@@ -27,8 +28,8 @@ public static partial class Engine
         ("emergency", rx("emergency")),
         ("war", rx("declared war|declare war|surprise war|broken their pact|broke your pact|gone to war|pact-breakers")),
         ("contact", rx("^first contact")),
-        ("diplomacy", rx("offer|pact|alliance|peace|truce|refuse|have met|feared|turned hostile|turned friendly|feel strongly|think well|gift of|gifts of gold")),
-        ("trade", rx("trade route|^trade with|caravan")),
+        ("diplomacy", rx("denounc|envoy|one turn is left|lapsed|gold a turn|gold each turn|run its course|deal is broken|offer|pact|alliance|peace|truce|refuse|have met|feared|turned hostile|turned friendly|feel strongly|think well|gift of|gifts of gold")),
+        ("trade", rx("trade route|^trade with|^deal with|caravan")),
         ("citystate", rx("counts you|city-state|sends you soldiers|no longer counts")),
         ("threat", rx("enemies near|was attacked|under attack|raiders near|spotted|pillaged")),
         ("combat", rx("has fallen|was slain|lost to|captured|sacked|disbanded|risen again|lair destroyed|has been destroyed|were lost|was burned|burned by")),
