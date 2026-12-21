@@ -29,11 +29,11 @@ public static partial class Engine
         double cut(double n, double pct) => Math.Max(1, Js.Round((n * (100 - pct)) / 100));
         double masons = hasPolicy(s, c.owner, "masons") ? 15 : 0;
         double stone = item.kind == "wonder" && hasStateBonus(s, c.owner, "stonecutters") ? 10 : 0;
-        if (dedicated(s, c.owner, "monumentality")) masons += 15;
+        if (dedicated(s, c.owner, "monumentality")) masons += DEDICATE_BUILD;
         if (item.kind == "unit")
         {
             var d = unitDefFor(race, item.id);
-            if (item.id == "settler") return cut(d.cost, (hasPolicy(s, c.owner, "frontier") ? 30 : 0) + (dedicated(s, c.owner, "exodus") ? 30 : 0));
+            if (item.id == "settler") return cut(d.cost, (hasPolicy(s, c.owner, "frontier") ? 30 : 0) + (dedicated(s, c.owner, "exodus") ? DEDICATE_SETTLER : 0));
             bool soldier = d.cls != "civilian" && !d.hero;
             return cut(d.cost, soldier ? soldierCut(s, c.owner) : 0);
         }

@@ -193,7 +193,7 @@ public static partial class T
                 ("ages", "Ages", new[] { "golden age", "lean age", "momentum", "dedication" }, () => new[]
                 {
                     $"The world passes through five ages: {string.Join(", ", AGES)}. Each age the realms gather momentum: quarters (the first of a kind most), wonders, cities founded or taken, techs, traditions and mastered schools.",
-                    "Enough momentum makes your next age golden: " + match.era.goldenTip(null).Replace("A golden age: ", "") + " A golden age is dedicated to one cause, chosen in the Realm panel.",
+                    "Enough momentum makes your next age golden: " + match.era.goldenTip(null).Replace("A golden age: ", "") + " A golden age is dedicated to one cause, chosen in the Realm panel. Golden ages are hard to earn: only a realm well ahead of its rivals in an age reaches one, and a golden age straight after another needs " + N(Math.Round((GOLDEN_AGAIN - 1) * 100)) + "% more momentum.",
                     "Too little makes it lean: " + match.era.leanTip.Replace("A lean age: ", ""),
                     "The Realm panel shows your momentum against the thresholds of this age.",
                 }),

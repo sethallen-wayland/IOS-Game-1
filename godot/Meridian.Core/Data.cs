@@ -709,12 +709,16 @@ public static partial class Engine
     public const double EMERGENCY_FAME = 12;
     public const double ALLIANCE_AT = 35;
     // ---------- ages: momentum, golden and lean ----------
-    /// Momentum needed in each age (0 to 4) for the next to be golden, and below which it is lean: about the top quarter and the
-    /// bottom fifth of what computer realms gather.
-    public static readonly double[] GOLDEN_AT = { 9, 17, 18, 21, 24 };
+    /// Momentum needed in each age (0 to 4) for the next to be golden, and below which it is lean: about the top tenth and the
+    /// bottom fifth of what computer realms gather. A golden age straight after another needs GOLDEN_AGAIN times as much.
+    public static readonly double[] GOLDEN_AT = { 10, 20, 26, 31, 34 };
     public static readonly double[] LEAN_BELOW = { 6, 11, 10, 11, 12 };
     public const double LEAN_MOMENTUM = 1.5;
-    public const double GOLDEN_LOYALTY = 2;
+    public const double GOLDEN_AGAIN = 1.3;
+    /// What a golden age gives every city: loyalty a turn, contentment, and a share more of every yield.
+    public const double GOLDEN_LOYALTY = 4, GOLDEN_CONTENT = 2, GOLDEN_YIELD = 10;
+    /// What each dedication gives (see DEDICATION_LIST).
+    public const double DEDICATE_SHARE = 25, DEDICATE_SETTLER = 50, DEDICATE_FOOD = 2, DEDICATE_GLORY = 5, DEDICATE_BUILD = 25;
     public const double LEAN_LOYALTY = 2;
     /// Momentum for each milestone.
     public const double MOMENTUM_QUARTER = 1, MOMENTUM_FIRST_QUARTER = 3, MOMENTUM_WONDER = 4, MOMENTUM_CITY = 1, MOMENTUM_CAPTURE = 3,
@@ -722,11 +726,11 @@ public static partial class Engine
     public class DedicationDef { public string id = ""; public string name = ""; public string desc = ""; }
     public static readonly List<DedicationDef> DEDICATION_LIST = new()
     {
-        new() { id = "inquiry", name = "Free Inquiry", desc = "+15% lore" },
-        new() { id = "prosperity", name = "Prosperity", desc = "+15% gold" },
-        new() { id = "exodus", name = "Exodus", desc = "Settlers cost 30% less; +1 food in every city" },
-        new() { id = "glory", name = "Glory", desc = "+3 strength for your units" },
-        new() { id = "monumentality", name = "Monumentality", desc = "Buildings and wonders cost 15% less" },
+        new() { id = "inquiry", name = "Free Inquiry", desc = "+25% lore" },
+        new() { id = "prosperity", name = "Prosperity", desc = "+25% gold" },
+        new() { id = "exodus", name = "Exodus", desc = "Settlers cost 50% less; +2 food in every city" },
+        new() { id = "glory", name = "Glory", desc = "+5 strength for your units" },
+        new() { id = "monumentality", name = "Monumentality", desc = "Buildings and wonders cost 25% less" },
     };
     public static readonly JsMap<DedicationDef> DEDICATIONS = dataById(DEDICATION_LIST, x => x.id);
     public const int ALLIANCE_STEP = 15;

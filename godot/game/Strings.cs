@@ -86,10 +86,11 @@ public static partial class T
         public static class era
         {
             public const string golden = "Golden age", lean = "Lean age", choose = "A golden age: choose its dedication", dedicate = "Dedicate the age";
-            public static string goldenTip(string? ded) => $"A golden age: +2 loyalty a turn and +1 contentment in every city{(ded != null ? $"; dedicated to {ded}" : "; choose a dedication in Realm")}.";
-            public const string leanTip = "A lean age: −2 loyalty a turn in every city, but what you achieve counts half again toward the next age.";
+            public static string goldenTip(string? ded) => $"A golden age: +{N(Engine.GOLDEN_YIELD)}% to every yield, +{N(Engine.GOLDEN_LOYALTY)} loyalty a turn and +{N(Engine.GOLDEN_CONTENT)} contentment in every city{(ded != null ? $"; dedicated to {ded}" : "; choose a dedication in Realm")}.";
+            public static readonly string leanTip = $"A lean age: −{N(Engine.LEAN_LOYALTY)} loyalty a turn in every city, but what you achieve counts half again toward the next age.";
             public static string title(string era) => era == "golden" ? "This age · golden" : era == "lean" ? "This age · lean" : "This age";
-            public static string momentum(double have, double golden, double lean, bool boosted) => $"Momentum {N(Math.Floor(have))}: {N(golden)} or more makes the next age golden, under {N(lean)} lean. Quarters (the first of a kind most), wonders, cities founded or taken, techs, traditions and mastered schools all count{(boosted ? ", half again in this lean age" : "")}.";
+            public static string momentum(double have, double golden, double lean, bool boosted, bool again) => $"Momentum {N(Math.Floor(have))}: {N(golden)} or more makes the next age golden{(again ? $" (a golden age straight after another needs {N(Math.Round((Engine.GOLDEN_AGAIN - 1) * 100))}% more)" : "")}, under {N(lean)} lean. Quarters (the first of a kind most), wonders, cities founded or taken, techs, traditions and mastered schools all count{(boosted ? ", half again in this lean age" : "")}.";
+            public static string goldenNow => $"In every city: +{N(Engine.GOLDEN_YIELD)}% to every yield, +{N(Engine.GOLDEN_LOYALTY)} loyalty a turn and +{N(Engine.GOLDEN_CONTENT)} contentment.";
             public static string dedicated(string name, string desc) => $"Dedicated to {name}: {desc.ToLowerInvariant()}";
         }
         public static class need

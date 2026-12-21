@@ -28,7 +28,22 @@ public static partial class Checks
             applyAction(s, new Act { type = "dedicate", job = "glory" });
             Eq(canDo(s, new Act { type = "dedicate", job = "inquiry" }), "This age is dedicated already", "one a golden age");
             var w = U(s, 0, "warrior", 12, 12); var e = U(s, 1, "warrior", 13, 12);
-            True(previewAttack(s, w, e).attLines.Any((l) => l.Item1 == "Glory" && l.Item2 == 3), "Glory: +3");
+            True(previewAttack(s, w, e).attLines.Any((l) => l.Item1 == "Glory" && l.Item2 == DEDICATE_GLORY), "Glory");
+            True(cityYields(s, a).percentLines.Any((l) => l.label == "Golden age" && l.n == GOLDEN_YIELD), "golden: more of every yield");
+            True(!cityYields(s, b).percentLines.Any((l) => l.label == "Golden age"), "not in a lean age");
+        });
+        Test("ages: a golden age straight after another needs more momentum", () =>
+        {
+            var s = World(); C(s, 0, 10, 10); C(s, 1, 20, 10);
+            Eq(goldenNeed(s, 0, 1), goldenAt(1), "first golden age: the plain threshold");
+            s.players[0].era = "golden"; s.players[1].era = "normal";
+            True(goldenNeed(s, 0, 1) > goldenAt(1), "golden again: more");
+            s.players[0].momentum = goldenAt(1); s.players[1].momentum = goldenAt(1);
+            eraRound(s, 1);
+            Eq((s.players[0].era, s.players[1].era), ("normal", "golden"), "the plain threshold is not enough twice running");
+            s.players[1].momentum = goldenNeed(s, 1, 2);
+            eraRound(s, 2);
+            Eq(s.players[1].era, "golden", "enough for a second golden age in a row");
         });
         Test("ages: a version 16 save begins in a normal age", () =>
         {
