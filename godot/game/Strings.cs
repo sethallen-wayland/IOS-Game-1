@@ -189,6 +189,8 @@ public static partial class T
         public static string techOwn(string race) => $"marks what only the {race} get.";
         public static string techOnly(string race) => $"Only the {race}:";
         public static string techUnlocks(string what) => $"Unlocks: {what}";
+        public static string civicNew(string name, string what) => $"New tradition: {name}. Unlocks {what}";
+        public const string civicGo = "Set cards and government";
         public static string techNeeds(IEnumerable<string> list) => $"Needs: {string.Join(", ", list)}";
         public static string techCostTip(double cost) => $"Each of these costs {N(cost)} lore.";
         public const string techOpen = "Ready to research", techLocked = "Needs earlier research";

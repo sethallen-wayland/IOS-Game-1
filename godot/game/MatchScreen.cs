@@ -844,6 +844,7 @@ public partial class MatchScreen : Control
         selectNext(false);
         refresh();
         ShowAlerts(alerts); // access: a sheet, a brief message or only the notification, as the setting "Big moments" says
+        NoteNewCivics(news); ShowNewCivics(); // a new tradition: to the traditions tree, after any sheet above (TechPanel.cs)
     }
     void finish()
     {
@@ -1014,6 +1015,7 @@ public partial class MatchScreen : Control
         btnNotes.Set("bell", null, list.Any((n) => n.blocking) ? "armed" : "plain");
         RefreshNotices(list);
         IntroduceContacts();
+        ShowNewCivics();
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);

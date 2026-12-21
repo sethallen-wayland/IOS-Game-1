@@ -408,6 +408,8 @@ public partial class TestDriver : Node
                 case "dread": s.dark.dread = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); s.dark.band = s.dark.dread >= 100 ? 4 : s.dark.dread >= 75 ? 3 : s.dark.dread >= 50 ? 2 : s.dark.dread >= 25 ? 1 : 0; screen.refresh(); break;
                 case "taint": s.players[me].taint = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
                 case "mana": s.players[me].mana = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
+                case "civic": // civic:N[,tradition]: banked culture, and the tradition being followed
+                    { var q = arg.Split(','); s.players[me].culture = double.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture); if (q.Length > 1) s.players[me].tradition = q[1]; screen.refresh(); result = $"culture {q[0]}, following {s.players[me].tradition ?? "nothing"}"; break; }
                 case "gold": s.players[me].gold = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
                 case "crystal": s.players[me].stock["crystal"] = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); screen.refresh(); break;
                 case "spells": { foreach (string id in arg.Split(',')) if (Engine.SPELL_BY_ID.ContainsKey(id) && !s.players[me].spells.Contains(id)) s.players[me].spells.Add(id); screen.refresh(); result = string.Join(",", s.players[me].spells); break; }
