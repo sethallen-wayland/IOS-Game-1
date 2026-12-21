@@ -1003,6 +1003,7 @@ public partial class TestDriver : Node
                 case "hovercard":
                 {
                     // the card for a tile, at the tile's place (hovercard:x,y), or what the card shows now (hovercard)
+                    if (arg == "best") arg = screen.BestSite;
                     if (arg != "") { var q = arg.Split(','); screen.Map.CenterOn(int.Parse(q[0]), int.Parse(q[1])); bool ok = screen.ShowHoverCard(int.Parse(q[0]), int.Parse(q[1])); result = ok ? "shown" : "not shown (unexplored)"; }
                     else result = screen.HoverTile >= 0 ? $"shown for {screen.HoverTile % s.w},{screen.HoverTile / s.w}" : "hidden";
                     break;
@@ -1041,7 +1042,7 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "lens": screen.PressLens(arg); result = $"lens {screen.LensMode ?? "none"}, {screen.LensTiles} tiles marked"; break;
-                case "lensinfo": result = $"lens {screen.LensMode ?? "none"}, {screen.LensTiles} tiles marked, auto {Lenses.Auto}, {Sel()}"; break;
+                case "lensinfo": result = $"lens {screen.LensMode ?? "none"}, {screen.LensTiles} tiles marked, auto {Lenses.Auto}, {Sel()}, best site {screen.BestSite}"; break;
                 case "minimap":
                 {
                     var mm = screen.FindChild("minimap", true, false) as Control; var view = screen.Minimap;

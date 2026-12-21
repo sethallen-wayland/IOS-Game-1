@@ -56,6 +56,8 @@ public partial class MatchScreen
     }
     public string? LensMode => lens.mode;
     public int LensTiles => Map.View.tint?.Count ?? 0;
+    /// The best city site the person knows, as "x,y" (or "none"): for tests and pictures.
+    public string BestSite { get { var all = SiteScores(); if (all.Count == 0) return "none"; int i = all.OrderByDescending((kv) => kv.Value.score).First().Key; return $"{i % s.w},{i / s.w}"; } }
 
     /// Switches the lens with the selection (settler and builder), when Lenses.Auto allows it.
     void AutoLens()
