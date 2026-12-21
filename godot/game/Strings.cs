@@ -665,7 +665,9 @@ public static partial class T
         };
         public static string ribbonTip(string name, string mood, string opinion, string state, string? pact, double mine, double theirs, double fame) =>
             $"{name} · {mood} ({opinion}) · {state}{(pact != null ? $" · {pact}" : "")} · armies {N(mine)} to {N(theirs)} · Fame {N(fame)}";
-        public const string ribbonWaits = "They wait for your answer", ribbonOpen = "Click for their card in Diplomacy";
+        public const string ribbonWaits = "They wait for your answer", ribbonOpen = "Click for their realm";
+        public const string rivals = "Rivals", rivalsClose = "Close the list of rivals";
+        public static string rivalsOpen(int n, int waiting) => $"The {N(n)} realm{S(n)} you have met{(waiting > 0 ? $" ({N(waiting)} wait{(waiting == 1 ? "s" : "")} for your answer)" : "")}: click for the list";
         public static string atWar(double turns) => $"at war {N(turns)} turn{S(turns)}";
         public static string truce(double until) => $"truce until turn {N(until)}";
         public const string peace = "at peace";
