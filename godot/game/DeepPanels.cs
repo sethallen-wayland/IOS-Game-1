@@ -197,6 +197,8 @@ public partial class MatchScreen
         var scroll = new ScrollContainer { Name = "spellscroll", SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         scroll.AddChild(tree);
         frame.AddChild(scroll);
+        // panels: the same search as the research tree
+        { var sr = TreeSearch("spell", tree, "study-", (id) => Meridian.Core.Engine.SPELL_BY_ID.TryGetValue(id, out var sd) && sd != null ? $"{sd.name} {sd.desc} {sd.school}" : id, scroll, T.panels.tech.search); sh.Head.AddChild(sr); sh.Head.MoveChild(sr, 1); }
         var holder = sh.Scroll.GetParent();
         holder.RemoveChild(sh.Scroll); sh.Scroll.QueueFree();
         holder.AddChild(frame);

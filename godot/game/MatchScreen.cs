@@ -218,6 +218,10 @@ public partial class MatchScreen : Control
         overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
         AddChild(elToast); // above panels, as on the page (z-index 5 inside the match, but reasons must be readable over a panel too)
+        // panels: the layer the rich tooltips float on, and the encyclopedia they lead to (RichTips.cs, Pedia.cs)
+        Pedia.Build(s, ME);
+        richTips = new RichTipLayer { Name = "richtiplayer", OpenEntry = (id) => openPedia(id) };
+        AddChild(richTips);
 
         Ai.resetAiMemo();
         Map.SetState(s, ME);
@@ -892,6 +896,8 @@ public partial class MatchScreen : Control
         if (pendingCity != null && !cityTargets.Contains(pendingCity.Value)) clearPending();
         var v = Map.View;
         v.selected = selTile(); v.moves = moves; v.unitTargets = unitTargets; v.cityTargets = cityTargets; v.spots = spots; v.spotsKind = spotsKind; v.worked = worked;
+        // panels: while the city panel is open the city's range is lit as well as the tiles it works
+        if (moves == null && panelCity != null && overlay.Visible && cityById(s, panelCity.Value) is City rc && rc.owner == ME) v.moves = CityRange(rc);
         v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
         v.route = routeShown?.tiles; v.routeStops = routeShown?.stops; v.routeEnd = routeEnd; v.routeUnderWay = underWay;
         Map.Repaint();
@@ -908,7 +914,8 @@ public partial class MatchScreen : Control
         if (per != null) { var pt = Ui.Text(T.signed(per.Value), 12, per < 0 ? Ui.Warn : Ui.Good, 600, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkCenter; line.AddChild(pt); }
         line.Name = $"stat-{id}";
         line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        return Ui.Tipped(line, per != null ? T.match.tip.stat(label, value, per.Value) : T.match.tip.statFame(label, value));
+        // panels: the tooltip takes the readout apart by source (PanelsBreakdown.cs)
+        return StatTip(line, id, label, value, per);
     }
     /// A stock of the top bar: how much is held, then what comes in and what is drawn each turn; red when it is running down or out.
     Control stockStat(string k, Player p, double inc, double draw)
@@ -919,7 +926,8 @@ public partial class MatchScreen : Control
         var pt = Ui.Text(T.match.stockPer(inc, draw / SUPPLY_EVERY), 12, down ? Ui.Warn : Ui.Good, 600, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         line.AddChild(pt);
         line.Name = $"stat-{k}"; line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        return Ui.Tipped(line, T.match.stockTip(RESOURCE_NAME[k], inc, draw, double.IsFinite(left) && have > 0 ? Math.Ceiling(left) : null) + (empty ? T.match.stockShort : ""));
+        // panels: where it comes in and what draws on it (PanelsBreakdown.cs)
+        return StockTip(line, k, p, inc, draw);
     }
     void refreshBars()
     {
@@ -1008,6 +1016,7 @@ public partial class MatchScreen : Control
             sp.Badge = spellTree.Idle ? "!" : any ? N(castable.Left) : null;
             lensKids.Add(sp);
         }
+        lensKids.AddRange(PanelsLensButtons()); // panels: Reports and the encyclopedia
         foreach (var b in lensKids) ((Button)b!).Disabled = busy;
         lensKids.Add(new ColorRect { Color = new Color(Ui.Trim, 0.6f), CustomMinimumSize = new Vector2(1, Ui.Px(24)), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
         foreach (var (k, label) in T.match.lens)
@@ -1124,7 +1133,7 @@ public partial class MatchScreen : Control
         var carrier = carrierOf(s, u);
         if (carrier != null) figs.AddChild(Fig("boats", T.match.ship.aboardFig, T.match.ship.aboard(unitDef(s, carrier).name), Ui.Ink2));
         if (d.capacity > 0 && (u.owner == ME || canSeeUnit(s, ME, u))) { int n = cargoCount(s, u); figs.AddChild(Ui.Named(Fig("boats", T.match.ship.hold(n, d.capacity), T.match.ship.holdTip(n, d.capacity), n > 0 ? null : Ui.Ink2), "ship-hold")); }
-        kids.Add(Head(u.corps == 2 ? T.match.army(d.name) : u.corps == 1 ? T.match.corps(d.name) : d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs));
+        kids.Add(PediaLink(Head(u.corps == 2 ? T.match.army(d.name) : u.corps == 1 ? T.match.corps(d.name) : d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs), $"unit:{u.type}")); // panels: right-click for its page
         if (u.owner == ME && mine)
         {
             string? tip = u.carrier != null ? (u.moves > 0 ? T.match.status.aboard : T.match.status.aboardSpent)
@@ -1342,7 +1351,7 @@ public partial class MatchScreen : Control
         var yrow = Figures(); yrow.Name = "tile-yields";
         foreach (string k in YIELDS.Where((q) => y.Get(q, 0) != 0)) yrow.AddChild(Fig(k, N(y[k]), T.match.yieldName[k]));
         if (yrow.GetChildCount() == 0) yrow.AddChild(Ui.Text(T.match.tileYield(Array.Empty<string>()), 13, Ui.Ink2, 400, false, false));
-        kids.Add(Head(name, null, null, yrow));
+        kids.Add(PediaLink(Head(name, null, null, yrow), res != null ? $"res:{t.resource}" : t.feature != null ? $"feature:{t.feature}" : $"terrain:{t.terrain}")); // panels: right-click for its page
         if (res != null && t.resource != null) kids.Add(Ui.Row(8, new BadgeView(t.resource, MapRender.RES_COLOR[RESOURCE_KIND[t.resource]]), Ui.Note(T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name))));
         string? biome = t.volcano ? "volcano" : t.feature != null && T.match.biomeNote.ContainsKey(t.feature) ? t.feature : T.match.biomeNote.ContainsKey(t.terrain) ? t.terrain : null;
         if (biome != null) kids.Add(Ui.Note(T.match.biomeNote[biome]));
@@ -1390,6 +1399,8 @@ public partial class MatchScreen : Control
             else if (open) { closeOverlay(); refresh(); }
             else select(null);
         }
+        // keys: panels (city cycling while the city panel is open; Reports; the encyclopedia)
+        else if (PanelsKey(key)) return true;
         else if (open) return false;
         else if (key == Godot.Key.Enter || key == Godot.Key.KpEnter) endTurn(shift);
         else if (key == Godot.Key.N) selectNext(true);
@@ -1422,6 +1433,9 @@ public partial class MatchScreen : Control
             case "menu": openMenu(); break;
             case "news": { var mine = s.log.Where((l) => l.player == ME).ToList(); var alerts = mine.Where((l) => l.alert).ToList(); openNews((alerts.Count > 0 ? alerts : mine).TakeLast(4).ToList()); break; }
             case "none": closeOverlay(); refresh(); break;
+            // panels
+            case "reports": openReports(); break;
+            case "pedia": openPedia(); break;
         }
     }
     /// Selects the player's first unit or city (and looks at it), or nothing.

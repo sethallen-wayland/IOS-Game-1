@@ -9,7 +9,7 @@ using Meridian.Core;
 namespace Meridian.Game;
 
 #pragma warning disable CS8981 // keys keep the TypeScript names
-public static class T
+public static partial class T
 {
     public const string backTip = "Back (Esc)";
     static string N(double n) => Js.Str(n);

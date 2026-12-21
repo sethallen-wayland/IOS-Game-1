@@ -993,7 +993,7 @@ public partial class TestDriver : Node
                     result = $"turn {s.turn}, current {s.current}, my turn {screen.MyTurn}, cities {s.cities.Count((c) => c.owner == me)}, units {s.units.Count((u) => u.owner == me)}, research {s.players[me].research ?? "none"}, "
                         + $"queue [{string.Join(" | ", s.cities.Where((c) => c.owner == me).Select((c) => $"{c.name}: {string.Join(",", c.queue.Select((q) => q.id))}"))}], {Sel()}, panel {screen.OpenPanel ?? "none"}, toast {screen.LastToast ?? "none"}, faults {screen.Faults}";
                     break;
-                default: result = "UNKNOWN STEP"; break;
+                default: result = PanelsStep(cmd, arg) ?? "UNKNOWN STEP"; break; // panels: the steps of TestDriverPanels.cs
             }
         }
         catch (InvalidOperationException e) when (main.Match == null) { result = e.Message; }

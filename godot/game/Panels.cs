@@ -300,6 +300,9 @@ public partial class MatchScreen
         // the world's mood: the next of the four; the host builds the map (and this screen, in the mood's tint) again
         sh.Body.AddChild(Ui.Margin(Wide($"{T.match.menu.mood}: {T.settings.moodName(host.MoodId)}", "wide", () => { Sfx.tap(); host.SetMood(Mood.Next(host.MoodId)); }, "mood"), 0, 4));
         sh.Body.AddChild(Ui.Margin(Wide(T.match.key.title, "wide", openKey, "map-key"), 0, 4));
+        // panels: the encyclopedia and the reports
+        sh.Body.AddChild(Ui.Margin(Wide(T.panels.pedia.title, "wide", () => openPedia(), "menu-pedia"), 0, 4));
+        sh.Body.AddChild(Ui.Margin(Wide(T.panels.reports.title, "wide", () => openReports(), "menu-reports"), 0, 4));
         sh.Body.AddChild(Ui.Margin(Wide(T.match.menu.exit, "wide", () => { save(true); destroy(); host.Exit(false); }, "save-exit"), 0, 4));
         var abandon = Ui.Confirm("wide", T.match.menu.abandon, T.match.menu.abandonConfirm, () => { destroy(); host.Exit(true); }, "abandon");
         abandon.SizeFlagsHorizontal = SizeFlags.ExpandFill;

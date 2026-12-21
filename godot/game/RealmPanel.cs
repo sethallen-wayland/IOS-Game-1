@@ -98,20 +98,8 @@ public partial class MatchScreen
         var pages = REALM_TABS.ToDictionary((t) => t.id, (t) => new List<Control?>());
         var kids = pages["overview"];
 
-        // ways to win
-        kids.Add(Ui.H4(T.match.realm.victory, 2, "star")); kids.Add(Ui.Muted(T.match.realm.victoryInfo, 13.5));
-        var mineP = victoryProgress(s, ME);
-        var rivalsP = s.players.Where((o) => o.id != ME && o.alive).Select((o) => (o, pr: victoryProgress(s, o.id))).ToList();
-        var victories = Ui.Col(3); victories.Name = "victories";
-        foreach (string k in EARLY_VICTORIES)
-        {
-            var me = mineP[k];
-            var lead = Js.Sorted(rivalsP.Where((x) => hasMet(s, ME, x.o.id)), (a, b) => b.pr[k].have - a.pr[k].have).Select((x) => ((Player o, JsMap<Progress> pr)?)x).FirstOrDefault();
-            double need = k == "conquest" && !me.open ? s.players.Count : me.need;
-            bool show = me.open && lead != null && lead.Value.pr[k].have > (k == "conquest" ? 1 : 0);
-            victories.AddChild(BoldLine(T.match.realm.kinds[k], $" · {T.match.realm.goals[k](need)} · {(me.open ? T.match.realm.youHave(me.have, me.need) : k == "league" ? T.match.realm.closedLeague : T.match.realm.closed)}{(show ? $" · {T.match.realm.rivalHas(RACES[lead!.Value.o.race].name, lead.Value.pr[k].have, lead.Value.pr[k].need)}" : "")}"));
-        }
-        kids.Add(victories);
+        // ways to win: bars for every realm met, the leader marked, your next step, and your Fame by its parts (panels: VictoryBars.cs)
+        kids.AddRange(VictorySection());
 
         // this age: how much momentum, what it will make of the next age, and a golden age's dedication
         {
