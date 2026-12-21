@@ -652,4 +652,60 @@ public static class T
         /// A realm not yet met, on the scoreboard: neither its people nor its Fame are known.
         public const string unknown = "Unknown realm", unknownFame = "?";
     }
+
+    // ---- map extras (ui-map): the tile hover card, the minimap, the context lenses and map pins ----
+    public static class mapx
+    {
+        // the hover card
+        public static string workedBy(string city) => $"Worked by {city}";
+        public static string inBorders(string city) => $"In the lands of {city}";
+        public const string notWorked = "Not worked";
+        public static string moveCost(double n) => $"Move cost {N(n)}";
+        public const string impassable = "Impassable on foot";
+        public const string roadMove = "Road: half a move between road tiles";
+        public static string unitLine(string side, string name, double hp) => $"{side} {name} · {N(hp)} health";
+        public const string noYield = "No yield";
+        public const string fogged = "Last seen";
+        // the context lenses
+        public static readonly Dictionary<string, string> lens = new() { ["settler"] = "Settler", ["builder"] = "Builder", ["threat"] = "Threat", ["dread"] = "Dread", ["pins"] = "Pins" };
+        public static readonly Dictionary<string, string> lensWhat = new()
+        {
+            ["settler"] = "how good each explored tile is for a new city (green good, amber fair, red poor)",
+            ["builder"] = "tiles in your borders a builder can still improve",
+            ["threat"] = "where enemy units can move (orange) or strike (red) next turn",
+            ["dread"] = "blighted cities, lairs and the Citadel's reach",
+            ["pins"] = "your map pins: add, rename, jump to and delete them",
+        };
+        public static string lensTip(string name, string what, bool on, int key) => $"{name} lens ({N(key)}): {what} ({(on ? "shown" : "hidden")})";
+        public static readonly Dictionary<string, string> grade = new() { ["good"] = "Good city site", ["fair"] = "Fair city site", ["poor"] = "Poor city site" };
+        public static string siteScore(string grade, double n) => $"{grade} · score {N(n)}";
+        public static string cannotSettle(string why) => $"No city here: {why}";
+        public static string rFood(double n) => $"{T.signed(n)} food and production around";
+        public static string rGold(double n) => $"{T.signed(n)} from gold around";
+        public static string rRes(double n) => $"{T.signed(n)} resources in reach";
+        public const string rWater = "+5 fresh water (river or oasis)";
+        public const string rCoast = "+1.5 on the coast";
+        public const string rNoCoast = "-6 the Nerethi need the shore";
+        public static string rFar(double n) => $"{T.signed(n)} far from the capital (loyalty)";
+        public static string rClaimed(double n) => $"{T.signed(n)} tiles already claimed";
+        public static string rVolcano(double n) => $"{T.signed(n)} beside a volcano";
+        public const string rPeaks = "+6 peaks for the drake riders";
+        public static string canBuild(string jobs) => $"A builder can make: {jobs}";
+        public static string threatReach(string who) => $"In reach of {who} next turn";
+        public static string threatStrike(string who) => $"Can be struck by {who} next turn";
+        public static string blighted(double until) => $"Blighted: half the food is lost until turn {N(until)}";
+        public const string lairHere = "A lair: raiders gather here";
+        public const string citadelReach = "Within the Citadel's blight";
+        public const string citadelHere = "The Citadel";
+        public static string dreadNow(double n) => $"Dread {N(n)} of 100";
+        // the minimap
+        public const string minimap = "Minimap: click or drag to look there";
+        public const string minimapTitle = "World";
+        public const string minimapHide = "Hide the minimap", minimapShow = "Show the minimap";
+        // map pins
+        public const string pinsTitle = "Map pins", pinHere = "Pin here", pinPlace = "Click a tile to place the pin (Esc cancels)", noPins = "No pins yet";
+        public const string pinLabel = "Label", pinDefault = "Pin", jump = "Jump to", rename = "Rename", delete = "Delete", close = "Close";
+        public static readonly Dictionary<string, string> pinIcon = new() { ["star"] = "Star", ["target"] = "Target", ["found"] = "City site", ["attack"] = "Battle", ["compass"] = "Explore" };
+        public static string pinAt(string label, int x, int y) => $"{label} ({x},{y})";
+    }
 }

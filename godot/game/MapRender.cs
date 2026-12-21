@@ -11,7 +11,12 @@ namespace Meridian.Game;
 
 public sealed class Camera { public double x; public double y; public double zoom = 1; }
 public sealed class Effect { public int i; public string text = ""; public string color = ""; public double t0; }
-public sealed class Lens { public bool yields; public bool borders = true; public bool resources = true; }
+public sealed class Lens
+{
+    public bool yields; public bool borders = true; public bool resources = true;
+    /// The context lens on (ui-map): "settler" | "builder" | "threat" | "dread", or null. Its tiles are in View.tint.
+    public string? mode;
+}
 public sealed class Pending { public int? unit; public int? city; }
 public sealed class Making { public string text = ""; public bool idle; }
 public sealed class View
@@ -40,6 +45,12 @@ public sealed class View
     public string? spotsKind;
     public HashSet<int>? worked;
     public Lens lens = new();
+    // ---- map extras (ui-map) ----
+    /// The context lens's colour for each tile it marks (a CSS colour), and a short figure on some of them (a site's score).
+    public Dictionary<int, string>? tint;
+    public Dictionary<int, string>? tintText;
+    /// The person's map pins for this match (kept in the profile, never in the match).
+    public List<MapPin>? pins;
     public List<Effect> effects = new();
     public double now;
     /// What each of the player's cities is building, shown under its name.
@@ -862,6 +873,14 @@ public static class MapRender
         // haze over land that is known but not in sight
         ctx.fillStyle = "rgba(8,16,20,0.38)";
         each((tx, ty, i, px, py) => { if (known(i) && !seen(i)) { hexagon(ctx, px, py); ctx.fill(); } });
+        // ui-map: the context lens's tint, and its figures (a site's score)
+        if (v.tint != null) each((tx, ty, i, px, py) =>
+        {
+            if (!v.tint.TryGetValue(i, out var css)) return;
+            ctx.fillStyle = css; hexagon(ctx, px, py, 3); ctx.fill();
+            if (v.tintText != null && detail && v.tintText.TryGetValue(i, out var txt))
+                up(py, () => { ctx.font = "700 13px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 3; ctx.strokeStyle = PAPER; ctx.fillStyle = "#fff6dc"; ctx.strokeText(txt, px + TILE / 2, py + TILE * 0.78); ctx.fillText(txt, px + TILE / 2, py + TILE * 0.78); });
+        });
         // worked tiles, moves and placement spots
         if (v.worked != null) each((tx, ty, i, px, py) =>
         {
@@ -920,6 +939,13 @@ public static class MapRender
             ctx.strokeStyle = INK; ctx.lineWidth = 6; hexagon(ctx, px, py, 2.5); ctx.stroke();
             ctx.strokeStyle = "#ffd866"; ctx.lineWidth = 3; hexagon(ctx, px, py, 2.5); ctx.stroke();
         });
+        // ui-map: the person's map pins
+        if (v.pins != null && v.pins.Count > 0)
+        {
+            var at = new Dictionary<int, MapPin>();
+            foreach (var pin in v.pins) at[idx(s, pin.x, pin.y)] = pin;
+            each((tx, ty, i, px, py) => { if (at.TryGetValue(i, out var pin)) up(py, () => MapPins.Draw(ctx, pin, px + TILE / 2, py + TILE / 2)); });
+        }
         // floating numbers
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         foreach (var e in v.effects)
