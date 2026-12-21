@@ -42,5 +42,31 @@ public static partial class Checks
             applyAction(s, new Act { type = "endTurn" }); applyAction(s, new Act { type = "endTurn" });
             True(wallShare(s, c)!.Value > before, $"the bar grows from {before}");
         });
+        Test("combat bars: the blow shown before an attack is the blow dealt, to the walls first and then to the city", () =>
+        {
+            var s = World();
+            var c = C(s, 1, 10, 10, 3); c.buildings.Add("walls"); c.walls = 30;
+            Tech(s, 0, "engineering");
+            var cat = U(s, 0, "catapult", 11, 10);
+            var pv = previewCityAttack(s, cat, c);
+            double walls = c.walls, hp = c.hp;
+            fightCity(s, cat, c);
+            Eq((c.walls, c.hp), (Math.Max(0, walls - pv.toWalls), hp - pv.toDefender), "walls and city lose what the bars showed");
+            c.walls = 0; var cat2 = U(s, 0, "catapult", 9, 10);
+            var pv2 = previewCityAttack(s, cat2, c); hp = c.hp;
+            fightCity(s, cat2, c);
+            Eq(c.hp, hp - pv2.toDefender, "with the walls down, the city loses what its bar showed");
+        });
+        Test("combat bars: a city that was hit is in combat this turn and the next, then not, if left alone", () =>
+        {
+            var s = World(); C(s, 0, 4, 4, 3);
+            var c = C(s, 1, 10, 10, 3);
+            True(!underAttack(s, c), "untouched");
+            Tech(s, 0, "engineering");
+            fightCity(s, U(s, 0, "catapult", 11, 10), c);
+            True(underAttack(s, c), "hit this turn");
+            s.turn += 1; True(underAttack(s, c), "and the next");
+            s.turn += 1; True(!underAttack(s, c), "then the bars go back to the plate's small ones");
+        });
     }
 }
