@@ -18,8 +18,8 @@ public static class Palette
     /// The safe colour and the ink that reads on it, for each people.
     static readonly Dictionary<string, (string color, string ink)> SAFE = new()
     {
-        ["humans"] = ("#d55e00", "#ffffff"),     // vermilion
-        ["elves"] = ("#009e73", "#ffffff"),      // bluish green
+        ["humans"] = ("#d55e00", "#111111"),     // vermilion
+        ["elves"] = ("#009e73", "#111111"),      // bluish green
         ["dwarves"] = ("#f0e442", "#1a1a1a"),    // yellow
         ["orcs"] = ("#999933", "#1a1a1a"),       // olive
         ["darkelves"] = ("#332288", "#ffffff"),  // indigo
@@ -63,6 +63,25 @@ public static class Palette
             2 => (int)Math.Floor(mid * 4) % 2 == 0,             // short dashes
             _ => (int)Math.Floor(mid * 8) % 2 == 0,             // dots
         };
+    }
+
+    /// The contrast of each people's ink on its colour, in both sets (for `--screen=icons`): the lowest must stay at 4.5 or more.
+    public static string ContrastReport()
+    {
+        bool was = Safe; var parts = new List<string>(); var lows = new List<string>();
+        foreach (bool safe in new[] { false, true })
+        {
+            Safe = safe; double worst = 99; string where = "";
+            foreach (string race in Engine.RACE_LIST)
+            {
+                double c = UiTheme.Contrast(PlayerColor(race), InkColor(race));
+                parts.Add($"{race}{(safe ? "/safe" : "")} {c:F1}");
+                if (c < worst) { worst = c; where = race; }
+            }
+            lows.Add($"{(safe ? "colour-blind safe" : "standard")} {worst:F1} ({where})");
+        }
+        Safe = was;
+        return $"player colours, ink on colour: {string.Join(", ", parts)}\nlowest contrast of a people's ink on its colour: {string.Join("; ", lows)}";
     }
 
     /// Yields and other icons that carry their meaning in their colour: the safe set's colour for them, or the icon's own.

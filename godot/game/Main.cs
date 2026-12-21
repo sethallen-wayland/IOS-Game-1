@@ -234,7 +234,7 @@ public partial class Main : Node, IMatchHost
                 case "new": Shell.newGame(args.GetValueOrDefault("race")); break;
                 case "store": Shell.civs(args.GetValueOrDefault("race")); break;
                 case "settings": Shell.settings(); break;
-                case "icons": GD.Print(Ui.ContrastAll()); Shell.iconSheet(args.GetValueOrDefault("race")); break;
+                case "icons": GD.Print(Ui.ContrastAll()); GD.Print(Palette.ContrastReport()); Shell.iconSheet(args.GetValueOrDefault("race")); break;
                 case "result": Shell.result(MadeUpResult(seed), 0); break;
                 default: Shell.home(); break;
             }

@@ -105,7 +105,8 @@ public partial class MatchScreen
                 () => { var l = seen[^1]; closeOverlay(); centre(l.x!.Value, l.y!.Value); select(Sel.Tile(idx(s, l.x.Value, l.y.Value))); }, () => { noticesAway.Add("sentry"); refreshBars(); }));
         }
         // (access: as many as fit above the bottom-right panel, whatever the interface's size)
-        float room = bottom != null && bottom.Position.Y > 0 ? bottom.Position.Y - elNotices.Position.Y - Ui.Px(48) : Size.Y - Ui.Px(360);
+        float foot = sheetTab != null && sheetTab.Position.Y > 0 ? sheetTab.Position.Y : bottom != null ? bottom.Position.Y : 0;
+        float room = foot > 0 ? foot - elNotices.Position.Y - Ui.Px(64) : Size.Y - Ui.Px(360);
         int max = Math.Max(2, (int)(room / Ui.Px(52)));
         foreach (var it in items.Take(max)) elNotices.AddChild(it);
         if (items.Count > max) elNotices.AddChild(Ui.Text(T.match.noticesMore(items.Count - max), 11.5, Ui.Ink2, 600, false, false));

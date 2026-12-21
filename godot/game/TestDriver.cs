@@ -1029,6 +1029,13 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "keyoverlay": result = screen.KeyOverlayText(); break;
+                case "seerival": // looks at the rival city nearest the person's capital, half way between the two (for pictures of borders)
+                {
+                    var cap = s.cities.First((e) => e.owner == me);
+                    var rc = s.cities.Where((e) => e.owner != me && e.owner != Engine.NEUTRAL).OrderBy((e) => Engine.dist(s, e.x, e.y, cap.x, cap.y)).First();
+                    screen.Map.CenterOn(rc.x, rc.y); result = $"{rc.name} of {s.players[rc.owner].race} at {rc.x},{rc.y}";
+                    break;
+                }
                 case "pagescroll": foreach (var sc in shell.FindChildren("page-*", "ScrollContainer", true, false).OfType<ScrollContainer>()) sc.ScrollVertical = int.Parse(arg); break;
                 case "sentry":
                 {
