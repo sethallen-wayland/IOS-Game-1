@@ -526,7 +526,7 @@ public static partial class Engine
         pruneRoutes(s);
         // a city taken by force feeds the dread, and its old owner will not forget
         addDread(s, DREAD_CAPTURE, by.owner, c.x, c.y);
-        if (old != NEUTRAL && by.owner != old && by.owner != NEUTRAL) remember(s, old, by.owner, "took", OPINION_TOOK);
+        if (old != NEUTRAL && by.owner != old && by.owner != NEUTRAL) { remember(s, old, by.owner, "took", OPINION_TOOK); gossip(s, by.owner, old, $"the {RACES[s.players[by.owner].race].name} have taken {c.name} from the {RACES[s.players[old].race].name}"); }
         if (by.owner != NEUTRAL && by.owner != old) addMomentum(s, by.owner, MOMENTUM_CAPTURE);
         if (wasCapital && old != NEUTRAL && by.owner != NEUTRAL && by.owner != old) callEmergency(s, by.owner, old);
         c.sanctuaryUntil = null; c.blightedUntil = null;

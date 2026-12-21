@@ -158,7 +158,21 @@ public class War { public int a; public int b; public int since; }
 public class Truce { public int a; public int b; public int until; }
 /// kind: gold | horses | iron | starmetal | crystal.
 public class Bundle { public string kind = ""; public double n; }
-public class Deal { public int from; public int to; public Bundle give = new(); public Bundle get = new(); public int turn; }
+/// A trade waiting for a person's answer. `terms`, when set (state version 23), is the whole deal from the deal table, and `give`
+/// and `get` are only its first item each way, for older readers.
+public class Deal { public int from; public int to; public Bundle give = new(); public Bundle get = new(); public int turn; public DealTerms? terms; }
+/// What one side puts on the deal table: a lump of gold, gold each turn for `perTurns` turns, lots of strategic resources, and a pact.
+public class DealSide { public double gold; public double perTurn; public JsMap<double> goods = new(); public bool pact; }
+/// A deal from the deal table: what `from` gives (`give`) and what it gets (`get`), gold each turn running for `turns` turns.
+public class DealTerms { public DealSide give = new(); public DealSide get = new(); public int turns = 10; }
+/// Gold `from` pays `to` each turn under a deal of the deal table: the first payment when it is struck on turn `since`, then one as
+/// each round turns while the turn is before `until` (so `until - since` payments in all). War between them ends it. Version 23.
+public class Payment { public int from; public int to; public double gold; public int until; public int since; }
+/// `by` has denounced `of` on `turn`: public, it stands while the turn is before `until`, and from DENOUNCE_CAUSE turns on it gives
+/// `by` cause for war. Version 23.
+public class Denouncement { public int by; public int of; public int turn; public int until; }
+/// `from` keeps an envoy at `at`'s court since `turn`: `from` sees more of `at` (accessTier). War sends it home. Version 23.
+public class Embassy { public int from; public int at; public int turn; }
 /// An offer of peace (in `offers`) or of a pact or alliance (in `pactOffers`; `kind` names the alliance, null for a pact).
 public class Offer { public int from; public int to; public int turn; public bool refused; public string? kind; }
 /// An alliance: research, trade or military. It grows closer with time (allianceLevel) and ends with war between them.
@@ -316,6 +330,10 @@ public class State
     public List<int> feared = new();
     public string? victory;
     public List<string> warned = new();
+    /// Denouncements in force, envoys kept at other courts and gold paid each turn under deals (all added with state version 23).
+    public List<Denouncement> denounces = new();
+    public List<Embassy> embassies = new();
+    public List<Payment> payments = new();
 }
 
 public class PlayerConfig { public string race = ""; public bool ai; public string difficulty = "normal"; }
@@ -363,6 +381,8 @@ public class Act
     public string? tradition;
     /// giftGold: how much gold is sent.
     public int gold;
+    /// propose: the deal from the deal table (state version 23; denounce and envoy need only `player`).
+    public DealTerms? terms;
 }
 
 /// Thrown where the TypeScript throws Error: an action that is not allowed.
@@ -371,6 +391,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 22;
+    public const int STATE_VERSION = 23;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

@@ -28,6 +28,7 @@ public partial class MatchScreen
         ["trade"] = ("route", "#e8b04a"), ["citystate"] = ("city", "#4fc3c7"), ["era"] = ("star", "#f2c94c"), ["discovery"] = ("compass", "#7ed6a0"),
         ["victory"] = ("fame", "#ffd700"), ["supply"] = ("supply", "#d9a066"), ["disaster"] = ("turmoil", "#ff8c42"), ["unit"] = ("promote", "#cfd8dc"),
         ["emergency"] = ("target", "#ff4757"), ["news"] = ("bell", "#cfd8dc"), ["contact"] = ("people", "#7ee0c8"),
+        ["gossip"] = ("opinion", "#b9a6e8"), // diplo: what rivals do to each other
     };
 
     void BuildNoticeHolder()
@@ -130,7 +131,7 @@ public partial class MatchScreen
             case "tradition": openTraditions(); return;
             case "government": openRealm(false, "government"); return;
             case "era": case "victory": case "supply": openRealm(false, "overview"); return;
-            case "diplomacy": case "war": case "citystate": case "emergency": openRealm(false, "diplomacy"); return;
+            case "diplomacy": case "war": case "citystate": case "emergency": case "gossip": openRealm(false, "diplomacy"); return;
             case "trade": openRealm(false, "trade"); return;
             case "spell": openSpellTree(); return;
             case "dread": openDread(); return;

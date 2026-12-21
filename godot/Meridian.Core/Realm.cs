@@ -42,10 +42,14 @@ public static partial class Engine
     {
         // a war without cause is a surprise: everyone who knows you thinks less of you, and your people weary of it sooner
         string? cause = casusBelli(s, a, b);
+        string? kind = causeKind(s, a, b);
         endAlliance(s, a, b);
         // war on a realm you have a pact with breaks it: they will not forget, and everyone who knows you thinks less of you
         bool broke = breakPact(s, a, b);
+        // a cause from a denouncement costs half a surprise's regard and brings no weariness at once; any other cause costs nothing
         if (cause == null) surpriseWar(s, a, b);
+        else if (kind == "denounce") formalWar(s, a, b);
+        warSeversTies(s, a, b);
         remember(s, b, a, "war", OPINION_WAR);
         s.wars.Add(new War { a = a, b = b, since = s.turn });
         s.offers = s.offers.Where((o) => !((o.from == a && o.to == b) || (o.from == b && o.to == a))).ToList();
@@ -61,6 +65,7 @@ public static partial class Engine
             realmNews(s, a, b, cause != null ? $"You declared war on the {raceName(s, b)}, with cause: {cause}" : $"You declared war on the {raceName(s, b)} without cause: a surprise war that every realm that knows you holds against you");
             realmNews(s, b, a, $"The {raceName(s, a)} have declared war on you", true);
         }
+        gossip(s, a, b, $"the {raceName(s, a)} have declared war on the {raceName(s, b)}{(cause == null ? ", without cause" : "")}");
     }
     public static string? peaceBlock(State s, int a, int b)
     {
@@ -91,6 +96,7 @@ public static partial class Engine
         s.offers = s.offers.Where((o) => !((o.from == a && o.to == b) || (o.from == b && o.to == a))).ToList();
         pushLog(s, $"Peace with the {raceName(s, b)}: a truce holds for {Js.Str(TRUCE_TURNS)} turns", null, null, a);
         pushLog(s, $"Peace with the {raceName(s, a)}: a truce holds for {Js.Str(TRUCE_TURNS)} turns", null, null, b, true);
+        gossip(s, a, b, $"the {raceName(s, a)} and the {raceName(s, b)} have made peace");
     }
     /// Player `a` asks `b` for peace. A computer player answers at once; a human finds the offer waiting.
     public static void offerPeace(State s, int a, int b)
@@ -468,8 +474,8 @@ public static partial class Engine
     public static bool wouldTrade(State s, int a, int b, Bundle give, Bundle get)
     {
         if (!aiDealsIn(give.kind) || !aiDealsIn(get.kind)) return false;
-        if (opinion(s, b, a) < TRADE_OPINION) return false;
-        return goodWorth(s, b, give, true) >= goodWorth(s, b, get, false) * (tradeLinked(s, a, b) ? 1 : NO_ROUTE_MARKUP);
+        // the deal table's reckoning (Relations.cs), so a single trade and a deal are weighed alike
+        return dealEval(s, a, b, termsOf(give, get)).ok;
     }
     public static string? tradeBlock(State s, int a, int b, Bundle give, Bundle get)
     {
@@ -494,7 +500,7 @@ public static partial class Engine
         pushLog(s, $"Trade with the {raceName(s, b)}: gave {goodName(give)}, received {goodName(get)}", null, null, a);
         pushLog(s, $"Trade with the {raceName(s, a)}: gave {goodName(get)}, received {goodName(give)}", null, null, b);
     }
-    static void markDealt(State s, int a, int b)
+    internal static void markDealt(State s, int a, int b)
     {
         (s.players[a].dealt ??= new SortedDictionary<int, int>())[b] = s.turn;
         (s.players[b].dealt ??= new SortedDictionary<int, int>())[a] = s.turn;
@@ -514,7 +520,7 @@ public static partial class Engine
         var d = dealFrom(s, from, to);
         if (d == null) return "No deal from them";
         if (!accept) return null;
-        var why = goodsBlock(s, from, to, d.give, d.get, true);
+        var why = d.terms != null ? dealTermsBlock(s, from, to, d.terms, true) : goodsBlock(s, from, to, d.give, d.get, true);
         if (why == null) return null;
         if (!why.StartsWith("They", StringComparison.Ordinal)) return "They can no longer keep their side";
         const string little = "They have too little", room = "They have no room for more";
@@ -526,7 +532,8 @@ public static partial class Engine
     {
         var d = dealFrom(s, from, to)!;
         s.deals = (s.deals ?? new List<Deal>()).Where((x) => x != d).ToList();
-        if (accept) strike(s, from, to, d.give, d.get);
+        if (accept && d.terms != null) strikeTerms(s, from, to, d.terms);
+        else if (accept) strike(s, from, to, d.give, d.get);
     }
     /// The gold a computer player would pay for, or want for, one lot of a resource. Null if it will not deal in it.
     public static double? tradeQuote(State s, int me, int them, string dir, string res)
@@ -547,6 +554,8 @@ public static partial class Engine
         s.offers = s.offers.Where((o) => o.turn >= s.turn - 8 && s.players[o.from].alive && s.players[o.to].alive).ToList();
         if (s.deals != null) s.deals = s.deals.Where((d) => d.turn >= s.turn - 1 && s.players[d.from].alive && s.players[d.to].alive && !atWar(s, d.from, d.to)).ToList();
         pruneRoutes(s, true);
+        paymentRound(s);
+        ledgerRound(s);
         emergencyRound(s);
         opinionRound(s);
         foreach (var c in cityStates(s))

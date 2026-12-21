@@ -107,6 +107,26 @@ public class RivalView
     public string? warWarning;
     /// True while the viewer's Scry shows this realm's stocks, study and opinions.
     public bool scried;
+    /// How much the viewer can see of them (accessTier: 1 met, 2 envoy, trade route or pact, 3 allied). Below 2 `lines` is empty: only
+    /// the total and the mood are known.
+    public int access;
+    /// Their public temperament (what pleases and angers them), and their hidden trait: null until allied, or while scried.
+    public string temper = "";
+    public string? trait;
+    /// From access 2 (or while scried): their stocks and gold, and their capital's yields (food, production, gold, lore, culture, mana).
+    public JsMap<double>? stocks;
+    public double? gold;
+    public string? capital;
+    public JsMap<double>? capitalYields;
+    /// From access 3: each of their cities with its size, and the yields of the whole realm.
+    public List<(string name, int size)>? cities;
+    public JsMap<double>? realmYields;
+    /// A denouncement each way: turns until yours gives cause for war (0: it does now; -1: none), and whether they have denounced you.
+    public int denounceCauseIn = -1;
+    public bool denouncedBy;
+    public bool envoy;
+    public string? envoyWhy;
+    public string? denounceWhy;
 }
 
 public class DreadStepView { public int at; public string name = ""; public string effect = ""; public bool inForce; public bool reached; }
@@ -224,7 +244,41 @@ public static partial class Engine
         v.warBreaksPact = v.pactUntil != 0;
         v.warWarning = v.warBreaksPact ? $"War now breaks your pact: the {v.name} think {Js.Str(-OPINION_BROKE - OPINION_WAR)} worse of you, and every realm that knows you {Js.Str(-OPINION_FAITH)} worse" : null;
         v.scried = scries(s, viewer, of);
+        // how much the viewer sees of them
+        v.access = accessTier(s, viewer, of);
+        v.temper = TEMPERS.TryGetValue(o.race, out var tm) ? tm.text : "";
+        if (v.access >= 3 || v.scried) v.trait = tm?.trait;
+        if (v.access < 2) v.lines = new();
+        if (v.access >= 2 || v.scried)
+        {
+            v.stocks = new JsMap<double>(); foreach (var k in STRATEGICS) v.stocks[k] = o.stock.Get(k, 0);
+            v.gold = Math.Floor(o.gold);
+            var cap = s.cities.FirstOrDefault((c) => c.owner == of && c.capital);
+            if (cap != null) { v.capital = cap.name; v.capitalYields = yieldsOf(s, new[] { cap }); }
+        }
+        if (v.access >= 3)
+        {
+            var mine = s.cities.Where((c) => c.owner == of).ToList();
+            v.cities = mine.Select((c) => (c.name, c.size)).ToList();
+            v.realmYields = yieldsOf(s, mine);
+        }
+        v.denounceCauseIn = denounceCauseIn(s, viewer, of);
+        v.denouncedBy = denouncementOf(s, of, viewer) != null;
+        v.envoy = hasEmbassy(s, viewer, of);
+        v.envoyWhy = envoyBlock(s, viewer, of);
+        v.denounceWhy = denounceBlock(s, viewer, of);
         return v;
+    }
+    static JsMap<double> yieldsOf(State s, IEnumerable<City> cities)
+    {
+        var m = new JsMap<double>();
+        foreach (var k in new[] { "food", "production", "gold", "lore", "culture", "mana" }) m[k] = 0;
+        foreach (var c in cities)
+        {
+            var y = cityYields(s, c, contentment(s, c.owner)).total;
+            foreach (var k in m.Keys) m[k] += Math.Floor(y.Get(k, 0));
+        }
+        return m;
     }
     /// Every other realm as `viewer` sees it, in seat order.
     public static List<RivalView> opinionView(State s, int viewer) => s.players.Where((o) => o.id != viewer).Select((o) => rivalView(s, viewer, o.id)).ToList();
