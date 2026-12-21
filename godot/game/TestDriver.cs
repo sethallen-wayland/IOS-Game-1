@@ -9,7 +9,7 @@ namespace Meridian.Game;
 
 /// A scripted player for checking the match screen without a person (`--do=step;step;...`). Each step goes through what a person
 /// would use: taps on map tiles, presses of the buttons by their names (the ids of the web page), and keys. One step a frame.
-///   select:unit|city|none   open:<panel>   close   press:<id>   tap:x,y   quick:x,y   key:Enter|ShiftEnter|Esc|N|R|F
+///   select:unit|city|rival-N|none   tapsel   open:<panel>   close   press:<id>   tap:x,y   quick:x,y   key:Enter|ShiftEnter|Esc|N|R|F
 ///   found (the settler founds a city)   move (the first unit that can, to a tile in reach)   attack (the first unit with a target: tap, then confirm)
 ///   aim (as attack, but stops at the preview)   spot (tap the first highlighted spot: quarter placement, spell target)
 ///   click:x,y   rclick:x,y   hover:x,y (real pointer events, in window units)
@@ -33,10 +33,18 @@ namespace Meridian.Game;
 ///   gfx:low|medium|high|auto   scale:F   f3   f4   perf   stepped   resting   bench:N   pan:N (frame times, still and while dragging)
 ///   key:Esc|Enter|F11   page (which page is up)   text:<id> (what a control says)   hash (the match on screen and the saved one)
 ///   profile   sfx (every sound once)   music (what plays now)   waitover (until the match has ended)   endnow (end the turn without waiting)
+///   diplomacy (group "diplo"): calm (peace with every rival, no grudges)   tier:<player>,<1|2|3> (an envoy; a pact and an alliance)   diplo (each rival and the ledger)
+///   rstock:<player>,<resource>=N (a rival's stock)   rect:<name>[,<name>..] (where controls are on screen)
 ///   midquit (close the window in the middle of a computer player's turn)   focusout   wmclose   quit
 /// Move orders over several turns: seeall (every tile explored)   selunit:<type>   far:N (tap, once, the nearest open land N+ turns away)
 ///   oceanfar (tap land reached only across the ocean; gives Sailing if needed to find one)   goinfo   pickgo (select a unit under way)
 ///   raider (a raider beside the selected unit)   rungo (move units under way again)   holdtoast (keep the last message up)
+/// Access (keys, settings, notifications): key:<chord> (any key through the key table: key:C, key:Ctrl+F, key:Comma, key:1)   rebind:<action>,<key>
+///   slide:<id>,<step>   access   measure:<id>   keyoverlay   sentry (a rival at war in view near the capital)   hist (the history as shown)
+/// The map extras (ui-map): hovercard:x,y (the tile hover card for a tile; hovercard alone: what shows)   hovertile[:x,y] then hoverthere
+///   (a real pointer rest on a tile: the middle of the view, or x,y)   lens:yields|borders|resources|settler|builder|threat|dread   lensinfo
+///   minimap (where it is, its size, and whether it overlaps the bottom panel)   minimapclick:fx,fy (a real click on it) then minimapcheck
+///   unit:type[,neutral|N] (a unit near the capital: the person's is selected)   pin:x,y,label   pins   pindel:k   pinrename:k,label   (and text:hovercard, press:minimap-toggle, press:lens-pins, press:pin-del-0 ...)
 public partial class TestDriver : Node
 {
     readonly Main main; readonly Queue<string> steps;
@@ -65,6 +73,8 @@ public partial class TestDriver : Node
 #pragma warning restore CS8618
 
     int seqLeft, seqAt; string seqPrefix = "";
+    // ui-map
+    Vector2 hoverPoint; (int x, int y) minimapWant, minimapBefore;
     (int x, int y) stageAt, stageFoe;
     public override void _Process(double delta)
     {
@@ -159,9 +169,10 @@ public partial class TestDriver : Node
                 case "select": screen.SelectFirst(arg); result = Sel(); break;
                 case "open": screen.Open(arg); result = $"panel {screen.OpenPanel ?? "none"}"; break;
                 case "close": screen.Open("none"); break;
+                case "tapsel": screen.TapSelected(); result = Sel(); break;
                 case "tap": case "quick": { var q = arg.Split(','); screen.onTap(int.Parse(q[0]), int.Parse(q[1]), cmd == "quick"); result = Sel(); break; }
-                case "key":
-                    result = screen.PressKey(arg switch { "Enter" or "ShiftEnter" => Key.Enter, "Esc" => Key.Escape, "N" => Key.N, "R" => Key.R, "F" => Key.F, _ => Key.None }, arg == "ShiftEnter") ? "used" : "ignored";
+                case "key": // any key or chord, through the key table (access: Keys.cs): key:Enter, key:ShiftEnter, key:Ctrl+F, key:Comma, key:1
+                    result = screen.PressChord(arg == "ShiftEnter" ? "Shift+Enter" : arg) ? "used" : "ignored";
                     break;
                 case "found":
                 {
@@ -408,6 +419,32 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "meet": { int n = 0; foreach (var o in s.players) if (o.id != me && o.alive && !Engine.hasMet(s, me, o.id)) { foreach (var c in s.cities) if (c.owner == o.id) s.players[me].explored[Engine.idx(s, c.x, c.y)] = 1; n++; } Engine.contactRound(s); screen.refresh(); result = $"met {n} more"; break; }
+                // ---- diplo: relations for checks and pictures ----
+                case "calm": // peace with every rival, no truce or emergency in the way, and the computer players think nothing of the player
+                {
+                    s.wars.RemoveAll((w) => w.a == me || w.b == me); s.truces.RemoveAll((t) => t.a == me || t.b == me); s.emergencies.Clear();
+                    s.memories.RemoveAll((m) => m.of == me || m.holder == me); s.offers.Clear(); s.pactOffers.Clear(); s.deals?.Clear();
+                    screen.refresh(); result = "at peace with all"; break;
+                }
+                case "tier": // tier:<player>,<1|2|3>: an envoy (2), or a pact and an alliance (3), with that rival
+                {
+                    var q = arg.Split(','); int o = int.Parse(q[0]), n = int.Parse(q[1]);
+                    if (n >= 2) { s.embassies.RemoveAll((e) => e.from == me && e.at == o); s.embassies.Add(new Embassy { from = me, at = o, turn = s.turn }); }
+                    if (n >= 3) { s.pacts.RemoveAll((x) => (x.a == me && x.b == o) || (x.a == o && x.b == me)); s.pacts.Add(new Pact { a = me, b = o, until = int.MaxValue / 2 }); s.alliances.Add(new Alliance { a = me, b = o, kind = "research", since = s.turn }); }
+                    screen.refresh(); result = $"access to {o}: {Engine.accessTier(s, me, o)}"; break;
+                }
+                case "rstock": // rstock:<player>,<resource>=N: a rival's stock, for the deal table
+                {
+                    var q = arg.Split(','); var kv = q[1].Split('='); s.players[int.Parse(q[0])].stock[kv[0]] = double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture);
+                    screen.refresh(); break;
+                }
+                case "rect": // rect:<name>[,<name>..]: where each control is on screen, as x,y,w,h in window units ("hidden" when not shown)
+                    result = string.Join(" ", arg.Split(',').Select((n) => screen.FindChild(n, true, false) is Control c ? $"{n}={(c.IsVisibleInTree() ? $"{c.GetGlobalRect().Position.X:F0},{c.GetGlobalRect().Position.Y:F0},{c.GetGlobalRect().Size.X:F0},{c.GetGlobalRect().Size.Y:F0}" : "hidden")}" : $"{n}=none"));
+                    break;
+                case "diplo": // each rival as the rules see them, and the ledger
+                    result = "\n" + string.Join("\n", s.players.Where((o) => o.id != me && o.alive).Select((o) => $"  {o.id} {o.race}: met {Engine.hasMet(s, me, o.id)}, tier {Engine.accessTier(s, me, o.id)}, war {Engine.atWar(s, me, o.id)}, pact {Engine.pactUntil(s, me, o.id)}, opinion {Js.Str(Engine.opinion(s, o.id, me))}, cause in {Engine.denounceCauseIn(s, me, o.id)}, ai {o.ai}"))
+                        + "\n  ledger: " + string.Join(" | ", Engine.ledger(s, me).Select((l) => $"{l.kind}:{l.other}:{l.turnsLeft}"));
+                    break;
                 case "stats": result = screen.Map.Stats; break;
                 case "reveal": screen.Map.Reveal = arg != "0"; break;
                 case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
@@ -993,7 +1030,140 @@ public partial class TestDriver : Node
                     result = $"turn {s.turn}, current {s.current}, my turn {screen.MyTurn}, cities {s.cities.Count((c) => c.owner == me)}, units {s.units.Count((u) => u.owner == me)}, research {s.players[me].research ?? "none"}, "
                         + $"queue [{string.Join(" | ", s.cities.Where((c) => c.owner == me).Select((c) => $"{c.name}: {string.Join(",", c.queue.Select((q) => q.id))}"))}], {Sel()}, panel {screen.OpenPanel ?? "none"}, toast {screen.LastToast ?? "none"}, faults {screen.Faults}";
                     break;
-                default: result = "UNKNOWN STEP"; break;
+                // ---- access (Access.cs, Keys.cs, Palette.cs, MatchAccess.cs) ----
+                // rebind:<action>,<key> (the Keys page waits for a key for the action and is given this one)   slide:<id>,<step> (a slider on the page)
+                // access (the access settings in force)   measure:<id> (a control's size in interface units and on the screen, and its letters)
+                // keyoverlay (what the key overlay lists)   sentry (a rival at war steps into view beside the capital)   hist (the bell's history as shown)
+                case "rebind": { var q = arg.Split(',', 2); result = shell.StartCapture(q[0]) && shell.CaptureKey(q[1]) ? shell.LastBind ?? "" : "NOT BOUND"; break; }
+                case "slide":
+                {
+                    var q = arg.Split(',');
+                    var host = (main.Match != null ? main.Match.FindChild(q[0], true, false) : null) ?? shell.FindChild(q[0], true, false);
+                    var sl = host as Godot.Range ?? host?.FindChildren("*", "Range", true, false).OfType<Godot.Range>().FirstOrDefault();
+                    if (sl == null) { result = "NOT FOUND"; break; }
+                    sl.Value = double.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture); result = $"value {sl.Value}";
+                    break;
+                }
+                case "access":
+                {
+                    var st = shell.profile.settings;
+                    result = $"uiScale {st.uiScale} (content scale {GetWindow().ContentScaleFactor:F2}), text {st.textSize} (x{Ui.TextScale:F2}), tips {st.tipDelay} ({ProjectSettings.GetSetting("gui/timers/tooltip_delay_sec")} s), "
+                        + $"hover {st.hoverDelay}/{HoverCard.DelayMs} ms, lensAuto {st.lensAuto}/{Lenses.Auto}, colours {st.colours} (humans {Palette.Player("humans")}, elves {Palette.Player("elves")}, pattern {Palette.Pattern("elves")}), "
+                        + $"moments {st.moments}/{Access.Moments}, follow {st.followUnit}/{Access.FollowUnit}, muted [{string.Join(",", st.muted)}], keys chosen [{string.Join(" ", st.keys.Select((kv) => $"{kv.Key}={string.Join("/", kv.Value)}"))}], "
+                        + $"next-unit key {Keys.ShowAll("next-unit")}"
+                        + (main.Match != null ? $"; panel {screen.OpenPanel ?? "none"}, toast {screen.LastToast ?? "none"}" : $"; page {shell.Screen}");
+                    break;
+                }
+                case "measure":
+                {
+                    var n = ((main.Match != null ? main.Match.FindChild(arg, true, false) : null) ?? shell.FindChild(arg, true, false)) as Control;
+                    if (n == null) { result = "NOT FOUND"; break; }
+                    var lab = n as Label ?? n.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault();
+                    var onScreen = n.GetGlobalTransformWithCanvas().Scale * n.Size * GetViewport().GetFinalTransform().Scale;
+                    result = $"size {n.Size.X:F0}x{n.Size.Y:F0} units, {onScreen.X:F0}x{onScreen.Y:F0} on screen; font {(lab != null ? lab.GetThemeFontSize("font_size") : 0)}; window {GetWindow().Size.X}x{GetWindow().Size.Y}, view {GetViewport().GetVisibleRect().Size.X:F0}x{GetViewport().GetVisibleRect().Size.Y:F0}";
+                    break;
+                }
+                case "keyoverlay": result = screen.KeyOverlayText(); break;
+                case "seerival": // looks at the rival city nearest the person's capital, half way between the two (for pictures of borders)
+                {
+                    var cap = s.cities.First((e) => e.owner == me);
+                    var rc = s.cities.Where((e) => e.owner != me && e.owner != Engine.NEUTRAL).OrderBy((e) => Engine.dist(s, e.x, e.y, cap.x, cap.y)).First();
+                    screen.Map.CenterOn(rc.x, rc.y); result = $"{rc.name} of {s.players[rc.owner].race} at {rc.x},{rc.y}";
+                    break;
+                }
+                case "pagescroll": foreach (var sc in shell.FindChildren("page-*", "ScrollContainer", true, false).OfType<ScrollContainer>()) sc.ScrollVertical = int.Parse(arg); break;
+                case "sentry":
+                {
+                    int rival = s.players.First((o) => o.id != me && o.alive).id;
+                    if (!Engine.atWar(s, me, rival)) Engine.declareWar(s, me, rival);
+                    var c = s.cities.FirstOrDefault((e) => e.owner == me && e.capital) ?? s.cities.First((e) => e.owner == me);
+                    var vis = Engine.visibleTiles(s, me);
+                    int at = Enumerable.Range(0, s.tiles.Count).Where((i) => vis[i] != 0 && Engine.isOpenLand(s.tiles[i]) && Engine.dist(s, i % s.w, i / s.w, c.x, c.y) == 2
+                        && !s.units.Any((u) => u.x == i % s.w && u.y == i / s.w) && !s.cities.Any((x) => x.x == i % s.w && x.y == i / s.w)).First();
+                    var foe = Engine.makeUnit(s, rival, "warrior", at % s.w, at / s.w);
+                    screen.refresh(); screen.refresh(); // the second look must not tell of it again
+                    result = $"{s.players[rival].race} warrior #{foe.id} at {foe.x},{foe.y} near {c.name}; sentry [{string.Join(" | ", screen.SentryTexts())}]; toast {screen.LastToast ?? "none"}";
+                    break;
+                }
+                case "hist": result = $"{screen.HistoryState()}; {Sel()}; camera {screen.Map.View.cam.x:F1},{screen.Map.View.cam.y:F1}; panel {screen.OpenPanel ?? "none"}"; break;
+                // ---- ui-map: the hover card, the minimap, the context lenses and map pins ----
+                case "hovercard":
+                {
+                    // the card for a tile, at the tile's place (hovercard:x,y), or what the card shows now (hovercard)
+                    if (arg == "best") arg = screen.BestSite;
+                    if (arg != "") { var q = arg.Split(','); screen.Map.CenterOn(int.Parse(q[0]), int.Parse(q[1])); bool ok = screen.ShowHoverCard(int.Parse(q[0]), int.Parse(q[1])); result = ok ? "shown" : "not shown (unexplored)"; }
+                    else result = screen.HoverTile >= 0 ? $"shown for {screen.HoverTile % s.w},{screen.HoverTile / s.w}" : "hidden";
+                    break;
+                }
+                case "hovertile":
+                {
+                    // where a tile is drawn, in window units (for a real hover:x,y), and the first explored land tile near the view's middle
+                    var map = screen.Map; var mid = map.TileAt(map.Node.Size / 2);
+                    int pick = Engine.idx(s, mid.x, mid.y);
+                    if (arg != "") { var q = arg.Split(','); pick = Engine.idx(s, int.Parse(q[0]), int.Parse(q[1])); }
+                    var at = map.Node.GetGlobalTransformWithCanvas() * map.TileToScreen(pick % s.w, pick / s.w);
+                    hoverPoint = at;
+                    result = $"tile {pick % s.w},{pick / s.w} at {at.X:F0},{at.Y:F0}";
+                    break;
+                }
+                case "hoverthere":
+                {
+                    // a real pointer move onto the point found by hovertile (then wait: the card shows after HoverCard.DelayMs)
+                    var vp = GetViewport();
+                    vp.PushInput(new InputEventMouseMotion { Position = hoverPoint + new Vector2(3, 0), GlobalPosition = hoverPoint + new Vector2(3, 0) });
+                    vp.PushInput(new InputEventMouseMotion { Position = hoverPoint, GlobalPosition = hoverPoint, Relative = new Vector2(-3, 0) });
+                    result = $"pointer at {hoverPoint.X:F0},{hoverPoint.Y:F0}";
+                    break;
+                }
+                case "unit":
+                {
+                    // unit:type[,neutral|N] makes a unit (the person's, a raider's or seat N's) on open land near the capital, and selects it if it is the person's
+                    var q = arg.Split(','); int owner = q.Length > 1 ? (q[1] == "neutral" ? Engine.NEUTRAL : int.Parse(q[1])) : me;
+                    var cap = s.cities.FirstOrDefault((c) => c.owner == me && c.capital) ?? s.cities.First((c) => c.owner == me);
+                    int r = owner == me ? 1 : 3;
+                    int at = Engine.within(s, cap.x, cap.y, r + 1).Where((i) => Engine.distI(s, i, Engine.idx(s, cap.x, cap.y)) >= r && Engine.isOpenLand(s.tiles[i]) && Engine.cityAtI(s, i) == null && !s.units.Any((e) => Engine.idx(s, e.x, e.y) == i)).DefaultIfEmpty(-1).First();
+                    if (at < 0) { result = "no room"; break; }
+                    var nu = Engine.makeUnit(s, owner, q[0], at % s.w, at / s.w);
+                    if (owner == me) screen.SelectUnit(nu.id); else screen.refresh();
+                    result = $"made {nu.type} #{nu.id} of {owner} at {nu.x},{nu.y}; {Sel()}";
+                    break;
+                }
+                case "lens": screen.PressLens(arg); result = $"lens {screen.LensMode ?? "none"}, {screen.LensTiles} tiles marked"; break;
+                case "lensinfo": result = $"lens {screen.LensMode ?? "none"}, {screen.LensTiles} tiles marked, auto {Lenses.Auto}, {Sel()}, best site {screen.BestSite}"; break;
+                case "minimap":
+                {
+                    var mm = screen.FindChild("minimap", true, false) as Control; var view = screen.Minimap;
+                    var bottom = screen.FindChild("bottom", true, false) as Control;
+                    bool overlap = mm != null && bottom != null && mm.GetGlobalRect().Intersects(bottom.GetGlobalRect());
+                    result = mm == null ? "NOT FOUND" : $"minimap at {mm.GetGlobalRect().Position.X:F0},{mm.GetGlobalRect().Position.Y:F0} size {mm.Size.X:F0}x{mm.Size.Y:F0}, picture {(view.Visible ? $"{view.Size.X:F0}x{view.Size.Y:F0}" : "folded")}, built {view.Builds} times, overlaps the bottom panel: {overlap}, frame on {view.FrameTiles}";
+                    break;
+                }
+                case "minimapclick":
+                {
+                    // a real click at a fraction of the minimap's picture (minimapclick:fx,fy); says where the camera looked before and after
+                    var q = arg.Split(','); var view = screen.Minimap; var map = screen.Map;
+                    var before = map.TileAt(map.Node.Size / 2);
+                    var local = new Vector2(view.Size.X * float.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture), view.Size.Y * float.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture));
+                    var want = view.TileAtPoint(local);
+                    // (window units: through the stretch of the picture, for windows other than 1600x900)
+                    Click(GetViewport().GetFinalTransform() * (view.GetGlobalTransformWithCanvas() * local));
+                    minimapWant = want; minimapBefore = before;
+                    result = $"clicked the minimap at tile {want.x},{want.y}; the view's middle was {before.x},{before.y}";
+                    break;
+                }
+                case "minimapcheck":
+                {
+                    // after minimapclick and a frame: the camera looks at (or right beside) the tile clicked
+                    var map = screen.Map; var now = map.TileAt(map.Node.Size / 2);
+                    int d = Engine.dist(s, now.x, now.y, minimapWant.x, minimapWant.y);
+                    result = $"{(d <= 2 && now != minimapBefore ? "MOVED" : "NOT MOVED")}: the view's middle is {now.x},{now.y} ({d} from {minimapWant.x},{minimapWant.y}, was {minimapBefore.x},{minimapBefore.y})";
+                    break;
+                }
+                case "pin": { var q = arg.Split(',', 3); var p = screen.AddPin(int.Parse(q[0]), int.Parse(q[1]), q.Length > 2 ? q[2] : ""); result = $"pinned {p.label} at {p.x},{p.y}; {screen.Pins.Count} pins"; break; }
+                case "pins": result = $"{screen.Pins.Count} pins [{screen.PinsText()}] key {screen.PinKey}"; break;
+                case "pindel": result = screen.RemovePin(int.Parse(arg)) ? $"deleted; {screen.Pins.Count} pins" : "NO SUCH PIN"; break;
+                case "pinrename": { var q = arg.Split(',', 2); result = screen.RenamePin(int.Parse(q[0]), q[1]) ? $"renamed: {screen.PinsText()}" : "NO SUCH PIN"; break; }
+                                default: result = PanelsStep(cmd, arg) ?? "UNKNOWN STEP"; break; // panels: the steps of TestDriverPanels.cs
             }
         }
         catch (InvalidOperationException e) when (main.Match == null) { result = e.Message; }

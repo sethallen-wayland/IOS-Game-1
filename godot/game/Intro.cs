@@ -27,6 +27,7 @@ public partial class MatchScreen
     {
         if (shell != null || !myTurn() || s.over) return;
         var fresh = freshContacts();
+        if (BriefContacts(fresh)) return; // access: "Big moments" brief or off: no sheets, all marked greeted at once (MatchAccess.cs)
         if (fresh.Count > 0) openIntro(fresh[0]);
     }
 
@@ -37,7 +38,7 @@ public partial class MatchScreen
         var o = s.players[realm]; var d = RACES[o.race];
         Sfx.tap();
         var sh = MakeShell("intro", T.match.intro.title, CloseBtn("close-intro", () => { closeOverlay(); refresh(); IntroduceContacts(); }), 560);
-        var head = Ui.Row(12, new TokenView(global::Meridian.Game.Shell.emblem(o.race), d.color, d.ink, 52) { SizeFlagsVertical = SizeFlags.ShrinkCenter },
+        var head = Ui.Row(12, new TokenView(global::Meridian.Game.Shell.emblem(o.race), Palette.Player(o.race), Palette.Ink(o.race), 52) { SizeFlagsVertical = SizeFlags.ShrinkCenter },
             Ui.Expand(Ui.Col(2, Ui.Text(T.match.intro.heading(d.name), 19, Ui.Lit, 700, true, false),
                 Ui.Muted(s.players[ME].metOn.TryGetValue(Js.Str(realm), out var on) ? $"{T.match.intro.met} {N(on)}" : "", 12.5))));
         sh.Body.AddChild(head);

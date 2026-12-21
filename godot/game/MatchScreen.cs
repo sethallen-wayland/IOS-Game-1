@@ -139,7 +139,7 @@ public partial class MatchScreen : Control
     Control raceTag(int owner, string extra = "")
     {
         var r = owner == NEUTRAL ? null : RACES[s.players[owner].race];
-        return Ui.Tag($"{raceName(owner)}{extra}", Ui.C(r != null ? r.color : "#8a8170"), Ui.C(r != null ? r.ink : "#fff"));
+        return Ui.Tag($"{raceName(owner)}{extra}", Ui.C(r != null ? Palette.Player(r.id) : "#8a8170"), Ui.C(r != null ? Palette.Ink(r.id) : "#fff"));
     }
     bool myTurn() => !busy && alive && !s.over && s.current == ME;
 
@@ -155,7 +155,7 @@ public partial class MatchScreen : Control
         barBox.ContentMarginLeft = Ui.Px(12); barBox.ContentMarginRight = Ui.Px(10); barBox.ContentMarginTop = Ui.Px(5); barBox.ContentMarginBottom = Ui.Px(5) + (Ui.Grim ? Ui.Look.Frame + 2 : 0);
         topBar.AddThemeStyleboxOverride("panel", barBox);
         var myRace = RACES[s.players[ME].race];
-        var emblem = Ui.Tipped(new Portrait(Ui.Look.Emblem, Ui.C(myRace.color), Ui.C(myRace.ink), 32) { Name = "emblem", SizeFlagsVertical = SizeFlags.ShrinkCenter }, myRace.name);
+        var emblem = Ui.Tipped(new Portrait(Ui.Look.Emblem, Palette.PlayerColor(myRace.id), Palette.InkColor(myRace.id), 32) { Name = "emblem", SizeFlagsVertical = SizeFlags.ShrinkCenter }, myRace.name);
         elTurn = Ui.Text("", 14.5, Ui.Lit, 600, true, false); elTurn.Name = "turn"; elTurn.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var turnBox = Ui.Tipped(Ui.Row(6, new IconView("hourglass", 14, Ui.Trim, true), elTurn), T.match.tip.turn);
         elStats = Ui.Row(20); elStats.Name = "statrow"; elStats.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -171,6 +171,7 @@ public partial class MatchScreen : Control
         lensTray.AddChild(elLens);
         AddChild(lensTray);
         BuildNoticeHolder();
+        BuildRibbon(); // diplo: the ribbon of met rivals (DiploUi.cs)
 
         // the hint of the first match
         elHint = new PanelContainer { Name = "hint", Visible = false };
@@ -214,14 +215,21 @@ public partial class MatchScreen : Control
         toastLabel = Ui.Text("", 13.5, Ui.Ink, 400, false, false); toastLabel.HorizontalAlignment = HorizontalAlignment.Center;
         elToast.AddChild(toastLabel);
 
+        BuildMapExtras(); // ui-map: minimap, pins panel, hover card
+
         overlay = new ColorRect { Name = "overlay", Color = new Color(4 / 255f, 8 / 255f, 9 / 255f, 0.66f), Visible = false, MouseFilter = MouseFilterEnum.Stop };
         overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
         AddChild(elToast); // above panels, as on the page (z-index 5 inside the match, but reasons must be readable over a panel too)
+        // panels: the layer the rich tooltips float on, and the encyclopedia they lead to (RichTips.cs, Pedia.cs)
+        Pedia.Build(s, ME);
+        richTips = new RichTipLayer { Name = "richtiplayer", OpenEntry = (id) => openPedia(id) };
+        AddChild(richTips);
 
         Ai.resetAiMemo();
         Map.SetState(s, ME);
         Resized += Place;
+        RegisterKeys(); // access: what the keys do (MatchAccess.cs, Keys.cs)
         refresh();
         Place();
         if (s.players[s.current].ai) startComputers(); else beginTurn();
@@ -238,11 +246,14 @@ public partial class MatchScreen : Control
         var ls = lensTray.GetCombinedMinimumSize();
         lensTray.Size = ls; lensTray.Position = new Vector2(W - ls.X - m, topH + Ui.Px(10));
         // the notification stack hangs down the right edge under the lens tray
+        // diplo: the ribbon of met rivals sits left of the lens tray; the hint and the banner keep clear of it
+        var rib = PlaceRibbon(W, topH, m);
         var ns = elNotices.GetCombinedMinimumSize();
         elNotices.Size = ns; elNotices.Position = new Vector2(W - ns.X - m - Ui.Px(4), lensTray.Position.Y + ls.Y + Ui.Px(12));
         if (elHint.Visible)
         {
             float hw = Math.Min(Ui.Px(560), W - ls.X - 3 * m);
+            if (rib.Size.X > 0) hw = Math.Min(hw, rib.Position.X - 2 * m); // diplo
             elHint.Size = new Vector2(hw, 0); elHint.Size = new Vector2(hw, elHint.GetCombinedMinimumSize().Y);
             elHint.Position = new Vector2(m, topH + Ui.Px(10));
         }
@@ -250,6 +261,7 @@ public partial class MatchScreen : Control
         {
             var bs = elBanner.GetCombinedMinimumSize();
             elBanner.Size = bs; elBanner.Position = new Vector2((float)Math.Round((W - bs.X) / 2), topH + Ui.Px(10));
+            if (rib.Size.X > 0 && elBanner.Position.X + bs.X > rib.Position.X) elBanner.Position = new Vector2(elBanner.Position.X, rib.End.Y + Ui.Px(6)); // diplo
         }
         if (elToast.Visible)
         {
@@ -257,6 +269,7 @@ public partial class MatchScreen : Control
             elToast.Size = ts;
             // Over an open panel the message sits at the foot of the screen, clear of the panel's title, status line and close button.
             float ty = overlay.Visible ? H - ts.Y - Ui.Px(10) : topH + Ui.Px(elBanner.Visible ? 58 : 14);
+            if (!overlay.Visible && rib.Size.X > 0 && (W + ts.X) / 2 > rib.Position.X) ty = Math.Max(ty, (elBanner.Visible ? elBanner.Position.Y + elBanner.Size.Y : rib.End.Y) + Ui.Px(6)); // diplo
             elToast.Position = new Vector2((float)Math.Round((W - ts.X) / 2), ty);
         }
         float bw = Math.Min(Ui.Px(470), W - 2 * m);
@@ -265,6 +278,7 @@ public partial class MatchScreen : Control
         bottom.Size = new Vector2(bw, bh); bottom.Position = new Vector2(W - bw - m, H - bh - m);
         var tabSize = sheetTab.GetCombinedMinimumSize();
         sheetTab.Size = tabSize; sheetTab.Position = new Vector2(bottom.Position.X + bw - tabSize.X - Ui.Px(14), bottom.Position.Y - tabSize.Y + Ui.Px(1));
+        PlaceMinimap(); // ui-map
         PlacePanel();
     }
 
@@ -287,6 +301,7 @@ public partial class MatchScreen : Control
         if (busy) stepComputers();
         else if (Autoplay && alive) stepAutoplay();
         Place();
+        ProcessHover(); // ui-map
         if (now >= ambienceAt) { ambienceAt = now + 400; Ambience(); }
     }
     double ambienceAt;
@@ -356,7 +371,7 @@ public partial class MatchScreen : Control
     public void toast(string text)
     {
         var font = Ui.Font();
-        float max = Math.Max(200, Size.X * 0.6f), w = font.GetStringSize(text, HorizontalAlignment.Left, -1, Ui.Px(13.5)).X;
+        float max = Math.Max(200, Size.X * 0.6f), w = font.GetStringSize(text, HorizontalAlignment.Left, -1, Ui.Fs(13.5)).X;
         toastLabel.AutowrapMode = w > max ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
         toastLabel.CustomMinimumSize = new Vector2(w > max ? max : 0, 0);
         toastLabel.Text = text;
@@ -422,6 +437,7 @@ public partial class MatchScreen : Control
         AddChild(Map.Node); MoveChild(Map.Node, 0);
         Map.TileClicked += (x, y) => onTap(x, y, false);
         Map.TileQuickClicked += (x, y) => onTap(x, y, true);
+        HookHover(); // ui-map
     }
     /// Changes between the 3D and the flat map in the middle of a match.
     public void UseMap3D(bool on)
@@ -556,13 +572,14 @@ public partial class MatchScreen : Control
         if (!s.units.Contains(u)) sel = null;
         refresh();
     }
-    void selectNext(bool pan)
+    void selectNext(bool pan, bool asked = false)
     {
         var mine = s.units.Where(canAct).ToList();
         if (mine.Count == 0) { select(null); return; }
         int cur = sel?.kind == "unit" ? mine.FindIndex((u) => u.id == sel.id) : -1;
         var next = mine[(cur + 1) % mine.Count];
-        if (pan) centre(next.x, next.y);
+        // access: the camera follows a unit selected by itself only if the setting says so; asked for (N, the End Turn button) it always does
+        if (pan && (asked || Access.FollowUnit)) centre(next.x, next.y);
         select(Sel.Unit(next.id));
     }
 
@@ -608,7 +625,7 @@ public partial class MatchScreen : Control
     /// The next thing that needs the player before the turn can end: its label and how to get there.
     (string label, Action go)? nextNeed()
     {
-        if (s.units.Any(canAct)) return (T.match.need.unit, () => { closeOverlay(); selectNext(true); });
+        if (s.units.Any(canAct)) return (T.match.need.unit, () => { closeOverlay(); selectNext(true, true); });
         var n = notes().FirstOrDefault((x) => x.blocking);
         return n != null ? (n.need ?? n.text, n.go) : null;
     }
@@ -618,6 +635,7 @@ public partial class MatchScreen : Control
     public void onTap(int tx, int ty, bool quick)
     {
         if (busy || s.over || !alive) return;
+        if (PinTap(tx, ty)) return; // ui-map: a pin waiting for its tile
         int i = idx(s, tx, ty);
         if (casting != null)
         {
@@ -702,6 +720,8 @@ public partial class MatchScreen : Control
         if (quick) return;
         Sfx.tap();
         if (cityHere != null && cityHere.owner == ME && sel?.kind == "city" && sel.id == cityHere.id) { openCity(cityHere.id); return; }
+        // a second click on a rival's selected city opens their realm's sheet, as a second click on your own opens the city
+        if (cityHere != null && cityHere.owner != ME && cityHere.owner != NEUTRAL && hasMet(s, ME, cityHere.owner) && sel?.kind == "city" && sel.id == cityHere.id) { openRivalSheet(cityHere.owner, cityHere.id); return; }
         var opts = new List<Sel>();
         foreach (var u in here.Where((x) => !isCivilian(x))) opts.Add(Sel.Unit(u.id));
         foreach (var u in here.Where((x) => isCivilian(x))) opts.Add(Sel.Unit(u.id));
@@ -731,6 +751,7 @@ public partial class MatchScreen : Control
         closeOverlay();
         try { applyAction(s, new Act { type = "endTurn" }); } catch (GameError e) { toast(e.Message); return; }
         Sfx.turn();
+        sentryStack.Clear(); // access: the sentry's notices are for the turn they were seen in (MatchAccess.cs)
         startComputers();
     }
 
@@ -774,6 +795,7 @@ public partial class MatchScreen : Control
             if (watch || fx.cities.Any((e) => vis[idx(s, e.c.x, e.c.y)] != 0)) { damageAfter(fx); shown = true; break; }
         }
         Map.Refresh();
+        Sentry(); // access: enemies coming into view while the others move (MatchAccess.cs)
         aiResume = shown && !skipAI ? Now + (host.Fast ? 80 : 300) : 0;
     }
     void Fault(string where, Exception e) { Faults++; GD.PushError($"Meridian: {where} failed: {e}"); }
@@ -812,6 +834,7 @@ public partial class MatchScreen : Control
             else if (news.Any((l) => l.kind is "production" or "wonder" && l.text.Contains(" completed "))) Sfx.built();
             else if (s.turn > 1) Sfx.turnStart();
         }
+        minor = minor.Where((l) => !Access.Muted.Contains(Access.KindOf(l.kind))).ToList(); // access: muted kinds stay quiet
         if (minor.Count > 0 && s.turn > 1) toast(string.Join(" · ", minor.Skip(Math.Max(0, minor.Count - 2)).Select((l) => l.text)));
         // show what rest and repairs gave back
         foreach (var u in s.units) if (u.owner == ME && u.healed is double hl && hl != 0) Map.AddEffect(idx(s, u.x, u.y), $"+{N(hl)}", "#7ddc6a");
@@ -820,7 +843,7 @@ public partial class MatchScreen : Control
         runGotos();
         selectNext(false);
         refresh();
-        if (alerts.Count > 0 && !Autoplay) openNews(alerts);
+        ShowAlerts(alerts); // access: a sheet, a brief message or only the notification, as the setting "Big moments" says
     }
     void finish()
     {
@@ -836,6 +859,7 @@ public partial class MatchScreen : Control
     public void refresh()
     {
         Map.Refresh();
+        Sentry(); // access: enemies coming into view near the person's cities and units (MatchAccess.cs)
         var hid = hidden;
         moves = null; unitTargets = new HashSet<int>(); cityTargets = new HashSet<int>(); spots = null; spotsKind = null; worked = null;
         if (sel?.kind == "unit")
@@ -892,8 +916,11 @@ public partial class MatchScreen : Control
         if (pendingCity != null && !cityTargets.Contains(pendingCity.Value)) clearPending();
         var v = Map.View;
         v.selected = selTile(); v.moves = moves; v.unitTargets = unitTargets; v.cityTargets = cityTargets; v.spots = spots; v.spotsKind = spotsKind; v.worked = worked;
+        // panels: while the city panel is open the city's range is lit as well as the tiles it works
+        if (moves == null && panelCity != null && overlay.Visible && cityById(s, panelCity.Value) is City rc && rc.owner == ME) v.moves = CityRange(rc);
         v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
         v.route = routeShown?.tiles; v.routeStops = routeShown?.stops; v.routeEnd = routeEnd; v.routeUnderWay = underWay;
+        MapExtrasRefresh(); // ui-map: context lens, pins, minimap
         Map.Repaint();
         refreshBars();
         renderSheet();
@@ -908,7 +935,8 @@ public partial class MatchScreen : Control
         if (per != null) { var pt = Ui.Text(T.signed(per.Value), 12, per < 0 ? Ui.Warn : Ui.Good, 600, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkCenter; line.AddChild(pt); }
         line.Name = $"stat-{id}";
         line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        return Ui.Tipped(line, per != null ? T.match.tip.stat(label, value, per.Value) : T.match.tip.statFame(label, value));
+        // panels: the tooltip takes the readout apart by source (PanelsBreakdown.cs)
+        return StatTip(line, id, label, value, per);
     }
     /// A stock of the top bar: how much is held, then what comes in and what is drawn each turn; red when it is running down or out.
     Control stockStat(string k, Player p, double inc, double draw)
@@ -919,7 +947,8 @@ public partial class MatchScreen : Control
         var pt = Ui.Text(T.match.stockPer(inc, draw / SUPPLY_EVERY), 12, down ? Ui.Warn : Ui.Good, 600, false, false); pt.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         line.AddChild(pt);
         line.Name = $"stat-{k}"; line.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        return Ui.Tipped(line, T.match.stockTip(RESOURCE_NAME[k], inc, draw, double.IsFinite(left) && have > 0 ? Math.Ceiling(left) : null) + (empty ? T.match.stockShort : ""));
+        // panels: where it comes in and what draws on it (PanelsBreakdown.cs)
+        return StockTip(line, k, p, inc, draw);
     }
     void refreshBars()
     {
@@ -953,6 +982,7 @@ public partial class MatchScreen : Control
             kids.Add(Ui.Tipped(pill, T.match.realm.turmoilNow(p.turmoilUntil.Value)));
         }
         Ui.Fill(elStats, kids);
+        RefreshRibbon(); // diplo
 
         // the two trees, side by side: research paid with lore, traditions with culture
         Tap treeBtn(bool trad)
@@ -1008,6 +1038,7 @@ public partial class MatchScreen : Control
             sp.Badge = spellTree.Idle ? "!" : any ? N(castable.Left) : null;
             lensKids.Add(sp);
         }
+        lensKids.AddRange(PanelsLensButtons()); // panels: Reports and the encyclopedia
         foreach (var b in lensKids) ((Button)b!).Disabled = busy;
         lensKids.Add(new ColorRect { Color = new Color(Ui.Trim, 0.6f), CustomMinimumSize = new Vector2(1, Ui.Px(24)), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
         foreach (var (k, label) in T.match.lens)
@@ -1016,9 +1047,10 @@ public partial class MatchScreen : Control
             lensKids.Add(Ui.Icon($"lens-{k}", $"lens-{k}", T.match.lensTip.lens(label, T.match.lensTip.what[k], on), () =>
             {
                 if (k == "yields") lens.yields = !lens.yields; else if (k == "borders") lens.borders = !lens.borders; else lens.resources = !lens.resources;
-                Sfx.tap(); refreshBars(); Map.Repaint();
+                Sfx.tap(); refreshBars(); Map.Repaint(); MinimapDirty();
             }, null, "round", on ? "on" : "quiet"));
         }
+        lensKids.AddRange(ContextLensButtons()); // ui-map: settler, builder, threat, dread lenses and the pins
         Ui.Fill(elLens, lensKids);
 
         int step = host.Tutorial;
@@ -1064,7 +1096,7 @@ public partial class MatchScreen : Control
     {
         if (owner == NEUTRAL) return (Ui.C(neutral ?? "#8a8170"), Colors.White);
         var r = RACES[s.players[owner].race];
-        return (Ui.C(r.color), Ui.C(r.ink));
+        return (Palette.PlayerColor(r.id), Palette.InkColor(r.id));
     }
     /// An order for the selected thing: a picture over a word, with a tooltip that says what it does.
     static IconButton Order(string glyph, string name, string label, string tip, Action press, string tone = "plain") => Ui.Icon(glyph, name, tip, press, label, "tile", tone);
@@ -1124,7 +1156,7 @@ public partial class MatchScreen : Control
         var carrier = carrierOf(s, u);
         if (carrier != null) figs.AddChild(Fig("boats", T.match.ship.aboardFig, T.match.ship.aboard(unitDef(s, carrier).name), Ui.Ink2));
         if (d.capacity > 0 && (u.owner == ME || canSeeUnit(s, ME, u))) { int n = cargoCount(s, u); figs.AddChild(Ui.Named(Fig("boats", T.match.ship.hold(n, d.capacity), T.match.ship.holdTip(n, d.capacity), n > 0 ? null : Ui.Ink2), "ship-hold")); }
-        kids.Add(Head(u.corps == 2 ? T.match.army(d.name) : u.corps == 1 ? T.match.corps(d.name) : d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs));
+        kids.Add(PediaLink(Head(u.corps == 2 ? T.match.army(d.name) : u.corps == 1 ? T.match.corps(d.name) : d.name, u.owner == NEUTRAL ? sideTag(unitSide(u), neutralColour) : raceTag(u.owner), new Portrait(Icons.ForItem("unit", u.type), tc, ti), figs), $"unit:{u.type}")); // panels: right-click for its page
         if (u.owner == ME && mine)
         {
             string? tip = u.carrier != null ? (u.moves > 0 ? T.match.status.aboard : T.match.status.aboardSpent)
@@ -1310,7 +1342,12 @@ public partial class MatchScreen : Control
             }
             else kids.Add(Ui.Muted(T.match.realm.notMet));
         }
-        else if (c.owner != ME && c.owner != NEUTRAL) kids.Add(Ui.Note(atWar(s, ME, c.owner) ? T.match.realm.atWarNote : T.match.realm.atPeaceNote));
+        else if (c.owner != ME && c.owner != NEUTRAL)
+        {
+            kids.Add(Ui.Note(atWar(s, ME, c.owner) ? T.match.realm.atWarNote : T.match.realm.atPeaceNote));
+            // their realm's sheet: war, peace, envoys and deals without going through the Realm panel
+            if (hasMet(s, ME, c.owner)) { int owner = c.owner, cid = c.id; kids.Add(SheetRow(Order("people", $"rival-sheet-{owner}", T.diplo.rivalOpen, T.diplo.rivalOpenTip, () => openRivalSheet(owner, cid)))); }
+        }
         if (c.owner != ME && vis[idx(s, c.x, c.y)] == 0) kids.Add(Ui.Note(T.match.lastSeen));
         if (c.owner != ME) return;
 
@@ -1342,7 +1379,7 @@ public partial class MatchScreen : Control
         var yrow = Figures(); yrow.Name = "tile-yields";
         foreach (string k in YIELDS.Where((q) => y.Get(q, 0) != 0)) yrow.AddChild(Fig(k, N(y[k]), T.match.yieldName[k]));
         if (yrow.GetChildCount() == 0) yrow.AddChild(Ui.Text(T.match.tileYield(Array.Empty<string>()), 13, Ui.Ink2, 400, false, false));
-        kids.Add(Head(name, null, null, yrow));
+        kids.Add(PediaLink(Head(name, null, null, yrow), res != null ? $"res:{t.resource}" : t.feature != null ? $"feature:{t.feature}" : $"terrain:{t.terrain}")); // panels: right-click for its page
         if (res != null && t.resource != null) kids.Add(Ui.Row(8, new BadgeView(t.resource, MapRender.RES_COLOR[RESOURCE_KIND[t.resource]]), Ui.Note(T.match.key.resource(RESOURCE_NAME[t.resource], T.match.key.kind[RESOURCE_KIND[t.resource]], IMPROVEMENTS[RESOURCE_IMPROVEMENT[t.resource]].name))));
         string? biome = t.volcano ? "volcano" : t.feature != null && T.match.biomeNote.ContainsKey(t.feature) ? t.feature : T.match.biomeNote.ContainsKey(t.terrain) ? t.terrain : null;
         if (biome != null) kids.Add(Ui.Note(T.match.biomeNote[biome]));
@@ -1373,32 +1410,15 @@ public partial class MatchScreen : Control
     // ---------- keys ----------
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (e is not InputEventKey k || !k.Pressed || k.Echo || !alive || k.MetaPressed || k.CtrlPressed || k.AltPressed) return;
+        if (e is not InputEventKey k || !k.Pressed || k.Echo || !alive) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-        if (!PressKey(k.Keycode, k.ShiftPressed)) return;
+        // access: keys go through the key table (Keys.cs), which the person can change; Alt+Enter is left to the window
+        if (k.AltPressed) return;
+        if (!PressChord(Keys.Chord(k))) return;
         GetViewport().SetInputAsHandled();
     }
-    /// What a key does (match.ts onKey). Returns false for keys the screen does not use.
-    public bool PressKey(Key key, bool shift = false)
-    {
-        if (!alive) return false;
-        bool open = overlay.Visible;
-        if (key == Godot.Key.Escape)
-        {
-            if (casting != null) { casting = null; refresh(); }
-            else if (placing != null) { int id = placing.Value.city; placing = null; openCity(id); }
-            else if (open) { closeOverlay(); refresh(); }
-            else select(null);
-        }
-        else if (open) return false;
-        else if (key == Godot.Key.Enter || key == Godot.Key.KpEnter) endTurn(shift);
-        else if (key == Godot.Key.N) selectNext(true);
-        else if (key == Godot.Key.R) openTech();
-        else if (key == Godot.Key.T) openTraditions();
-        else if (key == Godot.Key.F) { var u = sel?.kind == "unit" ? unitById(s, sel.id) : null; if (u != null && u.owner == ME && !u.asleep) sleepUnit(u, !isCivilian(u)); }
-        else return false;
-        return true;
-    }
+    /// What a key does (match.ts onKey), through the key table. Returns false for keys the screen does not use.
+    public bool PressKey(Key key, bool shift = false) => PressChord(Keys.Chord(key, shift));
 
     // ---------- for tests: reach the same handlers a person would ----------
     /// Opens a panel by name: city | tech | spells | spelltree | dread | realm | notes | key | menu | news.
@@ -1419,9 +1439,13 @@ public partial class MatchScreen : Control
             case "realm-trade": openRealm(false, "trade"); break;
             case "notes": openNotes(); break;
             case "key": openKey(); break;
+            case "keys": openKeysOverlay(); break; // access: the key overlay (F1)
             case "menu": openMenu(); break;
             case "news": { var mine = s.log.Where((l) => l.player == ME).ToList(); var alerts = mine.Where((l) => l.alert).ToList(); openNews((alerts.Count > 0 ? alerts : mine).TakeLast(4).ToList()); break; }
             case "none": closeOverlay(); refresh(); break;
+            // panels
+            case "reports": openReports(); break;
+            case "pedia": openPedia(); break;
         }
     }
     /// Selects the player's first unit or city (and looks at it), or nothing.
@@ -1429,8 +1453,11 @@ public partial class MatchScreen : Control
     {
         if (kind == "unit") { var u = s.units.FirstOrDefault(canAct) ?? s.units.FirstOrDefault((x) => x.owner == ME); if (u != null) { centre(u.x, u.y); select(Sel.Unit(u.id)); } }
         else if (kind == "city") { var c = s.cities.FirstOrDefault((x) => x.owner == ME && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == ME); if (c != null) { centre(c.x, c.y); select(Sel.City(c.id)); } }
+        else if (kind.StartsWith("rival-") && int.TryParse(kind[6..], out int rid)) { var c = s.cities.FirstOrDefault((x) => x.owner == rid && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == rid); if (c != null) { centre(c.x, c.y); select(Sel.City(c.id)); } }
         else select(null);
     }
+    /// Clicks the tile of what is selected, as a second click on it would: for tests.
+    public void TapSelected() { if (sel?.kind == "city" && cityById(s, sel.id) is City c) onTap(c.x, c.y, false); else if (sel?.kind == "unit" && unitById(s, sel.id) is Unit u) onTap(u.x, u.y, false); }
     public void SelectCity(int id) { var c = cityById(s, id); if (c != null) { centre(c.x, c.y); select(Sel.City(id)); } }
     public void SelectUnit(int id) { var u = unitById(s, id); if (u != null) { centre(u.x, u.y); select(Sel.Unit(id)); } }
     public Sel? Selected => sel;

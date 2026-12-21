@@ -96,7 +96,9 @@ public static class Ui
     public const float K = 1.12f;
     public static int Px(double css) => Math.Max(1, (int)Math.Round(css * K));
     /// A size of letters: Px, a little larger in the grim dress, whose letters are smaller for their size.
-    public static int Fs(double css) => Px(css * (Grim ? 1.12 : 1));
+    public static int Fs(double css) => Px(css * (Grim ? 1.12 : 1) * TextScale);
+    /// access: the setting "Text size" (Access.cs), on top of the interface's size: 1, 1.15 or 1.3.
+    public static double TextScale = 1;
 
     public static Font Font(int weight = 400, bool serif = false) => (Grim ? GrimUi.Font(serif, weight) : null) ?? Canvas2D.FontFor(serif, weight);
 

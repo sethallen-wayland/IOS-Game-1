@@ -197,6 +197,8 @@ public partial class MatchScreen
         var scroll = new ScrollContainer { Name = "spellscroll", SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         scroll.AddChild(tree);
         frame.AddChild(scroll);
+        // panels: the same search as the research tree
+        { var sr = TreeSearch("spell", tree, "study-", (id) => Meridian.Core.Engine.SPELL_BY_ID.TryGetValue(id, out var sd) && sd != null ? $"{sd.name} {sd.desc} {sd.school}" : id, scroll, T.panels.tech.search); sh.Head.AddChild(sr); sh.Head.MoveChild(sr, 1); }
         var holder = sh.Scroll.GetParent();
         holder.RemoveChild(sh.Scroll); sh.Scroll.QueueFree();
         holder.AddChild(frame);
@@ -327,7 +329,9 @@ public partial class MatchScreen
         kids.Add(Ui.Col(0, bar, ends));
 
         // the lines that make it up: what, how much, and how long it lasts
-        if (m.Lines.Count == 0) kids.Add(Ui.Muted(T.deep.noLines, 12.5));
+        // diplo: below access 2 what makes up their opinion is not known (Engine.accessTier)
+        if (m.Lines.Count == 0 && DeepModels.Sample == null && Meridian.Core.Engine.accessTier(s, ME, m.Id) < 2) kids.Add(Ui.Named(Ui.Muted(T.diplo.linesHidden, 12.5), $"lines-hidden-{m.Id}"));
+        else if (m.Lines.Count == 0) kids.Add(Ui.Muted(T.deep.noLines, 12.5));
         else
         {
             var grid = Ui.Grid(3); grid.Name = $"opinion-lines-{m.Id}";
@@ -346,7 +350,7 @@ public partial class MatchScreen
         // a pact: in force, offered to you, or yours to offer
         var row = new List<Control?>();
         if (m.PactUntil != 0)
-            kids.Add(Ui.Named(Ui.Row(7, new IconView("pact", 16, Ui.Good, true), Ui.Text(T.deep.pactHolds(m.PactTurnsLeft, m.PactUntil), 13, Ui.Good, 600)), $"pact-on-{m.Id}"));
+            kids.Add(Ui.Named(Ui.Row(7, new IconView("pact", 16, Ui.Good, true), Ui.Text(m.PactTurnsLeft > 100000 ? T.diplo.pactAllied : T.deep.pactHolds(m.PactTurnsLeft, m.PactUntil), 13, Ui.Good, 600)), $"pact-on-{m.Id}")); // diplo: allies' pacts last as long as the alliance
         else if (m.PactOffered)
         {
             kids.Add(Ui.Tip(T.deep.pactOffered(m.Name, m.PactTurns), true, $"pact-offer-{m.Id}"));

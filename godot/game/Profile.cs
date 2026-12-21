@@ -150,6 +150,28 @@ public class ProfileSettings
     public string mood = Mood.Default;
     /// The texture set and the textured models, in whichever mood (Mood.TexturesOn); off: the old flat-coloured models.
     public bool textures = true;
+
+    // ---- access: the size of the interface and its letters, tooltips, colours, keys and interruptions (Access.cs) ----
+    /// The interface's size in percent: 80, 90, 100, 115, 130 or 150 (the window's content scale; the 3D world is not enlarged).
+    public int uiScale = 100;
+    /// The size of letters on top of that: "normal" | "large" | "larger".
+    public string textSize = "normal";
+    /// How soon a tooltip shows: "short" | "normal" | "long".
+    public string tipDelay = "normal";
+    /// How soon the tile hover card shows, in milliseconds.
+    public int hoverDelay = 400;
+    /// The map's lens follows the selected unit (a settler shows where cities may stand, and so on).
+    public bool lensAuto = true;
+    /// "standard" | "safe": player colours, borders and meaningful colours chosen to read under every kind of colour blindness.
+    public string colours = "standard";
+    /// Big moments (first contact, news that has to be seen): "full" (a sheet) | "brief" (a message) | "off" (only the notification).
+    public string moments = "full";
+    /// Selecting the next unit by itself (after an order) moves the camera to it.
+    public bool followUnit = true;
+    /// Kinds of notification that skip the stack (they stay in the history): war, cities, research, diplomacy, magic, other.
+    public List<string> muted = new();
+    /// Keys chosen by the person, by action (Keys.cs); actions not listed keep their default keys.
+    public Dictionary<string, List<string>> keys = new();
 }
 public class Profile
 {
@@ -163,6 +185,8 @@ public class Profile
     public DailyRecord daily = new();
     public ProfileSettings settings = new();
     public int tutorial;
+    /// Map pins (ui-map), per match: the key is MatchScreen.PinKey (the match's seed, size, kind of world and the person's race).
+    public Dictionary<string, List<MapPin>> pins = new();
 }
 
 public static class Profiles
@@ -189,9 +213,14 @@ public static class Profiles
             foreach (string k in p.mastery.Keys.ToList()) { var row = p.mastery[k] ?? new List<bool>(); while (row.Count < 3) row.Add(false); p.mastery[k] = row; }
             p.daily ??= new();
             p.settings ??= new();
+            p.pins ??= new(); // ui-map
             p.settings.window ??= "1600x900";
             p.settings.gfx ??= "auto"; p.settings.gfxAuto ??= "";
             if (Mood.Find(p.settings.mood) == null) p.settings.mood = Mood.Default;
+            // access (Access.cs): missing or odd values take their defaults
+            p.settings.textSize ??= "normal"; p.settings.tipDelay ??= "normal"; p.settings.colours ??= "standard"; p.settings.moments ??= "full";
+            p.settings.muted ??= new(); p.settings.keys ??= new();
+            if (!Access.SCALES.Contains(p.settings.uiScale)) p.settings.uiScale = 100;
             if (p.trial != null && !Engine.RACES.ContainsKey(p.trial)) p.trial = null;
             return p;
         }
