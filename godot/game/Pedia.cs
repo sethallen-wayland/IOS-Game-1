@@ -37,11 +37,12 @@ public static class Pedia
     static string N(double n) => Js.Str(n);
     static string Yields(JsMap<double>? y) => y == null ? "" : string.Join(", ", y.Where((kv) => kv.Value != 0).Select((kv) => $"{T.signed(kv.Value)} {T.match.yieldName[kv.Key].ToLowerInvariant()}"));
 
-    /// Makes the pages for a match: the numbers are those of the person's people (`race`). Made once per race.
-    public static void Build(State s, int me)
+    /// Makes the pages for a match: the numbers are those of the person's people (`race`). Made once per race, and afresh (`fresh`)
+    /// when the encyclopedia opens, since some costs change as a match goes on.
+    public static void Build(State s, int me, bool fresh = false)
     {
         string race = s.players[me].race;
-        if (builtFor == race && Entries.Count > 0) return;
+        if (!fresh && builtFor == race && Entries.Count > 0) return;
         builtFor = race;
         Entries.Clear(); Order.Clear();
         void add(PediaEntry e) { if (Entries.ContainsKey(e.Id)) return; Entries[e.Id] = e; Order.Add(e); }
@@ -354,7 +355,7 @@ public partial class MatchScreen
 
     void openPedia(string? id = null)
     {
-        Pedia.Build(s, ME);
+        Pedia.Build(s, ME, shell?.Kind != "pedia");
         Sfx.tap();
         if (id != null && pediaAt != null && id != pediaAt && shell?.Kind == "pedia") pediaBack.Add(pediaAt);
         if (id != null) pediaAt = id;
@@ -403,6 +404,7 @@ public partial class MatchScreen
         }
         void fillPage()
         {
+            back.Disabled = pediaBack.Count == 0;
             Ui.Clear(page);
             var e = Pedia.Get(pediaAt!) ?? Pedia.Order[0];
             float w = Math.Max(Ui.Px(360), sh.Wanted!.Value.X - Ui.Px(270) - Ui.Px(90));

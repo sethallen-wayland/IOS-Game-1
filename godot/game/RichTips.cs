@@ -22,7 +22,6 @@ public static class RichTips
     {
         builders[c.GetInstanceId()] = build;
         c.SetMeta(META, true);
-        c.TreeExited += () => { if (!IsInstanceValid(c) || c.IsQueuedForDeletion()) builders.Remove(c.GetInstanceId()); };
         c.TooltipText = "";
         if (c.MouseFilter == Control.MouseFilterEnum.Ignore) c.MouseFilter = Control.MouseFilterEnum.Pass;
         return c;
@@ -30,6 +29,8 @@ public static class RichTips
     /// A rich tip of plain text: a first line in bold, the rest as paragraphs (lines split on "\n").
     public static TC Attach<TC>(TC c, string text) where TC : Control => Attach(c, () => Plain(text));
     static bool IsInstanceValid(GodotObject o) => GodotObject.IsInstanceValid(o);
+    /// Forgets the tips of controls that are gone (panels are built afresh often).
+    public static void Prune() { foreach (var id in builders.Keys.ToList()) if (GodotObject.InstanceFromId(id) == null) builders.Remove(id); }
     /// The builder of a control's rich tip, if it has one.
     public static Func<Control>? BuilderOf(Control c) => c.HasMeta(META) && builders.TryGetValue(c.GetInstanceId(), out var b) ? b : null;
 
@@ -181,9 +182,11 @@ public partial class RichTipLayer : CanvasLayer
     {
         try { Step(); } catch (Exception e) { GD.PrintErr($"rich tips: {e.Message}"); CloseAll(); }
     }
+    double pruneAt;
     void Step()
     {
         double now = Now;
+        if (now > pruneAt) { pruneAt = now + 5000; RichTips.Prune(); }
         var vp = root.GetViewport();
         if (vp == null) return;
         Vector2 mouse = vp.GetMousePosition();
@@ -264,7 +267,17 @@ public partial class RichTipLayer : CanvasLayer
             l.MetaHoverEnded += (m) => { if (lv.HoverMeta == m.AsString()) lv.HoverMeta = null; };
             l.MetaClicked += (m) => { string id = m.AsString(); CloseAll(); OpenEntry?.Invoke(id); };
         }
-        Place(lv, at);
+        if (stack.Count > 1)
+        {
+            // a word's tip stands beside the tip it came from, at the height of the word, so as not to hide it
+            var parent = stack[^2].Panel.GetGlobalRect();
+            var size = lv.Panel.GetCombinedMinimumSize();
+            float vw = root.GetViewportRect().Size.X;
+            float x = parent.End.X + Ui.Px(6);
+            if (x + size.X > vw - 4) x = Math.Max(4, parent.Position.X - size.X - Ui.Px(6));
+            Place(lv, new Vector2(x - Ui.Px(14), at.Y - Ui.Px(20) - Ui.Px(8)));
+        }
+        else Place(lv, at);
         pendingSource = null;
     }
     static IEnumerable<RichTextLabel> Labels(Node n) => n.FindChildren("*", "RichTextLabel", true, false).OfType<RichTextLabel>();
@@ -276,6 +289,7 @@ public partial class RichTipLayer : CanvasLayer
         float x = at.X + Ui.Px(14), y = at.Y + Ui.Px(20);
         if (x + size.X > view.X - 4) x = Math.Max(4, at.X - size.X - Ui.Px(10));
         if (y + size.Y > view.Y - 4) y = Math.Max(4, view.Y - size.Y - 4);
+        x = Math.Clamp(x, 4, Math.Max(4, view.X - size.X - 4)); y = Math.Max(4, y);
         lv.Panel.Position = new Vector2(x, y).Round();
     }
     void Lock(Level lv)

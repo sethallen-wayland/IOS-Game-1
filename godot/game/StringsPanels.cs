@@ -7,6 +7,7 @@ using System.Linq;
 using Meridian.Core;
 using static Meridian.Core.Engine;
 
+#pragma warning disable CS8981 // keys keep the TypeScript names, as in Strings.cs
 namespace Meridian.Game;
 
 public static partial class T
