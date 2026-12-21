@@ -41,6 +41,10 @@ namespace Meridian.Game;
 ///   raider (a raider beside the selected unit)   rungo (move units under way again)   holdtoast (keep the last message up)
 /// Access (keys, settings, notifications): key:<chord> (any key through the key table: key:C, key:Ctrl+F, key:Comma, key:1)   rebind:<action>,<key>
 ///   slide:<id>,<step>   access   measure:<id>   keyoverlay   sentry (a rival at war in view near the capital)   hist (the history as shown)
+/// The map extras (ui-map): hovercard:x,y (the tile hover card for a tile; hovercard alone: what shows)   hovertile[:x,y] then hoverthere
+///   (a real pointer rest on a tile: the middle of the view, or x,y)   lens:yields|borders|resources|settler|builder|threat|dread   lensinfo
+///   minimap (where it is, its size, and whether it overlaps the bottom panel)   minimapclick:fx,fy (a real click on it) then minimapcheck
+///   unit:type[,neutral|N] (a unit near the capital: the person's is selected)   pin:x,y,label   pins   pindel:k   pinrename:k,label   (and text:hovercard, press:minimap-toggle, press:lens-pins, press:pin-del-0 ...)
 public partial class TestDriver : Node
 {
     readonly Main main; readonly Queue<string> steps;
@@ -69,6 +73,8 @@ public partial class TestDriver : Node
 #pragma warning restore CS8618
 
     int seqLeft, seqAt; string seqPrefix = "";
+    // ui-map
+    Vector2 hoverPoint; (int x, int y) minimapWant, minimapBefore;
     (int x, int y) stageAt, stageFoe;
     public override void _Process(double delta)
     {
@@ -1079,6 +1085,83 @@ public partial class TestDriver : Node
                     break;
                 }
                 case "hist": result = $"{screen.HistoryState()}; {Sel()}; camera {screen.Map.View.cam.x:F1},{screen.Map.View.cam.y:F1}; panel {screen.OpenPanel ?? "none"}"; break;
+                // ---- ui-map: the hover card, the minimap, the context lenses and map pins ----
+                case "hovercard":
+                {
+                    // the card for a tile, at the tile's place (hovercard:x,y), or what the card shows now (hovercard)
+                    if (arg == "best") arg = screen.BestSite;
+                    if (arg != "") { var q = arg.Split(','); screen.Map.CenterOn(int.Parse(q[0]), int.Parse(q[1])); bool ok = screen.ShowHoverCard(int.Parse(q[0]), int.Parse(q[1])); result = ok ? "shown" : "not shown (unexplored)"; }
+                    else result = screen.HoverTile >= 0 ? $"shown for {screen.HoverTile % s.w},{screen.HoverTile / s.w}" : "hidden";
+                    break;
+                }
+                case "hovertile":
+                {
+                    // where a tile is drawn, in window units (for a real hover:x,y), and the first explored land tile near the view's middle
+                    var map = screen.Map; var mid = map.TileAt(map.Node.Size / 2);
+                    int pick = Engine.idx(s, mid.x, mid.y);
+                    if (arg != "") { var q = arg.Split(','); pick = Engine.idx(s, int.Parse(q[0]), int.Parse(q[1])); }
+                    var at = map.Node.GetGlobalTransformWithCanvas() * map.TileToScreen(pick % s.w, pick / s.w);
+                    hoverPoint = at;
+                    result = $"tile {pick % s.w},{pick / s.w} at {at.X:F0},{at.Y:F0}";
+                    break;
+                }
+                case "hoverthere":
+                {
+                    // a real pointer move onto the point found by hovertile (then wait: the card shows after HoverCard.DelayMs)
+                    var vp = GetViewport();
+                    vp.PushInput(new InputEventMouseMotion { Position = hoverPoint + new Vector2(3, 0), GlobalPosition = hoverPoint + new Vector2(3, 0) });
+                    vp.PushInput(new InputEventMouseMotion { Position = hoverPoint, GlobalPosition = hoverPoint, Relative = new Vector2(-3, 0) });
+                    result = $"pointer at {hoverPoint.X:F0},{hoverPoint.Y:F0}";
+                    break;
+                }
+                case "unit":
+                {
+                    // unit:type[,neutral|N] makes a unit (the person's, a raider's or seat N's) on open land near the capital, and selects it if it is the person's
+                    var q = arg.Split(','); int owner = q.Length > 1 ? (q[1] == "neutral" ? Engine.NEUTRAL : int.Parse(q[1])) : me;
+                    var cap = s.cities.FirstOrDefault((c) => c.owner == me && c.capital) ?? s.cities.First((c) => c.owner == me);
+                    int r = owner == me ? 1 : 3;
+                    int at = Engine.within(s, cap.x, cap.y, r + 1).Where((i) => Engine.distI(s, i, Engine.idx(s, cap.x, cap.y)) >= r && Engine.isOpenLand(s.tiles[i]) && Engine.cityAtI(s, i) == null && !s.units.Any((e) => Engine.idx(s, e.x, e.y) == i)).DefaultIfEmpty(-1).First();
+                    if (at < 0) { result = "no room"; break; }
+                    var nu = Engine.makeUnit(s, owner, q[0], at % s.w, at / s.w);
+                    if (owner == me) screen.SelectUnit(nu.id); else screen.refresh();
+                    result = $"made {nu.type} #{nu.id} of {owner} at {nu.x},{nu.y}; {Sel()}";
+                    break;
+                }
+                case "lens": screen.PressLens(arg); result = $"lens {screen.LensMode ?? "none"}, {screen.LensTiles} tiles marked"; break;
+                case "lensinfo": result = $"lens {screen.LensMode ?? "none"}, {screen.LensTiles} tiles marked, auto {Lenses.Auto}, {Sel()}, best site {screen.BestSite}"; break;
+                case "minimap":
+                {
+                    var mm = screen.FindChild("minimap", true, false) as Control; var view = screen.Minimap;
+                    var bottom = screen.FindChild("bottom", true, false) as Control;
+                    bool overlap = mm != null && bottom != null && mm.GetGlobalRect().Intersects(bottom.GetGlobalRect());
+                    result = mm == null ? "NOT FOUND" : $"minimap at {mm.GetGlobalRect().Position.X:F0},{mm.GetGlobalRect().Position.Y:F0} size {mm.Size.X:F0}x{mm.Size.Y:F0}, picture {(view.Visible ? $"{view.Size.X:F0}x{view.Size.Y:F0}" : "folded")}, built {view.Builds} times, overlaps the bottom panel: {overlap}, frame on {view.FrameTiles}";
+                    break;
+                }
+                case "minimapclick":
+                {
+                    // a real click at a fraction of the minimap's picture (minimapclick:fx,fy); says where the camera looked before and after
+                    var q = arg.Split(','); var view = screen.Minimap; var map = screen.Map;
+                    var before = map.TileAt(map.Node.Size / 2);
+                    var local = new Vector2(view.Size.X * float.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture), view.Size.Y * float.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture));
+                    var want = view.TileAtPoint(local);
+                    // (window units: through the stretch of the picture, for windows other than 1600x900)
+                    Click(GetViewport().GetFinalTransform() * (view.GetGlobalTransformWithCanvas() * local));
+                    minimapWant = want; minimapBefore = before;
+                    result = $"clicked the minimap at tile {want.x},{want.y}; the view's middle was {before.x},{before.y}";
+                    break;
+                }
+                case "minimapcheck":
+                {
+                    // after minimapclick and a frame: the camera looks at (or right beside) the tile clicked
+                    var map = screen.Map; var now = map.TileAt(map.Node.Size / 2);
+                    int d = Engine.dist(s, now.x, now.y, minimapWant.x, minimapWant.y);
+                    result = $"{(d <= 2 && now != minimapBefore ? "MOVED" : "NOT MOVED")}: the view's middle is {now.x},{now.y} ({d} from {minimapWant.x},{minimapWant.y}, was {minimapBefore.x},{minimapBefore.y})";
+                    break;
+                }
+                case "pin": { var q = arg.Split(',', 3); var p = screen.AddPin(int.Parse(q[0]), int.Parse(q[1]), q.Length > 2 ? q[2] : ""); result = $"pinned {p.label} at {p.x},{p.y}; {screen.Pins.Count} pins"; break; }
+                case "pins": result = $"{screen.Pins.Count} pins [{screen.PinsText()}] key {screen.PinKey}"; break;
+                case "pindel": result = screen.RemovePin(int.Parse(arg)) ? $"deleted; {screen.Pins.Count} pins" : "NO SUCH PIN"; break;
+                case "pinrename": { var q = arg.Split(',', 2); result = screen.RenamePin(int.Parse(q[0]), q[1]) ? $"renamed: {screen.PinsText()}" : "NO SUCH PIN"; break; }
                 default: result = "UNKNOWN STEP"; break;
             }
         }

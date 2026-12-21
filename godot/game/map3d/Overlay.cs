@@ -83,6 +83,25 @@ public partial class Map3DView
             MapRender.spotNumber(ctx2, n, v.spotsKind, 0, 0, true);
         }
 
+        // ui-map: the context lens's figures (a site's score), and the person's map pins
+        if (v.tintText != null && detail) foreach (var (i, txt) in v.tintText)
+        {
+            var sp = Project(LitAt(i) + new Vector3(0, 0, 0.42f));
+            if (!screen.HasPoint(sp)) continue;
+            at(sp, k);
+            ctx2.font = "700 13px Georgia, serif"; ctx2.textAlign = "center"; ctx2.textBaseline = "middle";
+            ctx2.lineWidth = 3; ctx2.strokeStyle = "#10191b"; ctx2.fillStyle = "#fff6dc";
+            ctx2.strokeText(txt, 0, 0); ctx2.fillText(txt, 0, 0);
+        }
+        if (v.pins != null) foreach (var pin in v.pins)
+        {
+            int i = idx(s, pin.x, pin.y);
+            var sp = Project(LitAt(i) + new Vector3(0, 0.1f, 0));
+            if (!screen.HasPoint(sp)) continue;
+            at(sp, k);
+            MapPins.Draw(ctx2, pin, 0, 0);
+        }
+
         // units: health, a promotion waiting, sleep
         foreach (var a in actors.Values)
         {

@@ -185,6 +185,8 @@ public class Profile
     public DailyRecord daily = new();
     public ProfileSettings settings = new();
     public int tutorial;
+    /// Map pins (ui-map), per match: the key is MatchScreen.PinKey (the match's seed, size, kind of world and the person's race).
+    public Dictionary<string, List<MapPin>> pins = new();
 }
 
 public static class Profiles
@@ -211,6 +213,7 @@ public static class Profiles
             foreach (string k in p.mastery.Keys.ToList()) { var row = p.mastery[k] ?? new List<bool>(); while (row.Count < 3) row.Add(false); p.mastery[k] = row; }
             p.daily ??= new();
             p.settings ??= new();
+            p.pins ??= new(); // ui-map
             p.settings.window ??= "1600x900";
             p.settings.gfx ??= "auto"; p.settings.gfxAuto ??= "";
             if (Mood.Find(p.settings.mood) == null) p.settings.mood = Mood.Default;

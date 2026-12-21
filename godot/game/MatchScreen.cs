@@ -215,6 +215,8 @@ public partial class MatchScreen : Control
         toastLabel = Ui.Text("", 13.5, Ui.Ink, 400, false, false); toastLabel.HorizontalAlignment = HorizontalAlignment.Center;
         elToast.AddChild(toastLabel);
 
+        BuildMapExtras(); // ui-map: minimap, pins panel, hover card
+
         overlay = new ColorRect { Name = "overlay", Color = new Color(4 / 255f, 8 / 255f, 9 / 255f, 0.66f), Visible = false, MouseFilter = MouseFilterEnum.Stop };
         overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
@@ -272,6 +274,7 @@ public partial class MatchScreen : Control
         bottom.Size = new Vector2(bw, bh); bottom.Position = new Vector2(W - bw - m, H - bh - m);
         var tabSize = sheetTab.GetCombinedMinimumSize();
         sheetTab.Size = tabSize; sheetTab.Position = new Vector2(bottom.Position.X + bw - tabSize.X - Ui.Px(14), bottom.Position.Y - tabSize.Y + Ui.Px(1));
+        PlaceMinimap(); // ui-map
         PlacePanel();
     }
 
@@ -294,6 +297,7 @@ public partial class MatchScreen : Control
         if (busy) stepComputers();
         else if (Autoplay && alive) stepAutoplay();
         Place();
+        ProcessHover(); // ui-map
         if (now >= ambienceAt) { ambienceAt = now + 400; Ambience(); }
     }
     double ambienceAt;
@@ -429,6 +433,7 @@ public partial class MatchScreen : Control
         AddChild(Map.Node); MoveChild(Map.Node, 0);
         Map.TileClicked += (x, y) => onTap(x, y, false);
         Map.TileQuickClicked += (x, y) => onTap(x, y, true);
+        HookHover(); // ui-map
     }
     /// Changes between the 3D and the flat map in the middle of a match.
     public void UseMap3D(bool on)
@@ -626,6 +631,7 @@ public partial class MatchScreen : Control
     public void onTap(int tx, int ty, bool quick)
     {
         if (busy || s.over || !alive) return;
+        if (PinTap(tx, ty)) return; // ui-map: a pin waiting for its tile
         int i = idx(s, tx, ty);
         if (casting != null)
         {
@@ -906,6 +912,7 @@ public partial class MatchScreen : Control
         v.selected = selTile(); v.moves = moves; v.unitTargets = unitTargets; v.cityTargets = cityTargets; v.spots = spots; v.spotsKind = spotsKind; v.worked = worked;
         v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
         v.route = routeShown?.tiles; v.routeStops = routeShown?.stops; v.routeEnd = routeEnd; v.routeUnderWay = underWay;
+        MapExtrasRefresh(); // ui-map: context lens, pins, minimap
         Map.Repaint();
         refreshBars();
         renderSheet();
@@ -1029,9 +1036,10 @@ public partial class MatchScreen : Control
             lensKids.Add(Ui.Icon($"lens-{k}", $"lens-{k}", T.match.lensTip.lens(label, T.match.lensTip.what[k], on), () =>
             {
                 if (k == "yields") lens.yields = !lens.yields; else if (k == "borders") lens.borders = !lens.borders; else lens.resources = !lens.resources;
-                Sfx.tap(); refreshBars(); Map.Repaint();
+                Sfx.tap(); refreshBars(); Map.Repaint(); MinimapDirty();
             }, null, "round", on ? "on" : "quiet"));
         }
+        lensKids.AddRange(ContextLensButtons()); // ui-map: settler, builder, threat, dread lenses and the pins
         Ui.Fill(elLens, lensKids);
 
         int step = host.Tutorial;

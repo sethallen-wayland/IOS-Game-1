@@ -46,16 +46,22 @@ public partial class MatchScreen
         Keys.On("diplomacy", () => openRealm(false, "diplomacy"));
         Keys.On("notes", () => openNotes());
         Keys.On("key-overlay", () => { if (shell?.Kind == "keys") { closeOverlay(); refresh(); } else openKeysOverlay(); });
-        // the three lenses this screen has; lenses 4-7 belong to the lenses being built elsewhere
-        foreach (var (n, k) in new[] { (1, "yields"), (2, "borders"), (3, "resources") })
-            Keys.On($"lens-{n}", () => { if (k == "yields") lens.yields = !lens.yields; else if (k == "borders") lens.borders = !lens.borders; else lens.resources = !lens.resources; Sfx.tap(); refreshBars(); Map.Repaint(); });
-        foreach (string other in new[] { "minimap", "pin", "search", "lens-4", "lens-5", "lens-6", "lens-7" })
-            if (!Keys.Has(other)) Keys.On(other, () => false);
+        // the lenses: 1-3 the three of the tray, 4-7 the context lenses (Lenses.cs)
+        for (int n = 1; n <= 7; n++)
+        {
+            int k = n;
+            Keys.On($"lens-{k}", () => { if (overlay.Visible) return false; PressLens(k switch { 1 => "yields", 2 => "borders", 3 => "resources", _ => Lenses.MODES[k - 4] }); return true; });
+        }
+        Keys.On("minimap", () => { FoldMinimap(!minimapFolded); return true; });
+        Keys.On("pin", () => { TogglePins(); return true; });
+        PanelsKeys();
+    }
     }
     /// Esc: stops aiming a spell or placing, closes a panel, or lets go of the selection.
     void backKey()
     {
-        if (casting != null) { casting = null; refresh(); }
+        if (pinPlacing != null) { pinPlacing = null; if (pinsPanel?.Visible == true) RenderPins(); }
+        else if (casting != null) { casting = null; refresh(); }
         else if (placing != null) { int id = placing.Value.city; placing = null; openCity(id); }
         else if (overlay.Visible) { closeOverlay(); refresh(); }
         else select(null);

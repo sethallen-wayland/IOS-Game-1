@@ -439,6 +439,20 @@ public static class Icons
         ctx.restore();
     }
 
+    /// One of the interface's single-ink pictures (as Draw with an ink) onto a canvas already begun, centred on (x, y): map pins (ui-map).
+    public static void drawMono(Canvas2D ctx, string key, double x, double y, double size, string css)
+    {
+        var g = Find(key);
+        if (g == null) return;
+        ctx.save();
+        ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24);
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        if (g.fill != null) { ctx.fillStyle = css; ctx.fill(path(g.fill)); }
+        if (g.line != null) { ctx.strokeStyle = css; ctx.lineWidth = size < 15 ? 2.5 : 2.1; ctx.stroke(path(g.line)); }
+        if (g.cut != null) { ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.fill(path(g.cut)); }
+        ctx.restore();
+    }
+
     // ---- in place of the page's icon(): pictures drawn straight into any CanvasItem, inside its draw ----
     static readonly Canvas2D shared = new();
     /// A yield icon centred on `at`, `size` wide (the page's `icon(kind, size)`). Call from the item's `_Draw`.
