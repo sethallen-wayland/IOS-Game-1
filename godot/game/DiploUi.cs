@@ -379,4 +379,60 @@ public partial class MatchScreen
         ShowPanel(sh);
         if (scroll != 0) { int keepAt = scroll; Callable.From(() => { if (IsInstanceValid(sh.Scroll)) sh.Scroll.ScrollVertical = keepAt; }).CallDeferred(); }
     }
+
+    // ---------- the rival sheet ----------
+    /// A rival's own sheet, opened from one of their cities on the map: who they are, what the player knows of them,
+    /// what they think of the player and why, any cause for war, and the orders of their Diplomacy card (war, peace,
+    /// an envoy, a denouncement, the deal table), with a way on to the full Diplomacy tab.
+    void openRivalSheet(int id, int? fromCity = null)
+    {
+        if (busy || id == ME || id == NEUTRAL || !hasMet(s, ME, id)) return;
+        Sfx.tap();
+        bool mine = myTurn();
+        string name = raceName(id);
+        string race = s.players[id].race;
+        void go(Act a) { if (!mine) return; if (act(a)) { refresh(); if (!s.over) openRivalSheet(id, fromCity); } }
+        Control offBtn(string bid, string label, string? why, Action press, string kind = "act") => Ui.Off(Ui.Btn(label, kind, () => { if (Y(why)) { toast(why!); return; } press(); }, bid), Y(why));
+        var sh = MakeShell("rival", T.diplo.rivalTitle(name), CloseBtn("close-rival", () => { closeOverlay(); refresh(); }), 600);
+        var col = Ui.Col(8); col.Name = "rival-sheet";
+        var w = warOf(s, ME, id); int tr = truceUntil(s, ME, id); var offer = offerFrom(s, id, ME);
+        string state = $"{(w != null ? T.match.realm.war(s.turn - w.since) : tr != 0 ? T.match.realm.truce(tr) : T.match.realm.peace)} · {T.match.realm.army(armyStrength(s, ME), armyStrength(s, id))}{(offer != null ? $" · {T.match.realm.offered}" : "")}";
+        var stateLine = Ui.Muted(state, 12.5); stateLine.Name = "rival-sheet-state";
+        var city = fromCity is int cid ? cityById(s, cid) : null;
+        col.AddChild(Ui.Row(10, new Portrait($"em-{race}", Palette.PlayerColor(race), Ui.C(Palette.Ink(race)), 48) { SizeFlagsVertical = SizeFlags.ShrinkCenter },
+            Ui.Expand(Ui.Col(2, Ui.Text(name, 17, Ui.Ink, 700), stateLine, city != null ? Ui.Muted(T.diplo.rivalCity(city.name), 12) : null))));
+        col.AddChild(RivalKnown(id));
+        var dc = DenounceCountdown(id); if (dc != null) col.AddChild(dc);
+        var regard = DeepModels.Opinion(s, ME, id, order);
+        var ob = OpinionBlock(regard, mine, (f) => { if (!mine) return; if (f()) { refresh(); if (!s.over) openRivalSheet(id, fromCity); } });
+        if (ob != null) col.AddChild(ob);
+        if (w == null)
+        {
+            string? cause = casusBelli(s, ME, id);
+            col.AddChild(Ui.Named(Ui.Row(7, new IconView(cause != null ? "target" : "opinion", 14, cause != null ? Ui.Good : Ui.Ink2, true), Ui.Text(cause != null ? T.match.realm.cause(cause) : T.match.realm.noCause, 12.5, cause != null ? Ui.Good : Ui.Ink2)), "rival-sheet-cause"));
+            if (regard is { WarBreaksPact: true, WarWarning: not null })
+                col.AddChild(Ui.Named(Ui.Row(7, new IconView("pact", 15, Ui.Warn, true), Ui.Text(regard.WarWarning, 12.5, Ui.Warn)), "rival-sheet-warning"));
+        }
+        var row = new List<Control?>();
+        if (offer != null)
+        {
+            row.Add(Ui.Btn(T.match.realm.accept, "primary", () => go(new Act { type = "answer", player = id, accept = true }), $"accept-{id}"));
+            row.Add(Ui.Btn(T.match.realm.decline, "act", () => go(new Act { type = "answer", player = id, accept = false }), $"decline-{id}"));
+        }
+        else if (w != null) row.Add(offBtn($"peace-{id}", T.match.realm.offerPeace, peaceBlock(s, ME, id), () => go(new Act { type = "peace", player = id })));
+        else
+        {
+            string? why = declareBlock(s, ME, id);
+            row.Add(Y(why) ? Ui.Off(Ui.Btn(T.diplo.declare, "act", () => toast(why!), $"war-{id}"), true)
+                : Ui.Btn(T.diplo.declare, "danger", () => { if (mine) openWarSheet(id); }, $"war-{id}"));
+            row.AddRange(RivalOrders(id, mine, go));
+        }
+        var orders = Ui.Flow(row.ToArray()); orders.Name = "rival-sheet-orders";
+        col.AddChild(orders);
+        col.AddChild(Ui.Margin(Ui.Row(8,
+            Ui.Btn(T.diplo.rivalFull, "act", () => { closeOverlay(); openRealm(false, "diplomacy"); ScrollToRival(id); }, "rival-sheet-full"),
+            Ui.Btn(T.diplo.rivalClose, "act", () => { closeOverlay(); refresh(); }, "rival-sheet-close")), 0, 6));
+        sh.Body.AddChild(col);
+        ShowPanel(sh);
+    }
 }

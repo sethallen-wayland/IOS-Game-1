@@ -720,6 +720,8 @@ public partial class MatchScreen : Control
         if (quick) return;
         Sfx.tap();
         if (cityHere != null && cityHere.owner == ME && sel?.kind == "city" && sel.id == cityHere.id) { openCity(cityHere.id); return; }
+        // a second click on a rival's selected city opens their realm's sheet, as a second click on your own opens the city
+        if (cityHere != null && cityHere.owner != ME && cityHere.owner != NEUTRAL && hasMet(s, ME, cityHere.owner) && sel?.kind == "city" && sel.id == cityHere.id) { openRivalSheet(cityHere.owner, cityHere.id); return; }
         var opts = new List<Sel>();
         foreach (var u in here.Where((x) => !isCivilian(x))) opts.Add(Sel.Unit(u.id));
         foreach (var u in here.Where((x) => isCivilian(x))) opts.Add(Sel.Unit(u.id));
@@ -1340,7 +1342,12 @@ public partial class MatchScreen : Control
             }
             else kids.Add(Ui.Muted(T.match.realm.notMet));
         }
-        else if (c.owner != ME && c.owner != NEUTRAL) kids.Add(Ui.Note(atWar(s, ME, c.owner) ? T.match.realm.atWarNote : T.match.realm.atPeaceNote));
+        else if (c.owner != ME && c.owner != NEUTRAL)
+        {
+            kids.Add(Ui.Note(atWar(s, ME, c.owner) ? T.match.realm.atWarNote : T.match.realm.atPeaceNote));
+            // their realm's sheet: war, peace, envoys and deals without going through the Realm panel
+            if (hasMet(s, ME, c.owner)) { int owner = c.owner, cid = c.id; kids.Add(SheetRow(Order("people", $"rival-sheet-{owner}", T.diplo.rivalOpen, T.diplo.rivalOpenTip, () => openRivalSheet(owner, cid)))); }
+        }
         if (c.owner != ME && vis[idx(s, c.x, c.y)] == 0) kids.Add(Ui.Note(T.match.lastSeen));
         if (c.owner != ME) return;
 
@@ -1446,8 +1453,11 @@ public partial class MatchScreen : Control
     {
         if (kind == "unit") { var u = s.units.FirstOrDefault(canAct) ?? s.units.FirstOrDefault((x) => x.owner == ME); if (u != null) { centre(u.x, u.y); select(Sel.Unit(u.id)); } }
         else if (kind == "city") { var c = s.cities.FirstOrDefault((x) => x.owner == ME && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == ME); if (c != null) { centre(c.x, c.y); select(Sel.City(c.id)); } }
+        else if (kind.StartsWith("rival-") && int.TryParse(kind[6..], out int rid)) { var c = s.cities.FirstOrDefault((x) => x.owner == rid && x.capital) ?? s.cities.FirstOrDefault((x) => x.owner == rid); if (c != null) { centre(c.x, c.y); select(Sel.City(c.id)); } }
         else select(null);
     }
+    /// Clicks the tile of what is selected, as a second click on it would: for tests.
+    public void TapSelected() { if (sel?.kind == "city" && cityById(s, sel.id) is City c) onTap(c.x, c.y, false); else if (sel?.kind == "unit" && unitById(s, sel.id) is Unit u) onTap(u.x, u.y, false); }
     public void SelectCity(int id) { var c = cityById(s, id); if (c != null) { centre(c.x, c.y); select(Sel.City(id)); } }
     public void SelectUnit(int id) { var u = unitById(s, id); if (u != null) { centre(u.x, u.y); select(Sel.Unit(id)); } }
     public Sel? Selected => sel;

@@ -712,6 +712,11 @@ public static partial class T
         public const string warArmies = "Armies";
         public static string warArmyLine(double mine, double theirs) => $"Yours {N(mine)}, theirs {N(theirs)}{(mine >= theirs * 1.25 ? " · you are stronger" : theirs >= mine * 1.25 ? " · they are stronger" : " · evenly matched")}";
         public const string warOk = "Declare war", warCancel = "Cancel";
+        // the rival sheet, opened from a rival's city on the map
+        public static string rivalTitle(string name) => $"The {name}";
+        public const string rivalOpen = "Their realm", rivalOpenTip = "See this realm: what you know of them, what they think of you, and war, peace or a deal";
+        public const string rivalFull = "Full diplomacy", rivalClose = "Close";
+        public static string rivalCity(string city) => $"Seen from {city}";
         // the deal table
         public static string dealTitle(string name) => $"A deal with the {name}";
         public const string youGive = "You give", theyGive = "They give";

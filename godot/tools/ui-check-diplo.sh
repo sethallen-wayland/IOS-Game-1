@@ -2,7 +2,7 @@
 # Checks the diplomacy screens (group "diplo") in the running game: the rival ribbon shows every met realm and opens their card,
 # the war sheet opens with its cause line and its Declare button declares, denouncing shows the countdown to cause, the deal
 # table's meter moves as gold is added and "What would you want for this?" balances it, the ledger lists a pact, and at
-# 1280x720 the ribbon keeps clear of the top bar and the lens tray. Two runs of the game. Prints ok/FAIL per check; exits 1 on any FAIL.
+# 1280x720 the ribbon keeps clear of the top bar and the lens tray, and a rival's city opens their sheet. Three runs of the game. Prints ok/FAIL per check; exits 1 on any FAIL.
 #   godot/tools/ui-check-diplo.sh            (from the repository root; GODOT may name the Godot .NET executable)
 set -u
 cd "$(dirname "$0")/../game" || exit 2
@@ -70,6 +70,18 @@ EOF
 [ $? -eq 0 ] || fail=1
 check "1280x720: a click on the ribbon opens the Realm panel" "^do say -> .*panel realm" "$R2"
 check "run 2 ends without faults" "^done; faults 0" "$R2"
+
+# run 3: a rival's city opens their realm's sheet, by its button and by a second click on the selected city
+timeout 600 nice xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . -- --seed=7 --turns=40 --window=1600x900 --mood=dusk \
+  --do="$INTRO;meet;$INTRO;calm;frames:3;select:rival-1;frames:3;list:rival-sheet-1;press:rival-sheet-1;frames:4;say;list:rival-sheet;\
+text:rival-sheet-state;press:rival-sheet-close;frames:2;select:rival-1;frames:2;tapsel;frames:4;say;press:war-1;frames:4;say" > "$OUT/run3.txt" 2>&1
+R3="$OUT/run3.txt"
+check "rival city: the sheet below the map has a Their realm button" "^do list:rival-sheet-1 -> rival-sheet-1" "$R3"
+check "rival city: the button opens the rival sheet" "^do say -> .*panel rival" "$R3"
+check "rival sheet: state, cause, orders and the way to Diplomacy" "^do list:rival-sheet -> .*rival-sheet-state.*rival-sheet-cause.*rival-sheet-orders.*rival-sheet-full" "$R3"
+[ "$(grep -c '^do say -> .*panel rival' "$R3")" -ge 2 ] && ok "rival city: a second click on the selected city opens the sheet" || bad "rival city: a second click did not open the sheet"
+check "rival sheet: Declare war opens the war sheet" "^do say -> .*panel war" "$R3"
+check "run 3 ends without faults" "^done; faults 0" "$R3"
 
 if [ $fail -ne 0 ]; then echo "ui-check-diplo: FAIL (logs in $OUT)"; exit 1; fi
 echo "ui-check-diplo: all checks pass"

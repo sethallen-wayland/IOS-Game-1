@@ -9,7 +9,7 @@ namespace Meridian.Game;
 
 /// A scripted player for checking the match screen without a person (`--do=step;step;...`). Each step goes through what a person
 /// would use: taps on map tiles, presses of the buttons by their names (the ids of the web page), and keys. One step a frame.
-///   select:unit|city|none   open:<panel>   close   press:<id>   tap:x,y   quick:x,y   key:Enter|ShiftEnter|Esc|N|R|F
+///   select:unit|city|rival-N|none   tapsel   open:<panel>   close   press:<id>   tap:x,y   quick:x,y   key:Enter|ShiftEnter|Esc|N|R|F
 ///   found (the settler founds a city)   move (the first unit that can, to a tile in reach)   attack (the first unit with a target: tap, then confirm)
 ///   aim (as attack, but stops at the preview)   spot (tap the first highlighted spot: quarter placement, spell target)
 ///   click:x,y   rclick:x,y   hover:x,y (real pointer events, in window units)
@@ -169,6 +169,7 @@ public partial class TestDriver : Node
                 case "select": screen.SelectFirst(arg); result = Sel(); break;
                 case "open": screen.Open(arg); result = $"panel {screen.OpenPanel ?? "none"}"; break;
                 case "close": screen.Open("none"); break;
+                case "tapsel": screen.TapSelected(); result = Sel(); break;
                 case "tap": case "quick": { var q = arg.Split(','); screen.onTap(int.Parse(q[0]), int.Parse(q[1]), cmd == "quick"); result = Sel(); break; }
                 case "key": // any key or chord, through the key table (access: Keys.cs): key:Enter, key:ShiftEnter, key:Ctrl+F, key:Comma, key:1
                     result = screen.PressChord(arg == "ShiftEnter" ? "Shift+Enter" : arg) ? "used" : "ignored";
