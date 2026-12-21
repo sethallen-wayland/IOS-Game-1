@@ -71,7 +71,9 @@ public sealed class MapCtx
         return owners.TryGetValue(t.city.Value, out int o) ? o : null;
     }
     public City? CityShown(int i) => cityAt.TryGetValue(i, out var c) && Known(i) && !Veiled(i) ? c : null;
-    public string ColorOf(int o) => o == NEUTRAL ? MapRender.NEUTRAL_COLOR : RACES[s.players[o].race].color;
+    public string ColorOf(int o) => o == NEUTRAL ? MapRender.NEUTRAL_COLOR : Palette.Player(s.players[o].race);
+    /// The pattern of a realm's border (access: only with the colour-blind-safe colours; 0 is unbroken).
+    public int PatternOf(int o) => o == NEUTRAL ? 0 : Palette.Pattern(s.players[o].race);
     public float Top(int i) => Known(i) ? Hex3.TopY(s.tiles[i]) : Hex3.CloudY;
 
     /// A number that changes when anything drawn on the tile changes.

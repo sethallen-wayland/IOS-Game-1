@@ -182,7 +182,11 @@ public partial class MatchScreen
         Sfx.tap();
         var list = notes();
         var mine = s.log.Where((l) => l.player == ME).ToList();
-        var past = mine.Skip(Math.Max(0, mine.Count - 120)).Reverse().ToList();
+        // access: the sentry's sightings join the history (kept by the screen, not in the match), and the history can be filtered by kind
+        mine = mine.Concat(sentryLog).OrderBy((l) => l.turn).ToList();
+        var all = mine.Skip(Math.Max(0, mine.Count - 120)).Reverse().ToList();
+        var past = historyFilter == null ? all : all.Where((l) => Access.KindOf(l.kind) == historyFilter).ToList();
+        historyShown = past;
         var sh = MakeShell("notes", T.match.notes, CloseBtn("close-notes", closeOverlay), 520);
         if (list.Count == 0) sh.Body.AddChild(Ui.Muted(T.match.noNotes));
         for (int k = 0; k < list.Count; k++)
@@ -193,25 +197,28 @@ public partial class MatchScreen
         var head = Ui.Row(8, Ui.Expand(Ui.H4(T.match.history, 0)));
         if (past.Count > 0)
         {
-            var clear = Ui.Btn(T.match.clearHistory, "act", () => { s.log = s.log.Where((l) => l.player != ME).ToList(); seenLog = s.log.Count > 0 ? s.log[^1] : null; save(); openNotes(); }, "clear-history");
+            var clear = Ui.Btn(T.match.clearHistory, "act", () => { s.log = s.log.Where((l) => l.player != ME).ToList(); sentryLog.Clear(); seenLog = s.log.Count > 0 ? s.log[^1] : null; save(); openNotes(); }, "clear-history");
             clear.CustomMinimumSize = new Vector2(0, Ui.Px(32)); clear.AddThemeFontSizeOverride("font_size", Ui.Fs(13));
             head.AddChild(clear);
         }
         sh.Body.AddChild(Ui.Margin(head, 0, 12, 0, 2));
+        if (all.Count > 0) sh.Body.AddChild(Ui.Margin(HistoryFilters(all), 0, 2, 0, 6));
         if (past.Count == 0) sh.Body.AddChild(Ui.Muted(T.match.noHistory));
         else
         {
             var history = Ui.Col(0); history.Name = "history";
+            int hk = 0;
             foreach (var l in past)
             {
-                bool there = l.x != null && l.y != null;
+                bool there = true; // access: every line can be tapped: its place, or the panel its kind concerns (HistoryGo)
                 var when = Ui.Text(T.match.turnNo(l.turn), 11, Ui.Ink2, 600, false, false); when.CustomMinimumSize = new Vector2(Ui.Px(58), 0); when.SizeFlagsVertical = SizeFlags.ShrinkBegin;
                 var line = Ui.Row(6, when, Ui.Text(l.text, 13, l.alert ? Ui.Todo : Ui.Ink));
                 if (there)
                 {
                     var tap = new Tap(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), 4, 2, 5, 0, new Color(1, 1, 1, 0.06f));
                     tap.AddChild(line);
-                    tap.Pressed += () => { closeOverlay(); centre(l.x!.Value, l.y!.Value); select(Sel.Tile(idx(s, l.x.Value, l.y.Value))); };
+                    tap.Name = $"hist-{hk++}";
+                    tap.Pressed += () => HistoryGo(l);
                     history.AddChild(tap);
                 }
                 else history.AddChild(Ui.Margin(line, 2, 5, 2, 5));
@@ -284,7 +291,7 @@ public partial class MatchScreen
                 scores.AddChild(Ui.Named(Ui.Margin(Ui.Row(8, new Dot(Ui.C("#6b6b6b")), Ui.Text(T.result.unknown, 15, Ui.Ink2, 400),
                     Ui.Text(T.result.unknownFame, 15, Ui.Ink2, 700, false, false)), 0, 6, 0, 6), "score-unknown"));
             else
-                scores.AddChild(Ui.Named(Ui.Margin(Ui.Row(8, new Dot(Ui.C(RACES[pl.race].color)), Ui.Text($"{RACES[pl.race].name}{(pl.id == ME ? T.result.you : "")}{(pl.alive ? "" : T.result.fallen)}", 15, Ui.Ink, pl.id == ME ? 700 : 400),
+                scores.AddChild(Ui.Named(Ui.Margin(Ui.Row(8, new Dot(Palette.PlayerColor(pl.race)), Ui.Text($"{RACES[pl.race].name}{(pl.id == ME ? T.result.you : "")}{(pl.alive ? "" : T.result.fallen)}", 15, Ui.Ink, pl.id == ME ? 700 : 400),
                     Ui.Text(N(fame(s, pl.id)), 15, Ui.Ink, 700, false, false)), 0, 6, 0, 6), $"score-{pl.race}"));
             if (k < board.Count - 1) scores.AddChild(Ui.Rule());
         }
@@ -304,7 +311,8 @@ public partial class MatchScreen
         var abandon = Ui.Confirm("wide", T.match.menu.abandon, T.match.menu.abandonConfirm, () => { destroy(); host.Exit(true); }, "abandon");
         abandon.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         sh.Body.AddChild(Ui.Margin(abandon, 0, 4));
-        sh.Body.AddChild(Ui.Margin(Ui.Muted(T.match.menu.keys, 12.5), 0, 8));
+        sh.Body.AddChild(Ui.Margin(Wide(T.keys.overlayTitle + $" ({Keys.ShowAll("key-overlay")})", "wide", openKeysOverlay, "keys-overlay"), 0, 4));
+        sh.Body.AddChild(Ui.Margin(Ui.Muted(Keys.Summary(), 12.5), 0, 8)); // access: the keys in force (Keys.cs)
         ShowPanel(sh);
     }
     /// Stops the screen for good (the match is being left).

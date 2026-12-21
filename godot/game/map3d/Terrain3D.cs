@@ -171,7 +171,7 @@ public sealed partial class TileBuilder
 
         // Potential Graphic Change: what people built on the land, in the textured mood
         string? ownRace = owner is int ow && ow >= 0 && ow < s.players.Count ? s.players[ow].race : null;
-        if (md.Textured) { m.Mat = GrimTex.Dirt; MB.MatMap = GrimTex.Works(ownRace, ownRace != null ? Pal.Team(RACES[ownRace].color) : Colors.White); MB.FloorSwap = GrimTex.Floors(ownRace, city == null && (t.quarter != null || t.wonder != null)); }
+        if (md.Textured) { m.Mat = GrimTex.Dirt; MB.MatMap = GrimTex.Works(ownRace, ownRace != null ? Pal.Team(Palette.Player(ownRace)) : Colors.White); MB.FloorSwap = GrimTex.Floors(ownRace, city == null && (t.quarter != null || t.wonder != null)); }
         try {
         if (city == null)
         {
@@ -839,6 +839,7 @@ public sealed partial class TileBuilder
     {
         var col = Pal.Team(c.ColorOf(owner));
         var lite = Pal.Lt(col, 0.25f); var dark = Pal.Dk(col, 0.8f);
+        int pattern = c.PatternOf(owner); var gap = new Color(0.06f, 0.06f, 0.07f); // access: the realm's border pattern (0: unbroken)
         const float f1 = 0.86f, f2 = 0.8f;
         float h = y + (wet ? 0.02f : 0.036f);
         var up = V(0, h, 0); var o = p + V(0, y - 1, 0);
@@ -856,8 +857,25 @@ public sealed partial class TileBuilder
             if (mine(e)) continue;
             int ca = MapRender.EDGE[e][0], cb = MapRender.EDGE[e][1];
             Vector3 a = Cnr[ca], b = Cnr[cb];
-            k.G.Quad(p + a + up, p + b + up, p + b * f1 + up, p + a * f1 + up, lite, o);
-            k.S.Quad(p + a * f1 + up, p + b * f1 + up, p + b * f2 + up, p + a * f2 + up, dark, o);
+            if (pattern > 0)
+            {
+                // access: the colour-blind-safe colours give each realm a pattern along its border (Palette.Pattern), so whose land
+                // it is never rests on the hue alone: the band in eight pieces, those off the pattern nearly black
+                const int n = 8;
+                for (int q = 0; q < n; q++)
+                {
+                    float t0 = q / (float)n, t1 = (q + 1) / (float)n;
+                    bool on = Palette.PatternOn(pattern, t0, t1);
+                    Vector3 a0 = a.Lerp(b, t0), a1 = a.Lerp(b, t1);
+                    k.G.Quad(p + a0 + up, p + a1 + up, p + a1 * f1 + up, p + a0 * f1 + up, on ? lite : gap, o);
+                    k.S.Quad(p + a0 * f1 + up, p + a1 * f1 + up, p + a1 * f2 + up, p + a0 * f2 + up, on ? dark : gap, o);
+                }
+            }
+            else
+            {
+                k.G.Quad(p + a + up, p + b + up, p + b * f1 + up, p + a * f1 + up, lite, o);
+                k.S.Quad(p + a * f1 + up, p + b * f1 + up, p + b * f2 + up, p + a * f2 + up, dark, o);
+            }
             // where the border goes on beyond this tile, fill the corner
             int before = (ca + 5) % 6, after = (cb + 1) % 6;
             if (mine(SideOf[before])) Joint(ca, before);

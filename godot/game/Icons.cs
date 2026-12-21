@@ -43,7 +43,7 @@ public static class Icons
         ctx.save();
         ctx.translate(x - size / 2, y - size / 2); ctx.scale(k, k);
         ctx.lineJoin = "round"; ctx.lineCap = "round";
-        ctx.fillStyle = d.color; ctx.strokeStyle = EDGE; ctx.lineWidth = size < 14 ? 1.1 : 1.8;
+        ctx.fillStyle = Palette.Icon(kind, d.color); ctx.strokeStyle = EDGE; ctx.lineWidth = size < 14 ? 1.1 : 1.8; // access: the safe colour of a yield
         ctx.fill(path(d.fill)); ctx.stroke(path(d.fill));
         if (d.line != null) { ctx.globalAlpha *= 0.75; ctx.lineWidth = size < 14 ? 1.6 : 1.4; ctx.stroke(path(d.line)); }
         ctx.restore();

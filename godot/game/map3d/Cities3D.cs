@@ -36,7 +36,7 @@ public static partial class Cities
     public static string Key(State s, City c)
     {
         string race = c.dark ? "dark" : c.owner != NEUTRAL ? s.players[c.owner].race : "free";
-        string col = c.owner != NEUTRAL ? RACES[s.players[c.owner].race].color : c.dark ? MapRender.DARK_COLOR : MapRender.NEUTRAL_COLOR;
+        string col = c.owner != NEUTRAL ? Palette.Player(s.players[c.owner].race) : c.dark ? MapRender.DARK_COLOR : MapRender.NEUTRAL_COLOR;
         var sb = new StringBuilder();
         sb.Append(race).Append('|').Append(col).Append('|').Append(Tier(c.size)).Append(c.capital ? 'C' : 'c').Append(c.id % 3).Append('|');
         foreach (string b in CORE) sb.Append(c.buildings.Contains(b) ? '1' : '0');
@@ -56,7 +56,7 @@ public static partial class Cities
         else
         {
             bool free = c.owner == NEUTRAL;
-            var team = free ? Hex("#a89c84") : Pal.Team(RACES[s.players[c.owner].race].color);
+            var team = free ? Hex("#a89c84") : Pal.Team(Palette.Player(s.players[c.owner].race));
             string race = free ? "free" : s.players[c.owner].race;
             var look = LookOf(race, Tier(c.size));
             MB.MatMap = GrimTex.Wears(race) && Mood.Cur.Textured ? GrimTex.Town(race, look.stone, look.wall, look.roof2, look.ground, look.yard, team) : null;

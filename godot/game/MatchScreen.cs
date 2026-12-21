@@ -139,7 +139,7 @@ public partial class MatchScreen : Control
     Control raceTag(int owner, string extra = "")
     {
         var r = owner == NEUTRAL ? null : RACES[s.players[owner].race];
-        return Ui.Tag($"{raceName(owner)}{extra}", Ui.C(r != null ? r.color : "#8a8170"), Ui.C(r != null ? r.ink : "#fff"));
+        return Ui.Tag($"{raceName(owner)}{extra}", Ui.C(r != null ? Palette.Player(r.id) : "#8a8170"), Ui.C(r != null ? Palette.Ink(r.id) : "#fff"));
     }
     bool myTurn() => !busy && alive && !s.over && s.current == ME;
 
@@ -155,7 +155,7 @@ public partial class MatchScreen : Control
         barBox.ContentMarginLeft = Ui.Px(12); barBox.ContentMarginRight = Ui.Px(10); barBox.ContentMarginTop = Ui.Px(5); barBox.ContentMarginBottom = Ui.Px(5) + (Ui.Grim ? Ui.Look.Frame + 2 : 0);
         topBar.AddThemeStyleboxOverride("panel", barBox);
         var myRace = RACES[s.players[ME].race];
-        var emblem = Ui.Tipped(new Portrait(Ui.Look.Emblem, Ui.C(myRace.color), Ui.C(myRace.ink), 32) { Name = "emblem", SizeFlagsVertical = SizeFlags.ShrinkCenter }, myRace.name);
+        var emblem = Ui.Tipped(new Portrait(Ui.Look.Emblem, Palette.PlayerColor(myRace.id), Palette.InkColor(myRace.id), 32) { Name = "emblem", SizeFlagsVertical = SizeFlags.ShrinkCenter }, myRace.name);
         elTurn = Ui.Text("", 14.5, Ui.Lit, 600, true, false); elTurn.Name = "turn"; elTurn.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var turnBox = Ui.Tipped(Ui.Row(6, new IconView("hourglass", 14, Ui.Trim, true), elTurn), T.match.tip.turn);
         elStats = Ui.Row(20); elStats.Name = "statrow"; elStats.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -223,6 +223,7 @@ public partial class MatchScreen : Control
         Ai.resetAiMemo();
         Map.SetState(s, ME);
         Resized += Place;
+        RegisterKeys(); // access: what the keys do (MatchAccess.cs, Keys.cs)
         refresh();
         Place();
         if (s.players[s.current].ai) startComputers(); else beginTurn();
@@ -362,7 +363,7 @@ public partial class MatchScreen : Control
     public void toast(string text)
     {
         var font = Ui.Font();
-        float max = Math.Max(200, Size.X * 0.6f), w = font.GetStringSize(text, HorizontalAlignment.Left, -1, Ui.Px(13.5)).X;
+        float max = Math.Max(200, Size.X * 0.6f), w = font.GetStringSize(text, HorizontalAlignment.Left, -1, Ui.Fs(13.5)).X;
         toastLabel.AutowrapMode = w > max ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
         toastLabel.CustomMinimumSize = new Vector2(w > max ? max : 0, 0);
         toastLabel.Text = text;
@@ -562,13 +563,14 @@ public partial class MatchScreen : Control
         if (!s.units.Contains(u)) sel = null;
         refresh();
     }
-    void selectNext(bool pan)
+    void selectNext(bool pan, bool asked = false)
     {
         var mine = s.units.Where(canAct).ToList();
         if (mine.Count == 0) { select(null); return; }
         int cur = sel?.kind == "unit" ? mine.FindIndex((u) => u.id == sel.id) : -1;
         var next = mine[(cur + 1) % mine.Count];
-        if (pan) centre(next.x, next.y);
+        // access: the camera follows a unit selected by itself only if the setting says so; asked for (N, the End Turn button) it always does
+        if (pan && (asked || Access.FollowUnit)) centre(next.x, next.y);
         select(Sel.Unit(next.id));
     }
 
@@ -614,7 +616,7 @@ public partial class MatchScreen : Control
     /// The next thing that needs the player before the turn can end: its label and how to get there.
     (string label, Action go)? nextNeed()
     {
-        if (s.units.Any(canAct)) return (T.match.need.unit, () => { closeOverlay(); selectNext(true); });
+        if (s.units.Any(canAct)) return (T.match.need.unit, () => { closeOverlay(); selectNext(true, true); });
         var n = notes().FirstOrDefault((x) => x.blocking);
         return n != null ? (n.need ?? n.text, n.go) : null;
     }
@@ -737,6 +739,7 @@ public partial class MatchScreen : Control
         closeOverlay();
         try { applyAction(s, new Act { type = "endTurn" }); } catch (GameError e) { toast(e.Message); return; }
         Sfx.turn();
+        sentryStack.Clear(); // access: the sentry's notices are for the turn they were seen in (MatchAccess.cs)
         startComputers();
     }
 
@@ -780,6 +783,7 @@ public partial class MatchScreen : Control
             if (watch || fx.cities.Any((e) => vis[idx(s, e.c.x, e.c.y)] != 0)) { damageAfter(fx); shown = true; break; }
         }
         Map.Refresh();
+        Sentry(); // access: enemies coming into view while the others move (MatchAccess.cs)
         aiResume = shown && !skipAI ? Now + (host.Fast ? 80 : 300) : 0;
     }
     void Fault(string where, Exception e) { Faults++; GD.PushError($"Meridian: {where} failed: {e}"); }
@@ -818,6 +822,7 @@ public partial class MatchScreen : Control
             else if (news.Any((l) => l.kind is "production" or "wonder" && l.text.Contains(" completed "))) Sfx.built();
             else if (s.turn > 1) Sfx.turnStart();
         }
+        minor = minor.Where((l) => !Access.Muted.Contains(Access.KindOf(l.kind))).ToList(); // access: muted kinds stay quiet
         if (minor.Count > 0 && s.turn > 1) toast(string.Join(" · ", minor.Skip(Math.Max(0, minor.Count - 2)).Select((l) => l.text)));
         // show what rest and repairs gave back
         foreach (var u in s.units) if (u.owner == ME && u.healed is double hl && hl != 0) Map.AddEffect(idx(s, u.x, u.y), $"+{N(hl)}", "#7ddc6a");
@@ -826,7 +831,7 @@ public partial class MatchScreen : Control
         runGotos();
         selectNext(false);
         refresh();
-        if (alerts.Count > 0 && !Autoplay) openNews(alerts);
+        ShowAlerts(alerts); // access: a sheet, a brief message or only the notification, as the setting "Big moments" says
     }
     void finish()
     {
@@ -842,6 +847,7 @@ public partial class MatchScreen : Control
     public void refresh()
     {
         Map.Refresh();
+        Sentry(); // access: enemies coming into view near the person's cities and units (MatchAccess.cs)
         var hid = hidden;
         moves = null; unitTargets = new HashSet<int>(); cityTargets = new HashSet<int>(); spots = null; spotsKind = null; worked = null;
         if (sel?.kind == "unit")
@@ -1071,7 +1077,7 @@ public partial class MatchScreen : Control
     {
         if (owner == NEUTRAL) return (Ui.C(neutral ?? "#8a8170"), Colors.White);
         var r = RACES[s.players[owner].race];
-        return (Ui.C(r.color), Ui.C(r.ink));
+        return (Palette.PlayerColor(r.id), Palette.InkColor(r.id));
     }
     /// An order for the selected thing: a picture over a word, with a tooltip that says what it does.
     static IconButton Order(string glyph, string name, string label, string tip, Action press, string tone = "plain") => Ui.Icon(glyph, name, tip, press, label, "tile", tone);
@@ -1380,32 +1386,15 @@ public partial class MatchScreen : Control
     // ---------- keys ----------
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (e is not InputEventKey k || !k.Pressed || k.Echo || !alive || k.MetaPressed || k.CtrlPressed || k.AltPressed) return;
+        if (e is not InputEventKey k || !k.Pressed || k.Echo || !alive) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-        if (!PressKey(k.Keycode, k.ShiftPressed)) return;
+        // access: keys go through the key table (Keys.cs), which the person can change; Alt+Enter is left to the window
+        if (k.AltPressed) return;
+        if (!PressChord(Keys.Chord(k))) return;
         GetViewport().SetInputAsHandled();
     }
-    /// What a key does (match.ts onKey). Returns false for keys the screen does not use.
-    public bool PressKey(Key key, bool shift = false)
-    {
-        if (!alive) return false;
-        bool open = overlay.Visible;
-        if (key == Godot.Key.Escape)
-        {
-            if (casting != null) { casting = null; refresh(); }
-            else if (placing != null) { int id = placing.Value.city; placing = null; openCity(id); }
-            else if (open) { closeOverlay(); refresh(); }
-            else select(null);
-        }
-        else if (open) return false;
-        else if (key == Godot.Key.Enter || key == Godot.Key.KpEnter) endTurn(shift);
-        else if (key == Godot.Key.N) selectNext(true);
-        else if (key == Godot.Key.R) openTech();
-        else if (key == Godot.Key.T) openTraditions();
-        else if (key == Godot.Key.F) { var u = sel?.kind == "unit" ? unitById(s, sel.id) : null; if (u != null && u.owner == ME && !u.asleep) sleepUnit(u, !isCivilian(u)); }
-        else return false;
-        return true;
-    }
+    /// What a key does (match.ts onKey), through the key table. Returns false for keys the screen does not use.
+    public bool PressKey(Key key, bool shift = false) => PressChord(Keys.Chord(key, shift));
 
     // ---------- for tests: reach the same handlers a person would ----------
     /// Opens a panel by name: city | tech | spells | spelltree | dread | realm | notes | key | menu | news.
@@ -1426,6 +1415,7 @@ public partial class MatchScreen : Control
             case "realm-trade": openRealm(false, "trade"); break;
             case "notes": openNotes(); break;
             case "key": openKey(); break;
+            case "keys": openKeysOverlay(); break; // access: the key overlay (F1)
             case "menu": openMenu(); break;
             case "news": { var mine = s.log.Where((l) => l.player == ME).ToList(); var alerts = mine.Where((l) => l.alert).ToList(); openNews((alerts.Count > 0 ? alerts : mine).TakeLast(4).ToList()); break; }
             case "none": closeOverlay(); refresh(); break;
