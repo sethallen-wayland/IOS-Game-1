@@ -60,6 +60,7 @@ public static partial class T
             public static string have(double have, double need) => $"{N(have)}/{N(need)}";
             public const string closed = "Not possible yet", closedLeague = "Too few city-states remain";
             public static string nextConquest(string city, string race) => $"Your next step: take {city}, first city of the {race}.";
+            public const string nextConquestFind = "Your next step: find the other realms and their first cities.";
             public const string nextConquestHold = "Your next step: hold your own capital; a realm must take every first city.";
             public static string nextLeague(string city, double influence, double need) => $"Your next step: win over {city} ({N(Math.Floor(influence))} of {N(need)} influence): gifts and trade routes.";
             public const string nextLeagueNone = "Your next step: meet more city-states.";

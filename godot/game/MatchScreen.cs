@@ -133,12 +133,13 @@ public partial class MatchScreen : Control
     static double Now => MapView.Now;
     static bool Y(string? reason) => !string.IsNullOrEmpty(reason);
     static string N(double n) => Js.Str(n);
-    string raceName(int owner) => owner == NEUTRAL ? T.match.freeTown : RACES[s.players[owner].race].name;
+    /// A realm's people as this player knows them: "Unknown realm" until they have met (no name of a people not yet met is shown).
+    string raceName(int owner) => owner == NEUTRAL ? T.match.freeTown : !hasMet(s, ME, owner) ? T.result.unknown : RACES[s.players[owner].race].name;
     string unitSide(Unit u) => u.roams == "thrall" ? T.match.thralls : u.roams != null || (u.owner == NEUTRAL && s.tiles[idx(s, u.x, u.y)].lair) ? T.match.raiders : raceName(u.owner);
     Control sideTag(string text, string color) => Ui.Tag(text, Ui.C(color), Colors.White);
     Control raceTag(int owner, string extra = "")
     {
-        var r = owner == NEUTRAL ? null : RACES[s.players[owner].race];
+        var r = owner == NEUTRAL || !hasMet(s, ME, owner) ? null : RACES[s.players[owner].race];
         return Ui.Tag($"{raceName(owner)}{extra}", Ui.C(r != null ? Palette.Player(r.id) : "#8a8170"), Ui.C(r != null ? Palette.Ink(r.id) : "#fff"));
     }
     bool myTurn() => !busy && alive && !s.over && s.current == ME;
@@ -616,9 +617,9 @@ public partial class MatchScreen : Control
             if (p.gold + inc.gold < 0 && inc.gold < 0) list.Add(new Note { text = T.match.note.broke(T.match.gold.ToLowerInvariant(), p.gold, inc.gold), go = closeOverlay });
             if (p.mana + inc.mana < 0 && inc.mana < 0) list.Add(new Note { text = T.match.note.broke(T.match.mana.ToLowerInvariant(), p.mana, inc.mana), go = closeOverlay });
         }
-        foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(RACES[s.players[d.from].race].name), go = () => openRealm(false, "diplomacy") });
-        foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(RACES[s.players[o.from].race].name), go = () => openRealm(false, "diplomacy") });
-        foreach (int o in DeepModels.PactOffers(s, ME)) list.Add(new Note { text = T.deep.notePact(RACES[s.players[o].race].name), go = () => openRealm(false, "diplomacy") });
+        foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(raceName(d.from)), go = () => openRealm(false, "diplomacy") });
+        foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(raceName(o.from)), go = () => openRealm(false, "diplomacy") });
+        foreach (int o in DeepModels.PactOffers(s, ME)) list.Add(new Note { text = T.deep.notePact(raceName(o)), go = () => openRealm(false, "diplomacy") });
         foreach (var f in p.fallen) list.Add(new Note { text = T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.Max(1, f.back - s.turn)), go = closeOverlay });
         return list;
     }
@@ -776,7 +777,7 @@ public partial class MatchScreen : Control
             return;
         }
         int pid = s.current;
-        if (aiShown != pid) { aiShown = pid; bannerLabel.Text = T.match.thinking(raceName(pid)); elBanner.Visible = true; elBanner.Size = Vector2.Zero; }
+        if (aiShown != pid) { aiShown = pid; bannerLabel.Text = hasMet(s, ME, pid) ? T.match.thinking(raceName(pid)) : T.match.thinkingUnknown; elBanner.Visible = true; elBanner.Size = Vector2.Zero; }
         double t0 = Now;
         bool shown = false;
         while (alive && !s.over && s.current == pid && Now - t0 < AiBudgetMs)

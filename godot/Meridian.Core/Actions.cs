@@ -371,11 +371,12 @@ public static partial class Engine
                 // a city raised within 4 tiles of another realm's land is not forgotten
                 var near = new SortedSet<int>();
                 foreach (int i in within(s, c.x, c.y, SETTLE_RANGE)) { int? o = tileOwner(s, s.tiles[i]); if (o != null && o != NEUTRAL && o != u.owner) near.Add(o.Value); }
+                if (near.Count > 0) contactRound(s); // a city on their border is seen: they meet before they are told of it
                 foreach (int o in near)
                 {
                     if (!s.players[o].alive) continue;
                     remember(s, o, u.owner, "settled", OPINION_SETTLED);
-                    pushLog(s, $"The {RACES[s.players[u.owner].race].name} have founded {c.name} close to your border", c.x, c.y, o);
+                    pushLog(s, $"{knownAs(s, o, u.owner, "have", "has")} founded {c.name} close to your border", c.x, c.y, o);
                 }
                 break;
             }

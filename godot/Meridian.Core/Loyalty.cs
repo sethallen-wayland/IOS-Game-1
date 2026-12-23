@@ -134,8 +134,8 @@ public static partial class Engine
         {
             c.owner = to; c.loyalty = LOYALTY_JOINED;
             markExplored(s, to, c.x, c.y, 3);
-            pushLog(s, $"{c.name} has broken away and joined the {RACES[s.players[to].race].name}", c.x, c.y, old, true);
-            pushLog(s, $"{c.name} has left the {RACES[s.players[old].race].name} and joined your realm", c.x, c.y, to, true);
+            pushLog(s, $"{c.name} has broken away and joined {knownName(s, old, to)}", c.x, c.y, old, true);
+            pushLog(s, $"{c.name} has left {knownName(s, to, old)} and joined your realm", c.x, c.y, to, true);
         }
         pruneRoutes(s);
     }

@@ -5,6 +5,12 @@ namespace Meridian.Core;
 public static partial class Engine
 {
     static string raceName(State s, int pid) => RACES[s.players[pid].race].name;
+    /// A realm as the viewer knows it, for a notice that begins a sentence: "The Sylvaren have", or "An unknown realm has"
+    /// when the viewer has not met them (a notice must not name a people not yet met).
+    public static string knownAs(State s, int viewer, int of, string verbPlural, string verbSingular) =>
+        hasMet(s, viewer, of) ? $"The {raceName(s, of)} {verbPlural}" : $"An unknown realm {verbSingular}";
+    /// A realm as the viewer knows it, inside a sentence: "the Sylvaren", or "an unknown realm" when not yet met.
+    public static string knownName(State s, int viewer, int of) => hasMet(s, viewer, of) ? $"the {raceName(s, of)}" : "an unknown realm";
 
     // ---------- war and peace ----------
     /// Two players have met once contact was made (see contactRound: a unit, land or a city of theirs in sight, either way),
