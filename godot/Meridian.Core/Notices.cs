@@ -1,5 +1,5 @@
 // Notifications: every notice in the log has a kind (Civilization VI's notification types, and this game's own: dread, magic,
-// traditions, momentum and the rest), which the screen draws with its own picture and colour and opens the right place for.
+// traditions and the rest), which the screen draws with its own picture and colour and opens the right place for.
 // A call may name the kind; otherwise it is read from the notice's words by the catalogue below, first match first.
 using System.Text.RegularExpressions;
 namespace Meridian.Core;
@@ -18,13 +18,13 @@ public static partial class Engine
         ("boost", rx("^insight:|^inspiration:")),
         ("research", rx("^researched |choose what to research|research")),
         ("tradition", rx("^tradition completed|choose a tradition")),
-        ("government", rx("realm is now a|turmoil|leaves its mark|policy|government|dedicated to")),
-        ("era", rx("golden age|lean age|new age begins|age award|momentum")),
+        ("government", rx("realm is now a|turmoil|leaves its mark|policy|government")),
+        ("era", rx("new age begins|age award")),
         ("dread", rx("dread|citadel|taint|thrall|blight|omens")),
         ("spell", rx("^studied |choose a spell|mastered the school|study")),
         ("magic", rx("meteor|withered|swayed|blighted by|hallowed|spell|mana|can be cast again|cannot be cast")),
         ("disaster", rx("volcano|erupt|ash and fire")),
-        ("wonder", rx("have raised|stands elsewhere|wonder")),
+        ("wonder", rx("have raised|has raised|stands elsewhere|wonder")),
         ("emergency", rx("emergency")),
         ("war", rx("declared war|declare war|surprise war|broken their pact|broke your pact|gone to war|pact-breakers")),
         ("contact", rx("^first contact")),
@@ -33,7 +33,7 @@ public static partial class Engine
         ("citystate", rx("counts you|city-state|sends you soldiers|no longer counts")),
         ("threat", rx("enemies near|was attacked|under attack|raiders near|spotted|pillaged")),
         ("combat", rx("has fallen|was slain|lost to|captured|sacked|disbanded|risen again|lair destroyed|has been destroyed|were lost|was burned|burned by")),
-        ("loyalty", rx("broken away|loyalty|loyal again|restless|about to break|joined your realm|has left the")),
+        ("loyalty", rx("broken away|loyalty|loyal again|restless|about to break|joined your realm|has left the|has left an")),
         ("growth", rx("has grown|cannot feed|eaten its stores|no room left to grow|starv")),
         ("supply", rx("running out|is flowing again|ill-supplied|no [a-z]+ left")),
         ("production", rx("completed |needs a build order|can no longer build")),

@@ -310,7 +310,6 @@ public static partial class Engine
             case "slot": return slotBlock(s, s.current, a.policy ?? "");
             case "unslot": return unslotBlock(s, s.current, a.policy ?? "");
             case "tradition": return traditionBlock(s, s.current, a.tradition ?? "");
-            case "dedicate": return dedicateBlock(s, s.current, a.job ?? "");
             case "ally": return allianceBlock(s, s.current, a.player, a.job ?? "");
             case "denounce": return denounceBlock(s, s.current, a.player);
             case "envoy": return envoyBlock(s, s.current, a.player);
@@ -371,11 +370,12 @@ public static partial class Engine
                 // a city raised within 4 tiles of another realm's land is not forgotten
                 var near = new SortedSet<int>();
                 foreach (int i in within(s, c.x, c.y, SETTLE_RANGE)) { int? o = tileOwner(s, s.tiles[i]); if (o != null && o != NEUTRAL && o != u.owner) near.Add(o.Value); }
+                if (near.Count > 0) contactRound(s); // a city on their border is seen: they meet before they are told of it
                 foreach (int o in near)
                 {
                     if (!s.players[o].alive) continue;
                     remember(s, o, u.owner, "settled", OPINION_SETTLED);
-                    pushLog(s, $"The {RACES[s.players[u.owner].race].name} have founded {c.name} close to your border", c.x, c.y, o);
+                    pushLog(s, $"{knownAs(s, o, u.owner, "have", "has")} founded {c.name} close to your border", c.x, c.y, o);
                 }
                 break;
             }
@@ -534,7 +534,6 @@ public static partial class Engine
             case "denounce": denounce(s, s.current, a.player); break;
             case "envoy": sendEnvoy(s, s.current, a.player); break;
             case "propose": proposeDeal(s, s.current, a.player, a.terms!); break;
-            case "dedicate": p.dedication = a.job; pushLog(s, $"This golden age is dedicated to {DEDICATIONS[a.job!].name}: {DEDICATIONS[a.job!].desc.ToLowerInvariant()}", null, null, s.current); break;
             case "merge": merge(s, unitById(s, a.unit)!, unitById(s, a.target)!); break;
             case "govern": setGovernment(s, s.current, a.government!); break;
             case "route": openRoute(s, s.current, cityById(s, a.from)!, cityById(s, a.to)!); break;

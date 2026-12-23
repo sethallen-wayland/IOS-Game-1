@@ -1197,14 +1197,6 @@ public static partial class Ai
         if (m.realmed) return null;
         int pid = s.current; var p = s.players[pid];
         Act? ok(Act a) => Tr(canDo(s, a)) ? null : a;
-        // a golden age: dedicated to war in war, to growth while there is room to settle, else to lore or gold
-        if (golden(s, pid) && p.dedication == null)
-        {
-            bool war = s.wars.Any((w) => w.a == pid || w.b == pid);
-            int cities = s.cities.Count((c) => c.owner == pid);
-            string d = war ? "glory" : cities < cityTarget(s) && age(s) < 3 ? "exodus" : p.race == "darkelves" || p.race == "dwarves" || p.race == "elves" ? "inquiry" : s.cities.Any((c) => c.owner == pid && c.queue.Any((q) => q.kind == "wonder")) ? "monumentality" : "prosperity";
-            return new Act { type = "dedicate", job = d };
-        }
         if (string.IsNullOrEmpty(p.tradition) && p.tradPath.Count == 0)
         {
             var list = availableTraditions(s, pid).Select((t) => (v: traditionScore(s, pid, t), x: t)).ToList();

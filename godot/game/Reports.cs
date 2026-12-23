@@ -81,9 +81,9 @@ public partial class MatchScreen
             double prod = Math.Max(1, y.total.Get("production", 0));
             var item = c.queue.Count > 0 ? c.queue[0] : null;
             double? left = item != null ? Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0)) / prod)) : null;
-            return (c, y, net, grow, item, left, build: item != null ? itemName(s, c, item) : "");
+            return (c, y, net, grow, item, left, build: item != null ? itemName(s, c, item) : "", capped: c.size >= hs.total && net > 0);
         }).ToList();
-        IComparable key((City c, CityYields y, double net, double? grow, QueueItem? item, double? left, string build) r) => reportsSort switch
+        IComparable key((City c, CityYields y, double net, double? grow, QueueItem? item, double? left, string build, bool capped) r) => reportsSort switch
         {
             "size" => r.c.size, "food" => r.net, "production" => r.y.total.Get("production", 0), "gold" => r.y.total.Get("gold", 0), "lore" => r.y.total.Get("lore", 0),
             "grow" => r.grow ?? 9999, "build" => r.build, "left" => r.left ?? 9999, _ => r.c.name,
@@ -103,7 +103,7 @@ public partial class MatchScreen
             var row = ReportRow(new (Control, double)[]
             {
                 (name, W[0]), (Cell(N(c.size)), W[1]), (Cell(T.signed(r.net), r.net < 0 ? Ui.Warn : Ui.Ink), W[2]), (yl("production"), W[3]), (yl("gold"), W[4]), (yl("lore"), W[5]),
-                (Cell(r.grow != null ? T.match.turns(r.grow.Value) : T.panels.reports.never, Ui.Ink2), W[6]),
+                (Cell(r.grow != null ? T.match.turns(r.grow.Value) : r.capped ? T.panels.reports.housing : T.panels.reports.never, r.grow == null && r.capped ? Ui.Warn : Ui.Ink2), W[6]),
                 (Cell(r.item != null ? r.build : T.panels.reports.nothing, r.item != null ? Ui.Ink : Ui.Warn), W[7]),
                 (Cell(r.left != null ? T.match.turns(r.left.Value) : T.panels.reports.never, Ui.Ink2), W[8]),
             });

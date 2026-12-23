@@ -63,8 +63,6 @@ public static partial class Engine
         int far = cap != null ? dist(s, cap.x, cap.y, c.x, c.y) : 0;
         if (!hasGov(s, pid, "empire")) add("Far from the capital", -distanceLoss(far));
         if (hasPolicy(s, pid, "commonlaw")) add("Common law", 2);
-        if (golden(s, pid)) add("Golden age", GOLDEN_LOYALTY);
-        if (lean(s, pid)) add("Lean age", -LEAN_LOYALTY);
         if (hasPolicy(s, pid, "legacy-empire")) add("Imperial legacy", 1);
         if (far > LOYAL_REACH && hasGov(s, pid, "monarchy")) add("Monarchy: far from the throne", -1);
         double mine = cultureOf(s, c, cache);
@@ -134,8 +132,8 @@ public static partial class Engine
         {
             c.owner = to; c.loyalty = LOYALTY_JOINED;
             markExplored(s, to, c.x, c.y, 3);
-            pushLog(s, $"{c.name} has broken away and joined the {RACES[s.players[to].race].name}", c.x, c.y, old, true);
-            pushLog(s, $"{c.name} has left the {RACES[s.players[old].race].name} and joined your realm", c.x, c.y, to, true);
+            pushLog(s, $"{c.name} has broken away and joined {knownName(s, old, to)}", c.x, c.y, old, true);
+            pushLog(s, $"{c.name} has left {knownName(s, to, old)} and joined your realm", c.x, c.y, to, true);
         }
         pruneRoutes(s);
     }

@@ -83,15 +83,6 @@ public static partial class T
     public static class match
     {
         public const string gold = "Gold", lore = "Lore", mana = "Mana", fame = "Fame", tech = "Research", traditions = "Traditions", next = "Next unit", endTurn = "End Turn", endAnyway = "End anyway";
-        public static class era
-        {
-            public const string golden = "Golden age", lean = "Lean age", choose = "A golden age: choose its dedication", dedicate = "Dedicate the age";
-            public static string goldenTip(string? ded) => $"A golden age: +2 loyalty a turn and +1 contentment in every city{(ded != null ? $"; dedicated to {ded}" : "; choose a dedication in Realm")}.";
-            public const string leanTip = "A lean age: −2 loyalty a turn in every city, but what you achieve counts half again toward the next age.";
-            public static string title(string era) => era == "golden" ? "This age · golden" : era == "lean" ? "This age · lean" : "This age";
-            public static string momentum(double have, double golden, double lean, bool boosted) => $"Momentum {N(Math.Floor(have))}: {N(golden)} or more makes the next age golden, under {N(lean)} lean. Quarters (the first of a kind most), wonders, cities founded or taken, techs, traditions and mastered schools all count{(boosted ? ", half again in this lean age" : "")}.";
-            public static string dedicated(string name, string desc) => $"Dedicated to {name}: {desc.ToLowerInvariant()}";
-        }
         public static class need
         {
             public const string unit = "Unit needs orders", research = "Choose research", queue = "Choose production", strike = "City can strike",
@@ -189,6 +180,8 @@ public static partial class T
         public static string techOwn(string race) => $"marks what only the {race} get.";
         public static string techOnly(string race) => $"Only the {race}:";
         public static string techUnlocks(string what) => $"Unlocks: {what}";
+        public static string civicNew(string name, string what) => $"New tradition: {name}. Unlocks {what}";
+        public const string civicGo = "Set cards and government";
         public static string techNeeds(IEnumerable<string> list) => $"Needs: {string.Join(", ", list)}";
         public static string techCostTip(double cost) => $"Each of these costs {N(cost)} lore.";
         public const string techOpen = "Ready to research", techLocked = "Needs earlier research";
@@ -201,6 +194,8 @@ public static partial class T
         public const string chooseTech = "Choose now", techNone = "All known", chooseTrad = "Choose now", tradNone = "All completed";
         public static string turn(string age, double turn) => $"{age} · Turn {N(turn)}";
         public static string thinking(string race) => $"The {race} are moving…";
+        /// The turn of a realm not yet met: who it is stays hidden.
+        public const string thinkingUnknown = "An unknown realm is moving…";
         public const string skip = "Skip";
         public const string idle = "Tap a unit, city or tile.", hp = "Health", strength = "Strength";
         public static string ranged(double n, double r) => $"ranged {N(n)}, reach {N(r)}";
@@ -665,7 +660,9 @@ public static partial class T
         };
         public static string ribbonTip(string name, string mood, string opinion, string state, string? pact, double mine, double theirs, double fame) =>
             $"{name} · {mood} ({opinion}) · {state}{(pact != null ? $" · {pact}" : "")} · armies {N(mine)} to {N(theirs)} · Fame {N(fame)}";
-        public const string ribbonWaits = "They wait for your answer", ribbonOpen = "Click for their card in Diplomacy";
+        public const string ribbonWaits = "They wait for your answer", ribbonOpen = "Click for their realm";
+        public const string rivals = "Rivals", rivalsClose = "Close the list of rivals";
+        public static string rivalsOpen(int n, int waiting) => $"The {N(n)} realm{S(n)} you have met{(waiting > 0 ? $" ({N(waiting)} wait{(waiting == 1 ? "s" : "")} for your answer)" : "")}: click for the list";
         public static string atWar(double turns) => $"at war {N(turns)} turn{S(turns)}";
         public static string truce(double until) => $"truce until turn {N(until)}";
         public const string peace = "at peace";

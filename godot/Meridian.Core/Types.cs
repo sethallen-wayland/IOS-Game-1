@@ -224,8 +224,6 @@ public class Player
     public List<string> legacies = new();
     /// Techs and traditions boosted by a deed done (or by the race's own way in): each costs 40% less.
     public List<string> boosts = new();
-    /// Momentum gathered in this age; the kind of age this realm is in (golden, lean or normal); and a golden age's dedication.
-    public double momentum;
     /// Realms this one has met (each is told once, when it happens).
     public List<int> metRealms = new();
     /// The turn each realm was first met, by its player id (for the first-contact notice and introduction).
@@ -233,8 +231,6 @@ public class Player
     /// Realms this one has been introduced to (the first-contact introduction was shown), so each opens once, even when it
     /// could not open on the turn they were met.
     public List<int> greeted = new();
-    public string era = "normal";
-    public string? dedication;
     /// The turn cards may be taken out for nothing: when a tradition was completed or the government changed.
     public int swapTurn = -1;
     public string? government;

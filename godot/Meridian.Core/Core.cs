@@ -125,8 +125,8 @@ public static partial class Engine
         }
         // version 19 brought blessings, curses, webs and kills on units, kindled forges and Reveal: none yet in an older save.
         // (it is read below, after version 18 is reached)
-        // version 17 brought momentum and golden and lean ages (every realm begins in a normal one).
-        if (s.version == 16) { s.version = 17; foreach (var p in s.players) p.era ??= "normal"; }
+        // version 17 brought momentum and golden and lean ages, since taken out again.
+        if (s.version == 16) s.version = 17;
         // version 18 put wonders on tiles of their own (Tile.wonder), one to a city. Wonders already raised are given a tile each
         // where one is free (a city that holds several keeps them), and wonders in a queue take one as they are finished.
         if (s.version == 17)
@@ -278,4 +278,10 @@ public static partial class Engine
     /// Walls' full health for their owner: more with Bastions.
     public static double wallMaxHp(State s, City c) => wallMaxHp(c) + (c.buildings.Contains("walls") && c.owner != NEUTRAL && hasTech(s, c.owner, "bastions") ? BASTION_WALLS : 0)
         + (c.buildings.Contains("walls") && c.owner != NEUTRAL && hasWonder(s, c.owner, "ironbastion") ? IRON_BASTION_WALLS : 0);
+    /// How whole a city's walls are, 0 (broken) to 1 (whole), for the bar over its name plate; null where the city has no walls.
+    public static double? wallShare(State s, City c)
+    {
+        double max = wallMaxHp(s, c);
+        return max > 0 ? Math.Clamp(c.walls / max, 0, 1) : null;
+    }
 }

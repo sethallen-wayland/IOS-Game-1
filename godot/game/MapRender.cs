@@ -19,6 +19,10 @@ public sealed class Lens
 }
 public sealed class Pending { public int? unit; public int? city; }
 public sealed class Making { public string text = ""; public bool idle; }
+/// The attack being aimed at a city (the person has tapped it once): what the walls and the city would lose.
+public sealed class CityBlow { public int city; public double toWalls; public double toCity; }
+/// A city in combat: its health and its walls' are shown large, with what the aimed attack would take off.
+public sealed class CityFight { public double loseWalls; public double loseCity; }
 public sealed class View
 {
     public Camera cam = new();
@@ -52,6 +56,8 @@ public sealed class View
     /// The person's map pins for this match (kept in the profile, never in the match).
     public List<MapPin>? pins;
     public List<Effect> effects = new();
+    /// The attack on a city the person is about to confirm, or null.
+    public CityBlow? blow;
     public double now;
     /// What each of the player's cities is building, shown under its name.
     public Dictionary<int, Making>? building;
@@ -559,7 +565,16 @@ public static class MapRender
         ctx.fillText(n.ToString(), x + w / 2 - 4.5, y + 0.5);
     }
 
-    static void drawCity(Canvas2D ctx, State s, City c, double px, double py, Making? making)
+    /// Whether a city is in combat, as the viewer sees it: it was hit this turn or last, or the selected unit can attack it now.
+    /// Then its plate shows the city's and the walls' health large, with numbers, and what an aimed attack would take off.
+    public static CityFight? fightFor(State s, View v, City c)
+    {
+        bool aimed = v.blow != null && v.blow.city == c.id;
+        if (!aimed && !underAttack(s, c) && !v.cityTargets.Contains(c.id)) return null;
+        return new CityFight { loseWalls = aimed ? v.blow!.toWalls : 0, loseCity = aimed ? v.blow!.toCity : 0 };
+    }
+
+    static void drawCity(Canvas2D ctx, State s, City c, double px, double py, Making? making, CityFight? fight = null)
     {
         var race = raceOfOwner(s, c.owner);
         string color = race != null ? Palette.Player(race.id) : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
@@ -581,7 +596,7 @@ public static class MapRender
             ctx.beginPath(); ctx.moveTo(hx - 2, hy); ctx.lineTo(hx + hw / 2, hy - 9); ctx.lineTo(hx + hw + 2, hy); ctx.closePath(); ctx.fill(); ctx.stroke();
         }
         ctx.restore();
-        cityBanner(ctx, s, c, px, py, making);
+        cityBanner(ctx, s, c, px, py, making, true, fight);
     }
     /// The number on a tile a quarter could stand on: what it would give there, with the yield's icon where it is a yield.
     public static void spotNumber(Canvas2D ctx, double n, string? kind, double x, double y, bool halo)
@@ -595,7 +610,7 @@ public static class MapRender
         if (icon) Icons.drawIcon(ctx, kind!, tx + w / 2 + 10, y, 17);
     }
     /// The name plate under a city, with its size, health and capital star.
-    public static void cityBanner(Canvas2D ctx, State s, City c, double px, double py, Making? making = null, bool star = true)
+    public static void cityBanner(Canvas2D ctx, State s, City c, double px, double py, Making? making = null, bool star = true, CityFight? fight = null)
     {
         var race = raceOfOwner(s, c.owner);
         string color = race != null ? Palette.Player(race.id) : c.dark ? DARK_COLOR : NEUTRAL_COLOR;
@@ -616,12 +631,14 @@ public static class MapRender
         ctx.fillStyle = "#f2ead6";
         ctx.fillText(c.name, lx + 19 + (w - 19) / 2, ly + 8);
         double max = cityMaxHp(c);
-        if (c.hp < max)
+        if (fight != null) combatBars(ctx, s, c, px + TILE / 2, ly - 4, fight);
+        else if (c.hp < max)
         {
             ctx.fillStyle = INK; ctx.fillRect(lx + 4, ly - 7, w - 8, 6);
             ctx.fillStyle = c.hp > max * 0.6 ? "#5f9e4a" : c.hp > max * 0.3 ? "#d6a21f" : "#c2452f";
             ctx.fillRect(lx + 5, ly - 6, ((w - 10) * Math.Max(0, c.hp)) / max, 4);
         }
+        if (fight == null && wallShare(s, c) is double wf) wallBar(ctx, lx + 2, c.hp < max ? ly - 17 : ly - 10, w - 4, wf);
         if (making != null)
         {
             ctx.font = "600 10px system-ui, sans-serif";
@@ -647,6 +664,129 @@ public static class MapRender
             ctx.beginPath();
             for (int k = 0; k < 10; k++) { double r = k % 2 != 0 ? 3 : 7, a = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(px + 14 + Math.Cos(a) * r, py + 14 + Math.Sin(a) * r); }
             ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    /// A shield, the city's own health (the "shield" figure of the city panel), as a path for the canvas; made when first drawn.
+    static Path2D? shieldGlyph;
+    static Path2D SHIELD_GLYPH => shieldGlyph ??= new Path2D("M12 2l8 3v6.500c0 5-3.500 8.500-8 10.500-4.500-2-8-5.500-8-10.500V5z");
+
+    /// The large health readout over a city in combat, its bottom edge at y: a dark plate with a row for the walls (if any) over
+    /// a row for the city, each a picture, a bar and the numbers. What an aimed attack would take off is shown as a pale striped
+    /// end of the bar and the number it would leave, so the person sees the blow before confirming it.
+    public static void combatBars(Canvas2D ctx, State s, City c, double cx, double y, CityFight f)
+    {
+        var m = Mood.Cur;
+        double wallMax = wallMaxHp(s, c), cityMax = cityMaxHp(c);
+        int rows = wallMax > 0 ? 2 : 1;
+        const double W = 138, RH = 15;
+        double h = rows * RH + 6, x = cx - W / 2, top = y - h;
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath(); ctx.roundRect(x + 1, top + 2, W, h, 6); ctx.fill();
+        ctx.fillStyle = "rgba(18,28,30,0.95)"; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(x, top, W, h, 6); ctx.fill(); ctx.stroke();
+        // a thin rim in the mood's warning red: this city is in a fight
+        ctx.strokeStyle = "#c2452f"; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(x + 2, top + 2, W - 4, h - 4, 4.5); ctx.stroke();
+        double ry = top + 3;
+        if (wallMax > 0)
+        {
+            double share = Math.Clamp(c.walls / wallMax, 0, 1);
+            bool low = share <= 0.3;
+            ctx.save();
+            ctx.translate(x + 5, ry + 1); ctx.scale(13 / 24.0, 13 / 24.0);
+            ctx.lineJoin = "round"; ctx.fillStyle = low ? "#e0664c" : "#" + m.Wall.ToHtml(false); ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+            ctx.stroke(WALL_GLYPH.fill); ctx.fill(WALL_GLYPH.fill);
+            ctx.fillStyle = INK; ctx.fill(WALL_GLYPH.cut);
+            ctx.restore();
+            healthRow(ctx, x + 21, ry + 3, c.walls, wallMax, f.loseWalls, low ? "#c2452f" : "#" + m.Stone.ToHtml(false), low ? null : "#" + m.StoneDark.ToHtml(false));
+            ry += RH;
+        }
+        {
+            double share = Math.Clamp(c.hp / cityMax, 0, 1);
+            string col = share > 0.6 ? "#5f9e4a" : share > 0.3 ? "#d6a21f" : "#c2452f";
+            ctx.save();
+            ctx.translate(x + 5, ry + 1); ctx.scale(13 / 24.0, 13 / 24.0);
+            ctx.lineJoin = "round"; ctx.fillStyle = col; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+            ctx.stroke(SHIELD_GLYPH); ctx.fill(SHIELD_GLYPH);
+            ctx.restore();
+            healthRow(ctx, x + 21, ry + 3, c.hp, cityMax, f.loseCity, col, null);
+        }
+        ctx.restore();
+    }
+    /// One row of combatBars: a bar 9 high from x, and the numbers after it ("60/100", or "60 → 35" while an attack is aimed).
+    static void healthRow(Canvas2D ctx, double x, double y, double have, double max, double lose, string fill, string? joint)
+    {
+        const double BW = 70, BH = 9;
+        have = Math.Clamp(have, 0, max);
+        double after = Math.Max(0, have - lose);
+        ctx.fillStyle = INK; ctx.fillRect(x, y, BW, BH);
+        ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.fillRect(x + 1, y + 1, BW - 2, BH - 2);
+        double fw = (BW - 2) * have / max, aw = (BW - 2) * after / max;
+        ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, aw, BH - 2);
+        if (joint != null && aw > 0)
+        {
+            ctx.fillStyle = joint;
+            ctx.fillRect(x + 1, y + 4.1, aw, 0.9);
+            for (double jx = x + 5; jx < x + aw - 1; jx += 6) ctx.fillRect(jx, y + 1, 0.9, 3.1);
+            for (double jx = x + 8; jx < x + aw - 1; jx += 6) ctx.fillRect(jx, y + 5, 0.9, 3);
+        }
+        if (fw > aw)
+        {
+            // the part the aimed blow would take: pale, striped
+            ctx.fillStyle = "#f3e3b4"; ctx.fillRect(x + 1 + aw, y + 1, fw - aw, BH - 2);
+            ctx.fillStyle = "#c2452f";
+            for (double sx = x + 1 + aw; sx < x + 1 + fw; sx += 4) ctx.fillRect(sx, y + 1, 1.6, BH - 2);
+        }
+        ctx.font = "700 10px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        if (lose > 0)
+        {
+            ctx.fillStyle = "#f2ead6"; ctx.fillText($"{Js.Str(Math.Round(have))}", x + BW + 5, y + BH / 2 + 0.5);
+            double tw = ctx.measureText($"{Js.Str(Math.Round(have))}").width;
+            ctx.fillStyle = "#f0a58f"; ctx.fillText($"\u2192{Js.Str(Math.Round(after))}", x + BW + 7 + tw, y + BH / 2 + 0.5);
+        }
+        else
+        {
+            ctx.fillStyle = "#f2ead6"; ctx.fillText($"{Js.Str(Math.Round(have))}/{Js.Str(max)}", x + BW + 5, y + BH / 2 + 0.5);
+        }
+    }
+
+    /// The walls' picture (the "walls" glyph of Icons.cs), as paths for the canvas; made when first drawn.
+    static (Path2D fill, Path2D cut)? wallGlyph;
+    static (Path2D fill, Path2D cut) WALL_GLYPH => wallGlyph ??= (new Path2D("M3 21V7h3.500v3H10V7h4v3h3.500V7H21v14z"), new Path2D("M10 21v-5.500a2 2 0 0 1 4 0V21z"));
+    /// The walls' health over a city's plate: the walls' picture, then a strip of stone in the mood's own colours, coursed like
+    /// masonry, with merlons on top so it reads as walls and not as the city's own health. It goes red once the walls are nearly down.
+    public static void wallBar(Canvas2D ctx, double x, double y, double w, double share)
+    {
+        var m = Mood.Cur;
+        string stone = "#" + m.Stone.ToHtml(false), joint = "#" + m.StoneDark.ToHtml(false);
+        share = Math.Clamp(share, 0, 1);
+        ctx.save();
+        // the walls' picture (the same one as in the city's panel), in the mood's wall colour
+        ctx.save();
+        ctx.translate(x - 1, y - 2); ctx.scale(12 / 24.0, 12 / 24.0);
+        ctx.lineJoin = "round"; ctx.fillStyle = share > 0.3 ? "#" + m.Wall.ToHtml(false) : "#e0664c"; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+        ctx.stroke(WALL_GLYPH.fill); ctx.fill(WALL_GLYPH.fill);
+        ctx.fillStyle = INK; ctx.fill(WALL_GLYPH.cut);
+        ctx.restore();
+        double bx = x + 13, bw = w - 13;
+        ctx.fillStyle = INK;
+        ctx.fillRect(bx, y, bw, 8);
+        foreach (double mx in new[] { bx, bx + bw / 2 - 2.5, bx + bw - 5 }) ctx.fillRect(mx, y - 3, 5, 3.5);
+        ctx.fillStyle = "rgba(255,255,255,0.14)";
+        ctx.fillRect(bx + 1, y + 1, bw - 2, 6);
+        double fw = (bw - 2) * share;
+        ctx.fillStyle = share > 0.3 ? stone : "#c2452f";
+        ctx.fillRect(bx + 1, y + 1, fw, 6);
+        if (share > 0.3)
+        {
+            // courses and joints: a line along the middle, and staggered joints above and below it
+            ctx.fillStyle = joint;
+            ctx.fillRect(bx + 1, y + 3.6, fw, 0.9);
+            for (double jx = bx + 5; jx < bx + fw - 1; jx += 6) ctx.fillRect(jx, y + 1, 0.9, 2.6);
+            for (double jx = bx + 8; jx < bx + fw - 1; jx += 6) ctx.fillRect(jx, y + 4.5, 0.9, 2.5);
         }
         ctx.restore();
     }
@@ -872,7 +1012,7 @@ public static class MapRender
         each((tx, ty, i, px, py) =>
         {
             if (cityAtI.TryGetValue(i, out var c) && known(i) && !veiledAt(i))
-                up(py, () => drawCity(ctx, s, c, px, py, v.building != null && v.building.TryGetValue(c.id, out var mk) ? mk : null));
+                up(py, () => drawCity(ctx, s, c, px, py, v.building != null && v.building.TryGetValue(c.id, out var mk) ? mk : null, fightFor(s, v, c)));
         });
         // haze over land that is known but not in sight
         ctx.fillStyle = "rgba(8,16,20,0.38)";

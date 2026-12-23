@@ -133,12 +133,13 @@ public partial class MatchScreen : Control
     static double Now => MapView.Now;
     static bool Y(string? reason) => !string.IsNullOrEmpty(reason);
     static string N(double n) => Js.Str(n);
-    string raceName(int owner) => owner == NEUTRAL ? T.match.freeTown : RACES[s.players[owner].race].name;
+    /// A realm's people as this player knows them: "Unknown realm" until they have met (no name of a people not yet met is shown).
+    string raceName(int owner) => owner == NEUTRAL ? T.match.freeTown : !hasMet(s, ME, owner) ? T.result.unknown : RACES[s.players[owner].race].name;
     string unitSide(Unit u) => u.roams == "thrall" ? T.match.thralls : u.roams != null || (u.owner == NEUTRAL && s.tiles[idx(s, u.x, u.y)].lair) ? T.match.raiders : raceName(u.owner);
     Control sideTag(string text, string color) => Ui.Tag(text, Ui.C(color), Colors.White);
     Control raceTag(int owner, string extra = "")
     {
-        var r = owner == NEUTRAL ? null : RACES[s.players[owner].race];
+        var r = owner == NEUTRAL || !hasMet(s, ME, owner) ? null : RACES[s.players[owner].race];
         return Ui.Tag($"{raceName(owner)}{extra}", Ui.C(r != null ? Palette.Player(r.id) : "#8a8170"), Ui.C(r != null ? Palette.Ink(r.id) : "#fff"));
     }
     bool myTurn() => !busy && alive && !s.over && s.current == ME;
@@ -609,16 +610,15 @@ public partial class MatchScreen : Control
                 list.Add(new Note { text = T.match.note.promo(unitDef(s, u).name), go = () => { closeOverlay(); centre(u.x, u.y); select(Sel.Unit(u.id)); }, blocking = true, need = T.match.need.promo });
         foreach (string k in p.@short) { int n = s.units.Count((u) => u.owner == ME && unitShort(s, u).Contains(k)); if (n > 0) list.Add(new Note { text = T.match.note.@short(RESOURCE_NAME[k], n), go = () => openRealm() }); }
         if (!Y(p.tradition) && availableTraditions(s, ME).Count > 0) list.Add(new Note { text = T.match.note.tradition, go = openTraditions, blocking = true, need = T.match.need.tradition });
-        if (golden(s, ME) && p.dedication == null) list.Add(new Note { text = T.match.era.choose, go = () => openRealm() });
         if (DeepModels.CardsIdle(s, ME)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(false, "government"), blocking = true, need = T.match.need.policy });
         {
             var inc = income(s, ME);
             if (p.gold + inc.gold < 0 && inc.gold < 0) list.Add(new Note { text = T.match.note.broke(T.match.gold.ToLowerInvariant(), p.gold, inc.gold), go = closeOverlay });
             if (p.mana + inc.mana < 0 && inc.mana < 0) list.Add(new Note { text = T.match.note.broke(T.match.mana.ToLowerInvariant(), p.mana, inc.mana), go = closeOverlay });
         }
-        foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(RACES[s.players[d.from].race].name), go = () => openRealm(false, "diplomacy") });
-        foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(RACES[s.players[o.from].race].name), go = () => openRealm(false, "diplomacy") });
-        foreach (int o in DeepModels.PactOffers(s, ME)) list.Add(new Note { text = T.deep.notePact(RACES[s.players[o].race].name), go = () => openRealm(false, "diplomacy") });
+        foreach (var d in s.deals ?? new List<Deal>()) if (d.to == ME) list.Add(new Note { text = T.match.note.deal(raceName(d.from)), go = () => openRealm(false, "diplomacy") });
+        foreach (var o in s.offers) if (o.to == ME && !o.refused) list.Add(new Note { text = T.match.note.offer(raceName(o.from)), go = () => openRealm(false, "diplomacy") });
+        foreach (int o in DeepModels.PactOffers(s, ME)) list.Add(new Note { text = T.deep.notePact(raceName(o)), go = () => openRealm(false, "diplomacy") });
         foreach (var f in p.fallen) list.Add(new Note { text = T.match.note.fallen(unitDefFor(p.race, f.type).name, Math.Max(1, f.back - s.turn)), go = closeOverlay });
         return list;
     }
@@ -636,6 +636,7 @@ public partial class MatchScreen : Control
     {
         if (busy || s.over || !alive) return;
         if (PinTap(tx, ty)) return; // ui-map: a pin waiting for its tile
+        if (ribbonOpen) { ribbonOpen = false; RefreshRibbon(); } // a click on the map closes the rivals dropdown
         int i = idx(s, tx, ty);
         if (casting != null)
         {
@@ -776,7 +777,7 @@ public partial class MatchScreen : Control
             return;
         }
         int pid = s.current;
-        if (aiShown != pid) { aiShown = pid; bannerLabel.Text = T.match.thinking(raceName(pid)); elBanner.Visible = true; elBanner.Size = Vector2.Zero; }
+        if (aiShown != pid) { aiShown = pid; bannerLabel.Text = hasMet(s, ME, pid) ? T.match.thinking(raceName(pid)) : T.match.thinkingUnknown; elBanner.Visible = true; elBanner.Size = Vector2.Zero; }
         double t0 = Now;
         bool shown = false;
         while (alive && !s.over && s.current == pid && Now - t0 < AiBudgetMs)
@@ -844,6 +845,7 @@ public partial class MatchScreen : Control
         selectNext(false);
         refresh();
         ShowAlerts(alerts); // access: a sheet, a brief message or only the notification, as the setting "Big moments" says
+        NoteNewCivics(news); ShowNewCivics(); // a new tradition: to the traditions tree, after any sheet above (TechPanel.cs)
     }
     void finish()
     {
@@ -919,6 +921,12 @@ public partial class MatchScreen : Control
         // panels: while the city panel is open the city's range is lit as well as the tiles it works
         if (moves == null && panelCity != null && overlay.Visible && cityById(s, panelCity.Value) is City rc && rc.owner == ME) v.moves = CityRange(rc);
         v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
+        v.blow = null;
+        if (pendingCity != null && Selected is { kind: "unit" } bs && unitById(s, bs.id) is Unit bu && cityById(s, pendingCity.Value) is City bc)
+        {
+            var bp = previewCityAttack(s, bu, bc);
+            v.blow = new CityBlow { city = bc.id, toWalls = bp.toWalls, toCity = bp.toDefender };
+        }
         v.route = routeShown?.tiles; v.routeStops = routeShown?.stops; v.routeEnd = routeEnd; v.routeUnderWay = underWay;
         MapExtrasRefresh(); // ui-map: context lens, pins, minimap
         Map.Repaint();
@@ -962,17 +970,6 @@ public partial class MatchScreen : Control
         foreach (string k in STRATEGICS) if (p.stock.Get(k, 0) != 0 || si.Get(k, 0) != 0 || sd.Get(k, 0) != 0) kids.Add(stockStat(k, p, si.Get(k, 0), sd.Get(k, 0)));
         kids.Add(stat("fame", T.match.fame, fame(s, ME)));
         kids.Add(DreadMeter(DeepModels.Dread(s, ME)));
-        if (p.era != "normal")
-        {
-            // a golden or lean age: what it brings, in the tooltip; a golden one without a dedication glows to ask for one
-            bool gold = p.era == "golden";
-            Color ec = gold ? Ui.Gold : Ui.Warn;
-            var pill = new Tap(new Color(ec, 0.14f), ec, 12, 8, 2) { Name = "era", SizeFlagsVertical = SizeFlags.ShrinkCenter };
-            pill.AddChild(Ui.Row(5, new IconView(gold ? "star" : "turns", 13, ec, true), Ui.Text(gold ? T.match.era.golden : T.match.era.lean, 12.5, ec, 700, false, false)));
-            pill.TooltipText = gold ? T.match.era.goldenTip(p.dedication != null ? DEDICATIONS[p.dedication].name : null) : T.match.era.leanTip;
-            pill.Pressed += () => openRealm();
-            kids.Add(pill);
-        }
         if (inTurmoil(s, ME))
         {
             // the government is changing hands: how long it lasts, and in the tooltip what it costs meanwhile
@@ -1014,6 +1011,7 @@ public partial class MatchScreen : Control
         btnNotes.Set("bell", null, list.Any((n) => n.blocking) ? "armed" : "plain");
         RefreshNotices(list);
         IntroduceContacts();
+        ShowNewCivics();
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);

@@ -110,7 +110,10 @@ public partial class MatchScreen
                 if (!mine.open) return T.panels.vic.closedNote;
                 var seats = s.cities.Where((c) => c.seat != null && c.owner != ME).ToList();
                 if (!s.cities.Any((c) => c.seat == ME && c.owner == ME)) return T.panels.vic.nextConquestHold;
-                var target = cap == null ? seats.FirstOrDefault() : seats.Where((c) => hasMet(s, ME, c.owner) || c.owner == NEUTRAL).OrderBy((c) => dist(s, cap.x, cap.y, c.x, c.y)).FirstOrDefault() ?? seats.FirstOrDefault();
+                // only first cities of realms met (and found): an unmet realm's city is neither named nor its people
+                var known = seats.Where((c) => hasMet(s, ME, c.seat!.Value) && s.players[ME].explored[idx(s, c.x, c.y)] != 0).ToList();
+                var target = cap == null ? known.FirstOrDefault() : known.OrderBy((c) => dist(s, cap.x, cap.y, c.x, c.y)).FirstOrDefault();
+                if (target == null && seats.Count > 0) return T.panels.vic.nextConquestFind;
                 return target != null ? T.panels.vic.nextConquest(target.name, RACES[s.players[target.seat!.Value].race].name) : T.panels.vic.nextConquestHold;
             }
             case "league":
