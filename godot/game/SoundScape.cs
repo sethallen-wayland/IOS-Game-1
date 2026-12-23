@@ -12,6 +12,9 @@ namespace Meridian.Game;
 public partial class SoundScape : Node
 {
     static SoundScape? instance;
+    /// Music is off for now (Seth, 20 December 2026): the pieces stay in audio/music and this code stays, so turning this back on
+    /// (and the Music slider in Shell.settings) is all it takes. `--music=on` plays it anyway, for listening tests.
+    public static bool MusicOn = false;
     /// Where the music should be: "menu" or a mood id. Asked once a second.
     public Func<string>? Context;
 
@@ -38,7 +41,7 @@ public partial class SoundScape : Node
 
     /// For tests: what is playing.
     public static string Describe => instance == null ? "no soundscape" :
-        $"music {instance.context}: {instance.playing ?? "resting"}{(instance.current != null && instance.playing != null ? $" at {instance.current.GetPlaybackPosition():0}s" : "")}; ambience {string.Join(" ", instance.level.Where((kv) => kv.Value > 0.01f).OrderByDescending((kv) => kv.Value).Select((kv) => $"{kv.Key} {kv.Value:0.00}"))}";
+        $"music {(MusicOn ? "" : "(off) ")}{instance.context}: {instance.playing ?? "resting"}{(instance.current != null && instance.playing != null ? $" at {instance.current.GetPlaybackPosition():0}s" : "")}; ambience {string.Join(" ", instance.level.Where((kv) => kv.Value > 0.01f).OrderByDescending((kv) => kv.Value).Select((kv) => $"{kv.Key} {kv.Value:0.00}"))}";
     public static string? NowPlaying => instance?.playing;
     public static IReadOnlyDictionary<string, float> Levels => instance?.level ?? new Dictionary<string, float>();
 
@@ -93,7 +96,7 @@ public partial class SoundScape : Node
                 if (!PIECES.ContainsKey(want)) want = "bright";
                 if (want != context) { context = want; FadeOutMusic(); restUntil = now + (context == "menu" ? 0.5 : 2.5); }
                 else if (current != null && !current.Playing && playing != null) { playing = null; restUntil = now + 25 + rng.NextDouble() * 35; }
-                if (playing == null && now >= restUntil) StartNext();
+                if (playing == null && now >= restUntil && MusicOn) StartNext();
             }
             // music: the current player rises to full, any other fades away
             foreach (var p in new[] { musicA, musicB })

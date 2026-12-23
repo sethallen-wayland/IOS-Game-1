@@ -32,6 +32,7 @@ namespace Meridian.Game;
 ///   --shot=/abs/path.png [--frames=N]   save a picture and quit: N frames after the start, or after --do / --autoplay have finished
 ///   --map=2d|3d      which map to show (3d unless told)
 ///   --mood=bright|grim|dusk|blighted   the look of the 3D world (as the setting "World mood")   --textures=on   the texture set (off in the game for now: the same models in flat colours)   --models=old   the old models
+///   --music=on       play the music (off in the game for now)
 ///   --gfx=low|medium|high|auto   graphics quality (straight-to-a-match runs use high unless told)   --scale=F   the 3D picture's share of the resolution
 ///   --adapter=NAME   pretend the graphics adapter is called this (for Auto)   --f3   show the diagnostics overlay   --rest   let the game rest when idle, as outside tests
 ///   --uiscale=80|90|100|115|130|150 --textsize=normal|large|larger --colours=standard|safe --moments=full|brief|off   the access settings (Access.cs)
@@ -203,6 +204,7 @@ public partial class Main : Node, IMatchHost
             }
             catch { /* only a warm-up */ }
         });
+        if (args.TryGetValue("music", out var musicArg)) SoundScape.MusicOn = musicArg == "on";
         AddChild(new Sfx { Name = "Sfx" });
         Sfx.SetSound(loaded.settings.sound);
         ApplyVolumes(loaded.settings);
