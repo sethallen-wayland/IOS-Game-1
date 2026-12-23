@@ -29,11 +29,10 @@ public static partial class Engine
         double cut(double n, double pct) => Math.Max(1, Js.Round((n * (100 - pct)) / 100));
         double masons = hasPolicy(s, c.owner, "masons") ? 15 : 0;
         double stone = item.kind == "wonder" && hasStateBonus(s, c.owner, "stonecutters") ? 10 : 0;
-        if (dedicated(s, c.owner, "monumentality")) masons += 15;
         if (item.kind == "unit")
         {
             var d = unitDefFor(race, item.id);
-            if (item.id == "settler") return cut(d.cost, (hasPolicy(s, c.owner, "frontier") ? 30 : 0) + (dedicated(s, c.owner, "exodus") ? 30 : 0));
+            if (item.id == "settler") return cut(d.cost, (hasPolicy(s, c.owner, "frontier") ? 30 : 0));
             bool soldier = d.cls != "civilian" && !d.hero;
             return cut(d.cost, soldier ? soldierCut(s, c.owner) : 0);
         }
@@ -61,7 +60,6 @@ public static partial class Engine
     /// Creates a city and gives it the free tiles around it.
     public static City foundCity(State s, int owner, int x, int y)
     {
-        addMomentum(s, owner, MOMENTUM_CITY);
         int i = idx(s, x, y);
         var t = s.tiles[i];
         bool first = owner != NEUTRAL && !s.cities.Any((c0) => c0.owner == owner);
@@ -388,7 +386,6 @@ public static partial class Engine
                 wt.wonder = item.id; wt.improvement = null; wt.pillaged = false;
                 if (!(isWoods(wt) && ruleOf(s, c.owner) == "forest")) wt.feature = null;
             }
-            addMomentum(s, c.owner, MOMENTUM_WONDER);
             // the Starfall Observatory charts the whole world
             if (item.id == "starfall") for (int k = 0; k < s.tiles.Count; k++) p.explored[k] = 1;
             // rivals racing for it get their work back as gold
@@ -402,7 +399,6 @@ public static partial class Engine
             if (!(isWoods(t) && ruleOf(s, c.owner) == "forest")) t.feature = null;
             t.quarter = item.id;
             // the first quarter of its kind in the world is a milestone
-            addMomentum(s, c.owner, s.cities.Any((o) => o.quarters.Any((q) => q.type == item.id)) ? MOMENTUM_QUARTER : MOMENTUM_FIRST_QUARTER);
             c.quarters.Add(new CityQuarter { type = item.id, x = i % s.w, y = i / s.w, pillaged = false });
         }
         else
@@ -527,7 +523,6 @@ public static partial class Engine
         // a city taken by force feeds the dread, and its old owner will not forget
         addDread(s, DREAD_CAPTURE, by.owner, c.x, c.y);
         if (old != NEUTRAL && by.owner != old && by.owner != NEUTRAL) { remember(s, old, by.owner, "took", OPINION_TOOK); gossip(s, by.owner, old, $"the {RACES[s.players[by.owner].race].name} have taken {c.name} from the {RACES[s.players[old].race].name}"); }
-        if (by.owner != NEUTRAL && by.owner != old) addMomentum(s, by.owner, MOMENTUM_CAPTURE);
         if (wasCapital && old != NEUTRAL && by.owner != NEUTRAL && by.owner != old) callEmergency(s, by.owner, old);
         c.sanctuaryUntil = null; c.blightedUntil = null;
         if (old != NEUTRAL) { ensureCapital(s, old); checkEliminated(s, old); }

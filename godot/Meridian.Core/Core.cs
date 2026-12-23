@@ -125,8 +125,8 @@ public static partial class Engine
         }
         // version 19 brought blessings, curses, webs and kills on units, kindled forges and Reveal: none yet in an older save.
         // (it is read below, after version 18 is reached)
-        // version 17 brought momentum and golden and lean ages (every realm begins in a normal one).
-        if (s.version == 16) { s.version = 17; foreach (var p in s.players) p.era ??= "normal"; }
+        // version 17 brought momentum and golden and lean ages, since taken out again.
+        if (s.version == 16) s.version = 17;
         // version 18 put wonders on tiles of their own (Tile.wonder), one to a city. Wonders already raised are given a tile each
         // where one is free (a city that holds several keeps them), and wonders in a queue take one as they are finished.
         if (s.version == 17)

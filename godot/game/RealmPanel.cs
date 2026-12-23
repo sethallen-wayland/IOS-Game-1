@@ -103,24 +103,6 @@ public partial class MatchScreen
         // diplo: what stands between this realm and others
         kids.Add(LedgerList("ledger-overview"));
 
-        // this age: how much momentum, what it will make of the next age, and a golden age's dedication
-        {
-            int a = age(s);
-            kids.Add(Ui.H4(T.match.era.title(p.era), 14, p.era == "golden" ? "star" : "turns"));
-            if (a < 4)
-            {
-                double g = goldenAt(a), l = leanBelow(a);
-                kids.Add(Ui.Muted(T.match.era.momentum(p.momentum, g, l, p.era == "lean"), 13.5));
-                var bar = new Bar(Math.Min(1, p.momentum / g), p.momentum >= g ? Ui.Gold : p.momentum < l ? Ui.Warn : Ui.Lit, 0, 6) { Name = "momentum" };
-                kids.Add(Ui.Margin(bar, 0, 2, 0, 4));
-            }
-            if (p.era == "golden")
-            {
-                if (p.dedication != null) kids.Add(Ui.Named(Ui.Row(7, new IconView("star", 14, Ui.Gold, true), Ui.Text(T.match.era.dedicated(DEDICATIONS[p.dedication].name, DEDICATIONS[p.dedication].desc), 13, Ui.Gold)), "dedication"));
-                else kids.Add(Ui.Grid(2, DEDICATION_LIST.Select((d) => (Control?)Option($"dedicate-{d.id}", d.name, T.match.era.dedicate, d.desc, false,
-                    () => go(new Act { type = "dedicate", job = d.id }), "star")).ToArray()));
-            }
-        }
 
         // government: its slots, filled with cards; the governments traditions have opened, each with what it gives and costs
         kids = pages["government"];
@@ -363,8 +345,7 @@ public partial class MatchScreen
         // the tabs, above the scrolling page; a dot where something waits for an answer
         bool wants(string id) => id switch
         {
-            "overview" => golden(s, ME) && p.dedication == null,
-            "government" => DeepModels.CardsIdle(s, ME),
+                        "government" => DeepModels.CardsIdle(s, ME),
             "diplomacy" => s.players.Any((o) => o.id != ME && (offerFrom(s, o.id, ME) != null || pactOfferFrom(s, o.id, ME) != null || allianceOfferFrom(s, o.id, ME) != null || dealFrom(s, o.id, ME) != null)),
             _ => false,
         };

@@ -180,9 +180,9 @@ public static partial class T
                 }),
                 ("loyalty", "Loyalty", new[] { "loyalty", "restless", "break away" }, () => new[]
                 {
-                    $"Every city has loyalty from 0 to {N(LOYALTY_MAX)}. It moves each turn by contentment, garrisons, distance from the capital (more than {N(LOYAL_REACH)} tiles away costs 1 a tile), the culture of nearby rival cities, and the age.",
+                    $"Every city has loyalty from 0 to {N(LOYALTY_MAX)}. It moves each turn by contentment, garrisons, distance from the capital (more than {N(LOYAL_REACH)} tiles away costs 1 a tile), the culture of nearby rival cities.",
                     $"Below {N(RESTLESS_AT)} a city is restless and loses {N(RESTLESS_PENALTY)}% of every yield. Below {N(LOYALTY_BRINK)} a city that is not the capital is about to break away, and at 0 it leaves to the realm with the most pull over it, or stands free.",
-                    $"A city taken by force starts at {N(LOYALTY_CAPTURED)}. A golden age adds 2 a turn, a lean age takes 2; turmoil takes 2.",
+                    $"A city taken by force starts at {N(LOYALTY_CAPTURED)}. Turmoil takes 2.",
                     "The city panel shows a city's loyalty, what moves it, and when it breaks.",
                 }),
                 ("dread", "Dread", new[] { "dread", "taint", "Citadel" }, () => new[]
@@ -190,13 +190,6 @@ public static partial class T
                     deep.dreadInfo(4).Replace("every 4 turns", "every few turns (fewer on bigger maps)"),
                     "At 25, 50, 75 and 100 a new step of the dark comes into force: raiders grow bolder, thralls rise, and at the last the Citadel rises. Each step's effect is listed in the dread panel (press the meter on the top bar).",
                     deep.taintInfo + " The realm with the most taint is the one the dark marks, and others hold it against it.",
-                }),
-                ("ages", "Ages", new[] { "golden age", "lean age", "momentum", "dedication" }, () => new[]
-                {
-                    $"The world passes through five ages: {string.Join(", ", AGES)}. Each age the realms gather momentum: quarters (the first of a kind most), wonders, cities founded or taken, techs, traditions and mastered schools.",
-                    "Enough momentum makes your next age golden: " + match.era.goldenTip(null).Replace("A golden age: ", "") + " A golden age is dedicated to one cause, chosen in the Realm panel.",
-                    "Too little makes it lean: " + match.era.leanTip.Replace("A lean age: ", ""),
-                    "The Realm panel shows your momentum against the thresholds of this age.",
                 }),
                 ("victories", "Victories", new[] { "victory", "victories", "Great Work" }, () => new[]
                 {

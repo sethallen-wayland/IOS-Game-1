@@ -1,5 +1,5 @@
 // Notifications: every notice in the log has a kind (Civilization VI's notification types, and this game's own: dread, magic,
-// traditions, momentum and the rest), which the screen draws with its own picture and colour and opens the right place for.
+// traditions and the rest), which the screen draws with its own picture and colour and opens the right place for.
 // A call may name the kind; otherwise it is read from the notice's words by the catalogue below, first match first.
 using System.Text.RegularExpressions;
 namespace Meridian.Core;
@@ -18,8 +18,8 @@ public static partial class Engine
         ("boost", rx("^insight:|^inspiration:")),
         ("research", rx("^researched |choose what to research|research")),
         ("tradition", rx("^tradition completed|choose a tradition")),
-        ("government", rx("realm is now a|turmoil|leaves its mark|policy|government|dedicated to")),
-        ("era", rx("golden age|lean age|new age begins|age award|momentum")),
+        ("government", rx("realm is now a|turmoil|leaves its mark|policy|government")),
+        ("era", rx("new age begins|age award")),
         ("dread", rx("dread|citadel|taint|thrall|blight|omens")),
         ("spell", rx("^studied |choose a spell|mastered the school|study")),
         ("magic", rx("meteor|withered|swayed|blighted by|hallowed|spell|mana|can be cast again|cannot be cast")),
