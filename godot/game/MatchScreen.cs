@@ -919,6 +919,12 @@ public partial class MatchScreen : Control
         // panels: while the city panel is open the city's range is lit as well as the tiles it works
         if (moves == null && panelCity != null && overlay.Visible && cityById(s, panelCity.Value) is City rc && rc.owner == ME) v.moves = CityRange(rc);
         v.pending = pendingUnit != null || pendingCity != null ? new Pending { unit = pendingUnit, city = pendingCity } : null;
+        v.blow = null;
+        if (pendingCity != null && Selected is { kind: "unit" } bs && unitById(s, bs.id) is Unit bu && cityById(s, pendingCity.Value) is City bc)
+        {
+            var bp = previewCityAttack(s, bu, bc);
+            v.blow = new CityBlow { city = bc.id, toWalls = bp.toWalls, toCity = bp.toDefender };
+        }
         v.route = routeShown?.tiles; v.routeStops = routeShown?.stops; v.routeEnd = routeEnd; v.routeUnderWay = underWay;
         MapExtrasRefresh(); // ui-map: context lens, pins, minimap
         Map.Repaint();

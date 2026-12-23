@@ -154,8 +154,11 @@ public partial class Map3DView
             var sp = Project(p + new Vector3(0, 0, 0.98f));
             if (!screen.HasPoint(sp)) continue;
             float w = (float)((Math.Max(44, ctx2.measureText(ca.c.name).width + 30) + 26) * k * 1.12), h = (float)(40 * k * 1.12);
-            double rank = (ca.c.owner == v.player ? 1e6 : 0) + (ca.c.capital ? 5e5 : 0) - sp.DistanceTo(screen.GetCenter());
-            plates.Add((ca, sp, new Rect2(sp.X - w / 2, sp.Y - h * 0.3f, w, h), rank));
+            // a city in combat: its large health readout is never faded, and its box reaches up over the readout
+            bool fight = MapRender.fightFor(s, v, ca.c) != null;
+            float up = fight ? (float)(40 * k * 1.12) : 0;
+            double rank = (fight ? 2e6 : 0) + (ca.c.owner == v.player ? 1e6 : 0) + (ca.c.capital ? 5e5 : 0) - sp.DistanceTo(screen.GetCenter());
+            plates.Add((ca, sp, new Rect2(sp.X - w / 2, sp.Y - h * 0.3f - up, w, h + up), rank));
         }
         plates.Sort(BY_RANK);
         foreach (var pl in plates)
@@ -173,7 +176,7 @@ public partial class Map3DView
             at(sp, k * (faint ? 0.9 : 1.12));
             ctx2.globalAlpha = faint ? 0.3 : ca.dim ? 0.78 : 1;
             Making? mk = !faint && v.building != null && v.building.TryGetValue(ca.c.id, out var q) ? q : null;
-            MapRender.cityBanner(ctx2, s, ca.c, -MapRender.TILE / 2, -(MapRender.TILE - 13) + 2, mk, false);
+            MapRender.cityBanner(ctx2, s, ca.c, -MapRender.TILE / 2, -(MapRender.TILE - 13) + 2, mk, false, faint ? null : MapRender.fightFor(s, v, ca.c));
             if (ca.c.capital)
             {
                 // the capital's star, at the left end of the plate
