@@ -14,6 +14,8 @@ namespace Meridian.Game;
 public partial class MatchScreen
 {
     VBoxContainer elNotices = null!;
+    /// The standing-threat notice the rules repeat every turn while enemies stay near a city (Notices.cs noticeRound).
+    static readonly System.Text.RegularExpressions.Regex RepeatThreat = new("^Enemies near ", System.Text.RegularExpressions.RegexOptions.Compiled);
     /// Notification kinds put away this turn (and the turn they were put away on).
     readonly HashSet<string> noticesAway = new();
     int noticesAwayTurn = -1;
@@ -77,19 +79,29 @@ public partial class MatchScreen
         if (noticesAwayTurn != s.turn) { noticesAway.Clear(); noticesAwayTurn = s.turn; }
         var items = new List<Control>();
         // decisions that hold the turn: research, a tradition, production, promotions, an empty card slot...
+        // what happened this turn, gathered by kind. A city that has had enemies near it since last turn is not told again every
+        // turn: the notice comes back only when the enemies near it change (the history keeps every turn's line).
+        var lastTurn = s.log.Where((l) => l.player == ME && l.turn == s.turn - 1 && RepeatThreat.IsMatch(l.text)).Select((l) => l.text).ToHashSet();
+        var now = s.log.Where((l) => l.player == ME && l.turn == s.turn && !(RepeatThreat.IsMatch(l.text) && lastTurn.Contains(l.text))).ToList();
+        var groups = now.GroupBy((l) => l.kind ?? "news").Reverse().ToList();
         int k = 0;
+        var folded = new HashSet<string>();
         foreach (var n in waiting.Where((n) => n.blocking))
         {
             string kind = n.need == T.match.need.research ? "research" : n.need == T.match.need.tradition ? "tradition" : n.need == T.match.need.queue ? "production"
                 : n.need == T.match.need.promo ? "unit" : n.need == T.match.need.policy ? "government" : n.need == T.match.need.strike ? "threat" : n.need == T.deep.needStudy ? "spell" : "news";
             if (noticesAway.Contains("need:" + n.text)) continue;
             var note = n;
-            items.Add(NoticeButton($"notice-need-{k++}", kind, 1, true, note.text, () => note.go(), null));
+            // this turn's notices of the same kind ("Researched Bronze" beside "Choose what to research") ride on the decision's
+            // button, in its tooltip, rather than standing beside it as a second button with the same picture
+            string tip = note.text;
+            var same = kind != "news" && !folded.Contains(kind) ? groups.FirstOrDefault((g) => g.Key == kind) : null;
+            if (same != null) { folded.Add(kind); tip += "\n" + string.Join("\n", same.Take(6).Select((l) => "• " + l.text)); }
+            items.Add(NoticeButton($"notice-need-{k++}", kind, 1, true, tip, () => note.go(), null));
         }
-        // what happened this turn, gathered by kind
-        var now = s.log.Where((l) => l.player == ME && l.turn == s.turn).ToList();
-        foreach (var g in now.GroupBy((l) => l.kind ?? "news").Reverse())
+        foreach (var g in groups)
         {
+            if (folded.Contains(g.Key)) continue;
             if (noticesAway.Contains(g.Key)) continue;
             if (Access.Muted.Contains(Access.KindOf(g.Key))) continue; // access: muted kinds stay in the history only
             var list = g.ToList();

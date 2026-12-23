@@ -105,7 +105,7 @@ public static partial class T
             public static string cityTip(string name) => $"Open {name}";
             public const string unitTip = "Select it and look at it";
             public static string at(int x, int y, string? city) => city != null ? $"near {city}" : $"{x},{y}";
-            public const string never = "—", stalled = "stalled", nothing = "nothing";
+            public const string housing = "No housing", never = "—", stalled = "stalled", nothing = "nothing";
             public static readonly Dictionary<string, string> states = new()
             {
                 ["orders"] = "Needs orders", ["moving"] = "Under way", ["asleep"] = "Asleep", ["fortified"] = "Fortified", ["exploring"] = "Exploring", ["working"] = "Working",
