@@ -63,6 +63,7 @@ public partial class MatchScreen
     void backKey()
     {
         if (ribbonOpen) ToggleRibbon(false); // the rivals dropdown closes first
+        else if (lensMenuOpen) ToggleLensMenu(false); // and the lenses
         else if (pinPlacing != null) { pinPlacing = null; if (pinsPanel?.Visible == true) RenderPins(); }
         else if (casting != null) { casting = null; refresh(); }
         else if (placing != null) { int id = placing.Value.city; placing = null; openCity(id); }

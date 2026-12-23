@@ -338,10 +338,13 @@ public partial class MapView : Control, IMapView
         // a blighted city says so first, with the turns it has left
         string blight = (c.blightedUntil ?? -1) >= s.turn ? T.match.blighted(c.blightedUntil!.Value - s.turn + 1) + " · " : "";
         var item = c.queue.Count > 0 ? c.queue[0] : null;
-        if (item == null) return new Making { text = blight + T.match.makingIdle, idle = true };
+        var y = cityYields(s, c);
+        // out of housing with food to spare: the plate wears a small house, so the stall is seen without opening the city
+        bool noRoom = c.size >= housing(s, c).total && y.total.Get("food", 0) - 2 * c.size > 0;
+        if (item == null) return new Making { text = blight + T.match.makingIdle, idle = true, noRoom = noRoom };
         string name = itemName(s, c, item);
         int? turns = !string.IsNullOrEmpty(waitBlock(s, c, item)) ? null
-            : (int)Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0)) / Math.Max(1, cityYields(s, c).total.Get("production", 0))));
-        return new Making { text = blight + T.match.making(name, turns), idle = false };
+            : (int)Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0)) / Math.Max(1, y.total.Get("production", 0))));
+        return new Making { text = blight + T.match.making(name, turns), idle = false, noRoom = noRoom };
     }
 }
