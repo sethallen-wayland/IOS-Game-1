@@ -636,6 +636,7 @@ public partial class MatchScreen : Control
     {
         if (busy || s.over || !alive) return;
         if (PinTap(tx, ty)) return; // ui-map: a pin waiting for its tile
+        if (ribbonOpen) { ribbonOpen = false; RefreshRibbon(); } // a click on the map closes the rivals dropdown
         int i = idx(s, tx, ty);
         if (casting != null)
         {

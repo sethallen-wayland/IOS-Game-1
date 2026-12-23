@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the diplomacy screens (group "diplo") in the running game: the rival ribbon shows every met realm and opens their card,
+# Checks the diplomacy screens (group "diplo") in the running game: the rivals dropdown lists every met realm and opens their sheet,
 # the war sheet opens with its cause line and its Declare button declares, denouncing shows the countdown to cause, the deal
 # table's meter moves as gold is added and "What would you want for this?" balances it, the ledger lists a pact, and at
 # 1280x720 the ribbon keeps clear of the top bar and the lens tray, and a rival's city opens their sheet. Three runs of the game. Prints ok/FAIL per check; exits 1 on any FAIL.
@@ -17,10 +17,10 @@ check() { if grep -qE -- "$2" "$3"; then ok "$1"; else bad "$1  (wanted /$2/ in 
 INTRO="press:intro-ok;frames:2;press:intro-ok;frames:2;press:intro-ok;frames:2"
 # run 1: the rules through the screens, at 1600x900
 timeout 900 nice xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . -- --seed=7 --turns=40 --window=1600x900 --mood=grim \
-  --do="$INTRO;meet;calm;gold:900;learn:trade;frames:3;diplo;list:ribbon-;press:ribbon-3;frames:4;say;list:rival-;\
+  --do="$INTRO;meet;calm;gold:900;learn:trade;frames:3;diplo;press:ribbon-toggle;frames:3;list:ribbon-;press:ribbon-3;frames:4;say;list:access-;\
 press:dealtable-3;frames:4;text:deal-meter;press:deal-give-gold-more;press:deal-give-gold-more;press:deal-get-perturn-more;frames:3;text:deal-meter;\
 press:deal-give-gold-more;press:deal-give-gold-more;press:deal-give-gold-more;frames:3;text:deal-meter;press:deal-ask;frames:3;text:deal-meter;press:deal-propose;frames:3;diplo;\
-opinion:40;press:ribbon-3;frames:4;press:pact-3;frames:4;text:ledger;\
+opinion:40;press:ribbon-toggle;frames:3;press:ribbon-3;frames:4;press:rival-sheet-full;frames:4;press:pact-3;frames:4;text:ledger;\
 press:denounce-2;frames:1;press:denounce-2;frames:3;text:denounce-countdown-2;\
 press:war-1;frames:4;list:war-sheet;text:war-sheet-cause;text:war-sheet-opinion;press:war-sheet-ok;frames:4;diplo;say" > "$OUT/run1.txt" 2>&1
 R1="$OUT/run1.txt"
@@ -29,9 +29,9 @@ met=$(grep -cE "^  [0-9]+ [a-z]+: met True" "$OUT/steps1.txt" | head -1)
 shown=$(grep -m1 "^do list:ribbon- ->" "$OUT/steps1.txt" | grep -oE "ribbon-[0-9]+" | sort -u | wc -l)
 # (the first diplo lists every rival once; count from it only)
 met=$(awk '/^do diplo ->/{n++} n==1 && /^  [0-9]+ [a-z]+: met True/{c++} END{print c+0}' "$OUT/steps1.txt")
-if [ "$met" -gt 0 ] && [ "$met" = "$shown" ]; then ok "ribbon: an emblem for each of the $met realms met"; else bad "ribbon: $shown emblems for $met realms met"; fi
-check "ribbon: a click opens the Realm panel's diplomacy cards" "^do say -> .*panel realm" "$OUT/steps1.txt"
-check "the rival card shows its access tier and temperament" "^do list:rival- -> .*rival-3" "$OUT/steps1.txt"
+if [ "$met" -gt 0 ] && [ "$met" = "$shown" ]; then ok "rivals dropdown: a row for each of the $met realms met"; else bad "ribbon: $shown emblems for $met realms met"; fi
+check "rivals dropdown: a row opens that realm's sheet" "^do say -> .*panel rival" "$OUT/steps1.txt"
+check "the rival sheet shows its access tier and temperament" "^do list:access- -> .*access-3" "$OUT/steps1.txt"
 m=$(grep "^do text:deal-meter ->" "$OUT/steps1.txt" | sed 's/^do text:deal-meter -> //')
 m1=$(echo "$m" | sed -n 1p); m2=$(echo "$m" | sed -n 2p); m3=$(echo "$m" | sed -n 3p); m4=$(echo "$m" | sed -n 4p)
 [ "$m1" = "Put something on the table" ] && ok "deal table: empty, it asks for something on the table" || bad "deal table: empty meter says '$m1'"
@@ -48,7 +48,7 @@ check "run 1 ends without faults" "^done; faults 0" "$R1"
 
 # run 2: the ribbon at 1280x720 keeps clear of the top bar and the lens tray, in the bright dress
 timeout 900 nice xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . -- --seed=7 --turns=40 --window=1280x720 --mood=bright \
-  --do="$INTRO;meet;calm;frames:4;rect:topbar,lenstray,ribbon,hint;list:ribbon-;press:ribbon-2;frames:4;say" > "$OUT/run2.txt" 2>&1
+  --do="$INTRO;meet;calm;frames:4;rect:topbar,lenstray,ribbon,hint;list:ribbon-;press:ribbon-toggle;frames:3;press:ribbon-2;frames:4;say" > "$OUT/run2.txt" 2>&1
 R2="$OUT/run2.txt"
 rects=$(grep -m1 "^do rect:" "$R2" | sed 's/^do rect:[^>]*-> //')
 python3 - "$rects" <<'EOF'
@@ -68,7 +68,7 @@ if bad or not inside: print(f"FAIL 1280x720: the ribbon {rb} overlaps {bad or 't
 print(f"ok   1280x720: the ribbon {rb} keeps clear of the top bar and the lens tray")
 EOF
 [ $? -eq 0 ] || fail=1
-check "1280x720: a click on the ribbon opens the Realm panel" "^do say -> .*panel realm" "$R2"
+check "1280x720: the dropdown opens and a row opens that realm's sheet" "^do say -> .*panel rival" "$R2"
 check "run 2 ends without faults" "^done; faults 0" "$R2"
 
 # run 3: a rival's city opens their realm's sheet, by its button and by a second click on the selected city

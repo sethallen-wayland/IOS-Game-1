@@ -25,21 +25,24 @@ public partial class MoodRing : Control
 
 public partial class MatchScreen
 {
-    // ---------- the rival ribbon ----------
+    // ---------- the rival ribbon, as a dropdown ----------
     PanelContainer ribbonBox = null!;
-    HBoxContainer elRibbon = null!;
-    /// The ribbon: a row of met realms' emblems under the top bar, to the left of the lens tray.
+    VBoxContainer elRibbon = null!;
+    /// True while the rivals dropdown is open.
+    bool ribbonOpen;
+    /// The rivals dropdown: one button under the top bar, left of the lens tray, with the met realms' small emblems on it;
+    /// pressing it drops a list of every met realm (emblem, name, war or peace, mood, Fame), and a row opens that realm's sheet.
     void BuildRibbon()
     {
         ribbonBox = new PanelContainer { Name = "ribbon", Visible = false };
-        ribbonBox.AddThemeStyleboxOverride("panel", Ui.Grim ? Ui.Frame("panel", new Color(Ui.PanelBg, 0.94f), Ui.Trim, 10, 1, 6, 3, 5) : Shadowed(Ui.Box(new Color(Ui.PanelBg, 0.88f), new Color(Ui.Trim, 0.7f), 26, 1, 8, 3), 5));
-        elRibbon = Ui.Row(4); elRibbon.Name = "ribbon-row";
+        ribbonBox.AddThemeStyleboxOverride("panel", Ui.Grim ? Ui.Frame("panel", new Color(Ui.PanelBg, 0.94f), Ui.Trim, 10, 1, 6, 3, 5) : Shadowed(Ui.Box(new Color(Ui.PanelBg, 0.88f), new Color(Ui.Trim, 0.7f), 18, 1, 8, 3), 5));
+        elRibbon = Ui.Col(3); elRibbon.Name = "ribbon-row";
         ribbonBox.AddChild(elRibbon);
         AddChild(ribbonBox);
         // under the lens tray, the notices and the panels
         MoveChild(ribbonBox, lensTray.GetIndex());
     }
-    /// Puts the ribbon left of the lens tray, under the top bar. Returns its rectangle (empty when hidden).
+    /// Puts the dropdown left of the lens tray, under the top bar. Returns its rectangle (empty when hidden).
     Rect2 PlaceRibbon(float W, float topH, float m)
     {
         if (ribbonBox == null || !ribbonBox.Visible) return new Rect2();
@@ -47,7 +50,9 @@ public partial class MatchScreen
         float right = lensTray.Position.X - Ui.Px(10);
         float x = Math.Max(m, right - rs.X);
         ribbonBox.Size = rs; ribbonBox.Position = new Vector2(x, topH + Ui.Px(8));
-        return new Rect2(ribbonBox.Position, rs);
+        // the hint and the banner keep clear of the closed button only: the open list drops over them
+        var head = elRibbon.GetChildCount() > 0 ? elRibbon.GetChild<Control>(0).GetCombinedMinimumSize() : rs;
+        return new Rect2(ribbonBox.Position, new Vector2(rs.X, head.Y + Ui.Px(8)));
     }
     /// The realms the player has met, in seat order.
     List<int> metRivals() => s.players.Where((o) => o.id != ME && o.alive && hasMet(s, ME, o.id)).Select((o) => o.id).ToList();
@@ -58,50 +63,104 @@ public partial class MatchScreen
         if (elRibbon == null) return;
         var met = metRivals();
         ribbonBox.Visible = met.Count > 0;
-        Ui.Fill(elRibbon, met.Select((id) => (Control?)RibbonBadge(id)));
+        if (met.Count == 0) ribbonOpen = false;
+        var kids = new List<Control?> { RibbonToggle(met) };
+        if (ribbonOpen)
+        {
+            var list = Ui.Col(2); list.Name = "ribbon-list";
+            foreach (var id in met) list.AddChild(RibbonBadge(id));
+            kids.Add(list);
+        }
+        Ui.Fill(elRibbon, kids);
+        if (IsInsideTree()) Callable.From(Place).CallDeferred();
     }
-    /// One rival on the ribbon: their emblem in their colour, ringed by their mood, marked at war or under a pact, their Fame,
-    /// and a dot when they wait for an answer. The tooltip says what the player's access lets them see.
+    /// Opens or closes the rivals dropdown.
+    void ToggleRibbon(bool? open = null)
+    {
+        bool want = open ?? !ribbonOpen;
+        if (want == ribbonOpen) return;
+        ribbonOpen = want; Sfx.tap(); RefreshRibbon();
+    }
+    /// The dropdown's button: "Rivals", their small emblems (marked at war, or waiting for an answer), and an arrow.
+    Control RibbonToggle(List<int> met)
+    {
+        var tap = new Tap(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), 8, 6, 3, 0, new Color(Ui.Ink, 0.10f)) { Name = "ribbon-toggle" };
+        var row = Ui.Row(6, Ui.Text(T.diplo.rivals, 13, Ui.Ink, 700, false, false));
+        foreach (var id in met)
+        {
+            float d = Ui.Px(24);
+            var stack = new Control { CustomMinimumSize = new Vector2(d, d), MouseFilter = MouseFilterEnum.Ignore, Name = $"ribbon-mini-{id}" };
+            stack.AddChild(new MoodRing(MoodInk(moodName(opinion(s, id, ME))), Ui.Px(2)) { Size = new Vector2(d, d) });
+            float e = d - Ui.Px(6);
+            var o = s.players[id];
+            stack.AddChild(new Portrait($"em-{o.race}", Palette.PlayerColor(o.race), Ui.C(Palette.Ink(o.race)), e / Ui.K) { Position = new Vector2((d - e) / 2, (d - e) / 2) });
+            if (atWar(s, ME, id))
+            {
+                var w = new Panel { MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(-Ui.Px(1), d - Ui.Px(7)), Size = new Vector2(Ui.Px(8), Ui.Px(8)) };
+                w.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Warn, Ui.Warn.Darkened(0.4f), 4, 1, 0, 0));
+                stack.AddChild(w);
+            }
+            if (rivalWaits(id))
+            {
+                var dot = new Panel { MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(d - Ui.Px(7), 0), Size = new Vector2(Ui.Px(8), Ui.Px(8)) };
+                dot.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Gold, Ui.Gold.Darkened(0.4f), 4, 1, 0, 0));
+                stack.AddChild(dot);
+            }
+            row.AddChild(stack);
+        }
+        row.AddChild(new IconView(ribbonOpen ? "up" : "down", 13, Ui.Ink2, true));
+        row.Alignment = BoxContainer.AlignmentMode.Center;
+        tap.AddChild(row);
+        tap.TooltipText = ribbonOpen ? T.diplo.rivalsClose : T.diplo.rivalsOpen(met.Count, met.Count(rivalWaits));
+        tap.Pressed += () => { if (busy) return; ToggleRibbon(); };
+        return tap;
+    }
+    /// One rival in the dropdown: their emblem in their colour, ringed by their mood, marked at war or under a pact, their name,
+    /// war or peace and mood, their Fame, and a dot when they wait for an answer. The tooltip says what the player's access lets
+    /// them see; a press opens their sheet.
     Control RibbonBadge(int id)
     {
-        var o = s.players[id]; var r = RACES[o.race];
+        var o = s.players[id];
         double op = opinion(s, id, ME); string mood = moodName(op);
         Color ink = MoodInk(mood);
         bool war = atWar(s, ME, id), pact = pactUntil(s, ME, id) != 0, allied = allianceOf(s, ME, id) != null;
-        float d = Ui.Px(40);
-        var tap = new Tap(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), 8, 2, 1, 0, new Color(Ui.Ink, 0.10f)) { Name = $"ribbon-{id}", SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        var stack = new Control { CustomMinimumSize = new Vector2(d, d), MouseFilter = MouseFilterEnum.Ignore };
+        float d = Ui.Px(36);
+        var tap = new Tap(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), 8, 4, 2, 0, new Color(Ui.Ink, 0.10f)) { Name = $"ribbon-{id}" };
+        var stack = new Control { CustomMinimumSize = new Vector2(d, d), MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         var ring = new MoodRing(ink, Ui.Px(mood is "hostile" or "friendly" ? 4 : mood == "neutral" ? 2 : 3)) { Size = new Vector2(d, d) };
         stack.AddChild(ring);
-        float e = d - Ui.Px(10);
+        float e = d - Ui.Px(9);
         var em = new Portrait($"em-{o.race}", Palette.PlayerColor(o.race), Ui.C(Palette.Ink(o.race)), e / Ui.K) { Position = new Vector2((d - e) / 2, (d - e) / 2) };
         stack.AddChild(em);
         // a small round mark at a corner of the emblem
         void mark(string icon, Color c, float x, float y, string name)
         {
-            float ms = Ui.Px(16);
+            float ms = Ui.Px(15);
             var p = new PanelContainer { Name = name, MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(x, y), Size = new Vector2(ms, ms) };
             p.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Ui.PanelBg, 0.95f), c, 8, 1, 0, 0));
             var cc = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
-            cc.AddChild(new IconView(icon, 10, c, true));
+            cc.AddChild(new IconView(icon, 9, c, true));
             p.AddChild(cc);
             stack.AddChild(p);
         }
-        if (war) mark("attack", Ui.Warn, -Ui.Px(2), d - Ui.Px(15), "war");
-        if (pact || allied) mark("pact", Ui.Good, d - Ui.Px(14), d - Ui.Px(15), "seal");
+        if (war) mark("attack", Ui.Warn, -Ui.Px(2), d - Ui.Px(14), "war");
+        if (pact || allied) mark("pact", Ui.Good, d - Ui.Px(13), d - Ui.Px(14), "seal");
         if (rivalWaits(id))
         {
-            var dot = new Panel { Name = "waits", MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(d - Ui.Px(10), 0), Size = new Vector2(Ui.Px(10), Ui.Px(10)) };
+            var dot = new Panel { Name = "waits", MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(d - Ui.Px(9), 0), Size = new Vector2(Ui.Px(9), Ui.Px(9)) };
             dot.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Gold, Ui.Gold.Darkened(0.4f), 5, 1, 0, 0));
             stack.AddChild(dot);
         }
-        var fameText = Ui.Text(N(Math.Floor(fame(s, id))), 10.5, Ui.Ink2, 700, false, false);
-        fameText.HorizontalAlignment = HorizontalAlignment.Center; fameText.Name = "fame";
-        var col = Ui.Col(0, stack, Ui.Row(2, new IconView("fame", 9, Ui.Gold, true), fameText));
-        ((HBoxContainer)col.GetChild(1)).Alignment = BoxContainer.AlignmentMode.Center;
-        tap.AddChild(col);
+        var w = warOf(s, ME, id); int tr = truceUntil(s, ME, id);
+        string state = w != null ? T.diplo.atWar(s.turn - w.since) : tr != 0 ? T.diplo.truce(tr) : allied ? ALLIANCE_KINDS[allianceOf(s, ME, id)!.kind].name : pact ? T.diplo.pactTo(pactUntil(s, ME, id)) : T.diplo.peace;
+        var name = Ui.Text(raceName(id), 13.5, Ui.Ink, 700, false, false);
+        var line = Ui.Text($"{state} · {rivalView(s, ME, id).moodText.Split(":")[0]}{(rivalWaits(id) ? $" · {T.diplo.ribbonWaits}" : "")}", 11.5, war ? Ui.Warn : rivalWaits(id) ? Ui.Gold : Ui.Ink2, 400, false, false);
+        line.Name = "state";
+        var fameText = Ui.Text(N(Math.Floor(fame(s, id))), 11, Ui.Ink2, 700, false, false); fameText.Name = "fame";
+        var row = Ui.Row(8, stack, Ui.Expand(Ui.Col(0, name, line)), Ui.Row(2, new IconView("fame", 10, Ui.Gold, true), fameText));
+        tap.AddChild(row);
         tap.TooltipText = RibbonTip(id);
-        tap.Pressed += () => { if (busy) return; openRealm(false, "diplomacy"); ScrollToRival(id); };
+        tap.Pressed += () => { if (busy) return; ribbonOpen = false; RefreshRibbon(); openRivalSheet(id); };
         return tap;
     }
     /// What the ribbon's tooltip says of a rival, by how well the player knows them.

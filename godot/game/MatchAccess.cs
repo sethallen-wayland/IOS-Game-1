@@ -62,7 +62,8 @@ public partial class MatchScreen
     /// Esc: stops aiming a spell or placing, closes a panel, or lets go of the selection.
     void backKey()
     {
-        if (pinPlacing != null) { pinPlacing = null; if (pinsPanel?.Visible == true) RenderPins(); }
+        if (ribbonOpen) ToggleRibbon(false); // the rivals dropdown closes first
+        else if (pinPlacing != null) { pinPlacing = null; if (pinsPanel?.Visible == true) RenderPins(); }
         else if (casting != null) { casting = null; refresh(); }
         else if (placing != null) { int id = placing.Value.city; placing = null; openCity(id); }
         else if (overlay.Visible) { closeOverlay(); refresh(); }
