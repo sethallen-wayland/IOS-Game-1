@@ -84,7 +84,31 @@ public partial class MatchScreen
 {
     void openTech() => openTree(false);
     void openTraditions() => openTree(true);
-    void openTree(bool trad)
+
+    /// Traditions completed since the person last looked, waiting to be shown: each opens policy cards, a government or a slot.
+    readonly List<string> civicsWaiting = new();
+    /// Notes the traditions the news says were completed, to bring the person to the tree once nothing else is showing.
+    void NoteNewCivics(List<LogEntry> news)
+    {
+        foreach (var l in news)
+        {
+            if (!l.text.StartsWith("Tradition completed: ")) continue;
+            var t = TRADITION_LIST.FirstOrDefault((x) => l.text.StartsWith($"Tradition completed: {x.name}."));
+            if (t != null && !civicsWaiting.Contains(t.id)) civicsWaiting.Add(t.id);
+        }
+    }
+    /// A new tradition brings the person to the traditions tree, with what it opened at the top, as soon as no other sheet
+    /// (news, a first contact) is up. Called at the start of a turn and after every refresh, so it follows those sheets.
+    void ShowNewCivics()
+    {
+        if (civicsWaiting.Count == 0 || Autoplay) { civicsWaiting.Clear(); return; }
+        if (shell != null || overlay.Visible || busy || !myTurn() || s.over) return;
+        var fresh = civicsWaiting.Where((id) => s.players[ME].traditions.Contains(id)).ToList();
+        civicsWaiting.Clear();
+        if (fresh.Count > 0) openTree(true, fresh);
+    }
+
+    void openTree(bool trad, List<string>? fresh = null)
     {
         if (busy) return;
         casting = null;
@@ -139,6 +163,18 @@ public partial class MatchScreen
             legend(Ui.Card2, Ui.Trim, trad ? T.match.tradOpen : T.match.techOpen),
             legend(Ui.Well, Ui.Line, trad ? T.match.tradLocked : T.match.techLocked));
         key.Name = $"{kind}key";
+        // brought here by a tradition just completed: what it opened, and the way to put it to use
+        if (trad && fresh != null && fresh.Count > 0)
+        {
+            var newLines = Ui.Col(2, fresh.Select((id) => (Control?)Ui.Text(T.match.civicNew(BYID[id].name, BYID[id].unlocks), 13.5, Ui.Ink, 600)).ToArray());
+            newLines.SizeFlagsHorizontal = SizeFlags.ExpandFill; newLines.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var go = Ui.Btn(T.match.civicGo, "primary", () => openRealm(false, "government"), "civic-go");
+            go.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var band = new PanelContainer { Name = "civic-new" };
+            band.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Card2.Lerp(Ui.Gold, 0.12f), Ui.Gold, 8, 1, 10, 6));
+            band.AddChild(Ui.Row(10, new IconView("government", 20, Ui.Gold, true) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, newLines, go));
+            sh.Top.AddChild(band);
+        }
         sh.Top.AddChild(key);
         // the tree scrolls sideways inside its own frame, age after age, like a long scroll unrolled
         var frame = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -415,9 +451,11 @@ public partial class MatchScreen
             string cls = known ? "known" : cur ? "current" : q > 0 ? "queued" : can ? "open" : "locked";
             Color bg = cls switch { "known" => Ui.Face.Lerp(Ui.Good, 0.16f), "current" => Ui.Card2.Lerp(Ui.Lit, 0.14f), "queued" => Ui.Card2.Lerp(Ui.Lit, 0.06f), "open" => Ui.Card2, _ => Ui.Well };
             Color border = cls switch { "known" => Ui.Good.Lerp(Ui.PanelBg, 0.45f), "current" => Ui.Lit, "queued" => Ui.Lit.Lerp(Ui.PanelBg, 0.4f), "open" => Ui.Trim, _ => Ui.Line };
+            bool isNew = fresh != null && fresh.Contains(t.id);
+            if (isNew) border = Ui.Gold;
             Color ink = cls == "locked" ? UiTheme.Legible(Ui.Ink2, 4.6, bg) : UiTheme.Legible(Ui.Ink, 7, bg), quiet = UiTheme.Legible(Ui.Ink2, 4.6, bg);
             Color mark2 = cls == "known" ? UiTheme.Legible(Ui.Good, 4.6, bg) : cls == "locked" ? quiet : UiTheme.Legible(Ui.Lit, 4.6, bg);
-            var node = new Tap(bg, border, 9, 8, 6, cls == "current" ? 2 : 1) { Name = $"{kind}-{t.id}", Position = pos[t.id], Size = new Vector2(nodeW, nodeH), ClipContents = true };
+            var node = new Tap(bg, border, 9, 8, 6, cls == "current" || isNew ? 2 : 1) { Name = $"{kind}-{t.id}", Position = pos[t.id], Size = new Vector2(nodeW, nodeH), ClipContents = true };
             // the picture, in a well of its own
             var well = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkBegin, CustomMinimumSize = new Vector2(Ui.Px(34), Ui.Px(34)) };
             well.AddThemeStyleboxOverride("panel", Ui.Box(cls == "known" ? Ui.Good.Lerp(Ui.PanelBg, 0.55f) : cls == "current" ? Ui.Lit : Ui.PanelBg, border, 9, 1, 0, 0));
@@ -472,7 +510,7 @@ public partial class MatchScreen
             { var tt = t; string lab = label; var extra = tips.Skip(3).ToList(); RichTips.Attach(node, () => TechCard(tt, trad, lab, extra, known, cur)); }
             PediaLink(node, trad ? $"trad:{t.id}" : $"tech:{t.id}");
             if (TechGoal(trad) == t.id) { var flag = GoalFlag(); flag.Position = pos[t.id] + new Vector2(nodeW - Ui.Px(58), -Ui.Px(9)); flag.ZIndex = 2; tree.AddChild(flag); }
-            node.Pressed += () => { if (known) return; if (act(trad ? new Act { type = "tradition", tradition = t.id } : new Act { type = "research", tech = t.id })) { openTree(trad); refreshBars(); } };
+            node.Pressed += () => { if (known) return; if (act(trad ? new Act { type = "tradition", tradition = t.id } : new Act { type = "research", tech = t.id })) { openTree(trad, fresh); refreshBars(); } };
             tree.AddChild(node);
         }
 
@@ -484,7 +522,7 @@ public partial class MatchScreen
         sh.Wanted = new Vector2(treeSize.X + Ui.Px(16) * 2 + Ui.Px(2) * 2 + 2 + Ui.Px(4), treeSize.Y + chrome.Y + Ui.Px(2) * 2 + 2 + BAR + 2);
         PlacePanel();
         // opened afresh, it shows what is being researched (or the first thing that could be), a little in from the left
-        string? focus = curId ?? plan.FirstOrDefault() ?? LIST.Where((t) => avail.Contains(t.id)).OrderBy((t) => colOf[t.id]).Select((t) => t.id).FirstOrDefault()
+        string? focus = fresh?.LastOrDefault() ?? curId ?? plan.FirstOrDefault() ?? LIST.Where((t) => avail.Contains(t.id)).OrderBy((t) => colOf[t.id]).Select((t) => t.id).FirstOrDefault()
             ?? LIST.Where((t) => !knownList.Contains(t.id)).OrderBy((t) => colOf[t.id]).Select((t) => t.id).FirstOrDefault();
         float wantH = reopen ? keepH : focus != null && pos.ContainsKey(focus) ? pos[focus].X - colPitch * 1.15f : 0;
         void place() { scroll.ScrollHorizontal = (int)Math.Max(0, wantH); if (reopen) scroll.ScrollVertical = (int)keepV; }
