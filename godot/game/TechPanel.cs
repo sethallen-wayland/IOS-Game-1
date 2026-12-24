@@ -82,7 +82,7 @@ public partial class TechCanvas : Control
 
 public partial class MatchScreen
 {
-    void openTech() => openTree(false);
+    void openTech() => openCircles();
     void openTraditions() => openTree(true);
 
     /// Traditions completed since the person last looked, waiting to be shown: each opens policy cards, a government or a slot.

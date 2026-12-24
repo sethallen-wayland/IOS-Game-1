@@ -89,7 +89,7 @@ public static partial class Engine
         if (t.shaped != null || isWater(t) || t.terrain == "mountain" || t.terrain == "glacier") return false;
         return i != idx(s, c.x, c.y);
     }
-    /// The tile a city shapes next: a worked or improved tile first, then the nearest, then by index.
+    /// The tile a city shapes next: open ground first (where the land itself will change), then the nearest, then by index.
     public static int nextShape(State s, City c)
     {
         int best = -1; double bv = double.NegativeInfinity;
@@ -97,7 +97,7 @@ public static partial class Engine
         {
             if (!shapeable(s, c, i)) continue;
             var t = s.tiles[i];
-            double v = -dist(s, c.x, c.y, i % s.w, i / s.w) + (t.improvement != null ? 1.5 : 0) + (t.quarter != null ? 0.5 : 0);
+            double v = -dist(s, c.x, c.y, i % s.w, i / s.w) + (t.improvement == null && t.quarter == null && t.wonder == null && t.resource == null ? 1.5 : 0);
             if (v > bv) { bv = v; best = i; }
         }
         return best;

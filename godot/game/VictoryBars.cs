@@ -123,8 +123,9 @@ public partial class MatchScreen
             }
             default:
             {
-                double left = LORE_TECHS - Math.Min(LORE_TECHS, p.techs.Count);
-                return left > 0 ? T.panels.vic.nextLore(left) : T.panels.vic.nextLoreWork;
+                if (p.circle < CIRCLE_MAX) return T.panels.vic.nextLore(circleName(p.circle + 1), circleBlock(s, ME) ?? "It comes as your turn begins");
+                double land = ASCEND_LAND - shapedCount(s, ME);
+                return land > 0 ? T.panels.vic.nextLoreLand(land) : T.panels.vic.nextLoreWork;
             }
         }
     }
