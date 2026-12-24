@@ -23,6 +23,8 @@ public interface IMatchHost
     void SaveMatch(State s);
     /// Called once when the match is over for the player (won, lost or eliminated).
     void Finished(State s);
+    /// From the map of a finished match (MatchScreen.ViewOnly): back to its result page.
+    void BackToResult(State s);
     /// Leave to the home screen; `abandon` discards the saved match.
     void Exit(bool abandon);
     void SetSound(bool on);
@@ -173,6 +175,8 @@ public partial class MatchScreen : Control
         AddChild(lensTray);
         BuildNoticeHolder();
         BuildRibbon(); // diplo: the ribbon of met rivals (DiploUi.cs)
+        BuildLensMenu();
+        if (ViewOnly) Callable.From(BuildViewBack).CallDeferred(); // the map of a finished match: a way back to its result
 
         // the hint of the first match
         elHint = new PanelContainer { Name = "hint", Visible = false };
@@ -249,8 +253,9 @@ public partial class MatchScreen : Control
         // the notification stack hangs down the right edge under the lens tray
         // diplo: the ribbon of met rivals sits left of the lens tray; the hint and the banner keep clear of it
         var rib = PlaceRibbon(W, topH, m);
+        float under = PlaceLensMenu(W, m, lensTray.Position.Y + ls.Y + Ui.Px(6)); // the open lens grid pushes the notices down
         var ns = elNotices.GetCombinedMinimumSize();
-        elNotices.Size = ns; elNotices.Position = new Vector2(W - ns.X - m - Ui.Px(4), lensTray.Position.Y + ls.Y + Ui.Px(12));
+        elNotices.Size = ns; elNotices.Position = new Vector2(W - ns.X - m - Ui.Px(4), Math.Max(lensTray.Position.Y + ls.Y + Ui.Px(12), under + Ui.Px(8)));
         if (elHint.Visible)
         {
             float hw = Math.Min(Ui.Px(560), W - ls.X - 3 * m);
@@ -281,6 +286,7 @@ public partial class MatchScreen : Control
         sheetTab.Size = tabSize; sheetTab.Position = new Vector2(bottom.Position.X + bw - tabSize.X - Ui.Px(14), bottom.Position.Y - tabSize.Y + Ui.Px(1));
         PlaceMinimap(); // ui-map
         PlacePanel();
+        PlaceViewBack(W, topH);
     }
 
     /// Folds the bottom-right panel down to its bar, or opens it again; the tab says which it will do.
@@ -637,6 +643,7 @@ public partial class MatchScreen : Control
         if (busy || s.over || !alive) return;
         if (PinTap(tx, ty)) return; // ui-map: a pin waiting for its tile
         if (ribbonOpen) { ribbonOpen = false; RefreshRibbon(); } // a click on the map closes the rivals dropdown
+        if (lensMenuOpen) { lensMenuOpen = false; refreshBars(); } // and the lenses
         int i = idx(s, tx, ty);
         if (casting != null)
         {
@@ -978,6 +985,7 @@ public partial class MatchScreen : Control
             pill.AddChild(Ui.Row(5, new IconView("turmoil", 14, Ui.Warn, true), Ui.Text(T.match.turmoilLeft(p.turmoilUntil!.Value - s.turn), 12.5, Ui.Warn, 700, false, false)));
             kids.Add(Ui.Tipped(pill, T.match.realm.turmoilNow(p.turmoilUntil.Value)));
         }
+        if (RivalNearWin() is Control near) kids.Add(near);
         Ui.Fill(elStats, kids);
         RefreshRibbon(); // diplo
 
@@ -1039,20 +1047,13 @@ public partial class MatchScreen : Control
         lensKids.AddRange(PanelsLensButtons()); // panels: Reports and the encyclopedia
         foreach (var b in lensKids) ((Button)b!).Disabled = busy;
         lensKids.Add(new ColorRect { Color = new Color(Ui.Trim, 0.6f), CustomMinimumSize = new Vector2(1, Ui.Px(24)), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
-        foreach (var (k, label) in T.match.lens)
-        {
-            bool on = k == "yields" ? lens.yields : k == "borders" ? lens.borders : lens.resources;
-            lensKids.Add(Ui.Icon($"lens-{k}", $"lens-{k}", T.match.lensTip.lens(label, T.match.lensTip.what[k], on), () =>
-            {
-                if (k == "yields") lens.yields = !lens.yields; else if (k == "borders") lens.borders = !lens.borders; else lens.resources = !lens.resources;
-                Sfx.tap(); refreshBars(); Map.Repaint(); MinimapDirty();
-            }, null, "round", on ? "on" : "quiet"));
-        }
-        lensKids.AddRange(ContextLensButtons()); // ui-map: settler, builder, threat, dread lenses and the pins
+        // the eight lenses sit behind one button, which drops them as a grid under the tray (LensMenu.cs)
+        lensKids.Add(LensMenuButton());
         Ui.Fill(elLens, lensKids);
+        RefreshLensMenu();
 
         int step = host.Tutorial;
-        if (step >= 0 && step < T.tutorial.Length && !busy) { hintLabel.Text = T.tutorial[step]; elHint.Visible = true; }
+        if (step >= 0 && step < T.tutorial.Length && !busy && !ViewOnly) { hintLabel.Text = T.tutorial[step]; elHint.Visible = true; }
         else elHint.Visible = false;
     }
 

@@ -524,16 +524,21 @@ public partial class Shell : Control
 
     /// The end of a match (main.ts `result`): records it in the profile and shows who won, how, and the Fame of every realm.
     /// `me` is the seat the person played (always 0 for matches begun from the menu).
-    public void result(State s, int me = 0)
+    /// `record` is false when coming back from the finished match's map: the match was recorded the first time.
+    public void result(State s, int me = 0, bool record = true)
     {
         wear(null);
-        Profiles.clearMatch(kv);
         var p = s.players[me];
         bool won = p.alive && s.winner == me;
         double myFame = Engine.fame(s, me);
-        int gained = Profiles.recordResult(profile, p.race, p.difficulty, won, myFame, s.tag);
-        persist();
-        if (won) Sfx.win(); else Sfx.lose();
+        int gained = 0;
+        if (record)
+        {
+            Profiles.clearMatch(kv);
+            gained = Profiles.recordResult(profile, p.race, p.difficulty, won, myFame, s.tag);
+            persist();
+            if (won) Sfx.win(); else Sfx.lose();
+        }
         var b = Engine.fameBreakdown(s, me);
         var rivals = s.players.Where((q) => q.alive && q.id != me).ToList();
         string? top = s.winner != null && s.winner != me ? Engine.RACES[s.players[s.winner.Value].race].name : null;
@@ -565,7 +570,8 @@ public partial class Shell : Control
         title.AddThemeColorOverride("font_shadow_color", Colors.Black); title.AddThemeConstantOverride("shadow_offset_x", 0); title.AddThemeConstantOverride("shadow_offset_y", 2);
         void again() { Sfx.tap(); newGame(Profiles.canPlay(profile, p.race) ? p.race : null); }
         void goHome() { Sfx.tap(); home(); }
-        var buttons = Ui.Col(8, Ui.Btn(T.result.again, "wide-primary", again, "again", "Enter"), Ui.Btn(T.result.home, "wide", goHome, "home", "Esc"));
+        void viewMap() { Sfx.tap(); main.ViewEnded(s); }
+        var buttons = Ui.Col(8, Ui.Btn(T.result.again, "wide-primary", again, "again", "Enter"), Ui.Btn(T.result.viewMap, "wide", viewMap, "view-map"), Ui.Btn(T.result.home, "wide", goHome, "home", "Esc"));
         buttons.CustomMinimumSize = new Vector2(Ui.Px(420), 0); buttons.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         page("result", 820, true, goHome, again,
             title,

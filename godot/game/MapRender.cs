@@ -18,7 +18,7 @@ public sealed class Lens
     public string? mode;
 }
 public sealed class Pending { public int? unit; public int? city; }
-public sealed class Making { public string text = ""; public bool idle; }
+public sealed class Making { public string text = ""; public bool idle; public bool noRoom; }
 /// The attack being aimed at a city (the person has tapped it once): what the walls and the city would lose.
 public sealed class CityBlow { public int city; public double toWalls; public double toCity; }
 /// A city in combat: its health and its walls' are shown large, with what the aimed attack would take off.
@@ -657,6 +657,17 @@ public static class MapRender
             ctx.beginPath(); ctx.arc(lx + w - 1, ly + 1, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             ctx.fillStyle = "#fff"; ctx.font = "700 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
             ctx.fillText("!", lx + w - 1, ly + 1.5);
+        }
+        if (making is { noRoom: true })
+        {
+            // no housing left: an amber house at the start of the plate, over the size
+            double hx = lx + 1, hy = ly + 1;
+            ctx.fillStyle = "#e0a63a"; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.arc(hx, hy, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#2a2110";
+            ctx.beginPath(); ctx.moveTo(hx - 4.5, hy + 0.2); ctx.lineTo(hx, hy - 4.3); ctx.lineTo(hx + 4.5, hy + 0.2); ctx.closePath(); ctx.fill();
+            ctx.fillRect(hx - 3, hy, 6, 4);
+            ctx.lineWidth = 1.8;
         }
         if (c.capital && star)
         {

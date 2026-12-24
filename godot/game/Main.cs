@@ -76,7 +76,7 @@ public partial class Main : Node, IMatchHost
     {
         Saves++;
         // straight-to-a-match test runs keep nothing, so they do not pay for making the text every turn
-        if (kv is MemoryStorage) return;
+        if (kv is MemoryStorage || s.over) return; // nor the map of a finished match, looked at from its result page
         double t0 = MapView.Now;
         Profiles.saveMatch(kv, s, later: true);
         double ms = MapView.Now - t0;
@@ -137,6 +137,23 @@ public partial class Main : Node, IMatchHost
         RemoveMatch();
         Shell.Visible = true;
         Shell.result(s, player);
+    }
+
+    /// The result page's "View the map": the finished match again, the whole map shown and nothing to order (MatchScreen.ViewOnly).
+    public void ViewEnded(State s)
+    {
+        RemoveMatch();
+        state = s; finished = true;
+        screen = new MatchScreen(s, this, player) { Name = "Match", ViewOnly = true };
+        AddChild(screen); MoveChild(screen, 0);
+        map = screen.Map; map.Reveal = true;
+        Shell.Visible = false;
+    }
+    public void BackToResult(State s)
+    {
+        RemoveMatch();
+        Shell.Visible = true;
+        Shell.result(s, player, record: false);
     }
 
     public override void _Ready()

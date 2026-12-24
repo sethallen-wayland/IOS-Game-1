@@ -616,6 +616,7 @@ public static partial class T
     public static class result
     {
         public const string victory = "Victory", defeat = "Defeat", fell = "Your last city has fallen.";
+        public const string viewMap = "View the map", backToResult = "Back to the result";
         public static string outscored(string race) => $"The {race} earned more Fame.";
         public const string won = "Your people stand above the rest.";
         public static readonly Dictionary<string, (string mine, Func<string, string> theirs)> how = new()
@@ -780,6 +781,20 @@ public static partial class T
     }
 
     // ---- map extras (ui-map): the tile hover card, the minimap, the context lenses and map pins ----
+    // the top bar's warning when a rival you have met is close to a victory (RivalNear.cs)
+    public static class rivalNear
+    {
+        public static string pill(string who, string kind, int have, int need) => $"{who}: {kind} {have}/{need}";
+        public static string tip(string who, string kind, int have, int need, int mine) =>
+            $"The {who} are close to a {kind} victory ({have} of {need}; you have {mine}). Click for the ways to win.";
+    }
+    // the one button for the map lenses (LensMenu.cs)
+    public static class lensMenu
+    {
+        public const string none = "none on", label = "Lenses";
+        public static string tip(string on, bool open) => open ? "Close the lenses" : $"Map lenses (1-7): what the map shows. On: {on}";
+        public static string key(int k) => $"key {k}";
+    }
     public static class mapx
     {
         // the hover card

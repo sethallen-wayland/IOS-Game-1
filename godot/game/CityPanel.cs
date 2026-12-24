@@ -190,20 +190,22 @@ public partial class MatchScreen
         }
         var units = UNITS.Keys.Where((t) => raceCanTrain(p.race, t) && (known(UNITS[t].tech) || (t == "drakerider" && p.race == "drakkull")) && (!UNITS[t].hero || c.capital))
             .Where((t) => !(UNITS[t].upgradesTo != null && known(UNITS[UNITS[t].upgradesTo!].tech) && !Y(itemBlock(s, c, new QueueItem { kind = "unit", id = UNITS[t].upgradesTo! })) && UNITS[t].cls != "scout")).ToList();
-        if (p.race == "drakkull") kids.Add(Ui.Tip(T.match.city.drakes(drakeCount(s, ME), drakeLimit(s, ME), within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain"), known("riding")), false, "drake-tip"));
-        kids.Add(Ui.H4(T.match.city.units, 14, "attack"));
-        kids.Add(Ui.Grid(2, units.Select((t) => (Control?)option(new QueueItem { kind = "unit", id = t }, unitSub(t), $"build-{t}")).ToArray()));
+        // the build list runs quarters and buildings first (what a city is usually asked to build), then wonders, units and the trade route
+        var unitKids = new List<Control?>(); var wonderKids = new List<Control?>(); var routeKids = new List<Control?>();
+        if (p.race == "drakkull") unitKids.Add(Ui.Tip(T.match.city.drakes(drakeCount(s, ME), drakeLimit(s, ME), within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain"), known("riding")), false, "drake-tip"));
+        unitKids.Add(Ui.H4(T.match.city.units, 14, "attack"));
+        unitKids.Add(Ui.Grid(2, units.Select((t) => (Control?)option(new QueueItem { kind = "unit", id = t }, unitSub(t), $"build-{t}")).ToArray()));
         var wonders = WONDERS.Append(GREAT_WORK).Where((w) => known(w.tech) && wonderCity(s, w.id) == null && !c.queue.Any((x) => x.kind == "wonder" && x.id == w.id)).ToList();
         bool hasWonders = c.wonders != null && c.wonders.Count > 0;
         if (wonders.Count > 0 || hasWonders)
         {
             // each wonder stands on a tile of its own that meets its rule; a city may hold any number
-            kids.Add(Ui.H4(T.match.city.wonders, 14, "wonder"));
-            if (hasWonders) kids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.wonders!.Select((id) => WONDER_BY_ID[id].name))}", 13.5));
+            wonderKids.Add(Ui.H4(T.match.city.wonders, 14, "wonder"));
+            if (hasWonders) wonderKids.Add(Ui.Muted($"{T.match.city.built}: {string.Join(", ", c.wonders!.Select((id) => WONDER_BY_ID[id].name))}", 13.5));
             if (wonders.Count > 0)
             {
-                kids.Add(Ui.Muted(T.match.city.wonderTile, 13.5));
-                kids.Add(Ui.Grid(2, wonders.Select((w) =>
+                wonderKids.Add(Ui.Muted(T.match.city.wonderTile, 13.5));
+                wonderKids.Add(Ui.Grid(2, wonders.Select((w) =>
                 {
                     var free = wonderSpots(s, c, w.id);
                     var item = new QueueItem { kind = "wonder", id = w.id, x = free.Count > 0 ? free[0] % s.w : null, y = free.Count > 0 ? free[0] / s.w : null };
@@ -220,23 +222,23 @@ public partial class MatchScreen
         }
         if (p.techs.Contains("trade"))
         {
-            kids.Add(Ui.H4($"{T.match.city.route} · {T.match.realm.routeCount(routesOf(s, ME).Count, routeCapacity(s, ME))}", 14, "route"));
+            routeKids.Add(Ui.H4($"{T.match.city.route} · {T.match.realm.routeCount(routesOf(s, ME).Count, routeCapacity(s, ME))}", 14, "route"));
             var r = routeFrom(s, c.id);
             if (r != null)
             {
                 var ry = routeYield(s, r); var to = cityById(s, r.to)!;
                 var end = Ui.Icon("close", "end-route", T.match.realm.endRouteTip, () => { if (act(new Act { type = "unroute", from = c.id })) refresh(); }, null, "mini");
                 end.Disabled = !mine;
-                kids.Add(QRow("route", T.match.city.routeTo(to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry, r.until), "route", null, end));
+                routeKids.Add(QRow("route", T.match.city.routeTo(to.name), ry.raided ? T.match.realm.raided : T.match.realm.routeYield(ry, r.until), "route", null, end));
             }
             else
             {
                 var targets = Js.Sorted(routeTargets(s, ME, c).Select((t) => (t, y: routeYield(s, new Route { owner = ME, from = c.id, to = t.id, toOwner = t.owner, until = 0 }))), (a, b) => b.y.gold + b.y.lore + b.y.food + b.y.production - a.y.gold - a.y.lore - a.y.food - a.y.production).Take(6).ToList();
                 if (targets.Count > 0)
-                    kids.Add(Ui.Grid(2, targets.Select((q) => (Control?)Option($"route-{q.t.id}", q.t.name, T.match.realm.routeGives(q.y),
+                    routeKids.Add(Ui.Grid(2, targets.Select((q) => (Control?)Option($"route-{q.t.id}", q.t.name, T.match.realm.routeGives(q.y),
                         q.t.state != null ? $"{STATE_KINDS[q.t.state.kind].name} city-state · +1 influence a turn" : raceName(q.t.owner), false,
                         () => { if (!mine) return; if (act(new Act { type = "route", from = c.id, to = q.t.id })) refresh(); }, "route")).ToArray()));
-                else kids.Add(Ui.Note(T.match.city.noRoutes));
+                else routeKids.Add(Ui.Note(T.match.city.noRoutes));
             }
         }
         var repairs = c.quarters.Where((q) => q.pillaged).ToList();
@@ -273,6 +275,7 @@ public partial class MatchScreen
         if (buildings.Count > 0) kids.Add(Ui.Grid(2, buildings.Select((b) => (Control?)option(new QueueItem { kind = "building", id = b.id }, buildingDefFor(p.race, b.id).desc, $"build-{b.id}")).ToArray()));
         else kids.Add(Ui.Note(T.match.city.nothing));
         Ui.Fill(sh.Top, top);
+        kids.AddRange(wonderKids); kids.AddRange(unitKids); kids.AddRange(routeKids);
         Ui.Fill(sh.Body, kids);
     }
 }

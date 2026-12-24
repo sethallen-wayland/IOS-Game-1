@@ -25,7 +25,7 @@ hovertile;hoverthere;frames:45;hovercard;text:hovercard;\
 minimap;minimapclick:0.25,0.3;frames:3;minimapcheck;select:city;frames:2;\
 lens:settler;lensinfo;lens:builder;lensinfo;unit:swordsman,neutral;lens:threat;lensinfo;lens:dread;lensinfo;lens:dread;lensinfo;\
 unit:settler;frames:2;lensinfo;select:none;lensinfo;lens:threat;unit:builder;lensinfo;select:none;lensinfo;lens:threat;\
-pin:3,6,Iron hills;pin:0,8,Watch the pass;pins;press:lens-pins;frames:2;text:pins;pinrename:1,The pass;press:pin-del-0;pins;\
+pin:3,6,Iron hills;pin:0,8,Watch the pass;pins;press:lens-menu;frames:1;press:lens-pins;frames:2;text:pins;pinrename:1,The pass;press:pin-del-0;pins;\
 press:minimap-toggle;frames:2;minimap;press:minimap-toggle;frames:2;minimap;say"
 check "3D: the hover card shows after a real pointer rest"   "$L1" '^do hovercard -> shown for '
 check "3D: the hover card says terrain, owner, move cost"     "$L1" '^do text:hovercard -> [A-Z][a-z]+.*(Held by|Unclaimed).*(Move cost|Impassable)'
