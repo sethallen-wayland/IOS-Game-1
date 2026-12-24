@@ -483,7 +483,9 @@ public static partial class Engine
     }
     static string raceLabel(string r) => RACES.TryGetValue(r, out var d) ? d.name : r;
 
-    public static void captureCity(State s, City c, Unit by)
+    /// A city falls to `by`: stormed, or `surrendered` after a siege (then it keeps its people, its buildings and more loyalty).
+    /// A realm that takes it decides its fate before its turn ends (Siege.cs).
+    public static void captureCity(State s, City c, Unit by, bool surrendered = false)
     {
         int old = c.owner;
         bool wasCapital = c.capital;
@@ -502,10 +504,10 @@ public static partial class Engine
         }
         c.owner = by.owner;
         c.capital = false;
-        c.loyalty = LOYALTY_CAPTURED;
-        c.size = Math.Max(1, Js.FloorI(c.size * 0.75));
+        c.loyalty = surrendered ? LOYALTY_SURRENDERED : LOYALTY_CAPTURED;
+        if (!surrendered) c.size = Math.Max(1, Js.FloorI(c.size * 0.75));
         var kept = new List<string>();
-        foreach (var b in c.buildings) if (b != "walls" && rand(s) < 0.5) kept.Add(b);
+        foreach (var b in c.buildings) if (b != "walls" && (surrendered || rand(s) < 0.5)) kept.Add(b);
         // a building cannot stand without the one before it
         c.buildings = kept.Where((b) => string.IsNullOrEmpty(BUILDINGS[b].after) || kept.Contains(BUILDINGS[b].after!)).ToList();
         foreach (var q in c.quarters) { q.pillaged = true; s.tiles[idx(s, q.x, q.y)].pillaged = true; }
@@ -525,6 +527,9 @@ public static partial class Engine
         if (old != NEUTRAL && by.owner != old && by.owner != NEUTRAL) { remember(s, old, by.owner, "took", OPINION_TOOK); gossip(s, by.owner, old, $"the {RACES[s.players[by.owner].race].name} have taken {c.name} from the {RACES[s.players[old].race].name}"); }
         if (wasCapital && old != NEUTRAL && by.owner != NEUTRAL && by.owner != old) callEmergency(s, by.owner, old);
         c.sanctuaryUntil = null; c.blightedUntil = null;
+        c.siege = null; c.siegeBy = null;
+        // the taker chooses what becomes of it: keep, sack, burn or give back
+        if (by.owner != NEUTRAL) { c.fateFor = by.owner; c.takenFrom = old; }
         if (old != NEUTRAL) { ensureCapital(s, old); checkEliminated(s, old); }
     }
 }

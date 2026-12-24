@@ -92,6 +92,10 @@ public partial class MatchScreen
         }
         meters.AddChild(Ui.Meter("culture", T.match.city.culture(c.culture, cultureNeeded(c), Math.Max(1, Math.Ceiling((cultureNeeded(c) - c.culture) / Math.Max(1, y.total.Get("culture", 0))))), c.culture / Math.Max(1, cultureNeeded(c)), Ui.C(Icons.ICONS["culture"].color)));
         kids.Add(Ui.Margin(meters, 0, 4, 0, 0));
+        // under siege: what it costs and who holds the ring
+        if (c.siege is int sg && sg > 0 && c.siegeBy is int sb)
+            kids.Add(Ui.Named(Ui.Margin(Ui.Row(9, new IconView("walls", 18, Ui.Warn, true) { SizeFlagsVertical = SizeFlags.ShrinkBegin },
+                Ui.Expand(Ui.Text(T.siege.panelBesieged(sg, knownName(s, ME, sb)), 12.5, Ui.Warn, 600))), 0, 6, 0, 0), "city-siege"));
         {
             // loyalty: where it stands, what moves it, and what follows
             var ly = loyaltyLines(s, c);

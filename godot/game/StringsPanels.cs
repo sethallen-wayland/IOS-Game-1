@@ -178,6 +178,12 @@ public static partial class T
                     $"A wounded unit fights weaker. A unit whose strategic resource has run out is ill-supplied: {N(ILL_SUPPLIED)}% weaker and it does not heal. Corps and armies add strength.",
                     "Ranged units strike without taking a blow back. Cities defend with their own strength and walls, which must fall before the city can be harmed; a melee unit takes a city at no defences.",
                 }),
+                ("sieges", "Sieges and captured cities", new[] { "siege", "besieged", "sack", "burn", "captured city" }, () => new[]
+                {
+                    $"Soldiers of a realm at war with a city's owner that stand on {N(SIEGE_RING)} of the open tiles around it (or on all of them, if it has fewer) besiege it. A besieged city cannot mend or grow and builds at half speed.",
+                    $"From the second turn its walls lose {N(SIEGE_WALL_LOSS * 100)}% of their full strength each turn, then the city {N(SIEGE_HP_LOSS * 100)}% of its health, and from the third it shrinks every other turn. Once its walls are gone and the siege has lasted {N(SIEGE_SURRENDER)} turns ({N(SIEGE_SURRENDER_CAPITAL)} for a capital), it gives itself up, keeping its people and buildings. A realm's last city never does.",
+                    "A city you take chooses its fate before your turn ends: keep it; sack it for gold, leaving it half its size, bare and restless; burn it to the ground for half that gold, which every realm that knows you holds against you; or give it back to the realm that founded it, which earns their gratitude and Fame. A seat of power can never be burned. Choose nothing and you keep it.",
+                }),
                 ("loyalty", "Loyalty", new[] { "loyalty", "restless", "break away" }, () => new[]
                 {
                     $"Every city has loyalty from 0 to {N(LOYALTY_MAX)}. It moves each turn by contentment, garrisons, distance from the capital (more than {N(LOYAL_REACH)} tiles away costs 1 a tile), the culture of nearby rival cities.",

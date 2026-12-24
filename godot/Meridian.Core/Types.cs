@@ -150,6 +150,13 @@ public class City
     /// Loyalty, 0 to 100. Below 30 the city is restless; at 0 it breaks away (a capital never does).
     public double loyalty;
     public CityState? state;
+    /// The realm that has just taken this city and has yet to decide its fate (keep, sack, burn, return) this turn. Version 24.
+    public int? fateFor;
+    /// Who held it before it was taken, while its fate is undecided.
+    public int? takenFrom;
+    /// Turns this city has been under siege, and the realm besieging it. Version 24.
+    public int? siege;
+    public int? siegeBy;
 }
 
 /// A trade route: `path` is the tiles its caravans travel, origin to destination (empty in an older save until it is laid out).
@@ -379,6 +386,8 @@ public class Act
     public int gold;
     /// propose: the deal from the deal table (state version 23; denounce and envoy need only `player`).
     public DealTerms? terms;
+    /// fate: what becomes of a captured city (keep, sack, burn, return). Version 24.
+    public string? fate;
 }
 
 /// Thrown where the TypeScript throws Error: an action that is not allowed.
@@ -387,6 +396,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 23;
+    public const int STATE_VERSION = 24;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

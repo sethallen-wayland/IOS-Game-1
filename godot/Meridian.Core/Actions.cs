@@ -318,6 +318,7 @@ public static partial class Engine
             case "govern": return governBlock(s, s.current, a.government ?? "");
             case "route": return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
             case "unroute": { var c = ownCity(s, a.from, out why); if (c == null) return why; return routeFrom(s, c.id) != null ? null : "No route to end"; }
+            case "fate": return fateBlock(s, s.current, cityById(s, a.city), a.fate ?? "");
             default: return "Unknown action";
         }
     }
@@ -332,6 +333,7 @@ public static partial class Engine
         switch (a.type)
         {
             case "endTurn": endTurn(s); break;
+            case "fate": decideFate(s, me, cityById(s, a.city)!, a.fate!); break;
             case "move":
             {
                 var u = unitById(s, a.unit)!;

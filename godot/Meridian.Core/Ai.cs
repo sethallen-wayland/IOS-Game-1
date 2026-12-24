@@ -902,6 +902,8 @@ public static partial class Ai
             if (pv.dies) continue;
             // (damage to walls counts too: siege engines and archers break them; blades are wasted on them)
             double dealt = pv.toDefender + pv.toWalls;
+            // a city this realm already has under siege is left to starve behind its walls: blades wait for them to fall
+            if (!pv.ranged && !pv.kills && c.siegeBy == u.owner && c.walls > 0) continue;
             if (!pv.ranged && !pv.kills && (u.hp - pv.toAttacker < 30 || pv.toAttacker > dealt * 2.5)) continue;
             double v = pv.kills ? 500 : 12 + dealt - pv.toAttacker * 0.5;
             if (v > bv) { bv = v; best = new Act { type = "attackCity", unit = u.id, city = c.id }; }
@@ -1724,11 +1726,26 @@ public static partial class Ai
         }
         return null;
     }
+    /// What a computer player does with a city it has just taken. A seat of power is always kept (it counts towards Conquest);
+    /// a city founded by a friend is given back; a conqueror sacks small towns, and burns a lone village far from its own land.
+    static string aiFate(State s, Memo m, City c)
+    {
+        int pid = s.current; var p = s.players[pid];
+        if (c.seat != null) return "keep";
+        int? back = returnTo(s, c, pid);
+        if (back != null && !atWar(s, pid, back.Value) && regard(s, m, back.Value) >= 25) return "return";
+        int near = 99;
+        foreach (var o in s.cities) if (o.owner == pid && o != c) near = Math.Min(near, dist(s, o.x, o.y, c.x, c.y));
+        if (conqueror(p) && c.size <= 1 && near > 7 && fateBlock(s, pid, c, "burn") == null) return "burn";
+        if ((conqueror(p) && c.size <= 3) || (p.gold < 40 && c.size <= 2)) return "sack";
+        return "keep";
+    }
     public static Act aiNextAction(State s)
     {
         var m = getMemo(s);
         int pid = s.current; var p = s.players[pid];
         if (++m.guard > 4000) return new Act { type = "endTurn" };
+        foreach (var c in s.cities) if (c.fateFor == pid) return new Act { type = "fate", city = c.id, fate = aiFate(s, m, c) };
         if (!Tr(p.research))
         {
             string? t = pickResearch(s, m);

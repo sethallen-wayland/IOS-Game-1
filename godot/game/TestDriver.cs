@@ -980,6 +980,58 @@ public partial class TestDriver : Node
                     result = $"{Engine.unitDef(s, u).name} at {u.x},{u.y} besieges {c.name} at {c.x},{c.y}: walls {c.walls}/{Engine.wallMaxHp(s, c)}, city {c.hp}; targets {string.Join(",", screen.CityTargets)}";
                     break;
                 }
+                case "storm":
+                {
+                    // storm (sieges and fates): the nearest rival city that is not a seat of power falls to my warrior through act(), as a
+                    // person's attack would, and the fate sheet opens
+                    var mine = s.cities.First((x) => x.owner == me);
+                    var c = s.cities.Where((x) => x.owner != me && x.owner != Engine.NEUTRAL && x.seat == null).OrderBy((x) => Engine.dist(s, x.x, x.y, mine.x, mine.y)).FirstOrDefault()
+                        ?? s.cities.Where((x) => x.owner != me && x.owner != Engine.NEUTRAL).OrderBy((x) => Engine.dist(s, x.x, x.y, mine.x, mine.y)).First();
+                    if (!Engine.atWar(s, me, c.owner)) Engine.declareWar(s, me, c.owner);
+                    c.hp = 0; c.walls = 0;
+                    s.units.RemoveAll((e) => e.x == c.x && e.y == c.y);
+                    int at = Engine.neighbors(s, Engine.idx(s, c.x, c.y)).First((i) => Engine.isOpenLand(s.tiles[i]) && Engine.cityAtI(s, i) == null);
+                    s.units.RemoveAll((e) => Engine.idx(s, e.x, e.y) == at);
+                    var u = Engine.makeUnit(s, me, "warrior", at % s.w, at / s.w);
+                    screen.centre(c.x, c.y);
+                    bool ok = screen.act(new Act { type = "attackCity", unit = u.id, city = c.id });
+                    screen.refresh();
+                    result = $"stormed {c.name}: {ok}, owner {c.owner}, fate for {c.fateFor}, from {c.takenFrom}";
+                    break;
+                }
+                case "ring":
+                {
+                    // ring:N[,mine] (sieges): the nearest rival city ringed by three of my soldiers, N turns into its siege; with ",mine" my
+                    // second city (or first) ringed by its nearest rival's soldiers instead
+                    var q = arg.Split(',');
+                    int turns = int.Parse(q[0]);
+                    bool minebeset = q.Length > 1 && q[1] == "mine";
+                    var home = s.cities.First((x) => x.owner == me);
+                    City c; int by;
+                    if (minebeset)
+                    {
+                        c = s.cities.Where((x) => x.owner == me).Skip(1).FirstOrDefault() ?? home;
+                        by = s.cities.Where((x) => x.owner != me && x.owner != Engine.NEUTRAL).OrderBy((x) => Engine.dist(s, x.x, x.y, c.x, c.y)).First().owner;
+                    }
+                    else
+                    {
+                        c = s.cities.Where((x) => x.owner != me && x.owner != Engine.NEUTRAL).OrderBy((x) => Engine.dist(s, x.x, x.y, home.x, home.y)).First();
+                        by = me;
+                    }
+                    if (!Engine.atWar(s, me, minebeset ? by : c.owner)) Engine.declareWar(s, me, minebeset ? by : c.owner);
+                    int n = 0;
+                    foreach (int i in Engine.neighbors(s, Engine.idx(s, c.x, c.y)))
+                    {
+                        if (n >= 3 || !Engine.isOpenLand(s.tiles[i]) || Engine.cityAtI(s, i) != null) continue;
+                        s.units.RemoveAll((e) => Engine.idx(s, e.x, e.y) == i);
+                        Engine.makeUnit(s, by, n == 1 ? "spearman" : "warrior", i % s.w, i / s.w); n++;
+                    }
+                    c.siege = turns; c.siegeBy = by;
+                    foreach (var pl in s.players) pl.explored[Engine.idx(s, c.x, c.y)] = 1;
+                    screen.centre(c.x, c.y); screen.SelectCity(c.id); screen.refresh();
+                    result = $"{c.name} ringed by {n} of player {by}'s soldiers, siege {c.siege}; besieger now {Engine.besieger(s, c)}";
+                    break;
+                }
                 case "walls":
                 {
                     // walls:N[,hp] (the first city of mine gets walls with N health, N may be "full", and the city hp health) and is selected

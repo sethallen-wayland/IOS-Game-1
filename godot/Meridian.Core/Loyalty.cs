@@ -102,23 +102,7 @@ public static partial class Engine
     {
         int old = c.owner;
         int here = idx(s, c.x, c.y);
-        foreach (var u in s.units.Where((x) => x.x == c.x && x.y == c.y && x.carrier == null).ToList())
-        {
-            bool civ = isCivilian(u);
-            // a ship is put out on the water beside the city, with what it carries
-            bool ship = unitDef(s, u).cls == "naval";
-            int spot = -1;
-            for (int r = 1; r <= 4 && spot < 0; r++) foreach (int i in within(s, c.x, c.y, r))
-            {
-                var t = s.tiles[i];
-                if (i == here || (ship ? !isWater(t) : !isOpenLand(t)) || t.ruin || t.lair || cityAtI(s, i) != null) continue;
-                if (s.units.Any((o) => idx(s, o.x, o.y) == i && o.carrier == null && (o.owner != u.owner || isCivilian(o) == civ))) continue;
-                spot = i; break;
-            }
-            if (spot < 0) { removeUnit(s, u); continue; }
-            u.x = spot % s.w; u.y = (int)Math.Floor(spot / (double)s.w); u.embarked = !ship && embarksOn(s, u, unitDef(s, u), s.tiles[spot]); u.fortified = 0;
-            if (ship) carryCargo(s, u);
-        }
+        putOutside(s, c);
         c.capital = false; c.queue = new List<QueueItem>(); c.progress = new JsMap<double>(); c.food = 0;
         if (to == NEUTRAL)
         {
@@ -136,6 +120,28 @@ public static partial class Engine
             pushLog(s, $"{c.name} has left {knownName(s, to, old)} and joined your realm", c.x, c.y, to, true);
         }
         pruneRoutes(s);
+    }
+    /// Puts every unit standing in a city outside it, on the nearest free tile (a ship on the water beside it, with what it carries).
+    static void putOutside(State s, City c)
+    {
+        int here = idx(s, c.x, c.y);
+        foreach (var u in s.units.Where((x) => x.x == c.x && x.y == c.y && x.carrier == null).ToList())
+        {
+            bool civ = isCivilian(u);
+            // a ship is put out on the water beside the city, with what it carries
+            bool ship = unitDef(s, u).cls == "naval";
+            int spot = -1;
+            for (int r = 1; r <= 4 && spot < 0; r++) foreach (int i in within(s, c.x, c.y, r))
+            {
+                var t = s.tiles[i];
+                if (i == here || (ship ? !isWater(t) : !isOpenLand(t)) || t.ruin || t.lair || cityAtI(s, i) != null) continue;
+                if (s.units.Any((o) => idx(s, o.x, o.y) == i && o.carrier == null && (o.owner != u.owner || isCivilian(o) == civ))) continue;
+                spot = i; break;
+            }
+            if (spot < 0) { removeUnit(s, u); continue; }
+            u.x = spot % s.w; u.y = (int)Math.Floor(spot / (double)s.w); u.embarked = !ship && embarksOn(s, u, unitDef(s, u), s.tiles[spot]); u.fortified = 0;
+            if (ship) carryCargo(s, u);
+        }
     }
 
     /// As a player's turn begins: every city's loyalty moves, and a city with none left breaks away.
