@@ -26,6 +26,7 @@ public static partial class T
         public static string note(string city) => $"Decide the fate of {city}";
         // ---- sieges ----
         public static string besieged(int turns) => $"Besieged · turn {turns}";
+        public const string fatePlate = "Decide its fate";
         public static string noteBesieged(string city, int turns, int left) => left > 0
             ? $"{city} is under siege (turn {turns}): break the ring or it gives itself up in {left} turn{(left == 1 ? "" : "s")} once its walls fall"
             : $"{city} is under siege (turn {turns}): break the ring before it gives itself up";

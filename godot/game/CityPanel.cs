@@ -31,7 +31,8 @@ public partial class MatchScreen
         var p = s.players[ME];
         var y = cityYields(s, c);
         bool mine = myTurn();
-        double prod = Math.Max(1, y.total.Get("production", 0));
+        bool ringed = besieged(s, c); // a besieged city builds at half speed and cannot grow (Turn.cs): the turns shown say so
+        double prod = Math.Max(1, ringed ? Math.Floor(y.total.Get("production", 0) / 2) : y.total.Get("production", 0));
         double turnsFor(QueueItem item, double ahead = 0) => Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0) + ahead) / prod));
         var top = new List<Control?>();
         var kids = new List<Control?>();
@@ -76,7 +77,7 @@ public partial class MatchScreen
         // growth, housing, contentment, culture: each a picture, a line and a bar
         var hs = housing(s, c);
         double net = y.total.Get("food", 0) - 2 * c.size;
-        double eff = c.size >= hs.total ? 0 : c.size >= hs.total - 1 ? Math.Floor(Math.Max(0, net) / 2) : net;
+        double eff = ringed ? Math.Min(0, net) : c.size >= hs.total ? 0 : c.size >= hs.total - 1 ? Math.Floor(Math.Max(0, net) / 2) : net;
         double? grow = eff > 0 ? Math.Max(1, Math.Ceiling((growthNeeded(c) - c.food) / eff)) : null;
         var meters = Ui.Grid(2); meters.Name = "meters";
         meters.AddThemeConstantOverride("h_separation", Ui.Px(18)); meters.AddThemeConstantOverride("v_separation", Ui.Px(9));
