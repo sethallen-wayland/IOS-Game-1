@@ -1,5 +1,6 @@
 // The fate of a captured city: when your soldiers take a city, a sheet asks what becomes of it (keep, sack, burn, or give it
-// back to its founders), as in Total War. Leaving it undecided keeps it when the turn ends. The rules are in Siege.cs.
+// back to its founders), as in Total War. The choice is made there and then: the sheet has no close button or "later", Esc does
+// not close it, and if another panel was opened over it, it comes back as soon as that one closes. The rules are in Siege.cs.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,23 +12,20 @@ namespace Meridian.Game;
 
 public partial class MatchScreen
 {
-    /// Captured cities whose sheet has already opened once (it does not open again by itself; the end-turn button leads back).
-    readonly HashSet<int> fateAsked = new();
-
-    /// Opens the fate sheet for a city just taken, once, if no other panel is open and it is this player's turn.
+    /// Opens the fate sheet for a city just taken whenever no other panel is open on this player's turn, until its fate is decided.
     void AskFates()
     {
         if (Autoplay || shell != null || overlay.Visible || busy || !myTurn() || s.over) return;
-        var c = s.cities.FirstOrDefault((k) => k.fateFor == ME && !fateAsked.Contains(k.id));
+        var c = s.cities.FirstOrDefault((k) => k.fateFor == ME);
         if (c != null) openFate(c);
     }
+    /// True while the fate sheet is up: it cannot be closed without a choice.
+    bool FateOpen => overlay.Visible && shell?.Kind == "fate";
 
     void openFate(City c)
     {
-        fateAsked.Add(c.id);
         Sfx.tap();
-        void later() { closeOverlay(); refresh(); }
-        var sh = MakeShell("fate", T.siege.title, CloseBtn("close-fate", later), 560);
+        var sh = MakeShell("fate", T.siege.title, null, 560);
         string? fromName = c.takenFrom is int f && f != NEUTRAL ? knownName(s, ME, f) : null;
         sh.Body.AddChild(Ui.Text(T.siege.heading(c.name), 19, Ui.Lit, 700, true, false));
         sh.Body.AddChild(Ui.Muted(fromName != null ? T.siege.from(fromName, c.size) : T.siege.fromRaiders, 12.5));
@@ -50,8 +48,6 @@ public partial class MatchScreen
             line.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             sh.Body.AddChild(Ui.Margin(Ui.Row(12, btn, line), 0, 4));
         }
-        var wait = Ui.Btn(T.siege.later, "act", later, "fate-later");
-        sh.Body.AddChild(Ui.Margin(Ui.Row(0, wait), 0, 10, 0, 0));
         ShowPanel(sh);
     }
 }

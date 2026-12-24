@@ -11,11 +11,11 @@ public static partial class T
     {
         static string N(double n) => Js.Str(n);
         // ---- the fate of a captured city ----
-        public const string title = "City taken", later = "Decide later", need = "Decide a city's fate";
+        public const string title = "City taken", need = "Decide a city's fate";
         public static string heading(string city) => $"{city} is yours";
         public static string from(string realm, int size) => $"Taken from {realm} · size {size}";
         public const string fromRaiders = "Taken from raiders";
-        public const string ask = "What becomes of it? If you end the turn without choosing, you keep it.";
+        public const string ask = "What becomes of it? Choose now: the city waits on your word.";
         public const string keep = "Keep it", sack = "Sack it", burn = "Burn it";
         public static string giveBack(string realm) => $"Give it back to {realm}";
         public const string giveBackNone = "Give it back";
@@ -26,7 +26,6 @@ public static partial class T
         public static string note(string city) => $"Decide the fate of {city}";
         // ---- sieges ----
         public static string besieged(int turns) => $"Besieged · turn {turns}";
-        public const string fatePlate = "Decide its fate";
         public static string noteBesieged(string city, int turns, int left) => left > 0
             ? $"{city} is under siege (turn {turns}): break the ring or it gives itself up in {left} turn{(left == 1 ? "" : "s")} once its walls fall"
             : $"{city} is under siege (turn {turns}): break the ring before it gives itself up";

@@ -62,6 +62,7 @@ public partial class MatchScreen
     /// Esc: stops aiming a spell or placing, closes a panel, or lets go of the selection.
     void backKey()
     {
+        if (FateOpen) return; // a captured city's fate must be chosen (Fate.cs)
         if (ribbonOpen) ToggleRibbon(false); // the rivals dropdown closes first
         else if (lensMenuOpen) ToggleLensMenu(false); // and the lenses
         else if (pinPlacing != null) { pinPlacing = null; if (pinsPanel?.Visible == true) RenderPins(); }
