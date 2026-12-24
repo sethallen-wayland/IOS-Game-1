@@ -23,6 +23,8 @@ public class Tile
     public bool lair;
     /// Regrowth spell: +1 food here through this turn.
     public int? regrown;
+    /// The school of magic this tile has been shaped to (life, flame, sight or shadow), or null.
+    public string? shaped;
 }
 
 public class Unit
@@ -114,6 +116,8 @@ public class City
 {
     /// Realms that have left a trading post here: their routes may start their reach from this city.
     public List<int> posts = new();
+    /// Shaping gathered towards the next tile this city shapes.
+    public double shaping;
     public int id;
     public int owner;
     public int founder;
@@ -202,6 +206,8 @@ public class Player
     public string difficulty = "normal";
     public double gold;
     public double lore;
+    /// The Circle of Power the realm has risen to (1 to 5).
+    public int circle = 1;
     public double mana;
     public string? research;
     public List<string> path = new();
@@ -396,6 +402,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 24;
+    public const int STATE_VERSION = 25;
     public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
 }

@@ -20,7 +20,8 @@ public static partial class Engine
         var r = new JsMap<Progress>();
         r["conquest"] = new Progress { have = seats.Where((c) => c.owner == pid).Count(), need = seats.Count, open = everyoneSeated && seats.Count >= 2 };
         r["league"] = new Progress { have = states.Where((c) => standing(s, c, pid) == "ally").Count(), need = leagueNeed, open = states.Count >= leagueNeed };
-        r["lore"] = new Progress { have = Math.Min(LORE_TECHS, s.players[pid].techs.Count) + (done ? 1 : 0), need = LORE_TECHS + 1, open = true };
+        // Ascendancy (kept under its old key, lore): the five Circles, the land shaped, then the Great Working
+        r["lore"] = new Progress { have = Math.Min(CIRCLE_MAX, s.players[pid].circle) + (shapedCount(s, pid) >= ASCEND_LAND ? 1 : 0) + (done ? 1 : 0), need = CIRCLE_MAX + 2, open = true };
         return r;
     }
     /// One step from winning. Holding only your own first city does not count towards Conquest.
@@ -48,7 +49,7 @@ public static partial class Engine
     static readonly JsMap<string> NEAR_HINT = new()
     {
         { "conquest", "one more seat of power and they win" },
-        { "league", "one more allied city-state and they win" }, { "lore", "they know every technology and win when their Great Work is built" },
+        { "league", "one more allied city-state and they win" }, { "lore", "they stand in the Fifth Circle on enough shaped land, and win when their Great Working is done" },
     };
-    public static readonly JsMap<string> VICTORY_NAME = new() { { "conquest", "Conquest" }, { "wonders", "Wonder" }, { "league", "League" }, { "lore", "Lore" }, { "fame", "Fame" }, { "last", "Conquest" } };
+    public static readonly JsMap<string> VICTORY_NAME = new() { { "conquest", "Conquest" }, { "wonders", "Wonder" }, { "league", "League" }, { "lore", "Ascendancy" }, { "fame", "Fame" }, { "last", "Conquest" } };
 }

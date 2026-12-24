@@ -178,7 +178,7 @@ public static partial class Engine
     }
     public static List<int> quarterSpots(State s, City c, string type) => within(s, c.x, c.y, 3).Where((i) => quarterSpotOk(s, c, type, i)).ToList();
 
-    static string? needTech(State s, City c, string? tech) => (!string.IsNullOrEmpty(tech) && !hasTech(s, c.owner, tech) ? $"Needs {TECHS[tech].name}" : null);
+    static string? needTech(State s, City c, string? tech) => (!string.IsNullOrEmpty(tech) && !hasTech(s, c.owner, tech) ? $"Needs {circleOf(tech)}" : null);
 
     /// Why an item cannot be in this city's queue, or null. `others` is the rest of the queue (null: the city's own queue).
     /// With `lasting` only reasons that will not fix themselves are reported (not a short stockpile).
@@ -225,7 +225,8 @@ public static partial class Engine
         {
             if (!WONDER_BY_ID.TryGetValue(item.id, out var d) || d == null) return "Unknown wonder";
             var t = needTech(s, c, d.tech); if (!string.IsNullOrEmpty(t)) return t;
-            if (item.id == GREAT_WORK.id && p.techs.Count < LORE_TECHS) return $"Needs {LORE_TECHS} techs ({p.techs.Count} so far)";
+            if (item.id == GREAT_WORK.id && p.circle < CIRCLE_MAX) return $"Needs the {circleName(CIRCLE_MAX)}";
+            if (item.id == GREAT_WORK.id && shapedCount(s, c.owner) < ASCEND_LAND) return $"Needs {ASCEND_LAND} shaped tiles ({shapedCount(s, c.owner)} so far)";
             var at = wonderCity(s, item.id);
             if (at != null) return at.owner == c.owner ? $"Already stands in {at.name}" : "Already built elsewhere in the world";
             if (d.coastal && !isCoastal(s, c)) return "Needs a coastal city";
