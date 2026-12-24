@@ -169,7 +169,7 @@ public partial class Map3DView
                 }
                 a.tile = i;
             }
-            a.home = home; a.scale = scale;
+            a.home = home; a.scale = scale * MapScale.Unit(UNITS[u.type].cls);
             bool spent = u.owner == me && u.moves <= 0 && (civ || u.attacksLeft <= 0) && s.current == me;
             if (spent != a.spent || a.body.MaterialOverride == null)
             {
@@ -438,7 +438,7 @@ public partial class Map3DView
             var s = State!;
             var p = Near(Hex3.Centre(ca.c.x, ca.c.y)); p.Y = Hex3.TopY(s.tiles[ca.tile]);
             ca.node.Position = p;
-            ca.node.Scale = new Vector3(1.28f, 1.55f, 1.28f);
+            ca.node.Scale = MapScale.City(Cities.Tier(ca.c.size), ca.c.capital);
         }
         foreach (var a in actors.Values)
         {

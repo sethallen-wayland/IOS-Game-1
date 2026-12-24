@@ -44,6 +44,7 @@ public static partial class Cities
         if (Gallery && c.wonders != null) foreach (string w in c.wonders) sb.Append('|').Append(w);
         if (Gallery && WonderInHand(c) is string hand) sb.Append("|+").Append(hand);
         if (Gallery) sb.Append("|G");
+        if (MapScale.On) sb.Append("|S");
         return sb.ToString();
     }
     public static ArrayMesh Get(State s, City c)
@@ -184,7 +185,7 @@ public static partial class Cities
             }
         }
         var kp = V(-0.04f, 0, -0.3f);
-        Keep(k, race, team, tier, capital, L, kp);
+        using (k.At(kp, 0, MapScale.Keep(tier, capital))) Keep(k, race, team, tier, capital, L, V(0, 0, 0));
 
         // what the city has built in its centre
         var taken = new List<Vector3>();

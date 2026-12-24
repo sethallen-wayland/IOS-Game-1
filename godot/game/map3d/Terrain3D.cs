@@ -19,7 +19,10 @@ public sealed class PropList
     public readonly List<(Transform3D at, Color tint)>[] items = new List<(Transform3D, Color)>[(int)Prop.Count];
     public PropList() { for (int k = 0; k < items.Length; k++) items[k] = new(); }
     public void Add(Prop kind, Vector3 p, float yaw, float scale, Color tint, float squash = 1)
-        => items[(int)kind].Add((new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(scale, scale * squash, scale)), p), tint));
+    {
+        scale *= MapScale.Prop(kind);
+        items[(int)kind].Add((new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(scale, scale * squash, scale)), p), tint));
+    }
 }
 
 public sealed partial class TileBuilder

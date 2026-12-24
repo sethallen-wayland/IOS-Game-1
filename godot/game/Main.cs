@@ -33,6 +33,7 @@ namespace Meridian.Game;
 ///   --map=2d|3d      which map to show (3d unless told)
 ///   --mood=bright|grim|dusk|blighted   the look of the 3D world (as the setting "World mood")   --textures=on   the texture set (off in the game for now: the same models in flat colours)   --models=old   the old models
 ///   --music=on       play the music (off in the game for now)
+///   --sizes=old      the old model sizes on the map (before MapScale), for comparing pictures
 ///   --gfx=low|medium|high|auto   graphics quality (straight-to-a-match runs use high unless told)   --scale=F   the 3D picture's share of the resolution
 ///   --adapter=NAME   pretend the graphics adapter is called this (for Auto)   --f3   show the diagnostics overlay   --rest   let the game rest when idle, as outside tests
 ///   --uiscale=80|90|100|115|130|150 --textsize=normal|large|larger --colours=standard|safe --moments=full|brief|off   the access settings (Access.cs)
@@ -198,6 +199,7 @@ public partial class Main : Node, IMatchHost
         if (args.TryGetValue("models", out var modArg)) Mood.ModelsOn = modArg != "old";
         // the textures are off in the game for now (the setting is hidden, whatever a saved profile says); --textures=on for pictures
         Mood.TexturesOn = args.TryGetValue("textures", out var texArg) && texArg == "on";
+        if (args.TryGetValue("sizes", out var sizeArg)) Meridian.Game.Map3D.MapScale.On = sizeArg != "old";
         Mood.Use(loaded.settings.mood);
         // access (Access.cs): --uiscale=130 --textsize=large --colours=safe --moments=brief for pictures and tests, then the settings in force
         if (args.TryGetValue("uiscale", out var usv) && int.TryParse(usv, out int usn)) loaded.settings.uiScale = usn;
