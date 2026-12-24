@@ -10,7 +10,7 @@ public static partial class Checks
         Test("sea elves: they know Sailing from the start and step aboard without stopping", () =>
         {
             var g = createGame(new GameConfig { seed = 21, size = "duel", players = new List<PlayerConfig> { new() { race = "seaelves", ai = true }, new() { race = "humans", ai = true } } });
-            True(g.players[0].techs.Contains("sailing") && !g.players[1].techs.Contains("sailing"), "Sailing for the Nerethi alone");
+            True(g.players.All(p => p.circle == 1 && p.techs.Contains("sailing")), "Sailing comes to every realm with the First Circle");
             var s = World(new[] { "seaelves", "humans" });
             Tech(s, 0, "sailing"); Tech(s, 1, "sailing");
             for (int x = 6; x <= 8; x++) T(s, x, 5).terrain = "coast";

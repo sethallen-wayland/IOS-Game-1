@@ -31,7 +31,7 @@ public static partial class Engine
         // IMPROVEMENTS[job]: a missing (or absent) job finds nothing
         if (job == null || !IMPROVEMENTS.TryGetValue(job, out var d) || d == null) return "Unknown improvement";
         if (t.feature == "oasis") return "An oasis cannot be built on";
-        if (!hasTech(s, pid, d.tech)) return $"Needs {TECHS[d.tech].name}";
+        if (!hasTech(s, pid, d.tech)) return $"Needs {circleOf(d.tech)}";
         string? res = !string.IsNullOrEmpty(t.resource) && resourceVisible(s, pid, t) ? t.resource : null;
         // RESOURCE_IMPROVEMENT[res], or null where the TypeScript has undefined
         string? resImp = null;
@@ -73,7 +73,7 @@ public static partial class Engine
         if (string.IsNullOrEmpty(d.upgradesTo)) return "No upgrade for this unit";
         var p = s.players[u.owner];
         var nd = unitDefFor(p.race, d.upgradesTo);
-        if (!string.IsNullOrEmpty(nd.tech) && !p.techs.Contains(nd.tech)) return $"Needs {TECHS[nd.tech].name}";
+        if (!string.IsNullOrEmpty(nd.tech) && !p.techs.Contains(nd.tech)) return $"Needs {circleOf(nd.tech)}";
         if (tileOwner(s, s.tiles[idx(s, u.x, u.y)]) != u.owner) return "Only inside your borders";
         if (u.moves <= 0) return "No moves left";
         if (u.carrier != null) return "Not while aboard a ship";
@@ -469,6 +469,8 @@ public static partial class Engine
                 // a wonder queued without a tile takes the city's least useful open one
                 if (item.kind == "wonder" && (item.x == null || item.y == null) && bestWonderSpot(s, c, item.id) is int wi) { item.x = wi % s.w; item.y = wi / s.w; }
                 if (a.front) c.queue.Insert(0, item); else c.queue.Add(item);
+                // the Great Working cannot be begun in secret: every realm hears of it, once
+                if (item.kind == "wonder" && item.id == GREAT_WORK.id) greatWorkingBegun(s, c);
                 break;
             }
             case "unqueue": Js.Splice(cityById(s, a.city)!.queue, a.index, 1); break;
