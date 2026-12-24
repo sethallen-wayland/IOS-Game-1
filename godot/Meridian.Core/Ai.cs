@@ -453,7 +453,10 @@ public static partial class Ai
         // 6. the army
         // dread near its height, or the Citadel standing, calls for one soldier more
         int darkNeed = !s.dark.fallen && (s.dark.city != null || s.dark.dread >= AI_DREAD_GUARD) ? 1 : 0;
-        double want = Js.Round(2 + mine.Count * 1.4 + a * 1.5 + (p.difficulty == "hard" ? 2 : p.difficulty == "easy" ? -1 : 0)) + darkNeed;
+        // a war on a rival's seat of power calls for a bigger army, and engines to break its walls
+        var aim = pickTarget(s, m);
+        bool campaign = aim != null && aim.seat != null && aim.owner != NEUTRAL && atWar(s, pid, aim.owner);
+        double want = Js.Round(2 + mine.Count * 1.4 + a * (conqueror(p) ? 3 : 1.5) + (p.difficulty == "hard" ? 2 : p.difficulty == "easy" ? -1 : 0)) + darkNeed + (campaign ? 2 : 0);
         if (soldiers < want && inc.gold >= 1)
         {
             int cls(string k)
@@ -469,7 +472,7 @@ public static partial class Ai
                 (0.3 - cls("ranged") / n, bestOf(s, c, RANGED_LINE, m)),
                 (0.12 - cls("anticav") / n, bestOf(s, c, ANTICAV_LINE, m)),
                 (0.15 - cls("cavalry") / n + (p.race == "drakkull" ? 0.2 : 0), bestOf(s, c, CAV_LINE, m)),
-                ((a >= 1 ? 0.12 : 0) - cls("siege") / n, bestOf(s, c, SIEGE_LINE, m)),
+                ((a >= 1 ? 0.12 : 0) + (campaign && aim!.buildings.Contains("walls") ? 0.12 : 0) - cls("siege") / n, bestOf(s, c, SIEGE_LINE, m)),
                 ((p.mana > 40 && inc.mana >= 3 ? 0.12 : -1) - cls("arcane") / n, bestOf(s, c, ARCANE_LINE, m)),
             };
             foreach (var (gap, t) in picks) if (Tr(t) && gap > -0.5) list.Add((9 + gap * 10 + (soldiers < want / 2 ? 6 : 0), new QueueItem { kind = "unit", id = t! }));
@@ -788,6 +791,7 @@ public static partial class Ai
         // a feared leader this player dislikes, already at war with someone else: that war may be joined without the usual army check
         bool leagued(int o) => o != NEUTRAL && s.feared.Contains(o) && regard(s, m, o) < 0 && s.wars.Any((w) => (w.a == o || w.b == o) && w.a != pid && w.b != pid);
         bool tainted = mostTainted(s) == pid;
+        int seatsHeld = mine.Count((c) => c.seat != null);
         double bv = 0;
         foreach (var c in s.cities)
         {
@@ -821,16 +825,32 @@ public static partial class Ai
             bool walls = c.buildings.Contains("walls");
             bool disliked = c.owner != NEUTRAL && regard(s, m, c.owner) < TRADE_OPINION;
             // war comes sooner on a realm disliked
-            int need = (c.state != null ? 5 + a : c.owner == NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty == "hard" ? 1 : 0) - (disliked && !atWar(s, pid, c.owner) ? 1 : 0);
+            int need = (c.state != null ? 5 + a : c.owner == NEUTRAL ? 3 : 4 + a) + (walls ? 2 : 0) - (restless ? 1 : 0) - (p.difficulty == "hard" ? 1 : 0) - (disliked && !atWar(s, pid, c.owner) ? 1 : 0) - (conqueror(p) && c.owner != NEUTRAL ? 1 : 0);
             if (fighters < need && !(leagued(c.owner) && fighters >= 2)) continue;
+            // a seat of power is a step towards Conquest: worth the march, kept however far it lies, and more so in a war already on
+            bool seat = c.seat != null && c.owner != NEUTRAL;
+            double seatWorth = !seat ? 1 : (atWar(s, pid, c.owner) ? SEAT_AT_WAR * (seatsHeld > 1 ? 1.3 : 1) : SEAT_AT_PEACE) * (conqueror(p) ? 1.4 : 1);
+            // a war being won is seen through: the beaten realm's cities come before a city-state's or a raider camp
+            if (c.owner != NEUTRAL && atWar(s, pid, c.owner) && armyStrength(s, pid) >= PRESS_EDGE * armyStrength(s, c.owner)) seatWorth *= 1.6;
             // a restless city is a weak one; a city far from our capital will be hard to hold
-            double hold = c.dark || cap == null ? 1 : 1 - 0.1 * Math.Min(3, distanceLoss(dist(s, cap.x, cap.y, c.x, c.y)));
+            double hold = c.dark || cap == null || seat ? 1 : 1 - 0.1 * Math.Min(3, distanceLoss(dist(s, cap.x, cap.y, c.x, c.y)));
             double v = (20 + c.size * 2 + (c.capital ? 6 : 0)) / Math.Pow(near + 4, 1.4) / (walls ? 1.5 : 1) * (c.dark ? 1.8 * (thrallTide(s) ? 1.3 : 1) * (tainted ? 1.2 : 1) : c.state != null ? 0.5 : 1) * (threat.Contains(c.owner) ? 2 : 1)
-              * (cityRestless(c) ? 1.3 : 1) * hold * (disliked ? 1.1 : 1);
+              * (cityRestless(c) ? 1.3 : 1) * hold * (disliked ? 1.1 : 1) * seatWorth;
             if (v > bv) { bv = v; m.target = c; }
         }
         return m.target;
     }
+    /// How much more a rival's seat of power is worth as a target than another city its size: in a war already on, and when choosing a war.
+    const double SEAT_AT_WAR = 2.2, SEAT_AT_PEACE = 1.4;
+    /// The peoples who mean to win by Conquest: a bigger army from the first age on, war sooner, and rivals' seats of power their first aim.
+    static bool conqueror(Player p) => p.race == "orcs" || p.race == "drakkull";
+    /// True when this player's war on `o` is going its way: its army is at least as strong as theirs and it marches on one of their cities.
+    static bool pressing(State s, Memo m, int pid, int o)
+    {
+        var t = pickTarget(s, m);
+        return t != null && t.owner == o && armyStrength(s, pid) >= PRESS_EDGE * armyStrength(s, o);
+    }
+    const double PRESS_EDGE = 1.0;
     static Dictionary<int, int> assignGarrisons(State s, Memo m)
     {
         if (m.garrisons != null) return m.garrisons;
@@ -942,15 +962,17 @@ public static partial class Ai
         var home = nearestCity(s, mine, u);
         // the wounded fall back
         if (u.hp < 40 && home != null) return dist(s, home.x, home.y, u.x, u.y) <= 1 ? null : stepToward(s, m, u, idx(s, home.x, home.y), occ, 1);
+        // on the march to a rival's city in a war being won, the soldier keeps to it: the garrisons see to raiders at home, and ruins can wait
+        bool marching = target != null && target.owner != NEUTRAL && atWar(s, pid, target.owner) && pressing(s, m, pid, target.owner) && dist(s, u.x, u.y, target.x, target.y) <= 16;
         // defend the realm
         Unit? foe = null; int fd = 99;
         if (d.cls != "scout") foreach (var c in mine) foreach (var e in enemiesNear(s, pid, c.x, c.y, 4))
         {
             int dd = dist(s, e.x, e.y, u.x, u.y);
-            if (dd < fd && dd <= 10) { fd = dd; foe = e; }
+            if (dd < fd && dd <= (marching ? 3 : 10)) { fd = dd; foe = e; }
         }
         // ruins are worth a detour, and a lair near home is worth clearing
-        int site = foe != null ? -1 : nearSite(s, m, u, d.cls != "scout" && u.hp >= 60 ? mine : NO_CITIES);
+        int site = foe != null || marching ? -1 : nearSite(s, m, u, d.cls != "scout" && u.hp >= 60 ? mine : NO_CITIES);
         if (site >= 0 && !enemiesNear(s, pid, site % s.w, site / s.w, 1).Any((e) => Tr(e.roams)))
         {
             var step = stepToward(s, m, u, site, occ);
@@ -965,7 +987,9 @@ public static partial class Ai
             int armyCount = 0, close = 0;
             foreach (var x in armyOf(s, pid))
             {
-                if (garrisons.ContainsKey(x.id) || unitDef(s, x).cls == "scout") continue;
+                // the march waits only for soldiers who can join it: not ships, not the wounded falling back, not those who cannot get there by land
+                var xd = unitDef(s, x);
+                if (garrisons.ContainsKey(x.id) || xd.cls == "scout" || xd.cls == "naval" || x.hp < 40 || dist(s, x.x, x.y, target.x, target.y) > 14 || !overLand(s, m, x, ti)) continue;
                 armyCount++;
                 if (dist(s, x.x, x.y, target.x, target.y) <= 5) close++;
             }
@@ -1260,6 +1284,12 @@ public static partial class Ai
             bool fond = len >= 8 && regard(s, m, o) > 20 && (target == null || target.owner != o);
             // (a realm weary of war wants it over)
             bool weary = s.players[pid].weariness >= WEARY_STEP * 2 && ruleOf(s, pid) != "restless";
+            // a war being won is carried on, through more weariness and for longer, until the march is done
+            if (pressing(s, m, pid, o))
+            {
+                if (len >= 60) return new Act { type = "peace", player = o };
+                continue;
+            }
             if ((len >= 8 && losing) || stalled || fond || (weary && len >= 10) || len >= 30) return new Act { type = "peace", player = o };
         }
         var inc = income(s, pid);
