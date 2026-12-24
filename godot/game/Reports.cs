@@ -76,12 +76,13 @@ public partial class MatchScreen
             var y = cityYields(s, c, cm);
             var hs = housing(s, c);
             double net = y.total.Get("food", 0) - 2 * c.size;
-            double eff = c.size >= hs.total ? 0 : c.size >= hs.total - 1 ? Math.Floor(Math.Max(0, net) / 2) : net;
+            bool ringed = besieged(s, c); // under siege: no growth, half production (Turn.cs)
+            double eff = ringed ? Math.Min(0, net) : c.size >= hs.total ? 0 : c.size >= hs.total - 1 ? Math.Floor(Math.Max(0, net) / 2) : net;
             double? grow = eff > 0 ? Math.Max(1, Math.Ceiling((growthNeeded(s, c) - c.food) / eff)) : null;
-            double prod = Math.Max(1, y.total.Get("production", 0));
+            double prod = Math.Max(1, ringed ? Math.Floor(y.total.Get("production", 0) / 2) : y.total.Get("production", 0));
             var item = c.queue.Count > 0 ? c.queue[0] : null;
             double? left = item != null ? Math.Max(1, Math.Ceiling((itemCost(s, c, item) - c.progress.Get(itemKey(item), 0)) / prod)) : null;
-            return (c, y, net, grow, item, left, build: item != null ? itemName(s, c, item) : "", capped: c.size >= hs.total && net > 0);
+            return (c, y, net, grow, item, left, build: item != null ? itemName(s, c, item) : "", capped: c.size >= hs.total && net > 0 && !ringed);
         }).ToList();
         IComparable key((City c, CityYields y, double net, double? grow, QueueItem? item, double? left, string build, bool capped) r) => reportsSort switch
         {

@@ -233,25 +233,29 @@ public partial class MatchScreen
 {
     PanelContainer minimapBox = null!; MinimapView minimap = null!; IconButton minimapToggle = null!;
     bool minimapFolded;
+    /// True once the person has folded or opened the minimap themselves: from then on it stays as they left it.
+    bool minimapTouched;
+    /// Below this share of the world explored, the minimap starts folded: at the start it is a large dark box with one dot in it.
+    const double MINIMAP_OPENS_AT = 0.05;
     public MinimapView Minimap => minimap;
     public bool MinimapFolded => minimapFolded;
 
     /// Builds the map extras of ui-map: the minimap, the pins panel and the hover card (from _Ready, under the panels' shade).
     void BuildMapExtras() { BuildMinimap(); BuildPinsPanel(); BuildHoverCard(); }
     /// The map extras' share of refresh(): the lens's tiles, the pins, and the minimap marked to be made again.
-    void MapExtrasRefresh() { UpdateLensTint(); Map.View.pins = Pins; MinimapDirty(); }
+    void MapExtrasRefresh() { UpdateLensTint(); Map.View.pins = Pins; MinimapDirty(); AutoFoldMinimap(); }
 
     void BuildMinimap()
     {
         minimapBox = new PanelContainer { Name = "minimap" };
         minimapBox.AddThemeStyleboxOverride("panel", Ui.Grim ? Ui.Frame("panel", new Color(Ui.PanelBg, 0.96f), Ui.Trim, 10, 1, 5, 5, 8) : Shadowed(Ui.Box(new Color(Ui.PanelBg, 0.94f), Ui.Trim, 10, 1, 5, 5), 8));
         minimap = new MinimapView(this);
-        minimapToggle = Ui.Icon("down", "minimap-toggle", T.mapx.minimapHide, () => FoldMinimap(!minimapFolded), null, "mini", "bare");
+        minimapToggle = Ui.Icon("down", "minimap-toggle", T.mapx.minimapHide, () => { minimapTouched = true; FoldMinimap(!minimapFolded); }, null, "mini", "bare");
         var head = Ui.Row(4, new IconView("compass", 13, Ui.Ink2, true), Ui.Text(T.mapx.minimapTitle, 11, Ui.Ink2, 600, false, false), Ui.Spacer(), minimapToggle);
         minimapBox.AddChild(Ui.Col(3, head, minimap));
         AddChild(minimapBox);
     }
-    void FoldMinimap(bool fold)
+    void FoldMinimap(bool fold, bool quiet = false)
     {
         minimapFolded = fold;
         minimap.Visible = !fold;
@@ -259,7 +263,16 @@ public partial class MatchScreen
         minimapToggle.TooltipText = fold ? T.mapx.minimapShow : T.mapx.minimapHide;
         minimapBox.Size = Vector2.Zero;
         if (!fold) minimap.Dirty = true;
-        Sfx.tap();
+        if (!quiet) Sfx.tap();
+    }
+    /// Until the person touches it, the minimap stays folded while little of the world is explored, and opens by itself after.
+    void AutoFoldMinimap()
+    {
+        if (minimap == null || minimapTouched) return;
+        var seen = s.players[ME].explored;
+        int n = 0; foreach (var v in seen) if (v != 0) n++;
+        bool fold = n < seen.Count * MINIMAP_OPENS_AT;
+        if (fold != minimapFolded) FoldMinimap(fold, true);
     }
     void MinimapDirty() { if (minimap != null) minimap.Dirty = true; }
     /// Puts the minimap (and the pins panel above it) in the bottom-left corner, clear of the panel at the bottom right.
