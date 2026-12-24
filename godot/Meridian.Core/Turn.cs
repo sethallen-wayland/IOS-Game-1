@@ -162,6 +162,7 @@ public static partial class Engine
         // cities: loyalty first, since a city that breaks away takes no further part in this turn
         wearyRound(s, pid);
         loyaltyRound(s, pid);
+        siegeRound(s, pid);
         var cm = contentment(s, pid);
         double gold = 0, lore = 0, mana = 0, culture = 0;
         List<City> starving = new(), full = new();
@@ -170,12 +171,15 @@ public static partial class Engine
             if (c.owner != pid) continue;
             var y = cityYields(s, c, cm);
             gold += y.total["gold"]; lore += y.total["lore"]; mana += y.total["mana"];
-            { double before = c.hp; if (!underAttack(s, c)) { c.hp = Math.Min(cityMaxHp(c), c.hp + cityRepair(s, c)); c.walls = Math.Min(wallMaxHp(s, c), c.walls + WALL_REPAIR); } if (c.hp > before) c.repaired = c.hp - before; else c.repaired = null; }
+            // a besieged city cannot mend, grow or build at full speed
+            bool ringed = besieged(s, c);
+            { double before = c.hp; if (!underAttack(s, c) && !ringed) { c.hp = Math.Min(cityMaxHp(c), c.hp + cityRepair(s, c)); c.walls = Math.Min(wallMaxHp(s, c), c.walls + WALL_REPAIR); } if (c.hp > before) c.repaired = c.hp - before; else c.repaired = null; }
             c.struck = false;
             if (!y.unrest)
             {
                 double cap = housing(s, c).total;
                 double surplus = y.total["food"] - 2 * c.size;
+                if (ringed) surplus = Math.Min(0, surplus);
                 if (surplus > 0)
                 {
                     if (c.size >= cap) surplus = 0;
@@ -189,7 +193,7 @@ public static partial class Engine
                     pushLog(s, $"{c.name} has grown to size {c.size}", c.x, c.y, pid, false, "growth");
                     if (c.size >= cap) full.Add(c);
                 }
-                produce(s, c, y.total["production"]);
+                produce(s, c, ringed ? Math.Floor(y.total["production"] / 2) : y.total["production"]);
             }
             else pushLog(s, $"{c.name} is in unrest: nothing grows or is built", c.x, c.y, pid);
             c.culture += y.total["culture"]; culture += y.total["culture"];
@@ -332,6 +336,7 @@ public static partial class Engine
     public static void endTurn(State s)
     {
         int n = s.players.Count, from = s.current;
+        keepUndecided(s, from);
         bool rounded = false;
         for (int k = 1; k <= n; k++)
         {

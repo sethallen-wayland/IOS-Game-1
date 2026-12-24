@@ -166,6 +166,9 @@ public static partial class Engine
             s.version = 23;
             s.denounces ??= new(); s.embassies ??= new(); s.payments ??= new();
         }
+        // version 24 brought sieges and the fate of captured cities (City.fateFor, takenFrom, siege, siegeBy): an older match has
+        // none under way.
+        if (s.version == 23) s.version = 24;
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

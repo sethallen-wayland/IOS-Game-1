@@ -743,7 +743,8 @@ public static partial class Engine
     /// How each kind of memory reads in the list of what makes up an opinion, in the order the lines are shown.
     public static readonly JsMap<string> MEMORY_LABEL = dataStrings(("war", "Declared war"), ("broke", "Broke a pact"), ("faith", "Known to break pacts"), ("took", "Took a city"), ("settled", "Settled by the border"),
         ("ally", "Won over a city-state"), ("sway", "Swayed a city"), ("blight", "Blighted a city"), ("trade", "Trade"), ("gift", "Gifts of gold"), ("surprise", "Made war without cause"), ("emergency", "Took a capital"),
-        ("denounced", "Denounced them"), ("formal", "Made war after denouncing"), ("envoy", "Sent an envoy"));
+        ("denounced", "Denounced them"), ("formal", "Made war after denouncing"), ("envoy", "Sent an envoy"),
+        ("sacked", "Sacked a city"), ("burned", "Burned a city"), ("freed", "Gave back a city"));
     public const string OPINION_ENEMY_LABEL = "At war with a common enemy";
     /// A long peace: +1 for every this many turns of the match, up to the cap, while no war between them is remembered.
     public const double OPINION_PEACE_TURNS = 6, OPINION_PEACE_CAP = 15;

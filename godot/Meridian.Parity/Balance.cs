@@ -10,7 +10,7 @@ public static class Balance
     public class Result
     {
         public int k; public int turn; public string winner = "none"; public string victory = "?"; public List<string> races = new();
-        public int dread100 = -1; public int citadel = -1; public int peak; public long ms; public Dictionary<int, int> owners = new(); public Dictionary<string, int> war = new(); public Dictionary<string, int> since = new(); public int actions; public string hash = ""; public string extra = "";
+        public int dread100 = -1; public int citadel = -1; public int peak; public long ms; public Dictionary<int, int> owners = new(); public HashSet<int> sieged = new(); public Dictionary<string, int> war = new(); public Dictionary<string, int> since = new(); public int actions; public string hash = ""; public string extra = "";
     }
 
     public static List<string> RacesFor(string size, int shift)
@@ -44,6 +44,7 @@ public static class Balance
         {
             r.actions++;
             tally[a.type] = tally.GetValueOrDefault(a.type) + 1;
+            if (a.type == "fate") tally["fate:" + a.fate] = tally.GetValueOrDefault("fate:" + a.fate) + 1;
             if (a.type == "cast") tally["cast:" + a.spell] = tally.GetValueOrDefault("cast:" + a.spell) + 1;
             if (a.type == "trade" && (a.give!.kind == "crystal" || a.get!.kind == "crystal")) tally["crystalTrade"] = tally.GetValueOrDefault("crystalTrade") + 1;
             if (a.type == "attackCity") { var c = Engine.cityById(st, a.city); string k = c == null ? "hitGone" : c.seat == c.owner && c.owner != Engine.NEUTRAL ? "hitSeat" : c.owner == Engine.NEUTRAL ? "hitNeutral" : "hitCity"; tally[k] = tally.GetValueOrDefault(k) + 1; }
@@ -159,8 +160,11 @@ public static class Probe
                 if (c.owner == Engine.NEUTRAL) kind = c.seat != null ? "seatLostToNeutral" : "lostToNeutral";
                 if (c.seat != null && c.owner == c.seat) kind = "seatRetaken";
                 r.war[kind] = r.war.GetValueOrDefault(kind) + 1;
+                if (c.fateFor != null && c.loyalty == Engine.LOYALTY_SURRENDERED) r.war["surrendered"] = r.war.GetValueOrDefault("surrendered") + 1;
             }
             r.owners[c.id] = c.owner;
+            if (c.siege == 1 && !r.sieged.Contains(c.id)) { r.sieged.Add(c.id); r.war["siegeStart"] = r.war.GetValueOrDefault("siegeStart") + 1; }
+            else if (c.siege == null) r.sieged.Remove(c.id);
         }
         // how long each war ran before peace
         var now = new HashSet<string>();

@@ -650,6 +650,19 @@ public static class MapRender
             ctx.fillText(making.text, px + TILE / 2, my + 7);
             ctx.lineWidth = 1.8;
         }
+        if (c.siege is int sg && sg > 0)
+        {
+            // a besieged city: an amber tag under its plate (under what it is making, for your own), with the turns of siege
+            string text = T.siege.besieged(sg);
+            ctx.font = "700 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            double sw = ctx.measureText(text).width + 14, sx = px + TILE / 2 - sw / 2, sy = ly + (making != null ? 32 : 17);
+            ctx.lineWidth = 1.2; ctx.strokeStyle = INK;
+            ctx.fillStyle = "#d6a21f";
+            ctx.beginPath(); ctx.roundRect(sx, sy, sw, 13, 6.5); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#2a1c08";
+            ctx.fillText(text, px + TILE / 2, sy + 7);
+            ctx.lineWidth = 1.8;
+        }
         if (cityRestless(c))
         {
             // a restless city: a red mark at the end of its plate

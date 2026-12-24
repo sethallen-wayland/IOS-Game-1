@@ -374,7 +374,7 @@ public partial class MatchScreen : Control
         if (sel.kind == "unit") { var u = unitById(s, sel.id); return u != null ? idx(s, u.x, u.y) : null; }
         var c = cityById(s, sel.id); return c != null ? idx(s, c.x, c.y) : null;
     }
-    void centre(int x, int y) => Map.CenterOn(x, y);
+    public void centre(int x, int y) => Map.CenterOn(x, y);
     public void toast(string text)
     {
         var font = Ui.Font();
@@ -603,6 +603,8 @@ public partial class MatchScreen : Control
             if (c.owner != ME) continue;
             void open() { centre(c.x, c.y); openCity(c.id); }
             void show() { closeOverlay(); centre(c.x, c.y); select(Sel.City(c.id)); }
+            if (c.fateFor == ME) list.Add(new Note { text = T.siege.note(c.name), go = () => { closeOverlay(); centre(c.x, c.y); openFate(c); }, blocking = true, need = T.siege.need });
+            if (c.siege is int sg && sg > 0) list.Add(new Note { text = T.siege.noteBesieged(c.name, sg, Math.Max(0, surrenderAfter(c) - sg)), go = show });
             if (c.queue.Count == 0) list.Add(new Note { text = T.match.note.queue(c.name), go = open, blocking = true, need = T.match.need.queue });
             if (cityYields(s, c).unrest) list.Add(new Note { text = T.match.note.unrest(c.name), go = open });
             if (!c.capital && c.loyalty < LOYALTY_BRINK) list.Add(new Note { text = T.match.note.leaving(c.name, Math.Floor(c.loyalty)), go = open });
@@ -1020,6 +1022,7 @@ public partial class MatchScreen : Control
         RefreshNotices(list);
         IntroduceContacts();
         ShowNewCivics();
+        AskFates();
 
         var need = myTurn() ? nextNeed() : null;
         var btnEnd = Ui.Btn(need != null ? need.Value.label : T.match.endTurn, need != null ? "armed" : "bar-primary", () => endTurn(), "end-turn", need != null ? T.match.tip.endNeed : T.match.tip.end);
@@ -1344,6 +1347,9 @@ public partial class MatchScreen : Control
         else if (c.owner != ME && c.owner != NEUTRAL)
         {
             kids.Add(Ui.Note(atWar(s, ME, c.owner) ? T.match.realm.atWarNote : T.match.realm.atPeaceNote));
+            // a siege: whose, and how long until it gives itself up
+            if (c.siege is int sg && sg > 0)
+                kids.Add(Ui.Named(Ui.Text(c.siegeBy == ME ? T.siege.panelBesieging(sg, Math.Max(0, surrenderAfter(c) - sg)) : T.siege.panelBesieged(sg, c.siegeBy is int b ? knownName(s, ME, b) : "?"), 12.5, Ui.Warn, 600), "rival-siege"));
             // their realm's sheet: war, peace, envoys and deals without going through the Realm panel
             if (hasMet(s, ME, c.owner)) { int owner = c.owner, cid = c.id; kids.Add(SheetRow(Order("people", $"rival-sheet-{owner}", T.diplo.rivalOpen, T.diplo.rivalOpenTip, () => openRivalSheet(owner, cid)))); }
         }

@@ -32,7 +32,7 @@ public static partial class Engine
         ("trade", rx("trade route|^trade with|^deal with|caravan")),
         ("citystate", rx("counts you|city-state|sends you soldiers|no longer counts")),
         ("threat", rx("enemies near|was attacked|under attack|raiders near|spotted|pillaged")),
-        ("combat", rx("has fallen|was slain|lost to|captured|sacked|disbanded|risen again|lair destroyed|has been destroyed|were lost|was burned|burned by")),
+        ("combat", rx("siege|given itself up|given back|burned to the ground|has fallen|was slain|lost to|captured|sacked|disbanded|risen again|lair destroyed|has been destroyed|were lost|was burned|burned by")),
         ("loyalty", rx("broken away|loyalty|loyal again|restless|about to break|joined your realm|has left the|has left an")),
         ("growth", rx("has grown|cannot feed|eaten its stores|no room left to grow|starv")),
         ("supply", rx("running out|is flowing again|ill-supplied|no [a-z]+ left")),

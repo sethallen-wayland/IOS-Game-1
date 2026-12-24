@@ -104,7 +104,7 @@ public static partial class Checks
     public static int Run(string[] args)
     {
         only = args.Length > 1 ? args[1] : null;
-        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); WonderTiles(); More(); Roster(); Specials(); NoticeKinds(); Promises(); Contact(); Relations(); Breakdowns(); WallBar();
+        Opinion(); Pacts(); Dread(); Study(); Spells(); Notices(); Views(); Computer(); Ships(); Gotos(); Biomes(); NewRaces(); Combat(); Realm(); Boosts(); Trade(); Units(); Diplomacy(); WonderTiles(); More(); Roster(); Specials(); NoticeKinds(); Promises(); Contact(); Relations(); Breakdowns(); WallBar(); Siege();
         Console.WriteLine(failed == 0 ? $"check: all {passed} checks pass (state version {STATE_VERSION})." : $"check: {failed} of {passed + failed} checks FAIL.");
         return failed == 0 ? 0 : 1;
     }
@@ -1232,20 +1232,20 @@ public static partial class Checks
     {
         Test($"state: version {STATE_VERSION}, with every new field written and read back", () =>
         {
-            Eq(STATE_VERSION, 23, "the state version");
+            Eq(STATE_VERSION, 24, "the state version");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
-            Eq(s.version, 23, "a new game");
+            Eq(s.version, 24, "a new game");
             Eq((s.dark.dread, s.dark.band, s.dark.losses, s.dark.rose, s.dark.city, s.dark.fallen), (0.0, 0, 0, (int?)null, (int?)null, false), "dread starts at nothing");
             var p = s.players[0];
             p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 7; p.cooldown["hallow"] = 33; p.taint = 4; p.mood[1] = -1; p.warcallUntil = 9; p.foresightUntil = 8; p.scry = new SortedDictionary<int, int> { [1] = 12 };
             s.memories.Add(new Memory { holder = 1, of = 0, kind = "war", n = -40, turn = 1 }); s.pacts.Add(new Pact { a = 0, b = 1, until = 31 }); s.pactOffers.Add(new Offer { from = 0, to = 1, turn = 1 });
             s.fires.Add(new Fire { owner = 0, tiles = new List<int> { 1, 2, 3 }, until = 5 }); s.feared.Add(1); s.dark.dread = 51; s.dark.band = 2; s.dark.losses = 2; s.dark.rose = 3;
-            s.tiles[0].regrown = 11; s.tiles[1].volcano = true; s.tiles[2].feature = "marsh"; s.dark.blighted = 2; s.units[0].bound = 4; s.units[0].veiled = 6; s.units[1].carrier = 77; s.cities.Add(new City { id = 999, owner = 0, sanctuaryUntil = 3, blightedUntil = 4 });
+            s.tiles[0].regrown = 11; s.tiles[1].volcano = true; s.tiles[2].feature = "marsh"; s.dark.blighted = 2; s.units[0].bound = 4; s.units[0].veiled = 6; s.units[1].carrier = 77; s.cities.Add(new City { id = 999, owner = 0, sanctuaryUntil = 3, blightedUntil = 4, fateFor = 0, takenFrom = 1, siege = 2, siegeBy = 1 });
             s.denounces.Add(new Denouncement { by = 0, of = 1, turn = 2, until = 32 }); s.embassies.Add(new Embassy { from = 1, at = 0, turn = 3 }); s.payments.Add(new Payment { from = 0, to = 1, gold = 4, since = 2, until = 12 });
             s.deals = new List<Deal> { new Deal { from = 1, to = 0, turn = 3, terms = new DealTerms { turns = 20, give = new DealSide { perTurn = 3, pact = true }, get = new DealSide { gold = 5 } } } };
             s.deals[0].terms!.get.goods["iron"] = 5;
             string text = Json.Text(s);
-            foreach (var key in new[] { "\"denounces\"", "\"embassies\"", "\"payments\"", "\"terms\"", "\"perTurn\"", "\"spells\"", "\"study\"", "\"studyPts\"", "\"cooldown\"", "\"taint\"", "\"mood\"", "\"warcallUntil\"", "\"foresightUntil\"", "\"scry\"", "\"memories\"", "\"pacts\"", "\"pactOffers\"", "\"fires\"", "\"feared\"", "\"dread\"", "\"band\"", "\"losses\"", "\"rose\"", "\"regrown\"", "\"bound\"", "\"veiled\"", "\"sanctuaryUntil\"", "\"blightedUntil\"", "\"carrier\"", "\"volcano\"", "\"marsh\"", "\"blighted\"", "\"traditions\"", "\"tradPath\"", "\"legacies\"", "\"swapTurn\"", "\"boosts\"", "\"metRealms\"", "\"greeted\"" })
+            foreach (var key in new[] { "\"denounces\"", "\"embassies\"", "\"payments\"", "\"terms\"", "\"perTurn\"", "\"spells\"", "\"study\"", "\"studyPts\"", "\"cooldown\"", "\"taint\"", "\"mood\"", "\"warcallUntil\"", "\"foresightUntil\"", "\"scry\"", "\"memories\"", "\"pacts\"", "\"pactOffers\"", "\"fires\"", "\"feared\"", "\"dread\"", "\"band\"", "\"losses\"", "\"rose\"", "\"regrown\"", "\"bound\"", "\"veiled\"", "\"sanctuaryUntil\"", "\"blightedUntil\"", "\"carrier\"", "\"volcano\"", "\"marsh\"", "\"blighted\"", "\"traditions\"", "\"tradPath\"", "\"legacies\"", "\"swapTurn\"", "\"boosts\"", "\"metRealms\"", "\"greeted\"", "\"fateFor\"", "\"takenFrom\"", "\"siege\"", "\"siegeBy\"" })
                 True(text.Contains(key), $"{key} is saved");
             True(!text.Contains("\"arrives\""), "the old arrival turn is gone from the save");
             var back = Json.Parse<State>(text);
