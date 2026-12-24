@@ -28,7 +28,7 @@ public static partial class Engine
         ("emergency", rx("emergency")),
         ("war", rx("declared war|declare war|surprise war|broken their pact|broke your pact|gone to war|pact-breakers")),
         ("contact", rx("^first contact")),
-        ("diplomacy", rx("denounc|envoy|one turn is left|lapsed|gold a turn|gold each turn|run its course|deal is broken|offer|pact|alliance|peace|truce|refuse|have met|feared|turned hostile|turned friendly|feel strongly|think well|gift of|gifts of gold")),
+        ("diplomacy", rx("denounc|envoy|one turn is left|lapsed|gold a turn|gold each turn|gold paid each turn|run its course|deal is broken|offer|pact|alliance|peace|truce|refuse|have met|feared|turned hostile|turned friendly|feel strongly|think well|gift of|gifts of gold")),
         ("trade", rx("trade route|^trade with|^deal with|caravan")),
         ("citystate", rx("counts you|city-state|sends you soldiers|no longer counts")),
         ("threat", rx("enemies near|was attacked|under attack|raiders near|spotted|pillaged")),

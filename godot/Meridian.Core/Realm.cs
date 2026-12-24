@@ -89,6 +89,8 @@ public static partial class Engine
         var w = warOf(s, from, to);
         if (w == null) return false;
         int len = s.turn - w.since;
+        // a computer player that is not losing a war refuses terms until it has run long, or its own people tire of it
+        if (s.players[to].ai && len < 40 && armyStrength(s, to) >= 1.0 * armyStrength(s, from) && s.players[to].weariness < WEARY_STEP * 3.5) return false;
         if (len >= 20) return true;
         // a realm that thinks well of the one who asks comes to terms sooner
         if (opinion(s, to, from) > 20) return len >= 12 || armyStrength(s, to) < 1.5 * armyStrength(s, from);

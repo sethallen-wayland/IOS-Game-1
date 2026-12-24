@@ -10,7 +10,7 @@ public static class Balance
     public class Result
     {
         public int k; public int turn; public string winner = "none"; public string victory = "?"; public List<string> races = new();
-        public int dread100 = -1; public int citadel = -1; public int peak; public long ms; public int actions; public string hash = ""; public string extra = "";
+        public int dread100 = -1; public int citadel = -1; public int peak; public long ms; public Dictionary<int, int> owners = new(); public Dictionary<string, int> war = new(); public Dictionary<string, int> since = new(); public int actions; public string hash = ""; public string extra = "";
     }
 
     public static List<string> RacesFor(string size, int shift)
@@ -46,6 +46,7 @@ public static class Balance
             tally[a.type] = tally.GetValueOrDefault(a.type) + 1;
             if (a.type == "cast") tally["cast:" + a.spell] = tally.GetValueOrDefault("cast:" + a.spell) + 1;
             if (a.type == "trade" && (a.give!.kind == "crystal" || a.get!.kind == "crystal")) tally["crystalTrade"] = tally.GetValueOrDefault("crystalTrade") + 1;
+            if (a.type == "attackCity") { var c = Engine.cityById(st, a.city); string k = c == null ? "hitGone" : c.seat == c.owner && c.owner != Engine.NEUTRAL ? "hitSeat" : c.owner == Engine.NEUTRAL ? "hitNeutral" : "hitCity"; tally[k] = tally.GetValueOrDefault(k) + 1; }
             Probe.Watch(st, r);
         });
         r.turn = s.turn; r.winner = s.winner != null ? s.players[s.winner.Value].race : "none"; r.victory = s.victory ?? "?"; r.ms = sw.ElapsedMilliseconds;
@@ -149,6 +150,27 @@ public static class Probe
         if (r.citadel < 0 && s.dark.city != null) r.citadel = s.turn;
         if (r.dread100 < 0 && s.dark.dread >= 100) r.dread100 = s.turn;
         if (s.dark.dread > r.peak) r.peak = (int)s.dark.dread;
+        // every change of hands, by kind of city: a rival's seat of power, a rival's other city, a city-state, a raider camp
+        foreach (var c in s.cities)
+        {
+            if (r.owners.TryGetValue(c.id, out int was) && was != c.owner)
+            {
+                string kind = was == Engine.NEUTRAL ? "takeNeutral" : c.seat == was ? "takeSeat" : "takeCity";
+                if (c.owner == Engine.NEUTRAL) kind = c.seat != null ? "seatLostToNeutral" : "lostToNeutral";
+                if (c.seat != null && c.owner == c.seat) kind = "seatRetaken";
+                r.war[kind] = r.war.GetValueOrDefault(kind) + 1;
+            }
+            r.owners[c.id] = c.owner;
+        }
+        // how long each war ran before peace
+        var now = new HashSet<string>();
+        foreach (var w in s.wars) { string key = Math.Min(w.a, w.b) + ":" + Math.Max(w.a, w.b); now.Add(key); r.since[key] = w.since; }
+        foreach (var key in r.since.Keys.Where(k => !now.Contains(k)).ToList())
+        {
+            int len = s.turn - r.since[key];
+            string b = len < 10 ? "war<10" : len < 20 ? "war10-19" : len < 30 ? "war20-29" : "war30+";
+            r.war[b] = r.war.GetValueOrDefault(b) + 1; r.since.Remove(key);
+        }
     }
     public static Dictionary<string, int> Extra(State s, Balance.Result r)
     {
@@ -157,6 +179,11 @@ public static class Probe
             ["spellsKnown"] = s.players.Sum(p => p.spells.Count), ["masteries"] = s.players.Sum(p => p.spells.Count(id => Engine.SPELL_BY_ID[id].mastery)),
             ["citadelThrownDown"] = s.dark.fallen ? 1 : 0, ["pactsStanding"] = s.pacts.Count, ["fearedAtEnd"] = s.feared.Count,
         };
+        foreach (var kv in r.war) d[kv.Key] = kv.Value;
+        d["seatsHeldByConqueror"] = s.cities.Count(c => c.seat != null && c.owner != c.seat && c.owner != Engine.NEUTRAL);
+        d["fallen"] = s.players.Count(p => !p.alive);
+        int most = s.players.Max(p => s.cities.Count(c => c.seat != null && c.owner == p.id));
+        d["mostSeats" + most] = 1;
         // why each realm feared at the end is feared
         var alive = s.players.Where(p => p.alive).ToList();
         foreach (int id in s.feared)
