@@ -448,6 +448,7 @@ public partial class TestDriver : Node
                         + "\n  ledger: " + string.Join(" | ", Engine.ledger(s, me).Select((l) => $"{l.kind}:{l.other}:{l.turnsLeft}"));
                     break;
                 case "stats": result = screen.Map.Stats; break;
+                case "sizes": result = "\n" + ((screen.Map as Map3D.Map3DView)?.SizeReport() ?? "no 3D map"); break;
                 case "reveal": screen.Map.Reveal = arg != "0"; break;
                 case "clock": Map3D.Map3DView.StepMs = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
                 case "seq": { var q = arg.Split(','); seqPrefix = q[0]; seqLeft = int.Parse(q[1]); seqAt = 0; break; }
@@ -963,6 +964,37 @@ public partial class TestDriver : Node
                 }
                 case "breakaway": { var c = s.cities.First((x) => x.owner == me && !x.capital); Engine.breakAway(s, c, arg == "" ? Engine.NEUTRAL : int.Parse(arg)); screen.refresh(); result = $"{c.name} now held by {c.owner}"; break; }
                 case "gov": { Engine.setGovernment(s, me, arg); s.players[me].govTurn = -99; screen.refresh(); result = $"government {s.players[me].government}, age {Engine.age(s)}, turmoil until {s.players[me].turmoilUntil?.ToString() ?? "none"}"; break; }
+                case "hud":
+                {
+                    // hud:off hides everything but the map (for pictures of the map alone); hud:on shows it again
+                    bool on = arg != "off"; int n = 0;
+                    foreach (var ch in screen.GetChildren())
+                    {
+                        if (ch == screen.Map.Node) continue;
+                        if (ch is CanvasItem ci) { ci.Visible = on; n++; } else if (ch is CanvasLayer cl) { cl.Visible = on; n++; }
+                    }
+                    result = $"{n} layers {(on ? "shown" : "hidden")}";
+                    break;
+                }
+                case "sizeshow":
+                {
+                    // sizeshow:<types,+separated>[,capital|town]: my capital (or another city of mine) with these units on the tiles round it,
+                    // one tile of forest among them, for judging how big things stand beside each other (changes the match)
+                    var q = arg.Split(','); var types = q[0].Split('+'); bool town = q.Length > 1 && q[1] == "town";
+                    var c = s.cities.Where((e) => e.owner == me && e.capital != town).OrderByDescending((e) => e.size).First();
+                    var ring = Engine.neighbors(s, Engine.idx(s, c.x, c.y)).Where((i) => s.tiles[i].terrain != "ocean" && s.tiles[i].terrain != "coast" && Engine.cityAtI(s, i) == null).ToList();
+                    s.units.RemoveAll((e) => Engine.dist(s, e.x, e.y, c.x, c.y) <= 1);
+                    for (int n = 0; n < ring.Count; n++)
+                    {
+                        var t = s.tiles[ring[n]]; t.terrain = "grassland"; t.hills = false; t.improvement = null; t.quarter = null; t.resource = null; t.lair = false; t.ruin = false; t.river = false;
+                        t.feature = n == ring.Count - 1 ? "forest" : null;
+                        if (n < types.Length && n < ring.Count - 1) Engine.makeUnit(s, me, types[n], ring[n] % s.w, ring[n] / s.w);
+                    }
+                    if (ring.Count > types.Length + 1) Engine.makeUnit(s, me, "spearman", ring[^1] % s.w, ring[^1] / s.w);
+                    screen.Map.Reveal = true; screen.Map.CenterOn(c.x, c.y); screen.refresh();
+                    result = $"{c.name} size {c.size} at {c.x},{c.y}; ring {ring.Count}";
+                    break;
+                }
                 case "besiege":
                 {
                     // besiege:<type>[,walls[,hp]] (for looking at a city in combat): the nearest rival city, walled with that much health

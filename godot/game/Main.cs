@@ -198,6 +198,7 @@ public partial class Main : Node, IMatchHost
         if (args.TryGetValue("models", out var modArg)) Mood.ModelsOn = modArg != "old";
         // the textures are off in the game for now (the setting is hidden, whatever a saved profile says); --textures=on for pictures
         Mood.TexturesOn = args.TryGetValue("textures", out var texArg) && texArg == "on";
+        if (args.TryGetValue("sizes", out var sizeArg)) Meridian.Game.Map3D.MapScale.On = sizeArg != "old";
         Mood.Use(loaded.settings.mood);
         // access (Access.cs): --uiscale=130 --textsize=large --colours=safe --moments=brief for pictures and tests, then the settings in force
         if (args.TryGetValue("uiscale", out var usv) && int.TryParse(usv, out int usn)) loaded.settings.uiScale = usn;
