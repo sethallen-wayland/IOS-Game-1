@@ -83,7 +83,7 @@ public sealed class MapCtx
         var t = s.tiles[i];
         bool veiled = Veiled(i);
         var h = new HashCode();
-        h.Add(t.terrain); h.Add(t.hills); h.Add(t.feature); h.Add(t.river); h.Add(t.road); h.Add(t.ruin); h.Add(t.lair); h.Add(t.pillaged);
+        h.Add(t.terrain); h.Add(t.shaped); h.Add(t.hills); h.Add(t.feature); h.Add(t.river); h.Add(t.road); h.Add(t.ruin); h.Add(t.lair); h.Add(t.pillaged);
         h.Add(Seen(i));
         h.Add(v.lens.resources && resourceVisible(s, v.player, t) ? t.resource : null);
         h.Add(veiled ? null : t.improvement); h.Add(veiled ? null : t.quarter); h.Add(t.wonder);

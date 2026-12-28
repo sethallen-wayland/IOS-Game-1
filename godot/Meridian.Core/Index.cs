@@ -45,6 +45,8 @@ public static partial class Engine
             g.fortified = 2;
         }
         initStates(s);
+        // every realm begins at the First Circle
+        foreach (var p in s.players) grantCircle(s, p.id, 1);
         scatterSites(s, starts, towns);
         contactRound(s);
         return s;

@@ -21,18 +21,12 @@ public static partial class Checks
             Eq(techCostFor(s, 0, "masonry"), TECH_COST[2], "full price");
             var c = C(s, 0, 10, 10); T(s, 11, 10).improvement = "quarry";
             boostRound(s, 0);
-            True(boosted(s, 0, "masonry"), "a quarry boosts Masonry");
-            Eq(techCostFor(s, 0, "masonry"), Js.Round(TECH_COST[2] * 0.6), "40% off");
-            True(s.log.Any((l) => l.player == 0 && l.text.StartsWith("Insight:") && l.text.Contains("Masonry")), "told");
-            int n = s.log.Count; boostRound(s, 0);
-            Eq(s.log.Count, n, "not told twice");
-            p.techs.Add("bronze"); p.lore = Js.Round(TECH_COST[2] * 0.6); p.research = "masonry";
-            s.turn = 2; startTurn(s, 0);
-            True(p.techs.Contains("masonry"), "researched at the boosted price");
+            // techs come with the Circles now: deeds boost only traditions
+            True(!boosted(s, 0, "masonry"), "a quarry no longer boosts Masonry");
             p.traditions.Add("codeoflaws"); C(s, 0, 20, 10);
             boostRound(s, 0);
             True(!boosted(s, 0, "codeoflaws"), "a tradition already known is not boosted");
-            True(boosted(s, 0, "herding"), "two cities boost Herding");
+            True(!boosted(s, 0, "herding"), "nor are techs: two cities do not boost Herding");
             Eq(traditionCostFor(s, 0, "statecraft"), TRADITION_COST[2], "a tradition at full price before its deed (4 cities)");
         });
         Test("lore tree: roads come with The Wheel, the Library with Runes, the College with Scholarship", () =>

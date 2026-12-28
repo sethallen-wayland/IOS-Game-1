@@ -151,6 +151,9 @@ public static class Probe
         if (r.citadel < 0 && s.dark.city != null) r.citadel = s.turn;
         if (r.dread100 < 0 && s.dark.dread >= 100) r.dread100 = s.turn;
         if (s.dark.dread > r.peak) r.peak = (int)s.dark.dread;
+        // the first turn any realm reaches each Circle, summed over matches (divide by the count for the mean)
+        for (int k = 2; k <= Engine.CIRCLE_MAX; k++)
+            if (!r.war.ContainsKey($"c{k}n") && s.players.Any(p => p.circle >= k)) { r.war[$"c{k}n"] = 1; r.war[$"c{k}turnSum"] = s.turn; }
         // every change of hands, by kind of city: a rival's seat of power, a rival's other city, a city-state, a raider camp
         foreach (var c in s.cities)
         {
@@ -186,6 +189,7 @@ public static class Probe
         foreach (var kv in r.war) d[kv.Key] = kv.Value;
         d["seatsHeldByConqueror"] = s.cities.Count(c => c.seat != null && c.owner != c.seat && c.owner != Engine.NEUTRAL);
         d["fallen"] = s.players.Count(p => !p.alive);
+        foreach (var p in s.players) { d[$"endCircle{p.circle}"] = d.GetValueOrDefault($"endCircle{p.circle}") + 1; d["shapedEnd"] = d.GetValueOrDefault("shapedEnd") + Engine.shapedCount(s, p.id); }
         int most = s.players.Max(p => s.cities.Count(c => c.seat != null && c.owner == p.id));
         d["mostSeats" + most] = 1;
         // why each realm feared at the end is feared

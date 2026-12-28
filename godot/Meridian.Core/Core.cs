@@ -169,6 +169,23 @@ public static partial class Engine
         // version 24 brought sieges and the fate of captured cities (City.fateFor, takenFrom, siege, siegeBy): an older match has
         // none under way.
         if (s.version == 23) s.version = 24;
+        // version 25 is the wizard realm: Circles of Power in place of the tech tree, and shaped land. An older match's realms
+        // stand at the highest tier they had reached half of, and know everything up to it.
+        if (s.version == 24)
+        {
+            s.version = 25;
+            foreach (var p in s.players)
+            {
+                int k = 1;
+                for (int tier = 2; tier <= CIRCLE_MAX; tier++)
+                {
+                    var all = TECH_LIST.Where((t) => t.tier == tier).ToList();
+                    if (all.Count((t) => p.techs.Contains(t.id)) * 2 >= all.Count) k = tier;
+                }
+                grantCircle(s, p.id, k);
+                p.research = null; p.path.Clear();
+            }
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";

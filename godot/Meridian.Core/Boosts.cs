@@ -157,14 +157,16 @@ public static partial class Engine
         foreach (var (id, _, test) in BOOSTS)
         {
             bool trad = TRADITIONS.ContainsKey(id);
+            // techs come with the Circles now: only traditions are boosted
+            if (!trad) continue;
             if (p.boosts.Contains(id) || (trad ? p.traditions.Contains(id) : p.techs.Contains(id))) continue;
             x ??= boostCtx(s, pid);
             if (!test(x)) continue;
             p.boosts.Add(id);
             (trad ? trads : techs).Add(trad ? TRADITIONS[id].name : TECHS[id].name);
         }
-        // a research ally of long standing shares what it knows
-        foreach (var (o, lv) in alliesOf(s, pid, "research"))
+        // a research ally of long standing shares what it knows (no longer: techs come with the Circles)
+        foreach (var (o, lv) in alliesOf(s, pid, "research").Where((_) => false))
         {
             if (lv < 2) continue;
             foreach (var t in s.players[o].techs)

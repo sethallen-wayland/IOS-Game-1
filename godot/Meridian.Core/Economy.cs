@@ -87,6 +87,7 @@ public static partial class Engine
             if (t.improvement == "mine" && t.resource == "gems") y["gold"] += 1;
             if (t.improvement == "boats" && t.resource == "pearls") y["gold"] += 2;
         }
+        shapedYield(t, y);
         return y;
     }
 
@@ -395,6 +396,8 @@ public static partial class Engine
         add("lore", "City centre", 2);
         add("lore", "Population", Math.Floor(c.size / 2.0));
         add("culture", "City centre", 1);
+        // the land a city has shaped gives up its power, worked or not
+        if (!neutral) add("mana", "Shaped land", Math.Floor(cityTiles(s, c).Count((i) => s.tiles[i].shaped != null) / 2.0));
         if (c.capital)
         {
             add("production", "Capital", 1); add("gold", "Capital", 2); add("lore", "Capital", 1); add("culture", "Capital", 1);

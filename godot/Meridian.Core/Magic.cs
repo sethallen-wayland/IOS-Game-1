@@ -48,9 +48,9 @@ public static partial class Engine
         if (id == null || !SPELL_BY_ID.TryGetValue(id, out var d) || d == null) return "No such spell";
         var p = s.players[pid];
         if (p.spells.Contains(id)) return "Already studied";
-        if (!hasTech(s, pid, "rites")) return $"Needs {TECHS["rites"].name}";
+        if (!hasTech(s, pid, "rites")) return $"Needs {circleOf("rites")}";
         string tech = TIER_TECH[d.tier];
-        if (!hasTech(s, pid, tech)) return $"Tier {d.tier} needs {TECHS[tech].name}";
+        if (!hasTech(s, pid, tech)) return $"Tier {d.tier} needs {circleOf(tech)}";
         var prev = spellBefore(id);
         if (prev != null && !p.spells.Contains(prev.id)) return $"Needs {prev.name} first";
         return null;

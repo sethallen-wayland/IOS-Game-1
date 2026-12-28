@@ -44,7 +44,12 @@ public static partial class Checks
             c.queue.Clear(); c.wonders.Add("gardens"); T(s, 9, 12).feature = "oasis";
             Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = "mirror" }), null, "a second wonder without a quarter in the same city");
             Tech(s, 0, TECH_LIST.Select((t) => t.id).ToArray());
-            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), null, "the Great Work too");
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), "Needs the Fifth Circle", "the Great Working waits for the Fifth Circle");
+            s.players[0].circle = CIRCLE_MAX;
+            Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), $"Needs {ASCEND_LAND} shaped tiles ({shapedCount(s, 0)} so far)", "and for shaped land");
+            foreach (int i in cityTiles(s, c)) s.tiles[i].shaped = "life";
+            int have = shapedCount(s, 0);
+            if (have >= ASCEND_LAND) Eq(itemBlock(s, c, new QueueItem { kind = "wonder", id = GREAT_WORK.id }), null, "then it may be raised");
         });
         Test("wonders: never bought with gold, and work on one a rival finishes first goes into the next thing in the queue", () =>
         {

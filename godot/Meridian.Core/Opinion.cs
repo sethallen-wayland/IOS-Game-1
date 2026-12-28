@@ -98,7 +98,7 @@ public static partial class Engine
 
     // ---------- fear of the leader ----------
     /// Techs short of the last one at which a realm is counted near a Lore victory.
-    public const int FEAR_LORE = 3;
+    public const int FEAR_LORE = 2;
     /// Players feared right now: Fame half again the next highest, or within a fifth of a victory.
     public static List<int> fearedNow(State s)
     {

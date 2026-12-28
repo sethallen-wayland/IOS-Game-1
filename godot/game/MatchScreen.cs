@@ -596,7 +596,6 @@ public partial class MatchScreen : Control
     {
         var list = new List<Note>();
         var p = s.players[ME];
-        if (!Y(p.research) && availableTechs(s, ME).Count > 0) list.Add(new Note { text = T.match.note.research, go = openTech, blocking = true, need = T.match.need.research });
         if (DeepModels.StudyIdle(s, ME)) list.Add(new Note { text = T.deep.noteStudy, go = openSpellTree, blocking = true, need = T.deep.needStudy });
         foreach (var c in s.cities)
         {
@@ -994,6 +993,7 @@ public partial class MatchScreen : Control
         // the two trees, side by side: research paid with lore, traditions with culture
         Tap treeBtn(bool trad)
         {
+            if (!trad) return CircleBtn(inc.lore);
             string? cur = trad ? p.tradition : p.research;
             bool needs = !Y(cur) && (trad ? availableTraditions(s, ME).Count : availableTechs(s, ME).Count) > 0;
             double bank = trad ? p.culture : p.lore, per = Math.Max(1, trad ? inc.culture : inc.lore);

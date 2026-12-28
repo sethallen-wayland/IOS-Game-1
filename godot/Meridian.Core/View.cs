@@ -187,11 +187,11 @@ public static partial class Engine
         int tier = !open ? 0 : hasTech(s, pid, "arcana") ? 4 : hasTech(s, pid, "enchanting") ? 3 : 2;
         var v = new SpellTreeView
         {
-            open = open, closedWhy = open ? null : $"Spell study opens with {TECHS["rites"].name}",
+            open = open, closedWhy = open ? null : $"Spell study opens with {circleOf("rites")}",
             study = p.study, studyName = p.study != null ? SPELL_BY_ID[p.study].name : null, studyPts = p.studyPts,
             studyCost = p.study != null ? studyCost(s, pid, p.study) : 0, turnsLeft = p.study != null ? studyTurns(s, pid, p.study) : 0,
             rate = studyRate(manaGross(s, pid)), tierOpen = tier,
-            nextTier = tier == 0 ? $"{TECHS["rites"].name} opens tiers 1 and 2" : tier == 2 ? $"{TECHS["enchanting"].name} opens tier 3" : tier == 3 ? $"{TECHS["arcana"].name} opens tier 4 and the masteries" : null,
+            nextTier = tier == 0 ? $"The First Circle opens tiers 1 and 2" : tier == 2 ? $"The {circleName(TECHS["enchanting"].tier)} opens tier 3" : tier == 3 ? $"The {circleName(TECHS["arcana"].tier)} opens tier 4 and the masteries" : null,
             manaStock = p.mana, crystal = p.stock["crystal"], casts = p.casts, castsAllowed = castsAllowed(s, pid),
         };
         foreach (var sc in SCHOOLS)

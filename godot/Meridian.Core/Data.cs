@@ -902,7 +902,7 @@ public static partial class Engine
     /// The Lore victory: the Great Work needs every tech but this many (any the realm chose to pass over).
     public const int LORE_SPARE = 8;
     public static int LORE_TECHS => TECH_LIST.Count - LORE_SPARE;
-    public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Work", cost = 900, tech = "loreofages", yields = dataNums(), desc = $"Needs {TECH_LIST.Count - LORE_SPARE} techs, Lore of Ages among them. Finishing it wins the match." };
+    public static readonly WonderDef GREAT_WORK = new() { id = "greatwork", name = "The Great Working", cost = 900, tech = "loreofages", yields = dataNums(), desc = "Needs the Fifth Circle and 40 shaped tiles. Every realm is told when it begins. Finishing it wins the match: Ascendancy." };
     public static readonly JsMap<WonderDef> WONDER_BY_ID = dataById(WONDERS.Append(GREAT_WORK), x => x.id);
     public const double WONDER_FAME = 12;
     /// Wonder abilities.
@@ -1171,7 +1171,7 @@ public static partial class Engine
         new()
         {
             id = "seaelves", name = "Nerethi", adjective = "Nerethi", color = "#2a5fa8", ink = "#eef6ff", free = false, rule = "tidal",
-            ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production. Sailing is known from the start. Cities not on the coast make 1 less food.",
+            ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production. Cities not on the coast make 1 less food.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Storm Albatross", move = 6, strength = 42, sight = 4, note = "Flier with 6 moves and sight 4" },

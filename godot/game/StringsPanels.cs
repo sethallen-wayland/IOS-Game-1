@@ -53,7 +53,7 @@ public static partial class T
             {
                 "conquest" => $"Hold all {N(need)} first cities",
                 "league" => $"Ally {N(need)} city-states",
-                "lore" => $"{N(need - 1)} techs, then the Great Work",
+                "lore" => "The Fifth Circle, 40 shaped tiles, then the Great Working",
                 _ => "The most Fame at the last turn",
             };
             public const string fame = "Fame";
@@ -64,8 +64,9 @@ public static partial class T
             public const string nextConquestHold = "Your next step: hold your own capital; a realm must take every first city.";
             public static string nextLeague(string city, double influence, double need) => $"Your next step: win over {city} ({N(Math.Floor(influence))} of {N(need)} influence): gifts and trade routes.";
             public const string nextLeagueNone = "Your next step: meet more city-states.";
-            public static string nextLore(double left) => $"Your next step: research {N(left)} more tech{S(left)}.";
-            public const string nextLoreWork = "Your next step: build the Great Work in a city.";
+            public static string nextLore(string circle, string why) => $"Your next step: rise to the {circle}. {why}.";
+            public static string nextLoreLand(double left) => $"Your next step: shape {N(left)} more tile{S(left)} of land.";
+            public const string nextLoreWork = "Your next step: begin the Great Working in a city.";
             public static string nextFame(string best) => $"Your next step: most of your Fame is from {best.ToLowerInvariant()}; more people, techs, quarters and wonders all add to it.";
             public const string fameBreakdown = "Your Fame";
             public const string closedNote = "Opens once every realm has a first city.";

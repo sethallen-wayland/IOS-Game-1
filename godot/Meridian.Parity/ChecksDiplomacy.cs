@@ -33,7 +33,7 @@ public static partial class Checks
             True(cityYields(s, cap).lines["lore"].Any((l) => l.label == "Research alliance" && l.n == 2), "+2 lore at level 1");
             s.turn += 2 * ALLIANCE_STEP; Eq(allianceLevel(s, x), 3, "level 3 after 30 turns");
             Tech(s, 1, "masonry"); boostRound(s, 0);
-            True(boosted(s, 0, "masonry"), "what the ally knows is boosted");
+            True(!boosted(s, 0, "masonry"), "techs come with the Circles now: what the ally knows is not boosted");
             True(pactUntil(s, 0, 1) > s.turn + 1000, "the pact holds while allied");
             applyAction(s, new Act { type = "declareWar", player = 1 });
             True(allianceOf(s, 0, 1) == null && s.memories.Any((m) => m.holder == 1 && m.kind == "broke"), "war ends it, and breaks the pact");

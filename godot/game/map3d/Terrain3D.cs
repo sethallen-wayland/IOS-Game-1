@@ -89,6 +89,11 @@ public sealed partial class TileBuilder
         "plains" => Pal.Plains, "desert" => Pal.Desert, "tundra" => Pal.Tundra, "mountain" => t.volcano ? Pal.Basalt : Pal.Mtn, "glacier" => Pal.Glacier,
         _ => Pal.Grass,
     };
+    /// The colour each school lends the land it has shaped (MatchScreen.SCHOOL_INK).
+    public static Color ShapedInk(string school) => school switch
+    {
+        "life" => new Color(0.36f, 0.86f, 0.30f), "flame" => new Color(1f, 0.42f, 0.12f), "sight" => new Color(0.55f, 0.82f, 1f), _ => new Color(0.55f, 0.30f, 0.92f),
+    };
     /// The colour of a land tile's open top.
     public static Color TopOf(Tile t)
     {
@@ -99,6 +104,8 @@ public sealed partial class TileBuilder
         if (t.feature == "marsh") top = Pal.Marsh;
         if (t.feature == "ashfield") top = t.hills ? Pal.Lt(Pal.Ash, 0.08f) : Pal.Ash;
         if (t.feature == "blightmoor") top = Pal.Blight;
+        // land shaped by a realm's magic takes on its school's colour: the map shows whose power runs where
+        if (t.shaped != null) top = top.Lerp(ShapedInk(t.shaped), t.shaped == "sight" ? 0.42f : t.shaped == "flame" ? 0.4f : 0.34f);
         return top;
     }
     static Color HillColor(Tile t) => t.terrain switch { "plains" => Pal.HillPlains, "desert" => Pal.HillDesert, "tundra" => Pal.HillTundra, _ => Pal.Hill };

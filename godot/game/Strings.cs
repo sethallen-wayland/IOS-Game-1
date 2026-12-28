@@ -272,7 +272,7 @@ public static partial class T
         {
             public const string button = "Realm", title = "Your realm";
             public const string victory = "Ways to win", victoryInfo = "The first realm to reach any of these wins at once. If no one has by turn 1,000, the most Fame wins.";
-            public static readonly Dictionary<string, string> kinds = new() { ["conquest"] = "Conquest", ["league"] = "League", ["lore"] = "Lore" };
+            public static readonly Dictionary<string, string> kinds = new() { ["conquest"] = "Conquest", ["league"] = "League", ["lore"] = "Ascendancy" };
             public static readonly Dictionary<string, Func<double, string>> goals = new()
             {
                 ["conquest"] = (n) => $"Hold all {N(n)} first cities",
@@ -629,14 +629,14 @@ public static partial class T
         public const string conquest = "No rival remains.";
         public static readonly Dictionary<string, string> kind = new()
         {
-            ["conquest"] = "Conquest victory", ["wonders"] = "Wonder victory", ["league"] = "League victory", ["lore"] = "Lore victory", ["fame"] = "Fame victory", ["last"] = "Last realm standing",
+            ["conquest"] = "Conquest victory", ["wonders"] = "Wonder victory", ["league"] = "League victory", ["lore"] = "Ascendancy", ["fame"] = "Fame victory", ["last"] = "Last realm standing",
         };
         public static string onTurn(string kind, double turn) => $"{kind} · turn {N(turn)}";
         public static readonly Dictionary<string, string> explain = new()
         {
             ["conquest"] = "Conquest: one realm holds every realm's first capital at once. Guard your own capital to deny it.",
             ["league"] = "League: one realm is the ally of most city-states. Gifts and trade routes win them over.",
-            ["lore"] = "Lore: a realm that has researched all but 8 of the technologies builds the Great Work in one of its cities. You are warned when a rival knows enough technologies; capturing the city that is building it stops them.",
+            ["lore"] = "Ascendancy: a realm rises to the Fifth Circle, holds 40 shaped tiles, and completes the Great Working in one of its cities. Every realm is told when it begins; taking or besieging that city stops it.",
             ["fame"] = "Fame: nobody won outright by the last turn, so the realm with the most Fame wins.",
             ["last"] = "Every other realm has fallen.",
         };

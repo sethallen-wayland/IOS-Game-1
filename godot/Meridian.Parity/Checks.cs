@@ -203,12 +203,11 @@ public static partial class Checks
             var s = Met();
             var c = s.cities.First(x => x.owner == 1);
             int need = victoryProgress(s, 1)["lore"].need;
-            // the other realm learns as much, so the techs give no lead on Fame
-            s.players[0].techs = TECH_LIST.Take(need - FEAR_LORE).Select(t => t.id).ToList();
-            s.players[1].techs = TECH_LIST.Take(need - FEAR_LORE - 1).Select(t => t.id).ToList();
-            Eq(fearedNow(s).Contains(1), false, "too many techs short");
-            s.players[1].techs = TECH_LIST.Take(need - FEAR_LORE).Select(t => t.id).ToList();
-            Eq(fearedNow(s).Contains(1), true, "a few techs short of the Great Work");
+            // Ascendancy: the Circles count, then the land, then the Great Working; the other realm rises as far, so no lead on Fame
+            s.players[0].circle = need - FEAR_LORE; s.players[1].circle = need - FEAR_LORE - 1;
+            Eq(fearedNow(s).Contains(1), false, "a Circle short");
+            s.players[1].circle = need - FEAR_LORE;
+            Eq(fearedNow(s).Contains(1), true, "in the Fifth Circle, a step or two from the Great Working");
         });
         Test("opinion: a gift of gold is refused at war, in odd amounts, beyond the purse, to oneself, to the unmet and to no one", () =>
         {
@@ -572,7 +571,7 @@ public static partial class Checks
         Test("study: Rites opens tiers 1 and 2, Enchanting tier 3, Arcana tier 4; each spell needs the one before it", () =>
         {
             var s = World(); C(s, 0, 5, 5);
-            Refused(s, new Act { type = "study", spell = "mend" }, "Needs Rites");
+            Refused(s, new Act { type = "study", spell = "mend" }, "Needs the First Circle");
             Refused(s, new Act { type = "study", spell = "nosuch" }, "No such spell");
             Refused(s, new Act { type = "study" }, "No such spell");
             Tech(s, 0, "rites");
@@ -580,11 +579,11 @@ public static partial class Checks
             Refused(s, new Act { type = "study", spell = "harvest" }, "Needs Mend first");
             s.players[0].spells.AddRange(new[] { "mend", "harvest", "bless", "purify" });
             Refused(s, new Act { type = "study", spell = "mend" }, "Already studied");
-            Refused(s, new Act { type = "study", spell = "regrowth" }, "Tier 3 needs Enchanting");
+            Refused(s, new Act { type = "study", spell = "regrowth" }, "Tier 3 needs the Third Circle");
             Tech(s, 0, "enchanting");
             Eq(canDo(s, new Act { type = "study", spell = "regrowth" }), null, "tier 3 with Enchanting");
             s.players[0].spells.Add("regrowth");
-            Refused(s, new Act { type = "study", spell = "sanctuary" }, "Tier 4 needs Arcana");
+            Refused(s, new Act { type = "study", spell = "sanctuary" }, "Tier 4 needs the Fifth Circle");
             Tech(s, 0, "arcana");
             Refused(s, new Act { type = "study", spell = "hallow" }, "Needs Sanctuary first");
             applyAction(s, new Act { type = "study", spell = "sanctuary" });
@@ -1011,16 +1010,16 @@ public static partial class Checks
         {
             var s = World(new[] { "elves", "humans" }); C(s, 0, 5, 5);
             var v = spellTree(s, 0);
-            Eq((v.open, v.closedWhy, v.tierOpen, v.idle), (false, "Spell study opens with Rites", 0, false), "closed before Rites");
+            Eq((v.open, v.closedWhy, v.tierOpen, v.idle), (false, "Spell study opens with the First Circle", 0, false), "closed before Rites");
             Eq(v.schools.Count, 4, "schools"); True(v.schools.All(sc => sc.spells.Count == 7 && sc.name.Length > 0 && sc.desc.Length > 0), "seven spells each, described");
-            Eq(v.schools[0].spells[0].why, "Needs Rites", "why locked");
+            Eq(v.schools[0].spells[0].why, "Needs the First Circle", "why locked");
             Tech(s, 0, "rites"); var p = s.players[0]; p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 8; p.mana = 40;
             v = spellTree(s, 0);
             var life = v.schools[0];
-            Eq((v.open, v.tierOpen, v.nextTier, v.study, v.studyName, v.studyPts, v.studyCost, v.rate, v.turnsLeft, v.idle), (true, 2, "Enchanting opens tier 3", "harvest", "Harvest blessing", 8.0, 38.0, 1.0, 30, false), "the study in hand");
+            Eq((v.open, v.tierOpen, v.nextTier, v.study, v.studyName, v.studyPts, v.studyCost, v.rate, v.turnsLeft, v.idle), (true, 2, "The Third Circle opens tier 3", "harvest", "Harvest blessing", 8.0, 38.0, 1.0, 30, false), "the study in hand");
             Eq((life.affinity, life.studied, life.mastered, v.schools[1].affinity), (true, 1, false, false), "the school");
             Eq(string.Join(",", life.spells.Select(x => x.state)), "studied,studying,locked,locked,locked,locked,locked", "states in Life");
-            Eq(string.Join("|", life.spells.Select(x => x.why)), "||Needs Harvest blessing first|Tier 3 needs Enchanting|Tier 3 needs Enchanting|Tier 4 needs Arcana|Tier 4 needs Arcana", "why each is locked");
+            Eq(string.Join("|", life.spells.Select(x => x.why)), "||Needs Harvest blessing first|Tier 3 needs the Third Circle|Tier 3 needs the Third Circle|Tier 4 needs the Fifth Circle|Tier 4 needs the Fifth Circle", "why each is locked");
             Eq(string.Join(",", v.schools[1].spells.Select(x => x.state)), "available,locked,locked,locked,locked,locked,locked", "states in Flame");
             Eq(v.schools[1].spells[1].why, "Needs Firebolt first", "the spell before");
             var mend = life.spells[0];
@@ -1232,9 +1231,9 @@ public static partial class Checks
     {
         Test($"state: version {STATE_VERSION}, with every new field written and read back", () =>
         {
-            Eq(STATE_VERSION, 24, "the state version");
+            Eq(STATE_VERSION, 25, "the state version");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
-            Eq(s.version, 24, "a new game");
+            Eq(s.version, 25, "a new game");
             Eq((s.dark.dread, s.dark.band, s.dark.losses, s.dark.rose, s.dark.city, s.dark.fallen), (0.0, 0, 0, (int?)null, (int?)null, false), "dread starts at nothing");
             var p = s.players[0];
             p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 7; p.cooldown["hallow"] = 33; p.taint = 4; p.mood[1] = -1; p.warcallUntil = 9; p.foresightUntil = 8; p.scry = new SortedDictionary<int, int> { [1] = 12 };

@@ -269,8 +269,8 @@ public static partial class Engine
         routeRoads(s, pid);
         noticeRound(s, pid);
         boostRound(s, pid);
-        research(s, pid);
-        if (string.IsNullOrEmpty(p.research) && p.techs.Count < TECHS.Count) pushLog(s, "Choose what to research", null, null, pid);
+        shapeRound(s, pid);
+        circleRound(s, pid);
         // study: the mana that came in this turn, before upkeep, also counts toward the spell being studied
         studyRound(s, pid, mana);
     }
