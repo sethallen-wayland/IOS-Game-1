@@ -66,23 +66,11 @@ public sealed partial class Game
         if (selUnit is int u && (unitById(s, u) is not Unit uu || uu.owner != sight.player)) selUnit = null;
         if (selCity is int c && (cityById(s, c) is not City cc || cc.owner != sight.player)) selCity = null;
         if (selUnit == null && selCity == null) NextWaiting();
+        TakeNotices();
     }
 
-    /// Choices without a panel yet (what to study, promotions) are made by the realm's advisers, and said so.
-    void Advised()
-    {
-        var done = new List<string>();
-        for (int k = 0; k < 20 && MyTurn; k++)
-        {
-            if (s.cities.Any(c => c.fateFor == sight.player)) break;
-            var a = Ai.aiNextAction(s);
-            if (a.type != "study" && a.type != "promote") break;
-            if (canDo(s, a) != null) break;
-            applyAction(s, a);
-            done.Add(a.type == "study" ? $"studying {SPELLS_BY_ID(a.spell)}" : $"{UnitName(unitById(s, a.unit))} promoted");
-        }
-        if (done.Count > 0) { autoNote = "Your advisers chose: " + string.Join(", ", done); autoUntil = time + 6; }
-    }
+    /// Kept for the captured-city choice: nothing is chosen for the player any more (the Magic panel and the unit card do it).
+    void Advised() { }
     static string SPELLS_BY_ID(string? id) => id == null ? "" : SPELL_BY_ID.TryGetValue(id, out var d) ? d.name : id;
     string UnitName(Unit? u) => u == null ? "" : unitDefFor(s.players[u.owner].race, u.type).name;
 
@@ -209,6 +197,8 @@ public sealed partial class Game
     void MapClicks()
     {
         if (!Human) return;
+        if (casting != null && rightClick) { casting = null; rightClick = false; }
+        if (casting != null && leftClick && !clickUsed && !pressOnUi && TileAt(mx, my) is (int cx, int cy2)) { CastAt(cx, cy2); return; }
         if (leftClick && !clickUsed && !pressOnUi && TileAt(mx, my) is (int x, int y))
         {
             int i = idx(s, x, y);
@@ -311,14 +301,17 @@ public sealed partial class Game
         float W = scrW, H = scrH;
         // end turn, and what still waits for orders
         int waiting = MyTurn ? Waiting().Count() : 0, idle = MyTurn ? Idle().Count() : 0;
+        string? wants = MyTurn ? MagicWants() : null;
+        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; if (magicOpen) selCity = null; }
         if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn, 13, true)) EndTurn();
-        if (MyTurn && (waiting > 0 || idle > 0))
+        if (MyTurn && (waiting > 0 || idle > 0 || wants != null))
         {
             var parts = new List<string>();
+            if (wants != null) parts.Add(wants);
             if (waiting > 0) parts.Add($"{waiting} unit{(waiting == 1 ? "" : "s")} waiting");
             if (idle > 0) parts.Add($"{idle} cit{(idle == 1 ? "y" : "ies")} building nothing");
             string t = string.Join("  ·  ", parts) + "   (Tab: next)";
-            Eng.Text(W - 200 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
+            Eng.Text(W - 330 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
         }
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 
@@ -327,8 +320,11 @@ public sealed partial class Game
         else
         {
             if (selUnit is int id && unitById(s, id) is Unit u) UnitCard(u);
-            if (selCity is int cid && cityById(s, cid) is City c) CityPanel(c);
+            if (magicOpen) MagicPanel();
+            else if (selCity is int cid && cityById(s, cid) is City c) CityPanel(c);
         }
+        DrawNotices();
+        CastingBanner();
 
         if (time < toastUntil) Note(toast, H - 190, Bad);
         else if (time < autoUntil) Note(autoNote, H - 190, Ink2);
@@ -345,7 +341,8 @@ public sealed partial class Game
     {
         var d = unitDef(s, u);
         bool mine = u.owner == sight.player;
-        float x = 16, h = 128, w = 470, y = scrH - h - 16;
+        bool promo = mine && MyTurn && promoOwed(u) && promoChoices(s, u).Count > 0;
+        float x = 16, h = promo ? 162 : 128, w = 470, y = scrH - h - 16;
         Panel(x, y, w, h);
         string realm = mine ? "yours" : u.owner < 0 ? "wild" : "of " + knownName(s, sight.player, u.owner);
         Eng.Text(x + 18, y + 30, UnitName(u).ToUpperInvariant(), fontHead, Gold);
@@ -360,6 +357,7 @@ public sealed partial class Game
         if (u.exploring) stats.Add("exploring");
         Eng.Text(x + 18, y + 56, string.Join("   ·   ", stats), fontSmall, Ink);
         if (!mine || !MyTurn) return;
+        Promotions(u, x + 18, y + 68, w - 36);
 
         var acts = new List<(string label, Act? act, int key, Action? local)>();
         if (u.type == "settler") acts.Add(("Found city (B)", new Act { type = "found", unit = u.id }, 'b', null));
@@ -406,7 +404,15 @@ public sealed partial class Game
         Eng.Text(x + 18, y + 58, $"Size {c.size}   ·   {yl.total.Get("food", 0):0} food   ·   {yl.total.Get("production", 0):0} production   ·   {yl.total.Get("gold", 0):0} gold", fontSmall, Ink);
         double Turns(QueueItem it) => Math.Max(1, Math.Ceiling((itemCost(s, c, it) - c.progress.Get(itemKey(it), 0)) / prod));
 
-        float cy = y + 84;
+        float cy = y + 72;
+        {
+            var a = new Act { type = "shape", city = c.id };
+            string? why = canDo(s, a);
+            string label = $"Working: shape land now ({shapeCost(s, sight.player):0} mana)";
+            if (MyTurn && Button(x + 14, cy, w - 28, 30, label, why == null)) Act(a);
+            if (why != null && mx >= x + 14 && mx < x + w - 14 && my >= cy && my < cy + 30) Note(why, cy + 36, Ink2);
+            cy += 40;
+        }
         Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
         if (c.queue.Count == 0) { Eng.Text(x + 18, cy + 16, "Nothing yet: choose below", fontSmall, Bad); cy += 28; }
         for (int k = 0; k < c.queue.Count; k++)
