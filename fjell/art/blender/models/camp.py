@@ -1,7 +1,7 @@
 # A hunting camp: two hide tents, a fire ring with flames, and a drying rack of pelts.
 import math
 from . import _works as w
-def make(kit):
+def draw(kit):
     for k, (x, y, yaw, col) in enumerate(((-0.45, 0.45, 20, '#c9a56a'), (0.4, 0.5, -25, '#b98a55'))):
         kit.cone(f'tent{k}', kit.mat(col), 0.26, 0.02, 0.36, seg=6, at=(x, y, 0), rot=math.radians(yaw))
         kit.rod(f'pole{k}', kit.mat(w.DWOOD), (x, y, 0.34), (x, y, 0.45), 0.01, seg=3)
@@ -17,3 +17,23 @@ def make(kit):
     kit.rod('rackC', kit.mat(w.WOOD), (0.42, -0.35, 0.21), (0.7, -0.2, 0.21), 0.009, seg=3)
     kit.box('peltA', kit.mat('#a8744a'), (0.08, 0.01, 0.12), at=(0.51, -0.3, 0.08))
     kit.box('peltB', kit.mat('#c7a27c'), (0.08, 0.01, 0.11), at=(0.62, -0.25, 0.09))
+    if w.HI:
+        for k, (x, y, yaw) in enumerate(((-0.45, 0.45, 20), (0.4, 0.5, -25))):
+            for j in range(4):   # poles crossing at the tent top, a stripe of hide and pegs with guy ropes
+                a = math.radians(yaw) + j * math.pi / 2 + 0.4
+                kit.rod(f'tp{k}{j}', kit.mat(w.DWOOD), (x, y, 0.33), (x + math.cos(a) * 0.05, y + math.sin(a) * 0.05, 0.47), 0.006, seg=3)
+                px, py = x + math.cos(a) * 0.36, y + math.sin(a) * 0.36
+                kit.rod(f'guy{k}{j}', kit.mat(w.CREAM), (x + math.cos(a) * 0.2, y + math.sin(a) * 0.2, 0.12), (px, py, 0.0), 0.002, seg=3)
+                kit.cone(f'peg{k}{j}', kit.mat(w.DWOOD), 0.006, 0.004, 0.03, seg=3, at=(px, py, 0))
+            kit.cone(f'band{k}', kit.mat('#8a4a2a'), 0.205, 0.19, 0.03, seg=10, at=(x, y, 0.08))
+        for q in range(6):   # firewood stacked by the fire, and a spit over it
+            kit.rod(f'fw{q}', kit.mat(w.WOOD), (0.12 + (q % 3) * 0.035, -0.62, 0.015 + (q // 3) * 0.03), (0.12 + (q % 3) * 0.035, -0.46, 0.015 + (q // 3) * 0.03), 0.015, seg=6)
+        for k in (-1, 1): kit.rod(f'spitY{k}', kit.mat(w.DWOOD), (-0.05 + k * 0.14, -0.5, 0), (-0.05 + k * 0.14, -0.5, 0.2), 0.007, seg=3)
+        kit.rod('spit', kit.mat(w.DWOOD), (-0.2, -0.5, 0.19), (0.1, -0.5, 0.19), 0.005, seg=3)
+        kit.blob('roast', kit.mat('#8a4a2a'), (0.05, 0.03, 0.03), at=(-0.05, -0.5, 0.17))
+        kit.blob('log1', kit.mat(w.DWOOD), (0.08, 0.025, 0.025), at=(-0.05, -0.32, 0.02))
+        kit.box('hide', kit.mat('#a8744a'), (0.16, 0.12, 0.005), at=(-0.1, 0.05, 0)).rotation_euler = (0, 0, 0.4)
+        for k, (x, y) in enumerate(((-0.62, 0.15), (0.62, 0.22))): kit.cone(f'bskt{k}', kit.mat('#b08a50'), 0.04, 0.05, 0.05, seg=10, at=(x, y, 0))
+        kit.rod('bow', kit.mat(w.WOOD), (0.18, 0.32, 0.0), (0.2, 0.34, 0.28), 0.006, seg=4)
+        kit.rod('spear', kit.mat(w.WOOD), (0.24, 0.32, 0.0), (0.27, 0.35, 0.38), 0.006, seg=4)
+make, far = w.detailed(draw, clutter=True)

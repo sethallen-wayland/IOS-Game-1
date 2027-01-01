@@ -1,7 +1,7 @@
 # A ruin: a ring of broken columns, one arch still half standing, a fallen drum, and a glint of treasure on an old altar.
 import math
 from . import _works as w
-def make(kit):
+def draw(kit):
     st, moss = '#c2bdb0', '#a8b496'
     kit.cone('floor', kit.mat('#b9b29f'), 0.7, 0.7, 0.012, seg=7, rot=0.4)
     hs = (0.52, 0.3, 0.44, 0.16, 0.36)
@@ -18,3 +18,4 @@ def make(kit):
     kit.box('blockB', kit.mat(st), (0.12, 0.1, 0.07), at=(0.1, -0.62, 0))
     kit.cone('altar', kit.mat(w.DSTONE), 0.1, 0.08, 0.1, seg=6, at=(0, 0.52, 0))
     kit.blob('gold', kit.mat('#ffe08a', rough=0.3, glow=0.3), (0.035, 0.035, 0.05), at=(0, 0.52, 0.15), jitter=0)
+make, far = w.detailed(draw, clutter=True)

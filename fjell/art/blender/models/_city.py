@@ -14,11 +14,11 @@ def detailed(tier):
         global HI; HI = False; build(kit, tier)
     return make, far
 
-def house_hi(kit, tag, at, rot, scale, roof, chimney, rnd, storeys=1):
+def house_hi(kit, tag, at, rot, scale, roof, chimney, rnd, storeys=1, wall=None):
     """A cottage close up: plastered walls with a dark timber frame, a stone footing, framed windows with shutters, a door
     on a step, a roof with eaves and a ridge beam, and a chimney with a cap; a second storey jutting out on bigger ones."""
     w, d, h = 0.22, 0.16, 0.13
-    wall = rnd.choice(('#efe2c4', '#e8d8b4', '#f2e8d2', '#dccaa4'))
+    wall = wall or rnd.choice(('#efe2c4', '#e8d8b4', '#f2e8d2', '#dccaa4'))
     timber = kit.mat('#5a3e2a'); glass = kit.mat('#3a3440'); shutter = kit.mat(rnd.choice(('#4a6a4a', '#6a4a3a', '#4a5a7a')))
     parts = [kit.bbox(tag + 'foot', kit.mat('#a8a296'), (w + 0.012, d + 0.012, 0.025), width=0.004)]
     z = 0.025

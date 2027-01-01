@@ -1,7 +1,7 @@
 # A raiders' lair: a ring of sharpened stakes, a hide tent, a skull on a pole with a red rag, a fire and a war banner.
 import math
 from . import _works as w
-def make(kit):
+def draw(kit):
     red = '#a8352a'
     kit.cone('ground', kit.mat('#6f5a44'), 0.72, 0.72, 0.012, seg=7, rot=0.2)
     for q in range(14):
@@ -26,3 +26,4 @@ def make(kit):
     bm = bmesh.new(); vs = [bm.verts.new(p) for p in ((-0.55, -0.42, 0.5), (-0.55, -0.42, 0.3), (-0.32, -0.44, 0.38))]
     bm.faces.new(vs); bm.faces.new(list(reversed([bm.verts.new(v.co.copy()) for v in vs])))
     kit.obj('banner', bm, kit.mat(red))
+make, far = w.detailed(draw, clutter=True)
