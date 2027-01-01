@@ -130,7 +130,8 @@ public sealed class Game
             if (!sight.Seen(i)) continue;
             var p = land.Nearest(Hex3.Centre(u.x, u.y), look); p.Y = Hex3.TopY(s.tiles[i]);
             bool inCity = sight.CityShown(i) != null;
-            var k = Shapes.At(p.X + (inCity ? 0.55f : 0), p.Y, p.Z + (inCity ? 0.45f : 0)); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k);
+            var at = new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0));
+            if (!models.Put(UnitModel(u.type), at, 0, 1.3f, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
@@ -149,6 +150,18 @@ public sealed class Game
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
         return true;
     }
+
+    /// Which model stands for a unit: its own where there is one, else its kind's.
+    static string UnitModel(string type) => type switch
+    {
+        "warrior" or "spearman" or "archer" or "horseman" or "scout" or "settler" or "builder" or "catapult" or "galley" or "swordsman" => type,
+        "pikeman" => "spearman", "crossbowman" or "pathfinder" => "archer", "ranger" => "scout",
+        _ => UNITS.TryGetValue(type, out var d) ? d.cls switch
+        {
+            "melee" => "swordsman", "anticav" => "spearman", "ranged" => "archer", "cavalry" => "horseman", "siege" => "catapult",
+            "naval" => "galley", "arcane" => "mage", "scout" => "scout", "civilian" => "builder", _ => "warrior",
+        } : "warrior",
+    };
 
     static void Tint(ref Copy k, Col c) { var (r, g, b) = c.Linear; k.r = r; k.g = g; k.b = b; }
 }
