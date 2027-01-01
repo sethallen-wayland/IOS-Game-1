@@ -8,7 +8,15 @@ namespace Meridian.Fjell;
 
 public static class Model
 {
-    public sealed class Data { public Vertex[] V = Array.Empty<Vertex>(); public uint[] I = Array.Empty<uint>(); public Vector3 Min, Max; }
+    /// A model: its own colours, and apart from them the parts in the realm's colour (materials named "team...": their colour, white or a grey
+    /// for a darker shade, is tinted by each copy), so one model serves every realm.
+    public sealed class Data
+    {
+        public Vertex[] V = Array.Empty<Vertex>(); public uint[] I = Array.Empty<uint>();
+        public Vertex[] TeamV = Array.Empty<Vertex>(); public uint[] TeamI = Array.Empty<uint>();
+        public Vector3 Min, Max;
+        public bool HasTeam => TeamI.Length > 0;
+    }
 
     public static Data Load(string path)
     {
@@ -19,9 +27,10 @@ public static class Model
         int binAt = 20 + jsonLen + 8, binLen = bytes.Length > 20 + jsonLen + 8 ? BitConverter.ToInt32(bytes, 20 + jsonLen) : 0;
         var g = doc.RootElement;
         var bin = new ReadOnlyMemory<byte>(bytes, binAt, binLen);
-        var outV = new List<Vertex>(); var outI = new List<uint>();
+        var mainV = new List<Vertex>(); var mainI = new List<uint>();
+        var teamV = new List<Vertex>(); var teamI = new List<uint>();
 
-        var materials = new List<(Col col, float glow)>();
+        var materials = new List<(Col col, float glow, bool team)>();
         if (g.TryGetProperty("materials", out var mats))
             foreach (var m in mats.EnumerateArray())
             {
@@ -35,7 +44,8 @@ public static class Model
                     if (m.TryGetProperty("extensions", out var ex) && ex.TryGetProperty("KHR_materials_emissive_strength", out var es)) e *= es.GetProperty("emissiveStrength").GetSingle();
                     glow = e;
                 }
-                materials.Add((c, glow));
+                bool team = m.TryGetProperty("name", out var nm) && (nm.GetString() ?? "").StartsWith("team", StringComparison.Ordinal);
+                materials.Add((c, glow, team));
             }
 
         void Node(int n, Matrix4x4 parent)
@@ -65,7 +75,8 @@ public static class Model
                 var nrm = attr.TryGetProperty("NORMAL", out var na) ? Floats(g, bin, na.GetInt32(), out _) : null;
                 float[]? col = null; int colN = 0;
                 if (attr.TryGetProperty("COLOR_0", out var ca)) col = Floats(g, bin, ca.GetInt32(), out colN);
-                var (mc, glow) = p.TryGetProperty("material", out var pm) && pm.GetInt32() < materials.Count ? materials[pm.GetInt32()] : (new Col(1, 1, 1), 0f);
+                var (mc, glow, team) = p.TryGetProperty("material", out var pm) && pm.GetInt32() < materials.Count ? materials[pm.GetInt32()] : (new Col(1, 1, 1), 0f, false);
+                var outV = team ? teamV : mainV; var outI = team ? teamI : mainI;
                 uint baseV = (uint)outV.Count; int count = pos.Length / 3;
                 for (int k = 0; k < count; k++)
                 {
@@ -82,9 +93,9 @@ public static class Model
         int scene = g.TryGetProperty("scene", out var sc0) ? sc0.GetInt32() : 0;
         foreach (var n in g.GetProperty("scenes")[scene].GetProperty("nodes").EnumerateArray()) Node(n.GetInt32(), Matrix4x4.Identity);
 
-        var d = new Data { V = outV.ToArray(), I = outI.ToArray() };
+        var d = new Data { V = mainV.ToArray(), I = mainI.ToArray(), TeamV = teamV.ToArray(), TeamI = teamI.ToArray() };
         d.Min = new Vector3(float.MaxValue); d.Max = new Vector3(float.MinValue);
-        foreach (var v in d.V) { var p = new Vector3(v.x, v.y, v.z); d.Min = Vector3.Min(d.Min, p); d.Max = Vector3.Max(d.Max, p); }
+        foreach (var v in d.V.Concat(d.TeamV)) { var p = new Vector3(v.x, v.y, v.z); d.Min = Vector3.Min(d.Min, p); d.Max = Vector3.Max(d.Max, p); }
         return d;
     }
 
@@ -128,5 +139,43 @@ public static class Model
         var r = new uint[count]; var span = data.Span;
         for (int k = 0; k < count; k++) r[k] = type switch { 5121 => span[k * stride], 5123 => BitConverter.ToUInt16(span[(k * stride)..]), _ => BitConverter.ToUInt32(span[(k * stride)..]) };
         return r;
+    }
+}
+
+/// The models uploaded to the board, by name (art/models/NAME.glb), each as its own mesh and its realm-coloured mesh.
+public sealed class Models
+{
+    readonly Dictionary<string, (int main, int team, Model.Data data)?> have = new();
+    readonly Dictionary<int, List<Copy>> batch = new();
+    public (int main, int team, Model.Data data)? Get(string name)
+    {
+        if (have.TryGetValue(name, out var m)) return m;
+        string path = Path.Combine(Props.Dir, name + ".glb");
+        (int, int, Model.Data)? r = null;
+        if (File.Exists(path))
+        {
+            var d = Model.Load(path);
+            r = (Eng.AddMesh(d.V, d.I, rough: 0.85f), d.HasTeam ? Eng.AddMesh(d.TeamV, d.TeamI, rough: 0.7f) : -1, d);
+        }
+        else Eng.Log($"Meridian.Fjell: no model {path}");
+        have[name] = r;
+        return r;
+    }
+    /// Puts a copy of the model this frame (sent with Flush): its own colours, and its realm's parts tinted `team`.
+    public unsafe bool Put(string name, Vector3 at, float yaw, float scale, Col team)
+    {
+        if (Get(name) is not { } m) return false;
+        float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
+        var c = new Copy();
+        c.m[0] = cy * scale; c.m[2] = -sy * scale; c.m[5] = scale; c.m[8] = sy * scale; c.m[10] = cy * scale;
+        c.m[12] = at.X; c.m[13] = at.Y; c.m[14] = at.Z; c.m[15] = 1; c.r = c.g = c.b = c.a = 1;
+        Add(m.main, c);
+        if (m.team >= 0) { var (r, g, b) = team.Linear; c.r = r; c.g = g; c.b = b; Add(m.team, c); }
+        return true;
+    }
+    void Add(int mesh, Copy c) { if (!batch.TryGetValue(mesh, out var l)) batch[mesh] = l = new(); l.Add(c); }
+    public void Flush()
+    {
+        foreach (var (mesh, list) in batch) { Eng.Put(mesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)); list.Clear(); }
     }
 }

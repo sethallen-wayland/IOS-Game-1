@@ -6,17 +6,20 @@ namespace Meridian.Fjell;
 
 public sealed class Showcase
 {
-    readonly string name; readonly int model, ground, water; readonly int fontTitle, fontBody;
+    readonly string name; readonly int model, team = -1, ground, water; readonly int fontTitle, fontBody;
     readonly List<Copy> copies = new();
     readonly Vector3 look; readonly float zoom;
     readonly Model.Data data;
     double time;
+    readonly (float r, float g, float b) teamTint;
 
     public Showcase(string name, int fontTitle, int fontBody)
     {
         this.name = name; this.fontTitle = fontTitle; this.fontBody = fontBody;
         data = Model.Load(Path.Combine(Props.Dir, name + ".glb"));
         model = Eng.AddMesh(data.V, data.I, rough: 0.85f);
+        if (data.HasTeam) team = Eng.AddMesh(data.TeamV, data.TeamI, rough: 0.7f);
+        teamTint = Col.Hex(Host.Arg("team", "#c0392b")).Linear;
         // near enough that the model fills the middle of the picture, whatever its size
         var ext = data.Max - data.Min; float big = MathF.Max(ext.Y, MathF.Max(ext.X, ext.Z) * 0.7f);
         zoom = Host.Arg("zoom", "") is { Length: > 0 } z ? float.Parse(z, System.Globalization.CultureInfo.InvariantCulture) : Math.Clamp(5.3f / MathF.Max(big, 0.05f), 2, 40);
@@ -71,6 +74,11 @@ public sealed class Showcase
         Span<Copy> one = stackalloc Copy[1]; one[0] = Shapes.At(0, 0, 0);
         Eng.Put(ground, one); if (water >= 0) Eng.Put(water, one);
         Eng.Put(model, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(copies));
+        if (team >= 0)
+        {
+            var tinted = copies.Select(c => { c.r = teamTint.r; c.g = teamTint.g; c.b = teamTint.b; return c; }).ToArray();
+            Eng.Put(team, tinted);
+        }
         // a three-quarter view from the south-east, a little lower than the map's
         const float fov = 30 * MathF.PI / 180; float pitch = 38 * MathF.PI / 180, yaw = 0.5f;
         float d = MathF.Max(100f, input.height / MathF.Max(input.scale, 1)) / 2 / MathF.Tan(fov / 2) / (50 * zoom);

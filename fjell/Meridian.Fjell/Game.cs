@@ -12,6 +12,7 @@ public sealed class Game
     Sight sight = null!;
     Land land = null!;
     Props props = null!;
+    Models models = null!;
     int unitMesh = -1, cityMesh = -1;
     int fontTitle, fontBody;
     double time;
@@ -37,6 +38,7 @@ public sealed class Game
         sight = new Sight(s, int.Parse(Host.Arg("player", "0")), Host.Flag("reveal"));
         land = new Land(sight);
         props = new Props();
+        models = new Models();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         int built = land.Update();
         land.Veil();
@@ -118,7 +120,9 @@ public sealed class Game
             int i = idx(s, c.x, c.y);
             if (sight.CityShown(i) == null) continue;
             var p = land.Nearest(Hex3.Centre(c.x, c.y), look); p.Y = Hex3.TopY(s.tiles[i]);
-            var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k);
+            int tier = c.size <= 3 ? 0 : c.size <= 7 ? 1 : c.size <= 12 ? 2 : 3;
+            string model = tier switch { 0 => "city_hamlet", 1 => "city_town", 2 => "city_city", _ => "city_great" };
+            if (!models.Put(model, p, 0, (c.capital ? 1.06f : 1f) * 1.5f, Pal.Realm(s, c.owner))) { var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k); }
         }
         foreach (var u in s.units)
         {
@@ -130,6 +134,7 @@ public sealed class Game
         }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
+        models.Flush();
 
         Pose(input.height / MathF.Max(input.scale, 1));
         Eng.Light(Sky.Day((float)time));

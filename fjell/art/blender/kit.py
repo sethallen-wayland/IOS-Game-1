@@ -13,7 +13,7 @@ def reset():
 _mats = {}
 def mat(hex_, rough=0.85, glow=0.0, name=None):
     """A flat colour (sRGB hex, as the art is written). `glow` makes it shine by its own light."""
-    key = (hex_, rough, glow)
+    key = (hex_, rough, glow, name)
     if key in _mats: return _mats[key]
     h = hex_.lstrip('#')
     srgb = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -28,6 +28,10 @@ def mat(hex_, rough=0.85, glow=0.0, name=None):
         b.inputs['Emission Strength'].default_value = glow
     _mats[key] = m
     return m
+
+def team(shade='#ffffff', rough=0.7):
+    """The realm's colour: the game tints these parts for each realm (white is the colour itself, a grey a darker shade)."""
+    return mat(shade, rough=rough, name='team' + shade.lstrip('#'))
 
 def obj(name, bm, material):
     me = bpy.data.meshes.new(name)
@@ -73,3 +77,52 @@ def export(path):
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
                               export_yup=True, export_normals=True, export_materials='EXPORT', export_texcoords=False)
+
+def gable(name, material, w, d, h, at=(0, 0, 0), rot=0.0, overhang=0.08):
+    """A pitched roof: a prism with its ridge along x, standing on `at`."""
+    bm = bmesh.new()
+    x, y = w / 2 * (1 + overhang), d / 2 * (1 + overhang)
+    vs = [bm.verts.new(p) for p in ((-x, -y, 0), (x, -y, 0), (x, y, 0), (-x, y, 0), (-x, 0, h), (x, 0, h))]
+    for f in ((0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5), (0, 3, 2, 1)):
+        bm.faces.new([vs[i] for i in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = obj(name, bm, material); o.location = at; o.rotation_euler = (0, 0, rot)
+    return o
+
+def parent(children, at=(0, 0, 0), rot=0.0, scale=1.0):
+    """Moves, turns and scales a group of parts together about `at` (their own origins taken as laid out about 0)."""
+    import mathutils
+    bpy.context.view_layer.update()
+    m = mathutils.Matrix.Translation(at) @ mathutils.Matrix.Rotation(rot, 4, 'Z') @ mathutils.Matrix.Scale(scale, 4)
+    for o in children: o.matrix_world = m @ o.matrix_world
+    return children
+
+def house(tag, at, rot=0.0, scale=1.0, wall='#efe2c4', roof='#c8643c', w=0.22, d=0.16, h=0.13, chimney=True):
+    """A cottage: walls, a pitched roof, a door and a chimney."""
+    parts = [box(tag + 'w', mat(wall), (w, d, h)),
+             gable(tag + 'r', mat(roof), w, d, h * 0.75, at=(0, 0, h)),
+             box(tag + 'd', mat('#5e3f2a'), (w * 0.22, 0.01, h * 0.6), at=(0, -d / 2 - 0.004, 0))]
+    if chimney: parts.append(box(tag + 'c', mat('#a19d94'), (w * 0.14, w * 0.14, h * 0.9), at=(w * 0.28, d * 0.15, h * 0.6)))
+    return parent(parts, at, rot, scale)
+
+def banner(tag, at, pole_h=0.35, size=0.12, shade='#ffffff'):
+    """A pole with a flag in the realm's colour."""
+    bm = bmesh.new()
+    vs = [bm.verts.new(p) for p in ((0, 0, 0), (size * 1.2, 0.01, -size * 0.35), (0, 0, -size * 0.7))]
+    bm.faces.new(vs); bm.faces.new(list(reversed([bm.verts.new(v.co.copy()) for v in vs])))
+    flag = obj(tag + 'f', bm, team(shade)); flag.location = (at[0], at[1], at[2] + pole_h)
+    return [cone(tag + 'p', mat('#5e3f2a'), 0.012, 0.01, pole_h + 0.02, seg=4, at=at), flag]
+
+def crenels(tag, material, r, z, n=8, size=0.05, square=None):
+    """Battlements along the top of a round wall of radius r (or a square one of half-size `square`)."""
+    out = []
+    if square:
+        for k in range(n):
+            t = (k + 0.5) / n * 2 - 1
+            for (x, y) in ((t * square, -square), (t * square, square), (-square, t * square), (square, t * square)):
+                out.append(box(f'{tag}{k}{x:.2f}{y:.2f}', material, (size, size, size), at=(x, y, z)))
+    else:
+        for k in range(n):
+            a = k / n * math.tau
+            out.append(box(f'{tag}{k}', material, (size, size, size), at=(math.cos(a) * r, math.sin(a) * r, z)))
+    return out

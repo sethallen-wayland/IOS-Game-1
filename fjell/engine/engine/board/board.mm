@@ -41,6 +41,9 @@ public:
     id<MTLTexture> tex(MTLPixelFormat f, int w, int h, MTLTextureUsage use, int mips = 1, int samples = 1, MTLStorageMode mode = MTLStorageModePrivate) {
         MTLTextureDescriptor* d = [MTLTextureDescriptor new];
         d.textureType = samples > 1 ? MTLTextureType2DMultisample : MTLTextureType2D; d.pixelFormat = f; d.width = NSUInteger(w); d.height = NSUInteger(h);
+        // Intel Macs have no memory shared by the CPU and the GPU for textures: there a texture the CPU reads is managed,
+        // and made ready for the CPU by a blit after each frame (see draw)
+        if (mode == MTLStorageModeShared && !dev.hasUnifiedMemory) mode = MTLStorageModeManaged;
         d.mipmapLevelCount = NSUInteger(mips); d.sampleCount = NSUInteger(samples); d.usage = use; d.storageMode = mode;
         return [dev newTextureWithDescriptor:d];
     }
@@ -261,6 +264,7 @@ public:
             [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
             [e endEncoding]; [cb presentDrawable:drawable];
         }
+        if (out.storageMode == MTLStorageModeManaged) { id<MTLBlitCommandEncoder> b = [cb blitCommandEncoder]; [b synchronizeResource:out]; [b endEncoding]; }
         [cb commit]; [cb waitUntilCompleted];
         hasFrame = true;
         st.gpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

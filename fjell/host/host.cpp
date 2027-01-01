@@ -170,7 +170,7 @@ int main(int argc, char** argv) {
         B->draw(cam, light, S.end());
         drawn++;
         if (frames >= 0 && drawn >= frames) {
-            if (!shotPath.empty()) { int w, h; auto px = B->readBack(w, h); if (!px.empty()) stbi_write_png(shotPath.c_str(), w, h, 4, px.data(), w * 4); fprintf(stderr, "wrote %s (%dx%d)\n", shotPath.c_str(), w, h); }
+            if (!shotPath.empty()) { int w, h; auto px = B->readBack(w, h); if (!px.empty()) stbi_write_png(shotPath.c_str(), w, h, 4, px.data(), w * 4); auto st = B->stats(); fprintf(stderr, "wrote %s (%dx%d) on %s, %d triangles, %.0f ms\n", shotPath.c_str(), w, h, st.gpu.c_str(), st.triangles, st.gpuMs); }
             break;
         }
     }
