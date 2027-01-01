@@ -1,0 +1,4 @@
+[submodule "fjell/engine"]
+	path = fjell/engine
+	url = https://github.com/sethallen-wayland/Fjell-Engine.git
+	branch = claude/project-thread-q3f3yv

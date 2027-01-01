@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Meridian's game for the Fjell engine: the map, panels and input, on the rules in Meridian.Core. Loaded by the host (fjell/host). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Meridian.Fjell</RootNamespace>
+    <NoWarn>IDE1006;CS8981;CS8602;CS8600;CS8604</NoWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
+    <RollForward>LatestMinor</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../godot/Meridian.Core/Meridian.Core.csproj" />
+  </ItemGroup>
+</Project>
