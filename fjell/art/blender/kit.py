@@ -48,8 +48,8 @@ def cone(name, material, r0, r1, h, seg=6, at=(0, 0, 0), rot=0.0, jitter=0.0, se
     if jitter:
         for v in bm.verts:
             if v.co.z > 0.001 and (v.co.x or v.co.y): v.co.x += rnd.uniform(-jitter, jitter); v.co.y += rnd.uniform(-jitter, jitter); v.co.z += rnd.uniform(-jitter, jitter) * 0.5
-    bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(at))
-    return obj(name, bm, material)
+    o = obj(name, bm, material); o.location = at   # placed by the object, so a turn of it pivots on its foot
+    return o
 
 def blob(name, material, size, at=(0, 0, 0), subdiv=1, jitter=0.12, seed=1):
     """A lumpy ball: an icosphere pushed about a little, for crowns, rocks and bushes."""
@@ -59,15 +59,15 @@ def blob(name, material, size, at=(0, 0, 0), subdiv=1, jitter=0.12, seed=1):
     for v in bm.verts:
         k = 1 + rnd.uniform(-jitter, jitter)
         v.co = Vector((v.co.x * size[0] * k, v.co.y * size[1] * k, v.co.z * size[2] * k))
-    bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(at))
-    return obj(name, bm, material)
+    o = obj(name, bm, material); o.location = at
+    return o
 
 def box(name, material, size, at=(0, 0, 0)):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts: v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2] + size[2] / 2))
-    bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(at))
-    return obj(name, bm, material)
+    o = obj(name, bm, material); o.location = at
+    return o
 
 def export(path):
     bpy.ops.object.select_all(action='SELECT')

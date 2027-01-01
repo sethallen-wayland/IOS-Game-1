@@ -21,8 +21,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: SDL
-        run: brew install sdl2
+      - name: SDL (built from its release, for macOS 13 and later)
+        run: |
+          curl -sSL -o sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz
+          tar xzf sdl.tar.gz
+          cmake -S SDL2-2.30.9 -B sdl-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DSDL_TEST=OFF -DSDL_STATIC=OFF -DCMAKE_INSTALL_PREFIX=$HOME/sdl
+          cmake --build sdl-build -j 4
+          cmake --install sdl-build
+          echo "$HOME/sdl/bin" >> $GITHUB_PATH
       - name: Build the app
         run: |
           mkdir -p out

@@ -17,7 +17,9 @@ public sealed class Showcase
         this.name = name; this.fontTitle = fontTitle; this.fontBody = fontBody;
         data = Model.Load(Path.Combine(Props.Dir, name + ".glb"));
         model = Eng.AddMesh(data.V, data.I, rough: 0.85f);
-        zoom = float.Parse(Host.Arg("zoom", "5"), System.Globalization.CultureInfo.InvariantCulture);
+        // near enough that the model fills the middle of the picture, whatever its size
+        var ext = data.Max - data.Min; float big = MathF.Max(ext.Y, MathF.Max(ext.X, ext.Z) * 0.7f);
+        zoom = Host.Arg("zoom", "") is { Length: > 0 } z ? float.Parse(z, System.Globalization.CultureInfo.InvariantCulture) : Math.Clamp(5.3f / MathF.Max(big, 0.05f), 2, 40);
 
         // seven tiles of ground, the middle one a little raised, and a sea on one side
         var m = new Mb(); var w = new Mb(); w.Jit = 0;
@@ -36,10 +38,11 @@ public sealed class Showcase
         // the model in the middle, and a few more about it at other sizes and turns
         int count = int.Parse(Host.Arg("count", "5"));
         var rng = new Rng(7, 11);
-        look = Hex3.Centre(0, 0) + new Vector3(0, 0.3f, 0);
+        look = Hex3.Centre(0, 0) + new Vector3(0, (data.Max.Y - data.Min.Y) * 0.35f, 0);
         for (int k = 0; k < count; k++)
         {
-            Vector3 at = k == 0 ? Hex3.Centre(0, 0) + new Vector3(0, 0.02f, 0) : Hex3.Centre(0, 0) + new Vector3(MathF.Cos(k * 2.4f) * (0.55f + 0.1f * k), 0.02f, MathF.Sin(k * 2.4f) * (0.5f + 0.08f * k));
+            float spread = MathF.Max(data.Max.X - data.Min.X, data.Max.Z - data.Min.Z) * 1.1f + 0.05f;
+            Vector3 at = k == 0 ? Hex3.Centre(0, 0) + new Vector3(0, 0.02f, 0) : Hex3.Centre(0, 0) + new Vector3(MathF.Cos(k * 2.4f) * spread * (1 + 0.15f * k), 0.02f, MathF.Sin(k * 2.4f) * spread * (0.9f + 0.12f * k));
             float s = k == 0 ? 1 : rng.R(0.6f, 0.9f), yaw = rng.R(0, MathF.Tau);
             copies.Add(Place(at, yaw, s));
         }
@@ -72,7 +75,7 @@ public sealed class Showcase
         const float fov = 30 * MathF.PI / 180; float pitch = 38 * MathF.PI / 180, yaw = 0.5f;
         float d = MathF.Max(100f, input.height / MathF.Max(input.scale, 1)) / 2 / MathF.Tan(fov / 2) / (50 * zoom);
         var eye = look + new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * d;
-        Eng.Camera(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, fov, 0.3f, 200f);
+        Eng.Camera(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, fov, MathF.Min(0.3f, d * 0.2f), 200f);
         Eng.Light(Sky.Day((float)time));
         var size = data.Max - data.Min;
         Eng.Fall(0, 0, input.width, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
