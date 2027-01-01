@@ -55,6 +55,8 @@ public static class Hex3
     public static bool Wet(Tile t) => t.terrain is "coast" or "ocean" or "packice" or "lake";
     public static bool Deep(Tile t) => t.terrain is "ocean" or "packice";
     /// How high the ground of a tile stands.
+    /// Where on a tile its resource is shown: toward the north-east corner, clear of the middle (as on the Godot map).
+    public static readonly Vector3 ResourceAt = new(0.5f, 0, -0.46f);
     public static float TopY(Tile t) => Wet(t) ? WaterY : t.terrain == "mountain" ? 0.2f : t.terrain == "glacier" ? 0.12f : t.hills ? 0.14f : t.terrain == "tundra" ? 0.04f : 0f;
     /// Where a river crosses the side between tiles i and n, as a share of that side from its middle (the 2D map's riverShift).
     public static float RiverShift(int i, int n) => (float)((Jit(Math.Min(i, n), Math.Max(i, n)) - 0.5) * 0.56 * (i < n ? 1 : -1));
@@ -274,6 +276,7 @@ public sealed class TileBuilder
         // what must stay clear of scattered things: the middle (where units stand), rivers and roads, and whatever is built here
         bool built = city != null || (!veiled && (t.improvement != null || t.quarter != null)) || t.wonder != null || t.ruin || t.lair;
         keep.Add((pt, built ? 0.74f : 0.4f));
+        if (t.resource != null && resourceVisible(s, c.player, t)) keep.Add((pt + Hex3.ResourceAt, 0.3f));
         if (t.river) Links(tx, ty, i, true, y, nb, nbTop);
         if (t.road) Links(tx, ty, i, false, y, nb, nbTop);
         if (city == null) Scatter(t, i, built, forest, marsh, mountain);

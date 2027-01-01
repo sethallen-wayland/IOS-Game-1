@@ -134,18 +134,22 @@ public sealed partial class Game
         props.Flush();
 
         var units = new List<Copy>(); var cities = new List<Copy>();
-        // tile improvements (farms, mines and the rest), each a Blender model filling its tile
+        // tile improvements (farms, mines and the rest), each a Blender model filling its tile; ruins, lairs, and resources
         float reach = 40 / zoom;
         var centres = new HashSet<int>(s.cities.Select(c => idx(s, c.x, c.y)));
         for (int i = 0; i < s.tiles.Count; i++)
         {
             var t = s.tiles[i];
-            if (t.improvement == null || centres.Contains(i) || !sight.Known(i) || sight.Veiled(i)) continue;
+            bool res = t.resource != null && resourceVisible(s, sight.player, t);
+            if ((t.improvement == null && !t.ruin && !t.lair && !res) || centres.Contains(i) || !sight.Known(i)) continue;
             var p = land.Nearest(Hex3.Centre(i % s.w, i / s.w), look);
             if (MathF.Abs(p.X - look.X) > reach || MathF.Abs(p.Z - look.Z) > reach) continue;
             p.Y = Hex3.TopY(t);
             int? owner = sight.OwnerAt(i);
-            models.Put(t.improvement, p, 0, 1f, owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1));
+            if (t.improvement != null && !sight.Veiled(i)) models.Put(t.improvement, p, 0, 1f, owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1));
+            if (t.ruin) models.Put("ruin", p, 0, 1f, Pal.Realm(s, -1));
+            else if (t.lair) models.Put("lair", p, 0, 1f, Pal.Realm(s, -1));
+            if (res) models.Put("res_" + t.resource, p + Hex3.ResourceAt, 0, 1f, Pal.Realm(s, -1));
         }
         foreach (var c in s.cities)
         {
