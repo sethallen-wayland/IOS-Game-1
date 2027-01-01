@@ -15,3 +15,4 @@ def draw(kit):
     else:
         kit.cone('tip', kit.mat(f.STEEL), 0.02, 0.0, 0.06, seg=4, at=(0.11, -0.02, top + 0.3))
 make, far = f.detailed(draw)
+RACED = True

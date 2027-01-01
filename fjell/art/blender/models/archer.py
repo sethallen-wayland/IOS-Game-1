@@ -22,3 +22,4 @@ def draw(kit):
         kit.cone('bracer', kit.mat(f.LEATHER), 0.024, 0.024, 0.04, seg=8, at=(-0.13, -0.03, T - 0.06))
         f.pole(kit, 'arrownock', (0.08, -0.04, T - 0.16), (-0.14, -0.03, T - 0.15), 0.0035, kit.mat(f.WOOD))
 make, far = f.detailed(draw)
+RACED = True

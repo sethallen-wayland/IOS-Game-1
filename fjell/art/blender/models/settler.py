@@ -35,3 +35,4 @@ def draw(kit):
     kit.cone('pot', kit.mat('#b0603a'), 0.025, 0.03, 0.04, seg=10, at=(0.05, 0.11, 0.16))
     kit.bbox('crate', kit.mat('#a07a4a'), (0.05, 0.05, 0.04), at=(0.145, 0.0, 0.16))
 make, far = f.detailed(draw)
+RACED = True

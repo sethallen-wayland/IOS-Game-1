@@ -11,8 +11,10 @@ def reset():
         for x in list(c): c.remove(x)
 
 _mats = {}
+REMAP = {}   # colours swapped as models are made (a race's skin, hair, metal and leather for the units)
 def mat(hex_, rough=0.85, glow=0.0, name=None):
     """A flat colour (sRGB hex, as the art is written). `glow` makes it shine by its own light."""
+    hex_ = REMAP.get(hex_.lower(), hex_)
     key = (hex_, rough, glow, name)
     if key in _mats: return _mats[key]
     h = hex_.lstrip('#')

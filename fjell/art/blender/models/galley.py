@@ -53,3 +53,4 @@ def draw(kit):
         for k, x in enumerate((-0.2, 0.18)):
             f.person(kit, tag=f'crew{k}', at=(x, 0, H - 0.02), scale=0.45, helm=f.STEEL)
 make, far = f.detailed(draw)
+RACED = True

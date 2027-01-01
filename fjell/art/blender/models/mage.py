@@ -20,3 +20,4 @@ def draw(kit):
     else:
         kit.blob('orb', kit.mat('#9ad8ff', glow=3.0), (0.03, 0.03, 0.03), at=(0.12, -0.03, top + 0.23), seed=9)
 make, far = f.detailed(draw)
+RACED = True

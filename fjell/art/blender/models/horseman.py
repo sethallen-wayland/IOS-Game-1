@@ -25,3 +25,4 @@ def draw(kit):
         kit.cone('tip', kit.mat(f.STEEL), 0.018, 0.0, 0.05, seg=4, at=(0.12, -0.12, top + 0.28))
     kit.parent([o for o in bpy.data.objects if o not in before], rot=-math.pi / 2)
 make, far = f.detailed(draw)
+RACED = True

@@ -199,7 +199,10 @@ public sealed partial class Game
             if (!view.Holds(p.X, p.Z, 1.5f)) continue;
             bool inCity = sight.CityShown(i) != null;
             var at = new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0));
-            if (!models.Put(UnitModel(u.type), at, 0, 1.3f, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
+            // each race's own look (unit.race.glb from the Blender scripts), else the base figure
+            string? race = u.owner >= 0 && u.owner < s.players.Count ? s.players[u.owner].race : null;
+            string um = UnitModel(u.type);
+            if (!(race != null && models.Put(um + "." + race, at, 0, 1.3f, Pal.Realm(s, u.owner))) && !models.Put(um, at, 0, 1.3f, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));

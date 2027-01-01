@@ -12,3 +12,4 @@ def draw(kit):
         f.pole(kit, 'horn', (0.085, -0.03, 0.2), (0.1, -0.06, 0.15), 0.013, kit.mat('#e8dcc0'), 0.005)
         kit.blob('knot', kit.mat('#5e3f2a'), (0.016, 0.016, 0.02), at=(0.12, -0.03, top + 0.15), subdiv=1)
 make, far = f.detailed(draw)
+RACED = True

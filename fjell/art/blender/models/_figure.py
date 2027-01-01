@@ -7,15 +7,110 @@ HI = False   # True while making a unit's close-up (detailed) version; see detai
 
 SKIN = '#e0ac84'; LEATHER = '#6e4527'; STEEL = '#b4bcc8'; DSTEEL = '#737b88'; WOOD = '#7a5236'; CLOTH = '#d9cfb8'
 
+# How each race's people are built and dressed (the same looks as the Godot game's figures): skin, hair, build (tall,
+# wide), features, the colour of their metal, leather, cloth and wood, and what they ride.
+LOOKS = {
+    'humans': {},
+    'elves': dict(skin='#f0d2b4', hair='#f2dc8a', tall=1.13, wide=0.84, ears=1, metal='#e3e8cf', metald='#a9b88c', leather='#7a6038', tunic='#3f7a46', wood='#c9b48a', mount='elk'),
+    'dwarves': dict(hair='#d8642a', tall=0.8, wide=1.34, beard=1, metal='#b9b2a4', metald='#6e6a68', leather='#5a3a22', tunic='#7a5a3a', wood='#6e4a2c', mount='ram'),
+    'orcs': dict(skin='#9cc862', hair='#2a2b33', tall=1.02, wide=1.3, tusks=1, metal='#8f867a', metald='#5c554d', leather='#6e4c2e', tunic='#a8824e', wood='#5a4030', mount='boar'),
+    'darkelves': dict(skin='#b9a8cc', hair='#f1eef6', tall=1.1, wide=0.86, ears=1, metal='#54486a', metald='#2e2838', leather='#2a2030', tunic='#3a2f4a', wood='#3a3038', mount='panther'),
+    'lizardfolk': dict(skin='#4fae9a', hair='#e8a020', wide=1.06, snout=1, tail=1, barefoot=1, metal='#e0d6b0', metald='#a89a70', leather='#7a5a30', tunic='#c9a35a', wood='#9a7a4a', mount='lizard'),
+    'halflings': dict(hair='#8a5a34', tall=0.66, wide=1.0, barefoot=1, metal='#c08552', metald='#8a6a4a', leather='#6e4527', tunic='#7a9a4a', wood='#a87a48', mount='pony'),
+    'drakkull': dict(skin='#d4402a', hair='#f0e4c4', tall=1.07, wide=1.08, snout=1, horns=1, tail=1, wings=1, barefoot=1, metal='#c0903a', metald='#7a5222', leather='#235058', tunic='#e8782a', wood='#5a4038', mount='drake'),
+    'seaelves': dict(skin='#f0d2b4', hair='#cfe4ef', tall=1.12, wide=0.85, ears=1, metal='#e6eef2', metald='#8fa9bd', leather='#5a6a7a', tunic='#2f6f9f', wood='#d9c9a0'),
+    'ashari': dict(skin='#c48e66', hair='#2a2028', tall=1.04, wide=0.94, metal='#e6c38a', metald='#a6824e', leather='#7a4a3a', tunic='#b0447a', wood='#c9a070', veil='#e6d2b0'),
+    'rimeborn': dict(skin='#c4d6e2', hair='#f2f6f8', tall=1.26, wide=1.36, beard=1, metal='#cdd6dc', metald='#7d8a94', leather='#6a5a4a', tunic='#4f7a96', wood='#8a7a68', mount='ram'),
+    'barrowed': dict(skin='#c9c4b0', hair='#3a3a40', wide=0.84, eyes=1, hunch=1, metal='#8a8a7a', metald='#4a4a48', leather='#3a342e', tunic='#3d3d4a', wood='#4a4238', mount='wolf'),
+}
+LOOK = {}
+MOUNTS = {   # coat, mane
+    'horse': ('#8a5a3a', '#3a2a20'), 'elk': ('#9a7a56', '#e8dcc0'), 'ram': ('#d8d0bc', '#a89a80'), 'boar': ('#5a4032', '#2a1e18'),
+    'panther': ('#2a2630', '#1a181e'), 'lizard': ('#5a9a4a', '#e8a020'), 'pony': ('#a8743e', '#f0e0c0'), 'drake': ('#a83222', '#f0c040'),
+    'wolf': ('#7a7a80', '#4a4a50'),
+}
+
+def look(race):
+    """Sets the race the next units are made for (None: the base look), with the colours it swaps."""
+    global LOOK
+    import kit
+    LOOK = dict(LOOKS.get(race) or {}) if race else {}
+    kit.REMAP.clear()
+    L = LOOK
+    swap = {SKIN: L.get('skin'), '#5a3a22': L.get('hair'), STEEL: L.get('metal'), DSTEEL: L.get('metald'), LEATHER: L.get('leather'),
+            WOOD: L.get('wood'), '#8a6240': L.get('wood'), '#4f6b3a': L.get('tunic'), '#4a3020': L.get('skin', SKIN) if L.get('barefoot') else None}
+    for a, b in swap.items():
+        if b: kit.REMAP[a.lower()] = b
+
+def _build(kit):
+    """The race's build: every part but the base stretched by its height and breadth, baked into the meshes."""
+    t, w = LOOK.get('tall', 1.0), LOOK.get('wide', 1.0)
+    if t == 1 and w == 1: return
+    import bpy
+    from mathutils import Matrix
+    bpy.context.view_layer.update()
+    S = Matrix.Translation((0, 0, 0.03)) @ Matrix.Diagonal((w, w, t, 1)) @ Matrix.Translation((0, 0, -0.03))
+    for o in list(bpy.data.objects):
+        if o.type != 'MESH' or o.name.startswith('base'): continue
+        if o.data.users > 1: o.data = o.data.copy()
+        o.data.transform(S @ o.matrix_world); o.matrix_world = Matrix.Identity(4)
+
 def detailed(draw):
     """Turns a unit's drawing into its two versions: make() close up, with the fine detail, and far(), the plain one."""
     def make(kit):
         global HI; HI = True
-        try: draw(kit)
+        try: draw(kit); _build(kit)
         finally: HI = False
     def far(kit):
-        global HI; HI = False; draw(kit)
+        global HI; HI = False; draw(kit); _build(kit)
     return make, far
+
+def _features(kit, tag, x, y, hz, top, z, s, helm):
+    """The race's features on a figure's head and back: ears, tusks, a snout, horns, glowing eyes, a tail, wings."""
+    L = LOOK
+    if not L: return
+    sk = kit.mat(L.get('skin', SKIN)); seg = 8 if HI else 5
+    if L.get('ears'):
+        for k, side in enumerate((-1, 1)):
+            e = kit.cone(f'{tag}ear{k}', sk, 0.014 * s, 0.0, 0.06 * s, seg=seg, at=(x + side * 0.046 * s, y + 0.004 * s, hz + 0.0))
+            e.rotation_euler = (0.25, side * 1.05, 0)
+    if L.get('tusks'):
+        for k, side in enumerate((-1, 1)):
+            kit.cone(f'{tag}tusk{k}', kit.mat('#f0ead8'), 0.007 * s, 0.0, 0.03 * s, seg=seg, at=(x + side * 0.022 * s, y - 0.046 * s, hz - 0.034 * s)).rotation_euler = (-0.2, side * 0.2, 0)
+        kit.blob(f'{tag}jaw', sk, (0.044 * s, 0.03 * s, 0.022 * s), at=(x, y - 0.03 * s, hz - 0.034 * s), subdiv=1, jitter=0)
+    if L.get('snout'):
+        kit.blob(f'{tag}snout', sk, (0.03 * s, 0.045 * s, 0.026 * s), at=(x, y - 0.06 * s, hz - 0.016 * s), subdiv=2 if HI else 1, jitter=0.0)
+        if HI:
+            for k, dx in enumerate((-0.01, 0.01)):
+                kit.blob(f'{tag}nostril{k}', kit.mat('#1a1410'), (0.004 * s, 0.004 * s, 0.004 * s), at=(x + dx * s, y - 0.103 * s, hz - 0.008 * s), subdiv=1, jitter=0)
+    if L.get('horns') and not helm:
+        for k, side in enumerate((-1, 1)):
+            h = kit.cone(f'{tag}horn{k}', kit.mat('#2a2020', rough=0.5), 0.014 * s, 0.0, 0.08 * s, seg=seg, at=(x + side * 0.03 * s, y + 0.01 * s, hz + 0.035 * s))
+            h.rotation_euler = (0.7, side * 0.5, 0)
+    elif L.get('horns'):
+        for k, side in enumerate((-1, 1)):
+            h = kit.cone(f'{tag}horn{k}', kit.mat('#2a2020', rough=0.5), 0.012 * s, 0.0, 0.06 * s, seg=seg, at=(x + side * 0.05 * s, y + 0.01 * s, hz + 0.03 * s))
+            h.rotation_euler = (0.6, side * 0.9, 0)
+    if L.get('eyes'):
+        for k, dx in enumerate((-0.02, 0.02)):
+            kit.blob(f'{tag}glow{k}', kit.mat('#9ad8ff', glow=0.6), (0.009 * s, 0.005 * s, 0.009 * s), at=(x + dx * s, y - 0.052 * s, hz + 0.01 * s), subdiv=1, jitter=0)
+    if L.get('tail'):
+        pts = [(x, y + 0.07 * s, z + 0.15 * s), (x, y + 0.14 * s, z + 0.08 * s), (x + 0.03 * s, y + 0.2 * s, z + 0.02 * s)]
+        pole(kit, f'{tag}tail0', pts[0], pts[1], 0.03 * s, sk, 0.02 * s)
+        pole(kit, f'{tag}tail1', pts[1], pts[2], 0.02 * s, sk, 0.004 * s)
+    if L.get('wings'):
+        import bmesh
+        wm = kit.mat(kit.shade(L.get('skin', SKIN), -0.35))
+        for k, side in enumerate((-1, 1)):
+            bm = bmesh.new()
+            r = (x + side * 0.03 * s, y + 0.06 * s, top - 0.02 * s)
+            tip = (x + side * 0.2 * s, y + 0.12 * s, top + 0.12 * s)
+            low = (x + side * 0.16 * s, y + 0.1 * s, top - 0.16 * s)
+            mid = (x + side * 0.22 * s, y + 0.13 * s, top - 0.03 * s)
+            v = [bm.verts.new(p) for p in (r, tip, mid, low)]
+            bm.faces.new(v); bm.faces.new(list(reversed([bm.verts.new((p[0], p[1] + 0.004 * s, p[2])) for p in (r, tip, mid, low)])))
+            kit.obj(f'{tag}wing{k}', bm, wm)
+            if HI: pole(kit, f'{tag}wingbone{k}', r, tip, 0.006 * s, wm, 0.003 * s)
 
 def base(kit, r=0.2):
     if not HI:
@@ -52,6 +147,8 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
         kit.blob(tag + 'head', kit.mat(skin), (0.055 * s, 0.055 * s, 0.062 * s), at=(x, y, top + 0.07 * s), subdiv=1, jitter=0.04, seed=3)
         if helm: kit.cone(tag + 'helm', kit.mat(helm), 0.062 * s, 0.03 * s, 0.07 * s, seg=7, at=(x, y, top + 0.08 * s))
         if hood: kit.cone(tag + 'hood', kit.mat(hood), 0.07 * s, 0.0, 0.13 * s, seg=7, at=(x, y, top + 0.05 * s))
+        if LOOK.get('beard') and not beard: kit.blob(tag + 'beard', kit.mat(LOOK.get('hair', hair)), (0.045 * s, 0.03 * s, 0.045 * s), at=(x, y - 0.03 * s, top + 0.03 * s), subdiv=1, jitter=0.1, seed=12)
+        _features(kit, tag, x, y, top + 0.07 * s, top, z, s, helm or hood)
         return top
     S = lambda dx, dy, dz: (x + dx * s, y + dy * s, z + dz * s)
     leather = kit.mat(LEATHER); sk = kit.mat(skin)
@@ -89,6 +186,11 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
     kit.blob(tag + 'nose', sk, (0.01 * s, 0.014 * s, 0.014 * s), at=(x, y - 0.052 * s, hz - 0.004 * s), subdiv=1, jitter=0)
     for k, dx in enumerate((-0.02, 0.02)):
         kit.blob(f'{tag}eye{k}', kit.mat('#2a2020'), (0.007 * s, 0.004 * s, 0.008 * s), at=(x + dx * s, y - 0.049 * s, hz + 0.01 * s), subdiv=1, jitter=0)
+    if LOOK.get('beard') and not beard:
+        beard = LOOK.get('hair', hair)
+        kit.blob(tag + 'beardlong', kit.mat(beard), (0.036 * s, 0.024 * s, 0.05 * s), at=(x, y - 0.034 * s, hz - 0.07 * s), subdiv=1, jitter=0.1, seed=13)
+    if LOOK.get('veil') and not helm and not hat:
+        hood = hood or LOOK['veil']
     if beard:
         kit.blob(tag + 'beard', kit.mat(beard), (0.042 * s, 0.03 * s, 0.04 * s), at=(x, y - 0.03 * s, hz - 0.04 * s), subdiv=1, jitter=0.1, seed=12)
     if not helm and not hood and not hat:
@@ -124,6 +226,7 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
         for i in range(6):
             bm.faces.new((back[7 + i], back[7 + i + 1], back[i + 1], back[i]))
         kit.obj(tag + 'cloak', bm, cl)
+    _features(kit, tag, x, y, hz, top, z, s, helm or hood)
     return top
 
 def shield(kit, at, r=0.07, round_=True, face=None):
@@ -156,8 +259,62 @@ def pole(kit, tag, a, b, r, material, r1=None):
     o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
     return o
 
+def _mount(kit, x, y, z, kind):
+    """What makes a race's mount more than a horse: antlers, curled horns, tusks, a long tail, wings."""
+    hy, hz = (y - 0.27, z + 0.445) if HI else (y - 0.29, z + 0.41)
+    seg = 8 if HI else 5
+    bone = kit.mat('#e8dcc0', rough=0.6); dark = kit.mat('#2a2020', rough=0.5)
+    coat = kit.mat(MOUNTS[kind][0])
+    if kind == 'elk':
+        for k, side in enumerate((-1, 1)):
+            a = (x + side * 0.02, hy + 0.02, hz + 0.04); b = (x + side * 0.09, hy + 0.05, hz + 0.14)
+            pole(kit, f'antler{k}', a, b, 0.008, bone, 0.005)
+            for j in range(3 if HI else 2):
+                f = 0.4 + j * 0.25; p = tuple(a[i] + (b[i] - a[i]) * f for i in range(3))
+                pole(kit, f'tine{k}{j}', p, (p[0] + side * 0.03, p[1] - 0.03, p[2] + 0.05), 0.005, bone, 0.002)
+    elif kind == 'ram':
+        for k, side in enumerate((-1, 1)):
+            n = 6 if HI else 4; prev = (x + side * 0.02, hy + 0.02, hz + 0.03)
+            for j in range(1, n + 1):
+                a = j / n * 4.4; r = 0.035
+                p = (x + side * (0.04 + 0.01 * j / n), hy + 0.03 + r * math.sin(a) * 0.9, hz + 0.0 + r * math.cos(a))
+                pole(kit, f'ramhorn{k}{j}', prev, p, 0.014 * (1 - j / n * 0.6), bone); prev = p
+    elif kind == 'boar':
+        for k, side in enumerate((-1, 1)):
+            kit.cone(f'btusk{k}', bone, 0.008, 0.0, 0.05, seg=seg, at=(x + side * 0.025, hy - 0.06, hz - 0.03)).rotation_euler = (-0.5, side * 0.3, 0)
+        for j in range(6 if HI else 3):
+            kit.cone(f'bristle{j}', dark, 0.012, 0.0, 0.04, seg=4, at=(x, y - 0.1 + j * 0.05, z + 0.34))
+    elif kind in ('panther', 'lizard', 'wolf'):
+        tip = {'panther': (x + 0.04, y + 0.42, z + 0.3), 'lizard': (x + 0.05, y + 0.5, z + 0.04), 'wolf': (x, y + 0.32, z + 0.26)}[kind]
+        mid = (x + 0.01, y + 0.32, z + (0.18 if kind != 'wolf' else 0.28))
+        pole(kit, 'ltail0', (x, y + 0.18, z + 0.3), mid, 0.03 if kind == 'lizard' else 0.018, coat, 0.018 if kind == 'lizard' else 0.014)
+        pole(kit, 'ltail1', mid, tip, 0.018 if kind == 'lizard' else 0.014, coat, 0.004)
+        if kind == 'wolf':
+            kit.blob('wtail', coat, (0.03, 0.08, 0.03), at=(x, y + 0.27, z + 0.27), subdiv=1, jitter=0.1, seed=4)
+            for k, side in enumerate((-1, 1)):
+                kit.cone(f'wear{k}', coat, 0.02, 0.0, 0.06, seg=4, at=(x + side * 0.025, hy + 0.02, hz + 0.03))
+        if kind == 'lizard':
+            for j in range(7 if HI else 4):
+                kit.cone(f'lspine{j}', kit.mat(MOUNTS[kind][1]), 0.012, 0.0, 0.035, seg=4, at=(x, y - 0.16 + j * 0.06, z + 0.34))
+    elif kind == 'drake':
+        import bmesh
+        wm = kit.mat(kit.shade(MOUNTS[kind][0], -0.3))
+        for k, side in enumerate((-1, 1)):
+            bm = bmesh.new()
+            pts = [(x + side * 0.07, y - 0.06, z + 0.33), (x + side * 0.34, y + 0.0, z + 0.5), (x + side * 0.32, y + 0.14, z + 0.36), (x + side * 0.08, y + 0.1, z + 0.32)]
+            bm.faces.new([bm.verts.new(p) for p in pts]); bm.faces.new([bm.verts.new((p[0], p[1], p[2] - 0.004)) for p in reversed(pts)])
+            kit.obj(f'dwing{k}', bm, wm)
+            pole(kit, f'dwbone{k}', pts[0], pts[1], 0.008, wm, 0.004)
+            kit.cone(f'dhorn{k}', dark, 0.012, 0.0, 0.07, seg=seg, at=(x + side * 0.02, hy + 0.03, hz + 0.03)).rotation_euler = (0.9, side * 0.3, 0)
+        for j in range(6 if HI else 3):
+            kit.cone(f'dspine{j}', kit.mat(MOUNTS[kind][1]), 0.012, 0.0, 0.035, seg=4, at=(x, y + 0.2 + j * 0.001, z + 0.33 - j * 0.0))
+        pole(kit, 'dtail', (x, y + 0.18, z + 0.3), (x + 0.05, y + 0.45, z + 0.1), 0.028, coat, 0.004)
+
 def horse(kit, at=(0, 0, 0.03), coat='#8a5a3a', mane='#3a2a20'):
     x, y, z = at
+    kind = LOOK.get('mount', 'horse')
+    if kind != 'horse': coat, mane = MOUNTS[kind]
+    if kind != 'horse': _mount(kit, x, y, z, kind)
     c = kit.mat(coat); m = kit.mat(mane)
     if not HI:
         for k, (dx, dy) in enumerate(((-0.06, -0.12), (0.06, -0.12), (-0.06, 0.12), (0.06, 0.12))):

@@ -37,3 +37,4 @@ def draw(kit):
             a = k * 1.6
             kit.blob(f'ammo{k}', kit.mat(['#8f9096', '#7a7b82'][k % 2]), (0.03, 0.03, 0.028), at=(-0.17 + math.cos(a) * 0.03, -0.14 + math.sin(a) * 0.03, 0.055 + (k == 3) * 0.03), subdiv=2, jitter=0.1, seed=10 + k)
 make, far = f.detailed(draw)
+RACED = True

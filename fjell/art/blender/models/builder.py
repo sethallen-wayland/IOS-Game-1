@@ -17,3 +17,4 @@ def draw(kit):
         kit.blob('cap', kit.mat('#c04a3a'), (0.056, 0.058, 0.03), at=(0, 0.004, top + 0.1), subdiv=2, jitter=0)
         kit.box('trowel', kit.mat(f.STEEL), (0.03, 0.004, 0.04), at=(0.07, -0.08, 0.12))
 make, far = f.detailed(draw)
+RACED = True
