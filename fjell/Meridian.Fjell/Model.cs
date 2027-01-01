@@ -161,9 +161,18 @@ public sealed class Models
         have[name] = r;
         return r;
     }
+    /// This frame's view: beyond its Near a model with a plain version (NAME_far.glb) uses it. Unset, always the detailed one.
+    public View? View;
+    readonly Dictionary<string, string?> farName = new();
+    string? Far(string name)
+    {
+        if (!farName.TryGetValue(name, out var f)) farName[name] = f = File.Exists(Path.Combine(Props.Dir, name + "_far.glb")) ? name + "_far" : null;
+        return f;
+    }
     /// Puts a copy of the model this frame (sent with Flush): its own colours, and its realm's parts tinted `team`.
     public unsafe bool Put(string name, Vector3 at, float yaw, float scale, Col team)
     {
+        if (View is { } v && !v.Close(at) && Far(name) is { } f) name = f;
         if (Get(name) is not { } m) return false;
         float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
         var c = new Copy();

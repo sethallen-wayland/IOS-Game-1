@@ -12,8 +12,9 @@ public readonly record struct PropCopy(Prop Kind, Vector3 At, float Yaw, float S
 
 public sealed class Props
 {
-    readonly int[] mesh = new int[(int)Prop.Count];
-    readonly List<Copy>[] copies = new List<Copy>[(int)Prop.Count];
+    readonly int[] mesh = new int[(int)Prop.Count * 2];
+    readonly int[] farMesh = new int[(int)Prop.Count];
+    readonly List<Copy>[] copies = new List<Copy>[(int)Prop.Count * 2];
     public int Count { get; private set; }
 
     /// The Blender model that stands for each kind (in art/models), where there is one yet.
@@ -27,9 +28,12 @@ public sealed class Props
 
     public Props()
     {
-        for (int k = 0; k < mesh.Length; k++)
+        for (int k = 0; k < copies.Length; k++) copies[k] = new();
+        for (int k = 0; k < (int)Prop.Count; k++)
         {
-            copies[k] = new();
+            farMesh[k] = mesh[k + (int)Prop.Count] = -1;
+            string far = Path.Combine(Dir, File((Prop)k) + "_far.glb");
+            if (System.IO.File.Exists(far)) { var fd = Model.Load(far); farMesh[k] = mesh[k + (int)Prop.Count] = Eng.AddMesh(fd.V, fd.I, rough: 0.85f); }
             string path = Path.Combine(Dir, File((Prop)k) + ".glb");
             if (System.IO.File.Exists(path))
             {
@@ -44,10 +48,15 @@ public sealed class Props
     /// The trees shorter than the Godot shapes stood, so a wood does not bury the units in it.
     static float Size(Prop k) => k is Prop.Conifer or Prop.ConiferSnow or Prop.Broadleaf or Prop.DeadTree or Prop.Jungle ? 0.85f : 1;
 
-    public unsafe void Add(List<PropCopy> list, Vector3 off)
+    public unsafe void Add(List<PropCopy> list, Vector3 off, View v)
     {
+        float far2 = v.Near * v.Near;
         foreach (var p in list)
         {
+            float wx = p.At.X + off.X, wz = p.At.Z + off.Z;
+            if (!v.Holds(wx, wz, p.Kind == Prop.Cloud ? 2.5f : 1f)) continue;
+            float dx = wx - v.Eye.X, dy = p.At.Y - v.Eye.Y, dz = wz - v.Eye.Z;
+            int slot = (int)p.Kind + (dx * dx + dy * dy + dz * dz > far2 && farMesh[(int)p.Kind] >= 0 ? (int)Prop.Count : 0);
             float s = p.Scale * Size(p.Kind), cy = MathF.Cos(p.Yaw), sy = MathF.Sin(p.Yaw);
             var c = new Copy();
             c.m[0] = cy * s; c.m[2] = -sy * s;
@@ -55,12 +64,14 @@ public sealed class Props
             c.m[8] = sy * s; c.m[10] = cy * s;
             c.m[12] = p.At.X + off.X; c.m[13] = p.At.Y + off.Y; c.m[14] = p.At.Z + off.Z; c.m[15] = 1;
             var (r, g, b) = p.Tint.Linear; c.r = r; c.g = g; c.b = b; c.a = 1;
-            copies[(int)p.Kind].Add(c);
+            copies[slot].Add(c);
         }
     }
     /// Puts this frame's copies, then forgets them.
+    public string Census() => string.Join(" ", Enumerable.Range(0, mesh.Length).Where(k => copies[k].Count > 0).Select(k => $"{(Prop)(k % (int)Prop.Count)}{(k >= (int)Prop.Count ? "(far)" : "")}:{copies[k].Count}"));
     public void Flush()
     {
+        if (Environment.GetEnvironmentVariable("MERIDIAN_CENSUS") == "1") Eng.Log("props " + Census());
         Count = 0;
         for (int k = 0; k < mesh.Length; k++)
         {

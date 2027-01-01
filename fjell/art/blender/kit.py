@@ -135,3 +135,60 @@ def rod(name, material, a, b, r, seg=5, r1=None):
     o.rotation_mode = 'QUATERNION'
     o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
     return o
+
+def spiky(name, material, r0, r1, h, seg=14, at=(0, 0, 0), rot=0.0, inner=0.72, droop=0.0, seed=1, jitter=0.0):
+    """A cone whose rim is a star: every other rim point pulled in (by `inner`) and the points left hanging down by `droop`,
+    so a tier of needles or a skirt of leaves reads as separate boughs against the sky. Open underneath, with a dark
+    underside drawn by the caller where it shows."""
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    rim = []
+    for k in range(seg * 2):
+        a = k / (seg * 2) * math.tau + rot
+        tip = k % 2 == 0
+        r = r0 * (1 if tip else inner) * (1 + rnd.uniform(-jitter, jitter))
+        rim.append(bm.verts.new((math.cos(a) * r, math.sin(a) * r, -droop if tip else 0)))
+    if r1 > 0:
+        top = [bm.verts.new((math.cos(k / seg * math.tau + rot) * r1, math.sin(k / seg * math.tau + rot) * r1, h)) for k in range(seg)]
+        for k in range(seg):
+            a, b, c = rim[2 * k], rim[2 * k + 1], rim[(2 * k + 2) % (2 * seg)]
+            t0, t1 = top[k], top[(k + 1) % seg]
+            bm.faces.new((a, b, t0)); bm.faces.new((b, c, t1, t0))
+        bm.faces.new(top)
+    else:
+        apex = bm.verts.new((0, 0, h))
+        for k in range(seg * 2): bm.faces.new((rim[k], rim[(k + 1) % (2 * seg)], apex))
+    under = bm.verts.new((0, 0, h * 0.12))
+    for k in range(seg * 2): bm.faces.new((rim[(k + 1) % (2 * seg)], rim[k], under))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = obj(name, bm, material); o.location = at
+    return o
+
+def bevel(o, width=0.01, segments=1):
+    """Chamfers an object's edges (applied on export), so boxes catch a highlight along each edge instead of ending hard."""
+    m = o.modifiers.new('bevel', 'BEVEL'); m.width = width; m.segments = segments; m.limit_method = 'ANGLE'
+    return o
+
+def bbox(name, material, size, at=(0, 0, 0), width=None):
+    """A box with chamfered edges."""
+    return bevel(box(name, material, size, at), width if width is not None else min(size) * 0.12)
+
+def leaves(name, material, size, at=(0, 0, 0), seed=1, subdiv=2, jitter=0.18, lumps=5):
+    """A crown of leaves: an icosphere pushed out in a few broad lumps and roughened, so it reads as clumps of foliage."""
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
+    bumps = [Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.3, 1))).normalized() for _ in range(lumps)]
+    for v in bm.verts:
+        n = v.co.normalized()
+        k = 1 + sum(max(0.0, n.dot(b)) ** 6 for b in bumps) * 0.28 + rnd.uniform(-jitter, jitter) * 0.5
+        if n.z < -0.2: k *= 0.85 + 0.15 * (1 + n.z)   # flatter underneath, as a crown hangs
+        v.co = Vector((n.x * size[0] * k, n.y * size[1] * k, n.z * size[2] * k))
+    o = obj(name, bm, material); o.location = at
+    return o
+
+def shade(hex_, f):
+    """The colour made lighter (f > 0) or darker (f < 0)."""
+    h = hex_.lstrip('#'); c = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    c = [round(x + (255 - x) * f) if f > 0 else round(x * (1 + f)) for x in c]
+    return '#' + ''.join(f'{max(0, min(255, x)):02x}' for x in c)

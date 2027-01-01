@@ -617,6 +617,15 @@ public sealed class TileBuilder
     }
 }
 
+/// The part of the ground in sight (a box around where the screen's corners meet the ground), the eye, and how far from
+/// the eye a metre still covers enough of the screen for a model's fine detail to show.
+public readonly record struct View(float X0, float X1, float Z0, float Z1, Vector3 Eye, float Near)
+{
+    /// Whether a thing at p is near enough to the eye, for the screen, to want its detailed model.
+    public bool Close(Vector3 p) => Vector3.DistanceSquared(p, Eye) < Near * Near;
+    public bool Holds(float x, float z, float margin = 0) => x >= X0 - margin && x <= X1 + margin && z >= Z0 - margin && z <= Z1 + margin;
+}
+
 /// The whole ground, in chunks.
 public sealed class Land
 {
@@ -692,9 +701,9 @@ public sealed class Land
     }
 
     /// Puts every chunk within `reach` of the point looked at (each where it is nearest), and its trees and rocks.
-    public void Draw(Vector3 at, float reach, Props props)
+    public void Draw(View v, Props props)
     {
-        float W = WorldW, H = WorldH, half = CH * 1.2f;
+        float W = WorldW, H = WorldH, hx = CH + 1.5f, hz = CH * Hex3.DZ / 2 + 1.5f;
         Span<Copy> one = stackalloc Copy[1];
         foreach (var ch in chunks)
         {
@@ -703,11 +712,11 @@ public sealed class Land
                 {
                     var off = new Vector3(ox * W, 0, oz * H);
                     var mid = ch.mid + off;
-                    if (MathF.Abs(mid.X - at.X) > reach + half || MathF.Abs(mid.Z - at.Z) > reach + half) continue;
+                    if (mid.X + hx < v.X0 || mid.X - hx > v.X1 || mid.Z + hz < v.Z0 || mid.Z - hz > v.Z1) continue;
                     one[0] = Shapes.At(off.X, 0, off.Z);
                     if (ch.ground >= 0) Eng.Put(ch.ground, one);
                     if (ch.water >= 0) Eng.Put(ch.water, one);
-                    props.Add(ch.props, off);
+                    props.Add(ch.props, off, v);
                 }
         }
     }

@@ -87,6 +87,27 @@ public sealed partial class Game
         Eng.Camera(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, fov, 1f, 400f);
     }
 
+    /// Nearer than where a metre spans this many points, models use their detailed version (NAME.glb); beyond, the plain
+    /// one (NAME_far.glb) where there is one. At zoom 1 a metre spans 50.
+    const float DetailPixels = 64;
+
+    /// The box of ground the screen shows: each corner's ray from the eye, met with the ground (or cut at the far plane).
+    View Sight(float width, float height)
+    {
+        const float fov = 30 * MathF.PI / 180;
+        var fwd = Vector3.Normalize(look - eye); var right = Vector3.Normalize(Vector3.Cross(fwd, Vector3.UnitY)); var up = Vector3.Cross(right, fwd);
+        float ty = MathF.Tan(fov / 2), tx = ty * MathF.Max(1, width) / MathF.Max(1, height);
+        float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+        foreach (var (sx, sy) in new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) })
+        {
+            var d = fwd + right * (sx * tx) + up * (sy * ty);
+            float k = d.Y < -1e-3f ? MathF.Min((eye.Y + 0.3f) / -d.Y, 400f) : 400f;
+            var g = eye + d * k;
+            x0 = MathF.Min(x0, g.X); x1 = MathF.Max(x1, g.X); z0 = MathF.Min(z0, g.Z); z1 = MathF.Max(z1, g.Z);
+        }
+        return new View(x0 - 1.5f, x1 + 1.5f, z0 - 5f, z1 + 1.5f, eye, MathF.Max(100f, height) / 2 / ty / DetailPixels);
+    }
+
     float lastX, lastY; bool dragging;
 
     /// The player's hand on the map: drag with the left button or the keys to move, the wheel to come nearer.
@@ -130,12 +151,13 @@ public sealed partial class Game
         time += dt;
         ReadInput(input);
         if (menuOpen) MenuDrift(dt); else Control(dt, input);
-        land.Draw(look, 40 / zoom, props);
+        Pose(input.height);
+        var view = Sight(input.width, input.height);
+        land.Draw(view, props); models.View = view;
         props.Flush();
 
         var units = new List<Copy>(); var cities = new List<Copy>();
         // tile improvements (farms, mines and the rest), each a Blender model filling its tile; ruins, lairs, and resources
-        float reach = 40 / zoom;
         var centres = new HashSet<int>(s.cities.Select(c => idx(s, c.x, c.y)));
         for (int i = 0; i < s.tiles.Count; i++)
         {
@@ -143,7 +165,7 @@ public sealed partial class Game
             bool res = t.resource != null && resourceVisible(s, sight.player, t);
             if ((t.improvement == null && !t.ruin && !t.lair && !res) || centres.Contains(i) || !sight.Known(i)) continue;
             var p = land.Nearest(Hex3.Centre(i % s.w, i / s.w), look);
-            if (MathF.Abs(p.X - look.X) > reach || MathF.Abs(p.Z - look.Z) > reach) continue;
+            if (!view.Holds(p.X, p.Z, 1.2f)) continue;
             p.Y = Hex3.TopY(t);
             int? owner = sight.OwnerAt(i);
             if (t.improvement != null && !sight.Veiled(i)) models.Put(t.improvement, p, 0, 1f, owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1));
@@ -156,6 +178,7 @@ public sealed partial class Game
             int i = idx(s, c.x, c.y);
             if (sight.CityShown(i) == null) continue;
             var p = land.Nearest(Hex3.Centre(c.x, c.y), look); p.Y = Hex3.TopY(s.tiles[i]);
+            if (!view.Holds(p.X, p.Z, 2.5f)) continue;
             int tier = c.size <= 3 ? 0 : c.size <= 7 ? 1 : c.size <= 12 ? 2 : 3;
             string model = tier switch { 0 => "city_hamlet", 1 => "city_town", 2 => "city_city", _ => "city_great" };
             if (!models.Put(model, p, 0, (c.capital ? 1.06f : 1f) * 1.5f, Pal.Realm(s, c.owner))) { var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k); }
@@ -165,6 +188,7 @@ public sealed partial class Game
             int i = idx(s, u.x, u.y);
             if (!sight.Seen(i)) continue;
             var p = land.Nearest(Hex3.Centre(u.x, u.y), look); p.Y = Hex3.TopY(s.tiles[i]);
+            if (!view.Holds(p.X, p.Z, 1.5f)) continue;
             bool inCity = sight.CityShown(i) != null;
             var at = new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0));
             if (!models.Put(UnitModel(u.type), at, 0, 1.3f, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
@@ -173,7 +197,6 @@ public sealed partial class Game
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
         models.Flush();
 
-        Pose(input.height);
         DrawRings();
         Eng.Light(Sky.Day((float)time));
 
