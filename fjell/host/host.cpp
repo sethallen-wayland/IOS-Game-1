@@ -156,6 +156,10 @@ int main(int argc, char** argv) {
         int mx = 0, my = 0; Uint32 b = SDL_GetMouseState(&mx, &my);
         in.buttons = (b & SDL_BUTTON_LMASK ? MER_LEFT : 0) | (b & SDL_BUTTON_RMASK ? MER_RIGHT : 0) | (b & SDL_BUTTON_MMASK ? MER_MIDDLE : 0);
         SDL_Keymod m = SDL_GetModState(); in.mods = (m & KMOD_SHIFT ? 1 : 0) | (m & KMOD_CTRL ? 2 : 0) | (m & KMOD_ALT ? 4 : 0) | (m & KMOD_GUI ? 8 : 0);
+        const Uint8* k = SDL_GetKeyboardState(nullptr);
+        in.held = (k[SDL_SCANCODE_LEFT] || k[SDL_SCANCODE_A] ? MER_KEY_LEFT : 0) | (k[SDL_SCANCODE_RIGHT] || k[SDL_SCANCODE_D] ? MER_KEY_RIGHT : 0)
+            | (k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W] ? MER_KEY_UP : 0) | (k[SDL_SCANCODE_DOWN] || k[SDL_SCANCODE_S] ? MER_KEY_DOWN : 0)
+            | (k[SDL_SCANCODE_Q] ? MER_KEY_Q : 0) | (k[SDL_SCANCODE_E] ? MER_KEY_E : 0);
         if (win) SDL_GetWindowSize(win, &W, &H);
         in.width = float(W); in.height = float(H); in.scale = pixelScale; in.mouseX = float(mx); in.mouseY = float(my);
         auto now = std::chrono::steady_clock::now(); double dt = std::chrono::duration<double>(now - last).count(); last = now;

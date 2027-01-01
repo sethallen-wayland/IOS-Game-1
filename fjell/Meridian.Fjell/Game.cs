@@ -59,16 +59,56 @@ public sealed class Game
     void Pose(float height)
     {
         const float fov = 30 * MathF.PI / 180;
-        float t = Math.Clamp((zoom - 0.55f) / 1.6f, 0, 1); t = t * t * (3 - 2 * t);
-        float pitch = (57 + (43 - 57) * t) * MathF.PI / 180;
+        float pitch = Pitch();
         float d = MathF.Max(100f, height) / 2 / MathF.Tan(fov / 2) / (50 * zoom);
         var eye = look + new Vector3(0, MathF.Sin(pitch), MathF.Cos(pitch)) * d;
         Eng.Camera(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, fov, 1f, 400f);
     }
 
+    float lastX, lastY; bool dragging;
+
+    /// The player's hand on the map: drag with the left button or the keys to move, the wheel to come nearer.
+    /// Return or space lets every realm play a turn (all are computer players for now).
+    void Control(double dt, in MerInput input)
+    {
+        float pitch = Pitch(), ppm = 50 * zoom;
+        if ((input.buttons & MerInput.LEFT) != 0)
+        {
+            if (dragging) { look.X -= (input.mouseX - lastX) / ppm; look.Z -= (input.mouseY - lastY) / (ppm * MathF.Sin(pitch)); }
+            dragging = true;
+        }
+        else dragging = false;
+        lastX = input.mouseX; lastY = input.mouseY;
+        float step = (float)dt * 14 / zoom * ((input.mods & 1) != 0 ? 2.5f : 1);
+        if ((input.held & MerInput.KEY_LEFT) != 0) look.X -= step;
+        if ((input.held & MerInput.KEY_RIGHT) != 0) look.X += step;
+        if ((input.held & MerInput.KEY_UP) != 0) look.Z -= step;
+        if ((input.held & MerInput.KEY_DOWN) != 0) look.Z += step;
+        if (input.wheel != 0) zoom = Math.Clamp(zoom * MathF.Pow(1.15f, input.wheel), 0.3f, 3f);
+        // keep the point looked at inside one copy of the world
+        look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
+        look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
+        for (int k = 0; k < input.keyCount; k++)
+        {
+            int key = input.Key(k);
+            if (key == 13 || key == 32) PlayRound();
+            else if (key == 27) Eng.Quit();
+        }
+    }
+    void PlayRound()
+    {
+        int t = s.turn;
+        while (!s.over && s.turn == t) applyAction(s, Ai.aiNextAction(s));
+        sight.Refresh();
+        land.Update();
+        land.Veil();
+    }
+    float Pitch() { float t = Math.Clamp((zoom - 0.55f) / 1.6f, 0, 1); t = t * t * (3 - 2 * t); return (57 + (43 - 57) * t) * MathF.PI / 180; }
+
     public bool Frame(double dt, in MerInput input)
     {
         time += dt;
+        Control(dt, input);
         land.Draw(look, 40 / zoom, props);
         props.Flush();
 

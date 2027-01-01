@@ -17,7 +17,7 @@ public static unsafe class Host
         try
         {
             Eng.A = api;
-            if (api->version != 1) { Console.Error.WriteLine("Meridian.Fjell: the host speaks API " + api->version + ", the game 1"); return 1; }
+            if (api->version != 2) { Console.Error.WriteLine("Meridian.Fjell: the host speaks API " + api->version + ", the game 2"); return 1; }
             var all = (Marshal.PtrToStringUTF8((IntPtr)args) ?? "").Split('\n');
             Resources = all[0]; Args = all.Skip(1).ToArray();
             string replay = Arg("replay");

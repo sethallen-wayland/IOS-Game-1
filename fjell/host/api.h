@@ -2,7 +2,7 @@
 // The C# side mirrors this exactly in Meridian.Fjell/Api.cs: change both together, and raise MER_API_VERSION.
 #pragma once
 #include <stdint.h>
-#define MER_API_VERSION 1
+#define MER_API_VERSION 2
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,6 +49,7 @@ typedef struct MerApi {
 } MerApi;
 
 enum { MER_LEFT = 1, MER_RIGHT = 2, MER_MIDDLE = 4 };
+enum { MER_KEY_LEFT = 1, MER_KEY_RIGHT = 2, MER_KEY_UP = 4, MER_KEY_DOWN = 8, MER_KEY_Q = 16, MER_KEY_E = 32 };
 typedef struct MerInput {
     float width, height, scale;   // the window in points, and pixels per point
     float mouseX, mouseY, wheel;  // points; wheel: steps this frame, up positive
@@ -58,6 +59,7 @@ typedef struct MerInput {
     int32_t mods;                 // 1 shift, 2 control, 4 alt, 8 command
     char text[64];                // typed this frame, UTF-8
     int32_t focused;
+    int32_t held;                 // keys held down now: MER_KEY_LEFT... (arrows or WASD, Q and E)
 } MerInput;
 #ifdef __cplusplus
 }
