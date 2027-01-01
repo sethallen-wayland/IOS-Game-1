@@ -1,2 +1,2 @@
 from . import _city as city
-def make(kit): city.make(kit, tier=0)
+make, far = city.detailed(0)
