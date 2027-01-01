@@ -672,6 +672,11 @@ public sealed class Land
         }
         return built;
     }
+    /// Lets go of every chunk's meshes (a new match builds its own ground).
+    public void Dispose()
+    {
+        foreach (var ch in chunks) { if (ch.ground >= 0) Eng.DropMesh(ch.ground); if (ch.water >= 0) Eng.DropMesh(ch.water); ch.ground = ch.water = -1; }
+    }
     void Mark(int x, int y) => chunks[(y / CH) * cw + x / CH].dirty = true;
 
     /// The copy of a point nearest `near`, a whole number of worlds away (the world wraps both ways).

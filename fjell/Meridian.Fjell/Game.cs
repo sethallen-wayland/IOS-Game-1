@@ -14,7 +14,7 @@ public sealed partial class Game
     Props props = null!;
     Models models = null!;
     int unitMesh = -1, cityMesh = -1;
-    int fontTitle, fontBody;
+    int fontTitle, fontBody, fontBig;
     double time;
     /// The point looked at, and how near (1 as the Godot map's first view; higher is nearer).
     Vector3 look; float zoom = 1;
@@ -22,44 +22,56 @@ public sealed partial class Game
 
     public void Start()
     {
-        long seed = long.Parse(Host.Arg("seed", "9000"));
-        string size = Host.Arg("map", "duel");
-        var races = size == "duel" ? new[] { "humans", "orcs" } : new[] { "humans", "orcs", "elves", "dwarves" };
-        watch = Host.Flag("watch");
-        int me = int.Parse(Host.Arg("player", "0"));
-        s = createGame(new GameConfig { seed = seed, size = size, players = races.Select((r, k) => new PlayerConfig { race = r, ai = watch || k != me }).ToList() });
-        int turns = int.Parse(Host.Arg("turns", "0"));
-        Ai.resetAiMemo();
-        while (!s.over && s.turn < turns) applyAction(s, Ai.aiNextAction(s));
-        Eng.Log($"Meridian.Fjell: {s.w}x{s.h} map, turn {s.turn}, {s.cities.Count} cities, {s.units.Count} units, {s.tiles.Count(t => t.improvement != null)} improvements");
-
         string fonts = Path.Combine(Host.Resources, "art", "fonts");
         fontTitle = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 22);
         fontBody = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 17);
         fontSmall = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 15);
         fontHead = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 17);
+        fontBig = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 64);
         Eng.Build();
-
-        sight = new Sight(s, me, Host.Flag("reveal"));
-        land = new Land(sight);
         props = new Props();
         models = new Models();
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        int built = land.Update();
-        land.Veil();
-        Eng.Log($"Meridian.Fjell: built {built} chunks of ground in {sw.ElapsedMilliseconds} ms");
-
         var unit = Shapes.Box(0.35f, 0.5f, 0.35f, 0xffffffff); unitMesh = Eng.AddMesh(unit.v, unit.i);
         var city = Shapes.Box(0.9f, 0.6f, 0.9f, 0xffffffff); cityMesh = Eng.AddMesh(city.v, city.i, rough: 0.6f);
         Eng.Quality(4, 60);
         Eng.Title("Meridian");
+        StartPlay();
 
+        // a scripted run (pictures, checks) goes straight into a match set by its arguments; otherwise the main menu
+        bool scripted = new[] { "seed", "turns", "do", "map", "player", "zoom" }.Any(k => Host.Arg(k) != "") || Host.Flag("watch") || Host.Flag("reveal");
+        if (!scripted || Host.Flag("menu")) { OpenMenu(); return; }
+        long seed = long.Parse(Host.Arg("seed", "9000"));
+        string size = Host.Arg("map", "duel");
+        var races = size == "duel" ? new[] { "humans", "orcs" } : new[] { "humans", "orcs", "elves", "dwarves" };
+        int me = int.Parse(Host.Arg("player", "0"));
+        bool w = Host.Flag("watch");
+        var st = createGame(new GameConfig { seed = seed, size = size, players = races.Select((r, k) => new PlayerConfig { race = r, ai = w || k != me }).ToList() });
+        int turns = int.Parse(Host.Arg("turns", "0"));
+        Ai.resetAiMemo();
+        while (!st.over && st.turn < turns) applyAction(st, Ai.aiNextAction(st));
+        Eng.Log($"Meridian.Fjell: {st.w}x{st.h} map, turn {st.turn}, {st.cities.Count} cities, {st.units.Count} units, {st.tiles.Count(x => x.improvement != null)} improvements");
+        Begin(st, me, Host.Flag("reveal"), w);
+        string z = Host.Arg("zoom", "");
+        if (z != "") zoom = float.Parse(z, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// Puts a match on the board: the player's sight of it, its ground, and the camera on their first city or unit.
+    void Begin(State st, int me, bool reveal, bool watchOnly)
+    {
+        land?.Dispose();
+        s = st; watch = watchOnly;
+        sight = new Sight(s, me, reveal);
+        land = new Land(sight);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int built = land.Update();
+        land.Veil();
+        Eng.Log($"Meridian.Fjell: built {built} chunks of ground in {sw.ElapsedMilliseconds} ms");
         var home = s.cities.FirstOrDefault(c => c.owner == sight.player);
         var hu = s.units.FirstOrDefault(u => u.owner == sight.player);
         look = home != null ? Hex3.Centre(home.x, home.y) : hu != null ? Hex3.Centre(hu.x, hu.y) : Hex3.Centre(s.w / 2, s.h / 2);
-        string z = Host.Arg("zoom", "");
-        if (z != "") zoom = float.Parse(z, System.Globalization.CultureInfo.InvariantCulture);
-        StartPlay();
+        zoom = 1;
+        selUnit = selCity = null; casting = null; magicOpen = realmsOpen = false;
+        notices.Clear(); seenLog = s.log.Count; skipped.Clear();
         ToMyTurn();
     }
 
@@ -98,7 +110,7 @@ public sealed partial class Game
         // keep the point looked at inside one copy of the world
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
-        if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) Eng.Quit();
+        if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
         else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
@@ -116,7 +128,7 @@ public sealed partial class Game
     {
         time += dt;
         ReadInput(input);
-        Control(dt, input);
+        if (menuOpen) MenuDrift(dt); else Control(dt, input);
         land.Draw(look, 40 / zoom, props);
         props.Flush();
 
@@ -162,6 +174,7 @@ public sealed partial class Game
 
         // A line of words
         float W = input.width;
+        if (menuOpen) { Menu(); return !quitAsked; }
         uiRects.Add((0, 0, W, 56));
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
@@ -171,7 +184,8 @@ public sealed partial class Game
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
         DrawPanels();
         MapClicks();
-        return true;
+        if (pauseOpen) Pause();
+        return !quitAsked;
     }
 
     static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";

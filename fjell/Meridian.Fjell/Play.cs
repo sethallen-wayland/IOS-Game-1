@@ -118,6 +118,7 @@ public sealed partial class Game
         if (s.cities.Any(c => c.fateFor == sight.player)) { Toast("Decide the captured city's fate first"); return; }
         applyAction(s, new Act { type = "endTurn" });
         ToMyTurn();
+        Save();
     }
 
     // ---------------------------------------------------------------- the mouse, the keys, a script
