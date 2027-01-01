@@ -60,6 +60,7 @@ typedef struct MerInput {
     char text[64];                // typed this frame, UTF-8
     int32_t focused;
     int32_t held;                 // keys held down now: MER_KEY_LEFT... (arrows or WASD, Q and E)
+    float pinch;                  // a trackpad pinch this frame: +0.1 spreads the fingers 10% (come nearer), negative pulls away
 } MerInput;
 #ifdef __cplusplus
 }

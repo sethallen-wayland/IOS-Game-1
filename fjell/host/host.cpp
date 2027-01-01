@@ -3,6 +3,7 @@
 // draws its panels with the sketch, and this program draws them and plays the sounds.
 //   meridian [--size=WxH] [--headless --frames=N --shot=out.png] [anything for the game]
 #include "api.h"
+#include "gesture.h"
 #include "dotnet.h"
 #include "sound.h"
 #include "../engine/engine/board/board.h"
@@ -13,6 +14,10 @@
 #else
 #include <SDL_vulkan.h>
 #include <unistd.h>
+#ifndef __APPLE__
+void gesture_start(void) {}
+float gesture_pinch(void) { return 0; }
+#endif
 #endif
 #include <chrono>
 #include <cmath>
@@ -135,6 +140,7 @@ int main(int argc, char** argv) {
 #endif
         pixelScale = float(pw) / float(W); }
     else if (const char* s = getenv("MERIDIAN_SCALE")) pixelScale = float(atof(s));
+    if (win) gesture_start();
     MerApi A = api();
     if (start(&A, (res + "\n" + args).c_str()) != 0) { fprintf(stderr, "the game would not start\n"); return 1; }
 
@@ -148,11 +154,15 @@ int main(int argc, char** argv) {
             case SDL_MOUSEBUTTONDOWN: in.pressed |= e.button.button == SDL_BUTTON_LEFT ? MER_LEFT : e.button.button == SDL_BUTTON_RIGHT ? MER_RIGHT : MER_MIDDLE; break;
             case SDL_MOUSEBUTTONUP: in.released |= e.button.button == SDL_BUTTON_LEFT ? MER_LEFT : e.button.button == SDL_BUTTON_RIGHT ? MER_RIGHT : MER_MIDDLE; break;
             case SDL_MOUSEWHEEL: in.wheel += e.wheel.preciseY; break;
+#ifndef __APPLE__
+            case SDL_MULTIGESTURE: if (e.mgesture.numFingers == 2) in.pinch += e.mgesture.dDist * 4; break;   // a touchpad's pinch, where SDL sees one
+#endif
             case SDL_KEYDOWN: if (in.keyCount < 16) in.keys[in.keyCount++] = e.key.keysym.sym; break;
             case SDL_TEXTINPUT: strncat(in.text, e.text.text, sizeof in.text - strlen(in.text) - 1); break;
             case SDL_WINDOWEVENT: if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) in.focused = 0; break;
             }
         }
+        in.pinch += gesture_pinch();
         int mx = 0, my = 0; Uint32 b = SDL_GetMouseState(&mx, &my);
         in.buttons = (b & SDL_BUTTON_LMASK ? MER_LEFT : 0) | (b & SDL_BUTTON_RMASK ? MER_RIGHT : 0) | (b & SDL_BUTTON_MMASK ? MER_MIDDLE : 0);
         SDL_Keymod m = SDL_GetModState(); in.mods = (m & KMOD_SHIFT ? 1 : 0) | (m & KMOD_CTRL ? 2 : 0) | (m & KMOD_ALT ? 4 : 0) | (m & KMOD_GUI ? 8 : 0);

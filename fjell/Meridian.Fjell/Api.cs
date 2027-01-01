@@ -55,6 +55,7 @@ public unsafe struct MerInput
     public fixed byte text[64];
     public int focused;
     public int held;
+    public float pinch;
     public const int LEFT = 1, RIGHT = 2, MIDDLE = 4;
     public const int KEY_LEFT = 1, KEY_RIGHT = 2, KEY_UP = 4, KEY_DOWN = 8, KEY_Q = 16, KEY_E = 32;
     public int Key(int i) => keys[i];
