@@ -1,12 +1,12 @@
-// The game on the Fjell engine. For now: a match of computer players on the real ground (Land.cs), boxes for units and
-// cities, and a line of words. Panels, the camera under the player's hand, and the new models come next.
+// The game on the Fjell engine: the real ground (Land.cs), Blender models for cities and units, the camera under the
+// player's hand, and the player's own turn (Play.cs). --watch leaves every realm to the computer.
 using System.Numerics;
 using Meridian.Core;
 using static Meridian.Core.Engine;
 
 namespace Meridian.Fjell;
 
-public sealed class Game
+public sealed partial class Game
 {
     State s = null!;
     Sight sight = null!;
@@ -18,13 +18,16 @@ public sealed class Game
     double time;
     /// The point looked at, and how near (1 as the Godot map's first view; higher is nearer).
     Vector3 look; float zoom = 1;
+    bool watch;
 
     public void Start()
     {
         long seed = long.Parse(Host.Arg("seed", "9000"));
         string size = Host.Arg("map", "duel");
         var races = size == "duel" ? new[] { "humans", "orcs" } : new[] { "humans", "orcs", "elves", "dwarves" };
-        s = createGame(new GameConfig { seed = seed, size = size, players = races.Select(r => new PlayerConfig { race = r, ai = true }).ToList() });
+        watch = Host.Flag("watch");
+        int me = int.Parse(Host.Arg("player", "0"));
+        s = createGame(new GameConfig { seed = seed, size = size, players = races.Select((r, k) => new PlayerConfig { race = r, ai = watch || k != me }).ToList() });
         int turns = int.Parse(Host.Arg("turns", "0"));
         Ai.resetAiMemo();
         while (!s.over && s.turn < turns) applyAction(s, Ai.aiNextAction(s));
@@ -33,9 +36,11 @@ public sealed class Game
         string fonts = Path.Combine(Host.Resources, "art", "fonts");
         fontTitle = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 22);
         fontBody = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 17);
+        fontSmall = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 15);
+        fontHead = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 17);
         Eng.Build();
 
-        sight = new Sight(s, int.Parse(Host.Arg("player", "0")), Host.Flag("reveal"));
+        sight = new Sight(s, me, Host.Flag("reveal"));
         land = new Land(sight);
         props = new Props();
         models = new Models();
@@ -48,6 +53,8 @@ public sealed class Game
         var city = Shapes.Box(0.9f, 0.6f, 0.9f, 0xffffffff); cityMesh = Eng.AddMesh(city.v, city.i, rough: 0.6f);
         Eng.Quality(4, 60);
         Eng.Title("Meridian");
+        StartPlay();
+        ToMyTurn();
 
         var home = s.cities.FirstOrDefault(c => c.owner == sight.player);
         var hu = s.units.FirstOrDefault(u => u.owner == sight.player);
@@ -63,7 +70,7 @@ public sealed class Game
         const float fov = 30 * MathF.PI / 180;
         float pitch = Pitch();
         float d = MathF.Max(100f, height) / 2 / MathF.Tan(fov / 2) / (50 * zoom);
-        var eye = look + new Vector3(0, MathF.Sin(pitch), MathF.Cos(pitch)) * d;
+        eye = look + new Vector3(0, MathF.Sin(pitch), MathF.Cos(pitch)) * d;
         Eng.Camera(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, fov, 1f, 400f);
     }
 
@@ -74,7 +81,7 @@ public sealed class Game
     void Control(double dt, in MerInput input)
     {
         float pitch = Pitch(), ppm = 50 * zoom;
-        if ((input.buttons & MerInput.LEFT) != 0)
+        if ((input.buttons & MerInput.LEFT) != 0 && (!Human || Panning))
         {
             if (dragging) { look.X -= (input.mouseX - lastX) / ppm; look.Z -= (input.mouseY - lastY) / (ppm * MathF.Sin(pitch)); }
             dragging = true;
@@ -86,16 +93,13 @@ public sealed class Game
         if ((input.held & MerInput.KEY_RIGHT) != 0) look.X += step;
         if ((input.held & MerInput.KEY_UP) != 0) look.Z -= step;
         if ((input.held & MerInput.KEY_DOWN) != 0) look.Z += step;
-        if (input.wheel != 0) zoom = Math.Clamp(zoom * MathF.Pow(1.15f, input.wheel), 0.3f, 3f);
+        wheelNow = input.wheel;
+        if (input.wheel != 0 && !OverUi(mx, my)) zoom = Math.Clamp(zoom * MathF.Pow(1.15f, input.wheel), 0.3f, 3f);
         // keep the point looked at inside one copy of the world
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
-        for (int k = 0; k < input.keyCount; k++)
-        {
-            int key = input.Key(k);
-            if (key == 13 || key == 32) PlayRound();
-            else if (key == 27) Eng.Quit();
-        }
+        if (keysNow.Contains(27)) Eng.Quit();
+        if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
     void PlayRound()
     {
@@ -110,6 +114,7 @@ public sealed class Game
     public bool Frame(double dt, in MerInput input)
     {
         time += dt;
+        ReadInput(input);
         Control(dt, input);
         land.Draw(look, 40 / zoom, props);
         props.Flush();
@@ -137,19 +142,25 @@ public sealed class Game
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
         models.Flush();
 
-        Pose(input.height / MathF.Max(input.scale, 1));
+        Pose(input.height);
+        DrawRings();
         Eng.Light(Sky.Day((float)time));
 
         // A line of words
         float W = input.width;
+        uiRects.Add((0, 0, W, 56));
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
         Eng.Text(24, 36, "MERIDIAN", fontTitle, new Rgba(0.93f, 0.74f, 0.41f));
         var pl = s.players[sight.player];
-        string line = $"Turn {s.turn}   ·   {s.cities.Count(c => c.owner == sight.player)} cities   ·   {pl.gold:0} gold   ·   Circle {pl.circle}";
+        string line = $"Turn {s.turn}   ·   {Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities")}   ·   {pl.gold:0} gold   ·   Circle {pl.circle}";
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
+        DrawPanels();
+        MapClicks();
         return true;
     }
+
+    static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
     /// Which model stands for a unit: its own where there is one, else its kind's.
     static string UnitModel(string type) => type switch
