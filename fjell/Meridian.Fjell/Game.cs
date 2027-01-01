@@ -98,8 +98,8 @@ public sealed partial class Game
         // keep the point looked at inside one copy of the world
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
-        if (keysNow.Contains(27) && casting == null && !magicOpen) Eng.Quit();
-        else if (keysNow.Contains(27) && casting == null) { magicOpen = false; keysNow.Remove(27); }
+        if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) Eng.Quit();
+        else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
     void PlayRound()

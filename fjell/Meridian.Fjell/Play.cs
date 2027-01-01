@@ -302,16 +302,19 @@ public sealed partial class Game
         // end turn, and what still waits for orders
         int waiting = MyTurn ? Waiting().Count() : 0, idle = MyTurn ? Idle().Count() : 0;
         string? wants = MyTurn ? MagicWants() : null;
-        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; if (magicOpen) selCity = null; }
+        int offers = MyTurn ? OffersWaiting() : 0;
+        if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = false; if (realmsOpen) selCity = null; }
+        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = false; if (magicOpen) selCity = null; }
         if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn, 13, true)) EndTurn();
-        if (MyTurn && (waiting > 0 || idle > 0 || wants != null))
+        if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0))
         {
             var parts = new List<string>();
             if (wants != null) parts.Add(wants);
+            if (offers > 0) parts.Add($"{offers} offer{(offers == 1 ? "" : "s")} to answer");
             if (waiting > 0) parts.Add($"{waiting} unit{(waiting == 1 ? "" : "s")} waiting");
             if (idle > 0) parts.Add($"{idle} cit{(idle == 1 ? "y" : "ies")} building nothing");
             string t = string.Join("  ·  ", parts) + "   (Tab: next)";
-            Eng.Text(W - 330 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
+            Eng.Text(W - 460 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
         }
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 
@@ -321,6 +324,7 @@ public sealed partial class Game
         {
             if (selUnit is int id && unitById(s, id) is Unit u) UnitCard(u);
             if (magicOpen) MagicPanel();
+            else if (realmsOpen) RealmsPanel();
             else if (selCity is int cid && cityById(s, cid) is City c) CityPanel(c);
         }
         DrawNotices();
