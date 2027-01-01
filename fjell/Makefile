@@ -2,6 +2,7 @@
 #   make            build/meridian (Linux) or build/Meridian.app (Mac), with the game beside it
 #   make run        play it
 #   make shot       draw a frame without a window into build/tmp/meridian.png
+#   make models     make the models again from their Blender scripts (art/blender) into art/models
 #   make app        (Mac) the app with SDL and .NET inside, zipped to build/Meridian-mac.zip
 E = engine
 OS := $(shell uname -s)
@@ -51,8 +52,12 @@ $(RES)/shaders/board.metal: $(E)/engine/board/metal/board.metal
 $(RES)/game/Meridian.Fjell.dll: $(GAME_SRC) Meridian.Fjell/Meridian.Fjell.csproj
 	dotnet publish -c Release Meridian.Fjell -o $(RES)/game --nologo -v q
 art:
-	@mkdir -p $(RES)/art/fonts
+	@mkdir -p $(RES)/art/fonts $(RES)/art/models
 	@cp ../godot/game/art/ui/fonts/*.ttf $(RES)/art/fonts/
+	@cp art/models/*.glb $(RES)/art/models/ 2>/dev/null || true
+# The models, made again from their Blender scripts (needs Blender; the results are kept in art/models)
+models:
+	blender -b --factory-startup --python art/blender/build.py -- all art/models
 run: all
 	$(BIN) $(ARGS)
 shot: all
@@ -67,5 +72,5 @@ replay: all
 	$(BIN) --headless --frames=1 --replay=build/traces
 clean:
 	rm -rf build
-.PHONY: all art run shot replay app clean
+.PHONY: all art models run shot replay app clean
 -include $(HOST:.o=.d) $(BOARD:.o=.d)

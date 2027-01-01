@@ -9,6 +9,7 @@ public static unsafe class Host
     public static string Resources = "";
     public static string[] Args = Array.Empty<string>();
     public static Game? Game;
+    public static Showcase? Showcase;
     public static int Replayed;
 
     [UnmanagedCallersOnly]
@@ -22,6 +23,15 @@ public static unsafe class Host
             Resources = all[0]; Args = all.Skip(1).ToArray();
             string replay = Arg("replay");
             if (replay != "") { Replayed = Replay.Run(replay); Eng.Quit(); return 0; }
+            string model = Arg("model");
+            if (model != "")
+            {
+                string fonts = Path.Combine(Resources, "art", "fonts");
+                int title = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 22), body = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 17);
+                Eng.Build(); Eng.Quality(4, 30);
+                Showcase = new Showcase(model, title, body);
+                return 0;
+            }
             Game = new Game();
             Game.Start();
             return 0;
@@ -32,7 +42,7 @@ public static unsafe class Host
     [UnmanagedCallersOnly]
     public static int Frame(double dt, MerInput* input)
     {
-        try { return Game != null && Game.Frame(dt, in *input) ? 1 : 0; }
+        try { return Showcase != null ? (Showcase.Frame(dt, in *input) ? 1 : 0) : Game != null && Game.Frame(dt, in *input) ? 1 : 0; }
         catch (Exception e) { Console.Error.WriteLine("Meridian.Fjell: " + e); return 0; }
     }
 

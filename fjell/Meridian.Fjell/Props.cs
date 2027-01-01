@@ -16,9 +16,29 @@ public sealed class Props
     readonly List<Copy>[] copies = new List<Copy>[(int)Prop.Count];
     public int Count { get; private set; }
 
+    /// The Blender model that stands for each kind (in art/models), where there is one yet.
+    public static string File(Prop k) => k switch
+    {
+        Prop.Conifer => "conifer", Prop.ConiferSnow => "conifer_snow", Prop.Broadleaf => "broadleaf", Prop.Jungle => "jungle_tree",
+        Prop.DeadTree => "dead_tree", Prop.Rock => "rock", Prop.Tuft => "tuft", Prop.Cactus => "cactus", Prop.Reed => "reed", _ => "cloud",
+    };
+    public static string Dir => Path.Combine(Host.Resources, "art", "models");
+    public readonly HashSet<Prop> FromBlender = new();
+
     public Props()
     {
-        for (int k = 0; k < mesh.Length; k++) { copies[k] = new(); mesh[k] = Make((Prop)k); }
+        for (int k = 0; k < mesh.Length; k++)
+        {
+            copies[k] = new();
+            string path = Path.Combine(Dir, File((Prop)k) + ".glb");
+            if (System.IO.File.Exists(path))
+            {
+                var d = Model.Load(path);
+                mesh[k] = Eng.AddMesh(d.V, d.I, rough: 0.85f);
+                FromBlender.Add((Prop)k);
+            }
+            else mesh[k] = Make((Prop)k);
+        }
     }
 
     /// The trees shorter than the Godot shapes stood, so a wood does not bury the units in it.
