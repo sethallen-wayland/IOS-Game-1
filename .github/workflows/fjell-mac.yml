@@ -1,0 +1,45 @@
+# Builds Meridian on the Fjell engine for the Mac, on GitHub's Intel Macs (the machine it is played on is an Intel MacBook Pro):
+# the app with SDL and .NET inside, and a picture drawn with Metal. The zip, the picture and the logs are pushed to the branch
+# ci-builds (one commit, replaced each time), so they can be fetched without a Mac.
+name: fjell-mac
+on:
+  push:
+    branches: ['claude/project-thread-q3f3yv']
+    paths: ['fjell/**', 'godot/Meridian.Core/**', '.github/workflows/fjell-mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: fjell-mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: SDL
+        run: brew install sdl2
+      - name: Build the app
+        run: |
+          mkdir -p out
+          set -o pipefail
+          cd fjell && make app 2>&1 | tee ../out/build.txt
+      - name: A picture with Metal
+        run: |
+          set -o pipefail
+          cd fjell
+          MERIDIAN_SCALE=1 build/Meridian.app/Contents/MacOS/meridian --headless --frames=3 --size=1600x900 --shot=$PWD/../out/meridian-mac.png --turns=40 2>&1 | tee ../out/shot.txt
+      - name: Keep the build
+        if: always()
+        run: |
+          set -x
+          cp fjell/build/Meridian-mac.zip out/ 2>/dev/null || true
+          echo "${{ job.status }} ${GITHUB_SHA}" > out/status.txt
+          cd out
+          git init -q -b ci-builds && git config user.name "meridian-ci" && git config user.email "meridian-ci@users.noreply.github.com"
+          git add -A && git commit -qm "Mac build of ${GITHUB_SHA::8}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-builds

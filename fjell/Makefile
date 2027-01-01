@@ -2,6 +2,7 @@
 #   make            build/meridian (Linux) or build/Meridian.app (Mac), with the game beside it
 #   make run        play it
 #   make shot       draw a frame without a window into build/tmp/meridian.png
+#   make app        (Mac) the app with SDL and .NET inside, zipped to build/Meridian-mac.zip
 E = engine
 OS := $(shell uname -s)
 CXX = clang++
@@ -57,11 +58,14 @@ run: all
 shot: all
 	@mkdir -p build/tmp
 	$(BIN) --headless --frames=3 --size=1600x900 --shot=build/tmp/meridian.png $(ARGS)
+# A Mac app that stands on its own (SDL and .NET inside), zipped: build/Meridian-mac.zip
+app: all
+	sh mac/bundle.sh
 # Records computer-only matches with the rules alone (Meridian.Parity), then replays them inside the engine.
 replay: all
 	dotnet run -c Release --project ../godot/Meridian.Parity -- record build/traces 6
 	$(BIN) --headless --frames=1 --replay=build/traces
 clean:
 	rm -rf build
-.PHONY: all art run shot replay clean
+.PHONY: all art run shot replay app clean
 -include $(HOST:.o=.d) $(BOARD:.o=.d)
