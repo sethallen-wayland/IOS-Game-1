@@ -208,6 +208,12 @@ public class Player
     public double lore;
     /// The Circle of Power the realm has risen to (1 to 5).
     public int circle = 1;
+    /// The realm's path of magic, chosen at the start (null: not yet, and its race's school stands in), and the second
+    /// path it may take at the Third Circle.
+    public string? school;
+    public string? school2;
+    /// The turn the realm last shaped land at will (a Working): once a turn.
+    public int shapedOn;
     public double mana;
     public string? research;
     public List<string> path = new();
@@ -307,6 +313,8 @@ public class State
     public int w;
     public int h;
     public int maxTurns;
+    /// The age of the world as last announced (age(s) moves with the Circles).
+    public int worldAge;
     public bool endless;
     public List<Tile> tiles = new();
     public List<Unit> units = new();
@@ -402,6 +410,6 @@ public class GameError : Exception { public GameError(string message) : base(mes
 public static partial class Engine
 {
     public const int NEUTRAL = -1;
-    public const int STATE_VERSION = 25;
-    public static readonly string[] AGES = { "Dawn", "Kingdoms", "Steel", "Lore", "Legends" };
+    public const int STATE_VERSION = 26;
+    public static readonly string[] AGES = { "Quiet Age", "Waking Age", "Kindled Age", "High Age", "Age of Ascension" };
 }

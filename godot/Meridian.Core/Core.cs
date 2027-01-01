@@ -186,6 +186,18 @@ public static partial class Engine
                 p.research = null; p.path.Clear();
             }
         }
+        // version 26 cut traditions, governments and policy cards, and made the age of the world follow the Circles. A realm
+        // of an older match keeps its race's school as its path.
+        if (s.version == 25)
+        {
+            s.version = 26;
+            foreach (var p in s.players)
+            {
+                p.traditions.Clear(); p.tradition = null; p.tradPath.Clear(); p.policies.Clear(); p.government = "chiefdom"; p.turmoilUntil = null;
+                p.school ??= AFFINITY.Get(p.race, "life");
+            }
+            s.worldAge = age(s);
+        }
         return s.version == STATE_VERSION;
     }
     public static bool isCivilian(Unit u) => u.type == "settler" || u.type == "builder";
@@ -196,7 +208,8 @@ public static partial class Engine
         return t.city == null ? null : cityById(s, t.city.Value)?.owner;
     }
     public static int ageLength(State s) => Math.Max(1, (int)Math.Floor(s.maxTurns / 5.0));
-    public static int age(State s) => Math.Min(4, (int)Math.Floor((s.turn - 1) / (double)ageLength(s)));
+    /// The age of the world: it moves on when the first realm rises to each new Circle (the Second Circle brings the second age).
+    public static int age(State s) => Math.Clamp(s.players.Where((p) => p.alive).Select((p) => p.circle).DefaultIfEmpty(1).Max() - 1, 0, 4);
     public static bool isWater(Tile t) => t.terrain == "coast" || t.terrain == "ocean" || t.terrain == "packice";
     public static bool isLand(Tile t) => !isWater(t);
     public static bool isOpenLand(Tile t) => !isWater(t) && t.terrain != "mountain" && t.terrain != "glacier";

@@ -1223,28 +1223,23 @@ public static partial class Ai
         if (m.realmed) return null;
         int pid = s.current; var p = s.players[pid];
         Act? ok(Act a) => Tr(canDo(s, a)) ? null : a;
-        if (string.IsNullOrEmpty(p.tradition) && p.tradPath.Count == 0)
+        // paths of magic: the race's own school first; at the Third Circle, the school whose spells it knows best (Life,
+        // Flame, Sight, Shadow in that order on a tie)
+        if (p.school == null) return new Act { type = "path", job = AFFINITY.Get(p.race, "life") };
+        if (p.school2 == null && p.circle >= SECOND_PATH_CIRCLE)
         {
-            var list = availableTraditions(s, pid).Select((t) => (v: traditionScore(s, pid, t), x: t)).ToList();
-            Js.Sort(list, (a, b) => b.v - a.v);
-            if (list.Count > 0) return new Act { type = "tradition", tradition = list[0].x };
+            var second = SCHOOLS.Where((sc) => sc.id != p.school).OrderByDescending((sc) => p.spells.Count((id) => SPELL_BY_ID[id].school == sc.id)).First().id;
+            if (ok(new Act { type = "path", job = second }) is Act pa) return pa;
         }
-        if (!inTurmoil(s, pid))
+        // a Working: spare mana shapes the land of the city that has shaped least, most of all while land holds back the next Circle
         {
-            var list = GOVERNMENTS.Where((g) => string.IsNullOrEmpty(governBlock(s, pid, g.id)) || g.id == (p.government ?? "chiefdom")).Select((g) => (v: govScore(s, pid, g.id), x: g.id)).ToList();
-            Js.Sort(list, (a, b) => b.v - a.v);
-            int nowAt = list.FindIndex((g) => g.x == (p.government ?? "chiefdom"));
-            // leaving the Chiefdom costs nothing; any later change brings turmoil: only for a clear gain, in peace, with every city steady
-            bool calm = !s.wars.Any((w) => w.a == pid || w.b == pid) && s.cities.All((c) => c.owner != pid || c.loyalty >= 70);
-            bool free = (p.government ?? "chiefdom") == "chiefdom";
-            if (list.Count > 0 && list[0].x != (p.government ?? "chiefdom") && (free || nowAt < 0 || (calm && list[0].v >= list[nowAt].v + 14))) return new Act { type = "govern", government = list[0].x };
-        }
-        {
-            // cards: fill an empty slot with the best that fits; on a free turn, swap out what the best set would not keep
-            var best = bestCards(s, pid);
-            if (freeSwap(s, pid)) { var drop = p.policies.FirstOrDefault((x) => !best.Contains(x) && !m.cardsMoved.Contains(x)); if (drop != null) { m.cardsMoved.Add(drop); return new Act { type = "unslot", policy = drop }; } }
-            var add = best.FirstOrDefault((x) => !p.policies.Contains(x) && !m.cardsMoved.Contains(x) && string.IsNullOrEmpty(slotBlock(s, pid, x)));
-            if (add != null) { m.cardsMoved.Add(add); return new Act { type = "slot", policy = add }; }
+            bool landShort = p.circle < CIRCLE_MAX ? shapedCount(s, pid) < CIRCLE_LAND[p.circle + 1] : shapedCount(s, pid) < ASCEND_LAND;
+            double keep = landShort ? 20 : 80;
+            if (p.mana >= shapeCost(s, pid) + keep)
+            {
+                var c = s.cities.Where((c) => c.owner == pid && shapeBlock(s, pid, c) == null).OrderBy((c) => cityTiles(s, c).Count((i) => s.tiles[i].shaped != null)).ThenBy((c) => c.id).FirstOrDefault();
+                if (c != null) return new Act { type = "shape", city = c.id };
+            }
         }
         // an emergency on a realm this one does not like, with an army to send: join it
         foreach (var e in s.emergencies)
@@ -1746,11 +1741,6 @@ public static partial class Ai
         int pid = s.current; var p = s.players[pid];
         if (++m.guard > 4000) return new Act { type = "endTurn" };
         foreach (var c in s.cities) if (c.fateFor == pid) return new Act { type = "fate", city = c.id, fate = aiFate(s, m, c) };
-        if (!Tr(p.research))
-        {
-            string? t = pickResearch(s, m);
-            if (Tr(t)) return new Act { type = "research", tech = t };
-        }
         if (p.study == null)
         {
             string? sp = pickStudy(s, m);

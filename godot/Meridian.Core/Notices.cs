@@ -26,7 +26,7 @@ public static partial class Engine
         ("disaster", rx("volcano|erupt|ash and fire")),
         ("wonder", rx("have raised|has raised|stands elsewhere|wonder")),
         ("emergency", rx("emergency")),
-        ("research", rx("risen to the|great working")),
+        ("research", rx("risen to the|great working|path of|new age dawns")),
         ("war", rx("declared war|declare war|surprise war|broken their pact|broke your pact|gone to war|pact-breakers")),
         ("contact", rx("^first contact")),
         ("diplomacy", rx("denounc|envoy|one turn is left|lapsed|gold a turn|gold each turn|gold paid each turn|run its course|deal is broken|offer|pact|alliance|peace|truce|refuse|have met|feared|turned hostile|turned friendly|feel strongly|think well|gift of|gifts of gold")),

@@ -290,9 +290,9 @@ public static partial class Engine
             }
             // an absent id is passed as "", which no table holds, so it is refused as undefined is
             case "cast": return castBlock(s, s.current, a.spell ?? "", a.x, a.y);
-            case "research":
-                if (a.tech == null || !TECHS.TryGetValue(a.tech, out var td) || td == null) return "No such tech";
-                return p.techs.Contains(a.tech) ? "Already known" : null;
+            case "research": return GONE_RESEARCH;
+            case "path": return pathBlock(s, s.current, a.job);
+            case "shape": return shapeBlock(s, s.current, cityById(s, a.city));
             case "trade": return tradeBlock(s, s.current, a.player, a.give!, a.get!);
             case "deal": return dealBlock(s, a.player, s.current, a.accept);
             case "declareWar": return declareBlock(s, s.current, a.player);
@@ -307,15 +307,13 @@ public static partial class Engine
             case "giftGold": return giftGoldBlock(s, s.current, a.player, a.gold);
             case "pact": return pactBlock(s, s.current, a.player);
             case "pactAnswer": return pactAnswerBlock(s, a.player, s.current);
-            case "slot": return slotBlock(s, s.current, a.policy ?? "");
-            case "unslot": return unslotBlock(s, s.current, a.policy ?? "");
-            case "tradition": return traditionBlock(s, s.current, a.tradition ?? "");
+            case "slot": case "unslot": case "tradition": return GONE_CIVICS;
             case "ally": return allianceBlock(s, s.current, a.player, a.job ?? "");
             case "denounce": return denounceBlock(s, s.current, a.player);
             case "envoy": return envoyBlock(s, s.current, a.player);
             case "propose": return proposeBlock(s, s.current, a.player, a.terms);
             case "merge": { var u = ownUnit(s, a.unit, out why); if (u == null) return why; return mergeBlock(s, u, unitById(s, a.target)); }
-            case "govern": return governBlock(s, s.current, a.government ?? "");
+            case "govern": return GONE_CIVICS;
             case "route": return routeBlock(s, s.current, cityById(s, a.from), cityById(s, a.to));
             case "unroute": { var c = ownCity(s, a.from, out why); if (c == null) return why; return routeFrom(s, c.id) != null ? null : "No route to end"; }
             case "fate": return fateBlock(s, s.current, cityById(s, a.city), a.fate ?? "");
@@ -531,6 +529,8 @@ public static partial class Engine
             case "giftGold": giftGold(s, s.current, a.player, a.gold); break;
             case "pact": offerPact(s, s.current, a.player); break;
             case "pactAnswer": answerPact(s, a.player, s.current, a.accept); break;
+            case "path": choosePath(s, s.current, a.job!); break;
+            case "shape": shapeNow(s, cityById(s, a.city)!); break;
             case "slot": p.policies.Add(a.policy!); break;
             case "unslot": unslot(s, s.current, a.policy!); break;
             case "tradition": chooseTradition(s, s.current, a.tradition!); break;

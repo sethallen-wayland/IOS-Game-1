@@ -574,8 +574,8 @@ public static partial class Checks
             Refused(s, new Act { type = "study", spell = "mend" }, "Needs the First Circle");
             Refused(s, new Act { type = "study", spell = "nosuch" }, "No such spell");
             Refused(s, new Act { type = "study" }, "No such spell");
-            Tech(s, 0, "rites");
-            Eq(string.Join(",", openStudies(s, 0).Select(d => d.id)), "mend,firebolt,farsight,wither", "open with Rites");
+            Tech(s, 0, "rites"); s.players[0].school = "life"; s.players[0].school2 = "flame";
+            Eq(string.Join(",", openStudies(s, 0).Select(d => d.id)), "mend,firebolt", "open with Rites, on the realm's two paths");
             Refused(s, new Act { type = "study", spell = "harvest" }, "Needs Mend first");
             s.players[0].spells.AddRange(new[] { "mend", "harvest", "bless", "purify" });
             Refused(s, new Act { type = "study", spell = "mend" }, "Already studied");
@@ -593,7 +593,7 @@ public static partial class Checks
         Test("study: mana income counts toward the spell each turn (never less than 1); the stock is not spent; study saved carries over", () =>
         {
             var s = World(); C(s, 0, 5, 5); Tech(s, 0, "rites");
-            var p = s.players[0]; p.mana = 77;
+            var p = s.players[0]; p.mana = 77; p.school = "flame"; p.school2 = "life";
             applyAction(s, new Act { type = "study", spell = "mend" });
             studyRound(s, 0, 8); Eq((p.studyPts, p.spells.Count, p.mana), (8.0, 0, 77.0), "after one turn of 8 mana");
             studyRound(s, 0, 8); Eq(p.studyPts, 16.0, "after two");
@@ -601,7 +601,7 @@ public static partial class Checks
             Eq((p.spells.Contains("mend"), p.study, p.studyPts), (true, (string?)null, 4.0), "learned on the third turn, with 4 over");
             Log1(s, 0, "^Studied Mend: it can now be cast$");
             applyAction(s, new Act { type = "study", spell = "firebolt" });
-            applyAction(s, new Act { type = "study", spell = "farsight" });
+            applyAction(s, new Act { type = "study", spell = "harvest" });
             Eq(p.studyPts, 4.0, "changing one's mind loses nothing");
             studyRound(s, 0, 0); Eq(p.studyPts, 5.0, "with no mana income, 1 a turn");
             Eq(studyRate(0), 1.0, "the least"); Eq(studyRate(12), 12.0, "the income");
@@ -1008,7 +1008,7 @@ public static partial class Checks
     {
         Test("view: the spell tree lists schools and spells with cost, tier, text and state, and the study in hand with turns left", () =>
         {
-            var s = World(new[] { "elves", "humans" }); C(s, 0, 5, 5);
+            var s = World(new[] { "elves", "humans" }); C(s, 0, 5, 5); s.players[0].school = "life"; s.players[0].school2 = "flame";
             var v = spellTree(s, 0);
             Eq((v.open, v.closedWhy, v.tierOpen, v.idle), (false, "Spell study opens with the First Circle", 0, false), "closed before Rites");
             Eq(v.schools.Count, 4, "schools"); True(v.schools.All(sc => sc.spells.Count == 7 && sc.name.Length > 0 && sc.desc.Length > 0), "seven spells each, described");
@@ -1092,7 +1092,8 @@ public static partial class Checks
         var s = World(new[] { race, "elves", "orcs" }, 34, 24, true);
         s.turn = 40; s.players[0].ai = true;
         C(s, 0, 8, 8, 5); C(s, 1, 16, 8, 3); C(s, 2, 8, 20, 3);
-        foreach (var p in s.players) { for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 1; p.research = "farming"; }
+        // turn 40 stood in the second age of the world; the age now follows the Circles
+        foreach (var p in s.players) { for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 1; p.circle = 2; }
         for (int k = 0; k < soldiers; k++) U(s, 0, "warrior", 9 + k % 3, 7 + k / 3);
         U(s, 1, "warrior", 16, 8); U(s, 2, "warrior", 8, 20);
         return s;
@@ -1111,9 +1112,11 @@ public static partial class Checks
         });
         Test("computer: by situation: Life when dread is high, Flame at war, and not Shadow once the world is dark", () =>
         {
-            State bare(string race, Action<State>? set = null)
+            // a realm on its race's path with a second path (the second decides what it can turn to)
+            State bare(string race, Action<State>? set = null, string second = "life")
             {
                 var s = World(new[] { race, "elves" }, 30, 24, true); s.players[0].ai = true; C(s, 0, 5, 5); C(s, 1, 20, 15); Tech(s, 0, "rites");
+                s.players[0].school = AFFINITY[race]; s.players[0].school2 = second;
                 // its own school is studied as far as it can be for now
                 s.players[0].spells.AddRange(schoolSpells(AFFINITY[race]).Where(d => d.tier <= 2).Select(d => d.id));
                 set?.Invoke(s);
@@ -1121,8 +1124,9 @@ public static partial class Checks
             }
             string? pick(State s) => AiTurn(s).FirstOrDefault(a => a.type == "study")?.spell;
             Eq(pick(bare("humans", s => { s.dark.dread = 55; })), "mend", "humans with dread at 55");
-            Eq(pick(bare("humans", s => { s.wars.Add(new War { a = 0, b = 1, since = s.turn }); })), "firebolt", "humans at war");
+            Eq(pick(bare("humans", s => { s.wars.Add(new War { a = 0, b = 1, since = s.turn }); }, "flame")), "firebolt", "humans at war");
             var dark = World(new[] { "darkelves", "elves" }, 30, 24, true); dark.players[0].ai = true; C(dark, 0, 5, 5); C(dark, 1, 20, 15); Tech(dark, 0, "rites");
+            dark.players[0].school = "shadow"; dark.players[0].school2 = "life";
             dark.dark.dread = 65;
             True(SPELL_BY_ID[pick(dark)!].school != "shadow", "dark elves leave Shadow alone at 65 dread");
         });
@@ -1231,9 +1235,9 @@ public static partial class Checks
     {
         Test($"state: version {STATE_VERSION}, with every new field written and read back", () =>
         {
-            Eq(STATE_VERSION, 25, "the state version");
+            Eq(STATE_VERSION, 26, "the state version");
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
-            Eq(s.version, 25, "a new game");
+            Eq(s.version, 26, "a new game");
             Eq((s.dark.dread, s.dark.band, s.dark.losses, s.dark.rose, s.dark.city, s.dark.fallen), (0.0, 0, 0, (int?)null, (int?)null, false), "dread starts at nothing");
             var p = s.players[0];
             p.spells.Add("mend"); p.study = "harvest"; p.studyPts = 7; p.cooldown["hallow"] = 33; p.taint = 4; p.mood[1] = -1; p.warcallUntil = 9; p.foresightUntil = 8; p.scry = new SortedDictionary<int, int> { [1] = 12 };
