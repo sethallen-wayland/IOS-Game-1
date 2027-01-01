@@ -57,7 +57,7 @@ public partial class MatchScreen
     }
 
     /// The Realm panel's tabs, in order: id, label, icon.
-    static readonly (string id, string label, string icon)[] REALM_TABS = { ("overview", "Overview", "star"), ("government", "Government", "government"), ("diplomacy", "Diplomacy", "opinion"), ("trade", "Trade & wonders", "route") };
+    static readonly (string id, string label, string icon)[] REALM_TABS = { ("overview", "Overview", "star"), ("diplomacy", "Diplomacy", "opinion"), ("trade", "Trade & wonders", "route") };
     string realmTab = "overview";
     /// A row of tabs: the chosen one lit, each with a dot when something there wants attention.
     Control TabStrip(string name, string current, (string id, string label, string icon)[] tabs, Func<string, bool> wants, Action<string> pick)
@@ -89,6 +89,8 @@ public partial class MatchScreen
         casting = null;
         if (!keep) Sfx.tap();
         if (tab != null) realmTab = tab; else if (!keep) realmTab = "overview";
+        // the government tab is gone with the civics
+        if (!REALM_TABS.Any((t) => t.id == realmTab)) realmTab = "overview";
         int scroll = keep && shell?.Kind == "realm" ? shell.Scroll.ScrollVertical : 0;
         var p = s.players[ME];
         bool mine = myTurn();
@@ -105,7 +107,7 @@ public partial class MatchScreen
 
 
         // government: its slots, filled with cards; the governments traditions have opened, each with what it gives and costs
-        kids = pages["government"];
+        kids = new List<Control?>(); // built and dropped: governments and cards are no longer part of the realm
         var gov = govOf(s, ME);
         kids.Add(Ui.H4($"{T.match.realm.government} · {gov.name}", 2, "government"));
         if (!keep) { armedGov = null; armedCard = null; }

@@ -1,0 +1,296 @@
+// The game on the Fjell engine: the real ground (Land.cs), Blender models for cities and units, the camera under the
+// player's hand, and the player's own turn (Play.cs). --watch leaves every realm to the computer.
+using System.Numerics;
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Fjell;
+
+public sealed partial class Game
+{
+    State s = null!;
+    Sight sight = null!;
+    Land land = null!;
+    Props props = null!;
+    Models models = null!;
+    int unitMesh = -1, cityMesh = -1;
+    int fontTitle, fontBody, fontBig;
+    double time;
+    /// The point looked at, and how near (1 as the Godot map's first view; higher is nearer).
+    Vector3 look; float zoom = 1;
+    bool watch;
+
+    public void Start()
+    {
+        string fonts = Path.Combine(Host.Resources, "art", "fonts");
+        fontTitle = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 22);
+        fontBody = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 17);
+        fontSmall = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 15);
+        fontHead = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 17);
+        fontBig = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 64);
+        Eng.Build();
+        props = new Props();
+        models = new Models();
+        var unit = Shapes.Box(0.35f, 0.5f, 0.35f, 0xffffffff); unitMesh = Eng.AddMesh(unit.v, unit.i);
+        var city = Shapes.Box(0.9f, 0.6f, 0.9f, 0xffffffff); cityMesh = Eng.AddMesh(city.v, city.i, rough: 0.6f);
+        Eng.Quality(4, 60);
+        Eng.Title("Meridian");
+        StartPlay();
+        Sfx.Load();
+
+        // a scripted run (pictures, checks) goes straight into a match set by its arguments; otherwise the main menu
+        bool scripted = new[] { "seed", "turns", "do", "map", "player", "zoom" }.Any(k => Host.Arg(k) != "") || Host.Flag("watch") || Host.Flag("reveal");
+        if (!scripted || Host.Flag("menu")) { OpenMenu(); return; }
+        long seed = long.Parse(Host.Arg("seed", "9000"));
+        string size = Host.Arg("map", "duel");
+        var races = size == "duel" ? new[] { "humans", "orcs" } : new[] { "humans", "orcs", "elves", "dwarves" };
+        int me = int.Parse(Host.Arg("player", "0"));
+        bool w = Host.Flag("watch");
+        var st = createGame(new GameConfig { seed = seed, size = size, players = races.Select((r, k) => new PlayerConfig { race = r, ai = w || k != me }).ToList() });
+        int turns = int.Parse(Host.Arg("turns", "0"));
+        Ai.resetAiMemo();
+        while (!st.over && st.turn < turns) applyAction(st, Ai.aiNextAction(st));
+        Eng.Log($"Meridian.Fjell: {st.w}x{st.h} map, turn {st.turn}, {st.cities.Count} cities, {st.units.Count} units, {st.tiles.Count(x => x.improvement != null)} improvements, {st.tiles.Count(x => x.quarter != null)} quarters, {st.tiles.Count(x => x.wonder != null)} wonders");
+        Begin(st, me, Host.Flag("reveal"), w);
+        string z = Host.Arg("zoom", "");
+        if (z != "") zoom = float.Parse(z, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// Puts a match on the board: the player's sight of it, its ground, and the camera on their first city or unit.
+    void Begin(State st, int me, bool reveal, bool watchOnly)
+    {
+        land?.Dispose();
+        s = st; watch = watchOnly;
+        sight = new Sight(s, me, reveal);
+        land = new Land(sight);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int built = land.Update();
+        land.Veil();
+        Eng.Log($"Meridian.Fjell: built {built} chunks of ground in {sw.ElapsedMilliseconds} ms");
+        var home = s.cities.FirstOrDefault(c => c.owner == sight.player);
+        var hu = s.units.FirstOrDefault(u => u.owner == sight.player);
+        look = home != null ? Hex3.Centre(home.x, home.y) : hu != null ? Hex3.Centre(hu.x, hu.y) : Hex3.Centre(s.w / 2, s.h / 2);
+        zoom = 1;
+        selUnit = selCity = null; casting = null; magicOpen = realmsOpen = false;
+        notices.Clear(); seenLog = s.log.Count; skipped.Clear();
+        ToMyTurn();
+    }
+
+    /// Where the camera stands: the Godot map's pose (tilt easing from 57 degrees far out to 43 close in, a 30 degree lens,
+    /// 50 pixels to a metre at zoom 1).
+    void Pose(float height)
+    {
+        const float fov = 30 * MathF.PI / 180;
+        float pitch = Pitch();
+        float d = MathF.Max(100f, height) / 2 / MathF.Tan(fov / 2) / (50 * zoom);
+        eye = look + new Vector3(0, MathF.Sin(pitch), MathF.Cos(pitch)) * d;
+        Eng.Camera(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, fov, 1f, 400f);
+    }
+
+    /// Nearer than where a metre spans this many points, models use their detailed version (NAME.glb); beyond, the plain
+    /// one (NAME_far.glb) where there is one. At zoom 1 a metre spans 50.
+    const float DetailPixels = 64;
+
+    /// The box of ground the screen shows: each corner's ray from the eye, met with the ground (or cut at the far plane).
+    View Sight(float width, float height)
+    {
+        const float fov = 30 * MathF.PI / 180;
+        var fwd = Vector3.Normalize(look - eye); var right = Vector3.Normalize(Vector3.Cross(fwd, Vector3.UnitY)); var up = Vector3.Cross(right, fwd);
+        float ty = MathF.Tan(fov / 2), tx = ty * MathF.Max(1, width) / MathF.Max(1, height);
+        float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+        foreach (var (sx, sy) in new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) })
+        {
+            var d = fwd + right * (sx * tx) + up * (sy * ty);
+            float k = d.Y < -1e-3f ? MathF.Min((eye.Y + 0.3f) / -d.Y, 400f) : 400f;
+            var g = eye + d * k;
+            x0 = MathF.Min(x0, g.X); x1 = MathF.Max(x1, g.X); z0 = MathF.Min(z0, g.Z); z1 = MathF.Max(z1, g.Z);
+        }
+        return new View(x0 - 1.5f, x1 + 1.5f, z0 - 5f, z1 + 1.5f, eye, MathF.Max(100f, height) / 2 / ty / DetailPixels);
+    }
+
+    float lastX, lastY; bool dragging;
+
+    /// The player's hand on the map: drag with the left button or the keys to move, the wheel to come nearer.
+    /// Return or space lets every realm play a turn (all are computer players for now).
+    void Control(double dt, in MerInput input)
+    {
+        float pitch = Pitch(), ppm = 50 * zoom;
+        if ((input.buttons & MerInput.LEFT) != 0 && (!Human || Panning))
+        {
+            if (dragging) { look.X -= (input.mouseX - lastX) / ppm; look.Z -= (input.mouseY - lastY) / (ppm * MathF.Sin(pitch)); }
+            dragging = true;
+        }
+        else dragging = false;
+        lastX = input.mouseX; lastY = input.mouseY;
+        float step = (float)dt * 14 / zoom * ((input.mods & 1) != 0 ? 2.5f : 1);
+        if ((input.held & MerInput.KEY_LEFT) != 0) look.X -= step;
+        if ((input.held & MerInput.KEY_RIGHT) != 0) look.X += step;
+        if ((input.held & MerInput.KEY_UP) != 0) look.Z -= step;
+        if ((input.held & MerInput.KEY_DOWN) != 0) look.Z += step;
+        wheelNow = input.wheel;
+        if (input.wheel != 0 && !OverUi(mx, my)) zoom = Math.Clamp(zoom * MathF.Pow(1.15f, input.wheel), 0.3f, 3f);
+        // keep the point looked at inside one copy of the world
+        look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
+        look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
+        if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
+        else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = false; keysNow.Remove(27); }
+        if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
+    }
+    void PlayRound()
+    {
+        int t = s.turn;
+        while (!s.over && s.turn == t) applyAction(s, Ai.aiNextAction(s));
+        sight.Refresh();
+        land.Update();
+        land.Veil();
+    }
+    float Pitch() { float t = Math.Clamp((zoom - 0.55f) / 1.6f, 0, 1); t = t * t * (3 - 2 * t); return (57 + (43 - 57) * t) * MathF.PI / 180; }
+
+    public bool Frame(double dt, in MerInput input)
+    {
+        time += dt;
+        ReadInput(input);
+        if (menuOpen) MenuDrift(dt); else Control(dt, input);
+        Pose(input.height);
+        var view = Sight(input.width, input.height);
+        land.Draw(view, props); models.View = view;
+        props.Flush();
+
+        var units = new List<Copy>(); var cities = new List<Copy>();
+        // tile improvements (farms, mines and the rest), each a Blender model filling its tile; ruins, lairs, and resources
+        var centres = new HashSet<int>(s.cities.Select(c => idx(s, c.x, c.y)));
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            var t = s.tiles[i];
+            bool res = t.resource != null && resourceVisible(s, sight.player, t);
+            if ((t.improvement == null && !t.ruin && !t.lair && !res && t.quarter == null && t.wonder == null) || centres.Contains(i) || !sight.Known(i)) continue;
+            var p = land.Nearest(Hex3.Centre(i % s.w, i / s.w), look);
+            if (!view.Holds(p.X, p.Z, 1.2f)) continue;
+            p.Y = Hex3.TopY(t);
+            int? owner = sight.OwnerAt(i);
+            // a quarter or wonder fills its tile (a pillaged one sunk to half height); a wonder without a model yet shows nothing
+            if (t.quarter != null && !sight.Veiled(i))
+            {
+                var col = owner is int qo ? Pal.Realm(s, qo) : Pal.Realm(s, -1);
+                models.Put("quarter_" + t.quarter, p, 0, 1f, col, t.pillaged ? 0.5f : 1f);
+                continue;
+            }
+            if (t.wonder != null && !sight.Veiled(i)) { models.Put("wonder_" + t.wonder, p, 0, 1f, owner is int wo ? Pal.Realm(s, wo) : Pal.Realm(s, -1)); continue; }
+            if (t.improvement != null && !sight.Veiled(i)) models.Put(t.improvement, p, 0, 1f, owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1));
+            if (t.ruin) models.Put("ruin", p, 0, 1f, Pal.Realm(s, -1));
+            else if (t.lair) models.Put("lair", p, 0, 1f, Pal.Realm(s, -1));
+            if (res) models.Put("res_" + t.resource, p + Hex3.ResourceAt, 0, 1f, Pal.Realm(s, -1));
+        }
+        foreach (var c in s.cities)
+        {
+            int i = idx(s, c.x, c.y);
+            if (sight.CityShown(i) == null) continue;
+            var p = land.Nearest(Hex3.Centre(c.x, c.y), look); p.Y = Hex3.TopY(s.tiles[i]);
+            if (!view.Holds(p.X, p.Z, 2.5f)) continue;
+            int tier = c.size <= 3 ? 0 : c.size <= 7 ? 1 : c.size <= 12 ? 2 : 3;
+            string model = tier switch { 0 => "city_hamlet", 1 => "city_town", 2 => "city_city", _ => "city_great" };
+            if (!models.Put(model, p, 0, (c.capital ? 1.06f : 1f) * 1.5f, Pal.Realm(s, c.owner))) { var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k); }
+        }
+        foreach (var u in s.units)
+        {
+            int i = idx(s, u.x, u.y);
+            if (!sight.Seen(i)) continue;
+            var p = land.Nearest(Hex3.Centre(u.x, u.y), look); p.Y = Hex3.TopY(s.tiles[i]);
+            if (!view.Holds(p.X, p.Z, 1.5f)) continue;
+            bool inCity = sight.CityShown(i) != null;
+            var at = new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0));
+            // each race's own look (unit.race.glb from the Blender scripts), else the base figure
+            string? race = u.owner >= 0 && u.owner < s.players.Count ? s.players[u.owner].race : null;
+            string um = UnitModel(u.type);
+            if (!(race != null && models.Put(um + "." + race, at, 0, 1.3f, Pal.Realm(s, u.owner))) && !models.Put(um, at, 0, 1.3f, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
+        }
+        Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
+        Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
+        models.Flush();
+
+        DrawRings();
+        Eng.Light(Sky.Day((float)time));
+
+        // A line of words
+        float W = input.width;
+        if (menuOpen) { Menu(); return !quitAsked; }
+        uiRects.Add((0, 0, W, 56));
+        Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
+        Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
+        Eng.Text(24, 36, "MERIDIAN", fontTitle, new Rgba(0.93f, 0.74f, 0.41f));
+        var pl = s.players[sight.player];
+        string line = $"Turn {s.turn}   ·   {Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities")}   ·   {pl.gold:0} gold   ·   Circle {pl.circle}";
+        Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
+        DrawPanels();
+        MapClicks();
+        if (pauseOpen) Pause();
+        return !quitAsked;
+    }
+
+    static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    /// Which model stands for a unit: its own where there is one, else its kind's.
+    static string UnitModel(string type) => type switch
+    {
+        "warrior" or "spearman" or "archer" or "horseman" or "scout" or "settler" or "builder" or "catapult" or "galley" or "swordsman" => type,
+        "pikeman" => "spearman", "crossbowman" or "pathfinder" => "archer", "ranger" => "scout",
+        _ => UNITS.TryGetValue(type, out var d) ? d.cls switch
+        {
+            "melee" => "swordsman", "anticav" => "spearman", "ranged" => "archer", "cavalry" => "horseman", "siege" => "catapult",
+            "naval" => "galley", "arcane" => "mage", "scout" => "scout", "civilian" => "builder", _ => "warrior",
+        } : "warrior",
+    };
+
+    static void Tint(ref Copy k, Col c) { var (r, g, b) = c.Linear; k.r = r; k.g = g; k.b = b; }
+}
+
+public static class Sky
+{
+    /// A clear day: 31 numbers in the order MerApi.light reads them.
+    public static float[] Day(float time) => new float[]
+    {
+        0.42f, 0.78f, 0.46f,    1.2f, 1.14f, 1.02f,    0.30f, 0.34f, 0.42f,    0.14f, 0.12f, 0.10f,
+        0.62f, 0.70f, 0.80f,    80, 420,    0.72f, 0.80f, 0.90f,    0.30f, 0.48f, 0.78f,
+        0.92f, time, 1.08f, 1.06f,    1, 1, 1,    0,
+    };
+}
+
+public static class Shapes
+{
+    public static uint Rgb(uint rgb, float a = 1) => ((rgb >> 16) & 255) | (((rgb >> 8) & 255) << 8) | ((rgb & 255) << 16) | ((uint)MathF.Round(a * 255) << 24);
+    public static unsafe Copy At(float x, float y, float z, float scale = 1)
+    {
+        var c = new Copy(); c.m[0] = scale; c.m[5] = scale; c.m[10] = scale; c.m[12] = x; c.m[13] = y; c.m[14] = z; c.m[15] = 1; c.r = c.g = c.b = c.a = 1; return c;
+    }
+    public static void Tint(ref Copy c, uint rgb) { c.r = ((rgb >> 16) & 255) / 255f; c.g = ((rgb >> 8) & 255) / 255f; c.b = (rgb & 255) / 255f; }
+    static Vertex V(float x, float y, float z, float nx, float ny, float nz, uint col) => new() { x = x, y = y, z = z, nx = nx, ny = ny, nz = nz, u = x * 0.5f, v = z * 0.5f, rgba = col };
+    /// A hexagonal column: its top at y, sides down to `depth` below.
+    public static void Hex(List<Vertex> v, List<uint> ix, float cx, float y, float cz, float r, uint col, float depth)
+    {
+        uint b = (uint)v.Count;
+        v.Add(V(cx, y, cz, 0, 1, 0, col));
+        for (int k = 0; k < 6; k++) { float a = MathF.PI / 180 * (60 * k - 30); v.Add(V(cx + r * MathF.Cos(a), y, cz + r * MathF.Sin(a), 0, 1, 0, col)); }
+        for (uint k = 0; k < 6; k++) { ix.Add(b); ix.Add(b + 1 + (k + 1) % 6); ix.Add(b + 1 + k); }
+        if (depth <= 0) return;
+        uint dark = (col & 0xff000000) | (uint)(((col & 0xff) * 0.7f)) | ((uint)(((col >> 8) & 0xff) * 0.7f) << 8) | ((uint)(((col >> 16) & 0xff) * 0.7f) << 16);
+        for (int k = 0; k < 6; k++)
+        {
+            float a0 = MathF.PI / 180 * (60 * k - 30), a1 = MathF.PI / 180 * (60 * (k + 1) - 30), am = (a0 + a1) / 2;
+            float nx = MathF.Cos(am), nz = MathF.Sin(am); uint s0 = (uint)v.Count;
+            v.Add(V(cx + r * MathF.Cos(a0), y, cz + r * MathF.Sin(a0), nx, 0, nz, dark)); v.Add(V(cx + r * MathF.Cos(a1), y, cz + r * MathF.Sin(a1), nx, 0, nz, dark));
+            v.Add(V(cx + r * MathF.Cos(a1), y - depth, cz + r * MathF.Sin(a1), nx, 0, nz, dark)); v.Add(V(cx + r * MathF.Cos(a0), y - depth, cz + r * MathF.Sin(a0), nx, 0, nz, dark));
+            ix.Add(s0); ix.Add(s0 + 1); ix.Add(s0 + 2); ix.Add(s0); ix.Add(s0 + 2); ix.Add(s0 + 3);
+        }
+    }
+    public static (Vertex[] v, uint[] i) Box(float w, float h, float d, uint col)
+    {
+        var v = new List<Vertex>(); var ix = new List<uint>();
+        void Q(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, float dx, float dy, float dz, float nx, float ny, float nz)
+        { uint k = (uint)v.Count; v.Add(V(ax, ay, az, nx, ny, nz, col)); v.Add(V(bx, by, bz, nx, ny, nz, col)); v.Add(V(cx, cy, cz, nx, ny, nz, col)); v.Add(V(dx, dy, dz, nx, ny, nz, col)); ix.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 }); }
+        float x = w / 2, z = d / 2;
+        Q(-x, 0, z, x, 0, z, x, h, z, -x, h, z, 0, 0, 1); Q(x, 0, -z, -x, 0, -z, -x, h, -z, x, h, -z, 0, 0, -1);
+        Q(x, 0, z, x, 0, -z, x, h, -z, x, h, z, 1, 0, 0); Q(-x, 0, -z, -x, 0, z, -x, h, z, -x, h, -z, -1, 0, 0);
+        Q(-x, h, z, x, h, z, x, h, -z, -x, h, -z, 0, 1, 0);
+        return (v.ToArray(), ix.ToArray());
+    }
+}

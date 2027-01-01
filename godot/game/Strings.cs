@@ -272,11 +272,11 @@ public static partial class T
         {
             public const string button = "Realm", title = "Your realm";
             public const string victory = "Ways to win", victoryInfo = "The first realm to reach any of these wins at once. If no one has by turn 1,000, the most Fame wins.";
-            public static readonly Dictionary<string, string> kinds = new() { ["conquest"] = "Conquest", ["league"] = "League", ["lore"] = "Ascendancy" };
+            public static readonly Dictionary<string, string> kinds = new() { ["conquest"] = "Conquest", ["league"] = "League", ["lore"] = "Ascendancy", ["dominion"] = "Dominion" };
             public static readonly Dictionary<string, Func<double, string>> goals = new()
             {
                 ["conquest"] = (n) => $"Hold all {N(n)} first cities",
-                ["league"] = (n) => $"Be the ally of {N(n)} city-states", ["lore"] = (n) => $"Learn {N(n - 1)} techs, then build the Great Work",
+                ["league"] = (n) => $"Be the ally of {N(n)} city-states", ["lore"] = (n) => "The Fifth Circle, 40 shaped tiles, then the Great Working", ["dominion"] = (n) => $"Hold {N(n)} shaped tiles",
             };
             public const string closed = "Not possible yet", closedLeague = "Too few city-states remain";
             public static string youHave(double have, double need) => $"You {N(have)}/{N(need)}";
@@ -624,12 +624,13 @@ public static partial class T
             ["conquest"] = ("Every seat of power is yours.", (r) => $"The {r} hold every seat of power."),
             ["wonders"] = ("Your wonders will outlast the age.", (r) => $"The {r} raised enough wonders to be remembered above all."),
             ["league"] = ("The city-states stand with you.", (r) => $"The city-states stand with the {r}."),
-            ["lore"] = ("The Great Work is finished.", (r) => $"The {r} finished the Great Work."),
+            ["lore"] = ("The Great Working is finished.", (r) => $"The {r} finished the Great Working."),
+            ["dominion"] = ("The land itself answers to you.", (r) => $"The land itself answers to the {r}."),
         };
         public const string conquest = "No rival remains.";
         public static readonly Dictionary<string, string> kind = new()
         {
-            ["conquest"] = "Conquest victory", ["wonders"] = "Wonder victory", ["league"] = "League victory", ["lore"] = "Ascendancy", ["fame"] = "Fame victory", ["last"] = "Last realm standing",
+            ["conquest"] = "Conquest victory", ["wonders"] = "Wonder victory", ["league"] = "League victory", ["lore"] = "Ascendancy", ["dominion"] = "Dominion", ["fame"] = "Fame victory", ["last"] = "Last realm standing",
         };
         public static string onTurn(string kind, double turn) => $"{kind} · turn {N(turn)}";
         public static readonly Dictionary<string, string> explain = new()
@@ -637,6 +638,7 @@ public static partial class T
             ["conquest"] = "Conquest: one realm holds every realm's first capital at once. Guard your own capital to deny it.",
             ["league"] = "League: one realm is the ally of most city-states. Gifts and trade routes win them over.",
             ["lore"] = "Ascendancy: a realm rises to the Fifth Circle, holds 40 shaped tiles, and completes the Great Working in one of its cities. Every realm is told when it begins; taking or besieging that city stops it.",
+            ["dominion"] = "Dominion: a realm holds shaped land over 8% of the world's land. A city whose own land is all shaped presses into the borders of a rival city with less shaped land; shape your own to hold it back.",
             ["fame"] = "Fame: nobody won outright by the last turn, so the realm with the most Fame wins.",
             ["last"] = "Every other realm has fallen.",
         };

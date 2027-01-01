@@ -10,7 +10,7 @@ public static partial class Engine
 {
     public const int CIRCLE_MAX = 5;
     /// Lore that raising the realm to each Circle costs (the First is where every realm begins).
-    public static readonly SortedDictionary<int, double> CIRCLE_COST = new() { [2] = 100, [3] = 600, [4] = 1200, [5] = 1800 };
+    public static readonly SortedDictionary<int, double> CIRCLE_COST = new() { [2] = 100, [3] = 600, [4] = 1000, [5] = 1500 };
     /// Shaped tiles a realm must hold to rise to each Circle.
     public static readonly SortedDictionary<int, int> CIRCLE_LAND = new() { [2] = 3, [3] = 10, [4] = 20, [5] = 30 };
     /// Shaped tiles a realm must hold to begin the Great Working (and Ascendancy).
@@ -18,8 +18,73 @@ public static partial class Engine
     public static readonly string[] CIRCLE_NAMES = { "", "First Circle", "Second Circle", "Third Circle", "Fourth Circle", "Fifth Circle" };
     public static string circleName(int k) => CIRCLE_NAMES[Math.Clamp(k, 1, CIRCLE_MAX)];
 
-    /// The school a realm shapes the land to: for now, the one its race has an affinity for.
-    public static string schoolOf(State s, int pid) => pid == NEUTRAL ? "life" : AFFINITY.Get(s.players[pid].race, "life");
+    /// The realm's first path of magic: the one it chose, or until it chooses, the one its race leans to.
+    public static string schoolOf(State s, int pid) => pid == NEUTRAL ? "life" : s.players[pid].school ?? AFFINITY.Get(s.players[pid].race, "life");
+    /// True when a school is one of the realm's paths: the first, or the second taken at the Third Circle.
+    public static bool onPath(State s, int pid, string school) => pid != NEUTRAL && (schoolOf(s, pid) == school || s.players[pid].school2 == school);
+    public const int SECOND_PATH_CIRCLE = 3;
+    public const string GONE_RESEARCH = "There is no research to choose: your realm rises through the Circles of Power";
+    public const string GONE_CIVICS = "Traditions, governments and policy cards are no longer part of the realm";
+
+    /// Why a realm cannot take this school as a path now, or null. The first path is chosen once, at any time; the second
+    /// comes with the Third Circle and must differ from the first.
+    public static string? pathBlock(State s, int pid, string? school)
+    {
+        if (school == null || !SCHOOL_BY_ID.ContainsKey(school)) return "No such school";
+        var p = s.players[pid];
+        if (p.school == null) return null;
+        if (p.school2 != null) return "Your realm already walks two paths";
+        if (p.circle < SECOND_PATH_CIRCLE) return $"A second path opens with the {circleName(SECOND_PATH_CIRCLE)}";
+        if (p.school == school) return "Already your path";
+        return null;
+    }
+    public static void choosePath(State s, int pid, string school)
+    {
+        var p = s.players[pid];
+        bool first = p.school == null;
+        if (first) p.school = school; else p.school2 = school;
+        pushLog(s, first ? $"Your realm walks the path of {SCHOOL_BY_ID[school].name}: your cities shape the land to it" : $"Your realm takes a second path, {SCHOOL_BY_ID[school].name}: your cities shape every other tile to it", null, null, pid, false, "magic");
+        foreach (var o in s.players) if (o.alive && o.id != pid && hasMet(s, o.id, pid)) pushNamed(s, o.id, "", $" walk the path of {SCHOOL_BY_ID[school].name}", pid, false);
+    }
+    /// What each path gives every city of a realm that walks it.
+    public static readonly JsMap<(string yield, double n)> PATH_BOON = new() { ["life"] = ("food", 1), ["flame"] = ("production", 1), ["sight"] = ("lore", 1), ["shadow"] = ("mana", 1) };
+    /// The realm's paths: one, or two from the Third Circle.
+    public static List<string> pathsOf(State s, int pid) => pid == NEUTRAL ? new() : new[] { schoolOf(s, pid), s.players[pid].school2 }.Where((x) => x != null).Select((x) => x!).ToList();
+
+    // ---------- Workings: shaping at will ----------
+    /// Mana a Working (shaping a city's next tile at once) costs: more at each Circle.
+    public static double shapeCost(State s, int pid) => 20 + 10 * s.players[pid].circle;
+    public static string? shapeBlock(State s, int pid, City? c)
+    {
+        if (c == null || c.owner != pid) return "Not your city";
+        var p = s.players[pid];
+        if (p.shapedOn == s.turn) return "Your realm has shaped land at will this turn already";
+        if (besieged(s, c)) return "A besieged city cannot shape its land";
+        if (nextShape(s, c) < 0 && pushTarget(s, c) < 0) return "No land left to shape in its borders";
+        double cost = shapeCost(s, pid);
+        return p.mana < cost ? $"Needs {Js.Str(cost)} mana" : null;
+    }
+    /// A Working: the city shapes its next tile now, for mana.
+    public static void shapeNow(State s, City c)
+    {
+        var p = s.players[c.owner];
+        p.mana -= shapeCost(s, c.owner);
+        p.shapedOn = s.turn;
+        int i = nextShape(s, c);
+        if (i < 0) { pushInto(s, c, pushTarget(s, c)); return; }
+        string school = shapeSchool(s, c);
+        shapeTile(s, i, school);
+        if (school == "shadow") addDread(s, SHADOW_SHAPE_DREAD, c.owner, i % s.w, i / s.w);
+        pushLog(s, $"{c.name} has shaped its land to {SCHOOL_BY_ID[school].name}", i % s.w, i / s.w, c.owner);
+    }
+    /// The school a city shapes its next tile to: with two paths, every other tile goes to the second.
+    public static string shapeSchool(State s, City c)
+    {
+        var p = s.players[c.owner];
+        if (p.school2 == null) return schoolOf(s, c.owner);
+        int done = cityTiles(s, c).Count((i) => s.tiles[i].shaped != null);
+        return done % 2 == 1 ? p.school2 : schoolOf(s, c.owner);
+    }
 
     /// Every tech of this tier and below: what a realm at this Circle knows.
     public static IEnumerable<string> circleTechs(int k) => TECH_LIST.Where((t) => t.tier <= k).Select((t) => t.id);
@@ -129,7 +194,6 @@ public static partial class Engine
     /// As a realm's turn begins: each of its cities gathers shaping, and shapes a tile when it has enough.
     public static void shapeRound(State s, int pid)
     {
-        string school = schoolOf(s, pid);
         var shaped = new List<City>();
         foreach (var c in s.cities.Where((c) => c.owner == pid).ToList())
         {
@@ -137,14 +201,62 @@ public static partial class Engine
             c.shaping += shapePower(s, c);
             if (c.shaping < shapeNeeded(s, c)) continue;
             int i = nextShape(s, c);
-            if (i < 0) { c.shaping = Math.Min(c.shaping, shapeNeeded(s, c)); continue; }
+            if (i < 0)
+            {
+                // its own land is all shaped: the shaping presses on into a weaker neighbour's borders
+                int j = pushTarget(s, c);
+                if (j < 0) { c.shaping = Math.Min(c.shaping, shapeNeeded(s, c)); continue; }
+                c.shaping -= shapeNeeded(s, c);
+                pushInto(s, c, j);
+                continue;
+            }
             c.shaping -= shapeNeeded(s, c);
+            string school = shapeSchool(s, c);
             shapeTile(s, i, school);
             shaped.Add(c);
             // shadow on the land feeds the world's dread
             if (school == "shadow") addDread(s, SHADOW_SHAPE_DREAD, pid, i % s.w, i / s.w);
         }
-        pushGroup(s, pid, shaped, (n) => $"{n} has shaped its land to {SCHOOL_BY_ID[school].name}", (n, list) => $"{n} cities have shaped their land to {SCHOOL_BY_ID[school].name}: {list}");
+        pushGroup(s, pid, shaped, (n) => $"{n} has shaped its land", (n, list) => $"{n} cities have shaped their land: {list}");
+    }
+    /// Shaped tiles a city's land must hold over a rival city's before it can press into that city's borders.
+    public const int PUSH_LEAD = 2;
+    /// Shaped tiles in a city's borders.
+    public static int cityShaped(State s, City c) => cityTiles(s, c).Count((i) => s.tiles[i].shaped != null);
+    /// The rival tile a city's shaped land presses into once its own is all shaped, or -1:
+    /// unshaped open ground in another realm's borders, touching this city's shaped land, within 3 of it,
+    /// not beside the rival city, with no quarter or wonder, held by a city with fewer shaped tiles.
+    public static int pushTarget(State s, City c)
+    {
+        int mine = cityShaped(s, c);
+        int best = -1; double bv = double.NegativeInfinity;
+        foreach (int i in within(s, c.x, c.y, 3))
+        {
+            var t = s.tiles[i];
+            if (t.city == null || t.city == c.id || t.shaped != null || t.quarter != null || t.wonder != null) continue;
+            if (isWater(t) || t.terrain == "mountain" || t.terrain == "glacier") continue;
+            var o = cityById(s, t.city.Value);
+            if (o == null || o.owner == c.owner) continue;
+            int x = i % s.w, y = i / s.w;
+            if (dist(s, o.x, o.y, x, y) < 2) continue;
+            if (!neighbors(s, i).Any((n) => s.tiles[n].city == c.id && s.tiles[n].shaped != null)) continue;
+            if (cityShaped(s, o) + PUSH_LEAD > mine) continue;
+            double v = -dist(s, c.x, c.y, x, y) * 2 + dist(s, o.x, o.y, x, y);
+            if (v > bv) { bv = v; best = i; }
+        }
+        return best;
+    }
+    /// The city takes tile i from its rival and shapes it: both realms hear of it.
+    public static void pushInto(State s, City c, int i)
+    {
+        var t = s.tiles[i];
+        var o = cityById(s, t.city!.Value)!;
+        t.city = c.id;
+        string school = shapeSchool(s, c);
+        shapeTile(s, i, school);
+        if (school == "shadow") addDread(s, SHADOW_SHAPE_DREAD, c.owner, i % s.w, i / s.w);
+        pushLog(s, $"The shaped land of {c.name} has pressed into the borders of {o.name}", i % s.w, i / s.w, c.owner);
+        if (o.owner != NEUTRAL) pushLog(s, $"The shaped land of {c.name} has taken a tile from {o.name}: shape more of your own to hold it back", i % s.w, i / s.w, o.owner);
     }
     /// Dread each tile shaped to Shadow adds.
     public const double SHADOW_SHAPE_DREAD = 0.5;

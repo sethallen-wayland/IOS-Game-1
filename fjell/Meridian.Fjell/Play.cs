@@ -1,0 +1,531 @@
+// The player's own turn: choosing units and cities on the map, giving orders, the unit card, the city panel, the
+// captured-city choice, and ending the turn. Drawn with the engine's sketch layer (immediate mode: each frame draws its
+// panels and asks whether a button was pressed).
+//
+// Scripted runs (for pictures and checks) pass --do="step;step;..." with one step a frame:
+//   tile:X,Y      left-click that tile          rtile:X,Y   right-click it (an order for the chosen unit)
+//   click:PX,PY   left-click a point on screen  key:K       a key (a letter, or a number such as 13 for return)
+//   sel:TYPE      choose the first own unit of that type     city   choose the first own city
+//   rel:DX,DY     right-click a tile this far from the chosen unit
+//   imp[:KIND]    look at the first tile with an improvement (of that kind)
+//   look:X,Y      look at a tile                wait:N      do nothing for N frames
+using System.Numerics;
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Fjell;
+
+public sealed partial class Game
+{
+    int? selUnit, selCity;
+    readonly HashSet<int> skipped = new();
+    int fontSmall, fontHead;
+    int ringMesh = -1;
+    string toast = ""; double toastUntil;
+    string autoNote = ""; double autoUntil;
+    float cityScroll;
+
+    // the camera as last posed, for turning the mouse into a tile and a tile into a point on screen
+    Vector3 eye; float fovY = 30 * MathF.PI / 180, scrW = 1600, scrH = 900;
+
+    // the mouse this frame
+    float mx, my, pressX, pressY; bool leftDown, dragged, pressOnUi, leftClick, rightClick;
+    readonly List<(float x, float y, float w, float h)> uiRects = new(), uiPrev = new();
+    readonly List<int> keysNow = new();
+    bool clickUsed;
+
+    // a script of steps, one a frame
+    readonly Queue<string> script = new();
+    int scriptWait = 3;
+
+    bool Human => !watch;
+    bool MyTurn => Human && !s.over && s.current == sight.player;
+
+    void StartPlay()
+    {
+        var m = new Mb { Jit = 0, Glow = 1.6f };
+        for (int k = 0; k < 6; k++)
+        {
+            var a = Hex3.Cnr[k]; var b = Hex3.Cnr[(k + 1) % 6];
+            Vector3 ai = a * 0.80f, bi = b * 0.80f, ao = a * 0.95f, bo = b * 0.95f;
+            m.Quad(ai, ao, bo, bi, Col.White, new Vector3(0, -1, 0));
+        }
+        ringMesh = m.Upload(Surface.Unlit);
+        foreach (var step in Host.Arg("do", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) script.Enqueue(step.Trim());
+    }
+
+    /// Hands the turn round to the player: the computer realms play until it comes back.
+    void ToMyTurn()
+    {
+        if (!Human) return;
+        int guard = 0;
+        while (!s.over && s.current != sight.player && guard++ < 20000) applyAction(s, Ai.aiNextAction(s));
+        skipped.Clear();
+        Advised();
+        sight.Refresh(); land.Update(); land.Veil();
+        if (selUnit is int u && (unitById(s, u) is not Unit uu || uu.owner != sight.player)) selUnit = null;
+        if (selCity is int c && (cityById(s, c) is not City cc || cc.owner != sight.player)) selCity = null;
+        if (selUnit == null && selCity == null) NextWaiting();
+        int had = notices.Count;
+        TakeNotices();
+        if (s.over) { if (s.winner == sight.player) Sfx.Win(); else Sfx.Lose(); }
+        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); }
+    }
+
+    /// Kept for the captured-city choice: nothing is chosen for the player any more (the Magic panel and the unit card do it).
+    void Advised() { }
+    static string SPELLS_BY_ID(string? id) => id == null ? "" : SPELL_BY_ID.TryGetValue(id, out var d) ? d.name : id;
+    string UnitName(Unit? u) => u == null ? "" : unitDefFor(s.players[u.owner].race, u.type).name;
+
+    bool Act(Act a)
+    {
+        string? why = canDo(s, a);
+        if (why != null) { Toast(why); return false; }
+        var actor = a.unit != 0 || a.type is "move" or "goto" or "attack" or "attackCity" ? unitById(s, a.unit) : null;
+        int unitsBefore = s.units.Count, foes = s.units.Count(u => u.owner != sight.player);
+        int citiesBefore = s.cities.Count(c => c.owner == sight.player);
+        applyAction(s, a);
+        SoundOf(a, actor, foes, citiesBefore);
+        sight.Refresh(); land.Update(); land.Veil();
+        if (selUnit is int id && unitById(s, id) == null) selUnit = null;
+        _ = unitsBefore;
+        return true;
+    }
+    void SoundOf(Act a, Unit? actor, int foesBefore, int citiesBefore)
+    {
+        var kind = actor != null ? Sfx.KindOf(unitDef(s, actor)) : ("foot", "melee");
+        switch (a.type)
+        {
+            case "goto": case "move": Sfx.Move(kind.Item1); break;
+            case "attack": case "attackCity":
+                Sfx.Attack(kind.Item2);
+                if (s.units.Count(u => u.owner != sight.player) < foesBefore) Sfx.Death();
+                if (s.cities.Count(c => c.owner == sight.player) > citiesBefore) Sfx.Captured();
+                break;
+            case "found": Sfx.Found(); break;
+            case "work": case "queue": Sfx.Work(); break;
+            case "study": case "path": case "promote": Sfx.Learn(); break;
+            case "cast": case "shape": Sfx.Magic(); break;
+            case "fate": Sfx.Captured(); break;
+        }
+    }
+    void Toast(string t) { toast = t; toastUntil = time + 3; Sfx.Deny(); }
+
+    IEnumerable<Unit> Waiting() => s.units.Where(u => u.owner == sight.player && u.moves > 0 && !u.asleep && u.fortified == 0 && !u.guard && !u.resting
+        && u.dest == null && !u.exploring && u.carrier == null && !skipped.Contains(u.id));
+    IEnumerable<City> Idle() => s.cities.Where(c => c.owner == sight.player && c.queue.Count == 0);
+
+    void NextWaiting()
+    {
+        var list = Waiting().ToList();
+        if (list.Count > 0)
+        {
+            int at = selUnit is int cur ? list.FindIndex(u => u.id == cur) : -1;
+            var u = list[(at + 1) % list.Count];
+            Choose(u: u.id);
+            return;
+        }
+        var c = Idle().FirstOrDefault();
+        if (c != null) { Choose(c: c.id); return; }
+        selUnit = null;
+    }
+    void Choose(int? u = null, int? c = null)
+    {
+        selUnit = u; selCity = c; cityScroll = 0;
+        if (u is int id && unitById(s, id) is Unit uu) look = land.Nearest(Hex3.Centre(uu.x, uu.y), look) with { Y = 0 };
+        if (c is int ci && cityById(s, ci) is City cc) look = land.Nearest(Hex3.Centre(cc.x, cc.y), look) with { Y = 0 };
+        look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
+        look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
+    }
+
+    void EndTurn()
+    {
+        if (!MyTurn) return;
+        if (s.cities.Any(c => c.fateFor == sight.player)) { Toast("Decide the captured city's fate first"); return; }
+        applyAction(s, new Act { type = "endTurn" });
+        Sfx.TurnEnd();
+        ToMyTurn();
+        Save();
+    }
+
+    // ---------------------------------------------------------------- the mouse, the keys, a script
+
+    void ReadInput(in MerInput input)
+    {
+        scrW = input.width; scrH = input.height;
+        mx = input.mouseX; my = input.mouseY;
+        leftClick = rightClick = false; keysNow.Clear();
+        for (int k = 0; k < input.keyCount; k++) keysNow.Add(input.Key(k));
+        int pressed = input.pressed, released = input.released;
+        if (script.Count > 0 || scriptWait > 0) Script(ref pressed, ref released);
+        if ((pressed & MerInput.LEFT) != 0) { pressX = mx; pressY = my; leftDown = true; dragged = false; pressOnUi = OverUi(mx, my); }
+        if (leftDown && (MathF.Abs(mx - pressX) > 5 || MathF.Abs(my - pressY) > 5)) dragged = true;
+        if ((released & MerInput.LEFT) != 0) { if (leftDown && !dragged) leftClick = true; leftDown = false; }
+        else if ((input.buttons & MerInput.LEFT) == 0 && (pressed & MerInput.LEFT) == 0) leftDown = false;
+        if ((released & MerInput.RIGHT) != 0 && !OverUi(mx, my)) rightClick = true;
+        clickUsed = false;
+        uiPrev.Clear(); uiPrev.AddRange(uiRects); uiRects.Clear();
+    }
+    bool OverUi(float x, float y) => uiPrev.Any(r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
+    bool Panning => leftDown && dragged && !pressOnUi;
+
+    void Script(ref int pressed, ref int released)
+    {
+        if (scriptWait > 0) { scriptWait--; return; }
+        string step = script.Dequeue();
+        int c = step.IndexOf(':');
+        string verb = c < 0 ? step : step[..c], arg = c < 0 ? "" : step[(c + 1)..];
+        int[] N() => arg.Split(',').Select(int.Parse).ToArray();
+        int btn = 0;
+        void Click(float x, float y, int button) { mx = x; my = y; btn |= button; }
+        switch (verb)
+        {
+            case "tile": case "rtile": { var n = N(); var p = OnScreen(n[0], n[1]); Click(p.X, p.Y, verb == "tile" ? MerInput.LEFT : MerInput.RIGHT); break; }
+            case "rel": { var n = N(); if (selUnit is int su && unitById(s, su) is Unit uu) { var p = OnScreen((uu.x + n[0] + s.w) % s.w, (uu.y + n[1] + s.h) % s.h); Click(p.X, p.Y, MerInput.RIGHT); } break; }
+            case "click": { var n = N(); Click(n[0], n[1], MerInput.LEFT); break; }
+            case "key": keysNow.Add(arg.Length == 1 && !char.IsDigit(arg[0]) ? arg[0] : int.Parse(arg)); break;
+            case "sel": { var u = s.units.FirstOrDefault(x => x.owner == sight.player && x.type == arg); if (u != null) Choose(u: u.id); break; }
+            case "city": { var k = s.cities.FirstOrDefault(x => x.owner == sight.player); if (k != null) Choose(c: k.id); break; }
+            case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
+            case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
+            case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
+            case "wait": scriptWait = int.Parse(arg); break;
+        }
+        pressed |= btn; released |= btn;
+    }
+
+    /// The tile under a point of the screen (through the camera onto the ground).
+    (int x, int y)? TileAt(float px, float py)
+    {
+        var f = Vector3.Normalize(look - eye);
+        var r = Vector3.Normalize(Vector3.Cross(f, Vector3.UnitY));
+        var u = Vector3.Cross(r, f);
+        float t = MathF.Tan(fovY / 2), nx = (px / scrW) * 2 - 1, ny = 1 - (py / scrH) * 2;
+        var d = f + r * (nx * t * scrW / scrH) + u * (ny * t);
+        if (d.Y >= -1e-4f) return null;
+        float k = (0.05f - eye.Y) / d.Y;
+        var g = eye + d * k;
+        var (x, y) = Hex3.At(g.X, g.Z);
+        return (((x % s.w) + s.w) % s.w, ((y % s.h) + s.h) % s.h);
+    }
+    /// Where a tile's centre falls on the screen.
+    Vector2 OnScreen(int tx, int ty)
+    {
+        var w = land.Nearest(Hex3.Centre(tx, ty), look); w.Y = 0.05f;
+        var f = Vector3.Normalize(look - eye);
+        var r = Vector3.Normalize(Vector3.Cross(f, Vector3.UnitY));
+        var u = Vector3.Cross(r, f);
+        var v = w - eye; float z = Vector3.Dot(v, f), t = MathF.Tan(fovY / 2);
+        float nx = Vector3.Dot(v, r) / (z * t * scrW / scrH), ny = Vector3.Dot(v, u) / (z * t);
+        return new Vector2((nx + 1) / 2 * scrW, (1 - ny) / 2 * scrH);
+    }
+
+    // ---------------------------------------------------------------- orders on the map
+
+    void MapClicks()
+    {
+        if (!Human) return;
+        if (casting != null && rightClick) { casting = null; rightClick = false; }
+        if (casting != null && leftClick && !clickUsed && !pressOnUi && TileAt(mx, my) is (int cx, int cy2)) { CastAt(cx, cy2); return; }
+        if (leftClick && !clickUsed && !pressOnUi && TileAt(mx, my) is (int x, int y))
+        {
+            int i = idx(s, x, y);
+            var mine = s.units.Where(u => u.x == x && u.y == y && u.owner == sight.player).ToList();
+            var city = s.cities.FirstOrDefault(c => c.x == x && c.y == y && c.owner == sight.player);
+            if (mine.Count > 0)
+            {
+                // clicking again on a chosen unit's tile goes on to the next one there, then to the city
+                int at = selUnit is int cur ? mine.FindIndex(u => u.id == cur) : -1;
+                if (at >= 0 && at + 1 >= mine.Count && city != null) Choose(c: city.id);
+                else Choose(u: mine[(at + 1) % mine.Count].id);
+            }
+            else if (city != null) Choose(c: city.id);
+            else { selUnit = null; selCity = null; }
+            _ = i;
+        }
+        if (rightClick && MyTurn && selUnit is int id && unitById(s, id) is Unit su && TileAt(mx, my) is (int tx, int ty)) Order(su, tx, ty);
+    }
+
+    void Order(Unit u, int x, int y)
+    {
+        if (u.x == x && u.y == y) return;
+        var foe = s.units.FirstOrDefault(o => o.x == x && o.y == y && o.owner != u.owner && sight.Seen(idx(s, x, y)));
+        var fort = s.cities.FirstOrDefault(c => c.x == x && c.y == y && c.owner != u.owner);
+        Act? a = null;
+        if (fort != null && canDo(s, new Act { type = "attackCity", unit = u.id, city = fort.id }) == null) a = new Act { type = "attackCity", unit = u.id, city = fort.id };
+        else if (foe != null && canDo(s, new Act { type = "attack", unit = u.id, target = foe.id }) == null) a = new Act { type = "attack", unit = u.id, target = foe.id };
+        a ??= new Act { type = "goto", unit = u.id, x = x, y = y, on = true };
+        if (Act(a) && unitById(s, u.id) is Unit after && after.moves <= 0) NextWaiting();
+    }
+
+    /// Rings on the ground: the chosen unit's tile, where it can go this turn, what it can strike, and the tile under the mouse.
+    void DrawRings()
+    {
+        if (ringMesh < 0 || !Human) return;
+        var rings = new List<Copy>();
+        void Ring(int i, Col c, float scale = 1)
+        {
+            int x = i % s.w, y = i / s.w;
+            var p = land.Nearest(Hex3.Centre(x, y), look); p.Y = Hex3.TopY(s.tiles[i]) + 0.03f;
+            var k = Shapes.At(p.X, p.Y, p.Z, scale); var (r, g, b) = c.Linear; k.r = r; k.g = g; k.b = b; rings.Add(k);
+        }
+        if (selUnit is int id && unitById(s, id) is Unit u)
+        {
+            if (MyTurn && u.moves > 0)
+            {
+                foreach (var (i, _) in reachable(s, u)) if (i != idx(s, u.x, u.y)) Ring(i, new Col(0.95f, 0.88f, 0.62f), 0.92f);
+                foreach (var i in within(s, u.x, u.y, Math.Max(1, unitDef(s, u).range)))
+                {
+                    int x = i % s.w, y = i / s.w;
+                    if (!sight.Seen(i)) continue;
+                    var foe = s.units.FirstOrDefault(o => o.x == x && o.y == y && o.owner != u.owner);
+                    var fort = s.cities.FirstOrDefault(c => c.x == x && c.y == y && c.owner != u.owner);
+                    bool can = (foe != null && canDo(s, new Act { type = "attack", unit = u.id, target = foe.id }) == null)
+                        || (fort != null && canDo(s, new Act { type = "attackCity", unit = u.id, city = fort.id }) == null);
+                    if (can) Ring(i, new Col(1f, 0.25f, 0.2f));
+                }
+            }
+            if (u.dest is int d) Ring(d, new Col(0.55f, 0.8f, 1f), 0.7f);
+            Ring(idx(s, u.x, u.y), new Col(1f, 0.82f, 0.3f), 1.06f);
+        }
+        if (selCity is int cid && cityById(s, cid) is City c) Ring(idx(s, c.x, c.y), new Col(1f, 0.82f, 0.3f), 1.06f);
+        if (!Panning && !OverUi(mx, my) && TileAt(mx, my) is (int hx, int hy)) Ring(idx(s, hx, hy), new Col(1, 1, 1), 0.98f);
+        Eng.Put(ringMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rings));
+    }
+
+    // ---------------------------------------------------------------- panels
+
+    static readonly Rgba Ink = new(0.93f, 0.92f, 0.88f), Ink2 = new(0.66f, 0.65f, 0.62f), Gold = new(0.93f, 0.74f, 0.41f),
+        PanelBg = new(0.07f, 0.07f, 0.08f, 0.90f), Edge = new(0.93f, 0.74f, 0.41f, 0.45f), Bad = new(0.95f, 0.45f, 0.38f);
+
+    void Panel(float x, float y, float w, float h)
+    {
+        uiRects.Add((x, y, w, h));
+        Eng.Glow(x, y, w, h, 14, new Rgba(0, 0, 0, 0.35f));
+        Eng.Box(x, y, w, h, 10, PanelBg);
+        Eng.Ring(x, y, w, h, 10, 1, Edge);
+    }
+
+    /// A button: true on the frame it is pressed (by the mouse, or its key).
+    bool Button(float x, float y, float w, float h, string label, bool on = true, int key = 0, bool strong = false)
+    {
+        uiRects.Add((x, y, w, h));
+        bool over = mx >= x && my >= y && mx < x + w && my < y + h;
+        var bg = !on ? new Rgba(0.16f, 0.16f, 0.17f, 0.9f) : strong ? (over ? new Rgba(0.98f, 0.80f, 0.47f) : Gold) : over ? new Rgba(0.26f, 0.24f, 0.21f, 0.95f) : new Rgba(0.18f, 0.17f, 0.16f, 0.95f);
+        Eng.Box(x, y, w, h, 7, bg);
+        Eng.Ring(x, y, w, h, 7, 1, on ? Edge : new Rgba(1, 1, 1, 0.08f));
+        float tw = Eng.Width(label, fontSmall);
+        Eng.Text(x + (w - tw) / 2, y + h / 2 + 5, label, fontSmall, !on ? Ink2 : strong ? new Rgba(0.12f, 0.09f, 0.05f) : Ink);
+        bool hit = over && leftClick && !clickUsed && mx >= x && pressX >= x && pressY >= y && pressX < x + w && pressY < y + h;
+        if (hit) clickUsed = true;
+        if (key != 0 && keysNow.Contains(key)) { keysNow.Remove(key); hit = true; }
+        if (hit) { if (on) Sfx.Tap(); else Sfx.Deny(); }
+        return hit && on;
+    }
+    float BtnW(string label) => Eng.Width(label, fontSmall) + 26;
+
+    void DrawPanels()
+    {
+        if (!Human) return;
+        float W = scrW, H = scrH;
+        // end turn, and what still waits for orders
+        int waiting = MyTurn ? Waiting().Count() : 0, idle = MyTurn ? Idle().Count() : 0;
+        string? wants = MyTurn ? MagicWants() : null;
+        int offers = MyTurn ? OffersWaiting() : 0;
+        if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = false; if (realmsOpen) selCity = null; }
+        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = false; if (magicOpen) selCity = null; }
+        if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn, 13, true)) EndTurn();
+        if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0))
+        {
+            var parts = new List<string>();
+            if (wants != null) parts.Add(wants);
+            if (offers > 0) parts.Add($"{offers} offer{(offers == 1 ? "" : "s")} to answer");
+            if (waiting > 0) parts.Add($"{waiting} unit{(waiting == 1 ? "" : "s")} waiting");
+            if (idle > 0) parts.Add($"{idle} cit{(idle == 1 ? "y" : "ies")} building nothing");
+            string t = string.Join("  ·  ", parts) + "   (Tab: next)";
+            Eng.Text(W - 460 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
+        }
+        if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
+
+        var fate = MyTurn ? s.cities.FirstOrDefault(c => c.fateFor == sight.player) : null;
+        if (fate != null) FatePanel(fate);
+        else
+        {
+            if (selUnit is int id && unitById(s, id) is Unit u) UnitCard(u);
+            if (magicOpen) MagicPanel();
+            else if (realmsOpen) RealmsPanel();
+            else if (selCity is int cid && cityById(s, cid) is City c) CityPanel(c);
+        }
+        DrawNotices();
+        CastingBanner();
+
+        if (time < toastUntil) Note(toast, H - 190, Bad);
+        else if (time < autoUntil) Note(autoNote, H - 190, Ink2);
+    }
+
+    void Note(string t, float y, Rgba c)
+    {
+        float w = Eng.Width(t, fontSmall) + 32, x = (scrW - w) / 2;
+        Eng.Box(x, y, w, 30, 15, new Rgba(0.05f, 0.05f, 0.06f, 0.88f));
+        Eng.Text(x + 16, y + 20, t, fontSmall, c);
+    }
+
+    void UnitCard(Unit u)
+    {
+        var d = unitDef(s, u);
+        bool mine = u.owner == sight.player;
+        bool promo = mine && MyTurn && promoOwed(u) && promoChoices(s, u).Count > 0;
+        float x = 16, h = promo ? 162 : 128, w = 470, y = scrH - h - 16;
+        Panel(x, y, w, h);
+        string realm = mine ? "yours" : u.owner < 0 ? "wild" : "of " + knownName(s, sight.player, u.owner);
+        Eng.Text(x + 18, y + 30, UnitName(u).ToUpperInvariant(), fontHead, Gold);
+        Eng.Text(x + 24 + Eng.Width(UnitName(u).ToUpperInvariant(), fontHead), y + 29, $"·  {d.cls}, {realm}", fontSmall, Ink2);
+        var stats = new List<string>();
+        if (d.strength > 0) stats.Add($"Strength {d.strength:0}");
+        if (d.ranged > 0) stats.Add($"Ranged {d.ranged:0} (range {d.range})");
+        stats.Add($"Moves {Math.Max(0, u.moves):0.#}/{d.move}");
+        stats.Add($"Health {u.hp:0}");
+        if (u.asleep) stats.Add(u.guard ? "fortified" : "asleep");
+        if (u.dest != null) stats.Add("on the way");
+        if (u.exploring) stats.Add("exploring");
+        Eng.Text(x + 18, y + 56, string.Join("   ·   ", stats), fontSmall, Ink);
+        if (!mine || !MyTurn) return;
+        Promotions(u, x + 18, y + 68, w - 36);
+
+        var acts = new List<(string label, Act? act, int key, Action? local)>();
+        if (u.type == "settler") acts.Add(("Found city (B)", new Act { type = "found", unit = u.id }, 'b', null));
+        if (u.type == "builder")
+        {
+            foreach (var job in new[] { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear" })
+            {
+                var a = new Act { type = "work", unit = u.id, job = job };
+                if (canDo(s, a) == null) acts.Add((job == "road" ? "Road (R)" : job == "clear" ? "Clear" : IMPROVEMENTS[job].name, a, job == "road" ? 'r' : 0, null));
+            }
+        }
+        if (!isCivilian(u)) acts.Add(("Fortify (F)", new Act { type = "sleep", unit = u.id, guard = true }, 'f', null));
+        acts.Add(("Sleep (Z)", new Act { type = "sleep", unit = u.id }, 'z', null));
+        if (!isCivilian(u)) acts.Add(("Explore (X)", new Act { type = "explore", unit = u.id, on = true }, 'x', null));
+        if (u.hp < 100) acts.Add(("Heal (H)", new Act { type = "rest", unit = u.id }, 'h', null));
+        if (u.dest != null) acts.Add(("Stop", new Act { type = "goto", unit = u.id, on = false }, 0, null));
+        acts.Add(("Skip (Space)", null, ' ', () => { skipped.Add(u.id); NextWaiting(); }));
+
+        float bx = x + 18, by = y + h - 50;
+        foreach (var (label, act, key, local) in acts)
+        {
+            float bw = BtnW(label);
+            if (bx + bw > x + w - 12) break;
+            bool on = act == null || canDo(s, act) == null;
+            if (Button(bx, by, bw, 34, label, on, key))
+            {
+                if (local != null) local();
+                else if (act != null && Act(act)) { if (act.type == "found") { selUnit = null; var c = s.cities.LastOrDefault(k => k.owner == sight.player); if (c != null) Choose(c: c.id); } else NextWaiting(); }
+            }
+            bx += bw + 8;
+        }
+    }
+
+    void CityPanel(City c)
+    {
+        bool mine = c.owner == sight.player;
+        float w = 360, x = scrW - w - 16, y = 70, h = scrH - y - 16;
+        Panel(x, y, w, h);
+        Eng.Text(x + 18, y + 32, c.name.ToUpperInvariant(), fontHead, Gold);
+        if (c.capital) Eng.Text(x + 24 + Eng.Width(c.name.ToUpperInvariant(), fontHead), y + 31, "·  capital", fontSmall, Ink2);
+        if (!mine) { Eng.Text(x + 18, y + 58, $"Size {c.size}", fontSmall, Ink); return; }
+        var yl = cityYields(s, c);
+        double prod = Math.Max(1, besieged(s, c) ? Math.Floor(yl.total.Get("production", 0) / 2) : yl.total.Get("production", 0));
+        Eng.Text(x + 18, y + 58, $"Size {c.size}   ·   {yl.total.Get("food", 0):0} food   ·   {yl.total.Get("production", 0):0} production   ·   {yl.total.Get("gold", 0):0} gold", fontSmall, Ink);
+        double Turns(QueueItem it) => Math.Max(1, Math.Ceiling((itemCost(s, c, it) - c.progress.Get(itemKey(it), 0)) / prod));
+
+        float cy = y + 72;
+        {
+            var a = new Act { type = "shape", city = c.id };
+            string? why = canDo(s, a);
+            string label = $"Working: shape land now ({shapeCost(s, sight.player):0} mana)";
+            if (MyTurn && Button(x + 14, cy, w - 28, 30, label, why == null)) Act(a);
+            if (why != null && mx >= x + 14 && mx < x + w - 14 && my >= cy && my < cy + 30) Note(why, cy + 36, Ink2);
+            cy += 40;
+        }
+        Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
+        if (c.queue.Count == 0) { Eng.Text(x + 18, cy + 16, "Nothing yet: choose below", fontSmall, Bad); cy += 28; }
+        for (int k = 0; k < c.queue.Count; k++)
+        {
+            var it = c.queue[k];
+            double have = c.progress.Get(itemKey(it), 0), cost = itemCost(s, c, it);
+            Eng.Box(x + 14, cy, w - 28, 34, 6, new Rgba(1, 1, 1, 0.05f));
+            if (k == 0) Eng.Box(x + 14, cy + 30, (w - 28) * (float)Math.Clamp(have / Math.Max(1, cost), 0, 1), 4, 2, Gold);
+            Eng.Text(x + 24, cy + 22, itemName(s, c, it), fontSmall, Ink);
+            string tl = $"{Turns(it):0} turns";
+            Eng.Text(x + w - 64 - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
+            if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
+            cy += 38;
+        }
+        cy += 8;
+        Eng.Text(x + 18, cy + 14, "CHOOSE", fontSmall, Gold); cy += 24;
+
+        var p = s.players[sight.player];
+        var items = new List<QueueItem>();
+        foreach (var t in UNITS.Keys)
+        {
+            if (!raceCanTrain(p.race, t) || (UNITS[t].hero && !c.capital)) continue;
+            var it = new QueueItem { kind = "unit", id = t };
+            if (itemBlock(s, c, it) == null) items.Add(it);
+        }
+        foreach (var b in BUILDINGS.Keys)
+        {
+            var it = new QueueItem { kind = "building", id = b };
+            if (itemBlock(s, c, it) == null) items.Add(it);
+        }
+        // buildings first, as in the Godot panel
+        items = items.OrderBy(i => i.kind == "unit" ? 1 : 0).ToList();
+        float top = cy, bottom = y + h - 12, rowH = 36;
+        bool over = mx >= x && mx < x + w && my >= top && my < bottom;
+        float maxScroll = MathF.Max(0, items.Count * rowH - (bottom - top));
+        if (over && wheelNow != 0) { cityScroll = Math.Clamp(cityScroll - wheelNow * 40, 0, maxScroll); }
+        cityScroll = Math.Clamp(cityScroll, 0, maxScroll);
+        Eng.Clip(x, top, w, bottom - top);
+        float ry = top - cityScroll;
+        foreach (var it in items)
+        {
+            if (ry + rowH >= top && ry <= bottom)
+            {
+                string sub = it.kind == "unit" ? UnitLine(p.race, it.id) : "building";
+                string label = itemName(s, c, it);
+                bool full = c.queue.Count >= 5;
+                bool visible = ry >= top - 1 && ry + rowH - 4 <= bottom + 1;
+                if (visible && MyTurn && Button(x + 14, ry, w - 28, rowH - 4, "", !full)) { Act(new Act { type = "queue", city = c.id, item = it }); }
+                Eng.Text(x + 26, ry + 21, label, fontSmall, full ? Ink2 : Ink);
+                Eng.Text(x + 30 + Eng.Width(label, fontSmall), ry + 21, "· " + sub, fontSmall, Ink2);
+                string tl = $"{Turns(it):0} t";
+                Eng.Text(x + w - 28 - Eng.Width(tl, fontSmall), ry + 21, tl, fontSmall, Ink2);
+            }
+            ry += rowH;
+        }
+        Eng.Unclip();
+    }
+    float wheelNow;
+
+    static string UnitLine(string race, string t)
+    {
+        var d = unitDefFor(race, t);
+        return d.cls == "civilian" ? (t == "settler" ? "founds a city" : "improves land") : $"{d.cls} {d.strength:0}{(d.ranged > 0 ? $"/{d.ranged:0}" : "")}";
+    }
+
+    void FatePanel(City c)
+    {
+        float w = 520, h = 190, x = (scrW - w) / 2, y = (scrH - h) / 2;
+        Panel(x, y, w, h);
+        Eng.Text(x + 22, y + 36, $"{c.name.ToUpperInvariant()} HAS FALLEN", fontHead, Gold);
+        Eng.Text(x + 22, y + 66, "Decide its fate now.", fontSmall, Ink);
+        float bx = x + 22;
+        foreach (var f in FATES)
+        {
+            var a = new Act { type = "fate", city = c.id, fate = f };
+            string label = f switch { "keep" => "Keep it", "sack" => "Sack it", "burn" => "Burn it", _ => "Return it" };
+            string? why = canDo(s, a);
+            float bw = 106;
+            if (Button(bx, y + 110, bw, 40, label, why == null)) { Act(a); Advised(); }
+            bx += bw + 12;
+        }
+    }
+}

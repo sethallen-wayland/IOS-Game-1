@@ -36,6 +36,23 @@ public partial class MatchScreen
         return btn;
     }
 
+    /// The top bar's magic button, where the traditions button stood: the spell being studied and how long it will take.
+    Tap MagicBtn()
+    {
+        var p = s.players[ME];
+        bool idle = p.study == null && openStudies(s, ME).Count > 0;
+        string text = p.study != null ? T.match.turns(studyTurns(s, ME, p.study)) : idle ? T.circles.chooseSpell : T.circles.noSpell;
+        var btn = new Tap(Ui.Face, idle && myTurn() ? Ui.Lit : Ui.Edge, 10, 9, 4, idle && myTurn() ? 2 : 1) { Name = "traditions", Disabled = busy, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 0.8f, CustomMinimumSize = new Vector2(0, Ui.Px(48)), TooltipText = (p.study != null ? SPELL_BY_ID[p.study].name + "\n" : "") + T.circles.magicTip };
+        var head = Ui.Text(T.circles.magic.ToUpperInvariant(), 10, Ui.Ink2, 600, false, false);
+        var body = Ui.Clip(text, 13, idle && myTurn() ? Ui.Lit : Ui.Ink, 700);
+        var col = Ui.Col(0, head, body); col.Alignment = BoxContainer.AlignmentMode.Center; col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        if (p.study != null) col.AddChild(Ui.Margin(new Bar(p.studyPts / Math.Max(1, studyCost(s, ME, p.study)), Ui.C(Icons.ICONS["mana"].color), 0, 4), 0, 2, 0, 0));
+        btn.AddChild(Ui.Row(7, new IconView("mana", 20, Ui.Ink, true), col));
+        btn.Pressed += openSpellTree;
+        Ui.Off(btn, busy);
+        return btn;
+    }
+
     /// The Circles panel: where the realm stands, what the next Circle asks, what each Circle opens, and the road to Ascendancy.
     void openCircles()
     {
@@ -56,6 +73,31 @@ public partial class MatchScreen
         stand.Name = "circle-now";
         sh.Body.AddChild(stand);
         sh.Body.AddChild(Ui.Text(T.circles.shapingHow(SCHOOL_BY_ID[school].name, T.circles.shapeEffect[school]), 13, Ui.Ink));
+        if (p.school2 != null) sh.Body.AddChild(Ui.Text(T.circles.secondNow(SCHOOL_BY_ID[p.school2].name, T.circles.shapeEffect[p.school2]), 13, Ui.Ink));
+
+        // choosing a path: the first at the start, the second at the Third Circle
+        bool choosing = p.school == null || (p.school2 == null && p.circle >= SECOND_PATH_CIRCLE);
+        if (choosing)
+        {
+            sh.Body.AddChild(Ui.H4(p.school == null ? T.circles.pickHead : T.circles.pickSecondHead));
+            sh.Body.AddChild(Ui.Muted(p.school == null ? T.circles.pickHow(SCHOOL_BY_ID[AFFINITY[p.race]].name) : T.circles.pickSecondHow, 12.5));
+            var grid = new List<Control>();
+            foreach (var sc in SCHOOLS)
+            {
+                if (Y(pathBlock(s, ME, sc.id))) continue;
+                var boon = PATH_BOON[sc.id];
+                bool race = AFFINITY[p.race] == sc.id;
+                var tap = new Tap(Ui.Well, Ui.C(SCHOOL_INK[sc.id]), 9, 10, 8, race ? 2 : 1) { Name = $"path-{sc.id}", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+                tap.AddChild(Ui.Col(3,
+                    Ui.Text(sc.name + (race ? T.circles.raceMark : ""), 15, Ui.C(SCHOOL_INK[sc.id]), 700, true, false),
+                    Ui.Text(T.circles.pathCard(sc.desc, T.circles.shapeEffect[sc.id], N(boon.n), T.match.yieldName[boon.yield].ToLowerInvariant()), 12, Ui.Ink)));
+                string id = sc.id;
+                tap.Pressed += () => { if (act(new Act { type = "path", job = id })) { openCircles(); refreshBars(); } };
+                grid.Add(tap);
+            }
+            var g = Ui.Grid(2, grid.ToArray()); g.Name = "paths";
+            sh.Body.AddChild(g);
+        }
 
         // the next Circle
         if (p.circle < CIRCLE_MAX)
@@ -66,6 +108,24 @@ public partial class MatchScreen
             sh.Body.AddChild(Need("circle-lore", "lore", T.circles.loreLine(Math.Floor(p.lore), cost, Math.Max(0, Math.Ceiling((cost - p.lore) / lorePer))), p.lore / cost, Ui.C(Icons.ICONS["lore"].color)));
             sh.Body.AddChild(Need("circle-land", "city", T.circles.landLine(land, CIRCLE_LAND[next]), land / (double)CIRCLE_LAND[next], ink));
             sh.Body.AddChild(Ui.Muted(T.circles.rises, 12));
+        }
+
+        // Workings: a city shapes its next tile now, for mana
+        {
+            double cost = shapeCost(s, ME);
+            sh.Body.AddChild(Ui.H4(T.circles.workHead));
+            sh.Body.AddChild(Ui.Muted(T.circles.workHow(cost, p.shapedOn == s.turn), 12.5));
+            int k = 0;
+            foreach (var c in s.cities.Where((c) => c.owner == ME).OrderByDescending((c) => c.capital).ThenBy((c) => c.id))
+            {
+                string? why = shapeBlock(s, ME, c);
+                int done = cityTiles(s, c).Count((i) => s.tiles[i].shaped != null);
+                var line = Ui.Row(8, Ui.Expand(Ui.Text(T.circles.workCity(c.name, done, (int)Math.Max(1, Math.Ceiling((shapeNeeded(s, c) - c.shaping) / Math.Max(1, shapePower(s, c))))), 13, Ui.Ink)),
+                    Ui.Btn(T.circles.workBtn(cost), why == null ? "act" : "quiet", () => { if (act(new Act { type = "shape", city = c.id })) { openCircles(); refreshBars(); } }, $"shape-{c.id}"));
+                if (why != null) line.TooltipText = why;
+                sh.Body.AddChild(Ui.Margin(line, 0, 2));
+                if (++k >= 12) break;
+            }
         }
 
         // what each Circle opens

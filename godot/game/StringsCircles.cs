@@ -33,6 +33,21 @@ public static partial class T
         public const string listHead = "The five Circles";
         public static string costs(double lore, int land) => $"  ·  {N(lore)} lore, {land} shaped tiles";
         public const string ascendHead = "Ascendancy";
+        public const string magic = "Magic", chooseSpell = "Choose", noSpell = "Nothing to study";
+        public const string magicTip = "Open the spells of your paths (T).";
+        public const string notePath = "Choose your realm's path of magic";
+        public const string noteSecond = "The Third Circle opens a second path of magic";
+        public const string pickHead = "Choose your path";
+        public const string pickSecondHead = "Choose a second path";
+        public static string pickHow(string race) => $"Your path decides how your cities shape the land, the spells you can study, and a boon every city gets. Your people lean to {race}: its spells cost a quarter less to study. You choose once.";
+        public const string pickSecondHow = "A second path: every other tile your cities shape goes to it, its spells open for study, and every city gets its boon too. You choose once.";
+        public const string raceMark = "  ★";
+        public static string pathCard(string desc, string effect, string n, string yield) => $"{desc}. Land: {effect}. Every city: +{n} {yield}.";
+        public static string secondNow(string school, string effect) => $"Your second path is {school}: every other tile goes to it ({effect}).";
+        public const string workHead = "Workings";
+        public static string workHow(double cost, bool used) => $"Once a turn your realm may spend {N(cost)} mana for a city to shape its next tile at once." + (used ? " You have done so this turn." : "");
+        public static string workCity(string name, int shaped, int turns) => $"{name}: {shaped} shaped · next by itself in {turns} turn{S(turns)}";
+        public static string workBtn(double cost) => $"Shape now · {N(cost)} mana";
         public static string ascendHow(int land) =>
             $"In the Fifth Circle, with {land} shaped tiles, a realm may begin the Great Working in one of its cities. Every realm is told when it begins, and if it is finished the realm ascends and wins. Taking or besieging that city stops it.";
     }

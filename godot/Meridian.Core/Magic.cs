@@ -35,7 +35,7 @@ public static partial class Engine
         return k > 0 ? list[k - 1] : null;
     }
     public static List<SpellDef> knownSpells(State s, int pid) => SPELLS.Where((d) => s.players[pid].spells.Contains(d.id)).ToList();
-    public static bool hasAffinity(State s, int pid, string id) => AFFINITY.Get(s.players[pid].race, "") == SPELL_BY_ID[id].school;
+    public static bool hasAffinity(State s, int pid, string id) => schoolOf(s, pid) == SPELL_BY_ID[id].school;
     /// Study a spell takes: by tier, a quarter less in the school the race leans to.
     public static double studyCost(State s, int pid, string id)
     {
@@ -51,6 +51,7 @@ public static partial class Engine
         if (!hasTech(s, pid, "rites")) return $"Needs {circleOf("rites")}";
         string tech = TIER_TECH[d.tier];
         if (!hasTech(s, pid, tech)) return $"Tier {d.tier} needs {circleOf(tech)}";
+        if (!onPath(s, pid, d.school)) return $"{SCHOOL_BY_ID[d.school].name} is not your path";
         var prev = spellBefore(id);
         if (prev != null && !p.spells.Contains(prev.id)) return $"Needs {prev.name} first";
         return null;

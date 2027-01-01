@@ -49,7 +49,7 @@ public partial class MatchScreen
             var box = new PanelContainer { Name = $"vic-{k}" };
             box.AddThemeStyleboxOverride("panel", Ui.Frame("plate", Ui.Card, Ui.Line, 8, 1, 10, 7));
             var col = Ui.Col(4);
-            var head = Ui.Row(8, new IconView(k == "conquest" ? "attack" : k == "league" ? "state" : "lore", 15, Ui.Trim, k != "lore"), Ui.Text(T.match.realm.kinds[k], 14, Ui.Ink, 700, true, false),
+            var head = Ui.Row(8, new IconView(k == "conquest" ? "attack" : k == "league" ? "state" : k == "dominion" ? "sprout" : "lore", 15, Ui.Trim, k != "lore"), Ui.Text(T.match.realm.kinds[k], 14, Ui.Ink, 700, true, false),
                 Ui.Text(T.panels.vic.goal(k, need), 12.5, Ui.Ink2, 400, false, false));
             if (!mine.open) head.AddChild(Ui.Text($"· {(k == "league" ? T.panels.vic.closedLeague : T.panels.vic.closed)}", 12.5, Ui.Warn, 600, false, false));
             col.AddChild(head);
@@ -120,6 +120,11 @@ public partial class MatchScreen
             {
                 var states = s.cities.Where((c) => c.state != null && c.owner == NEUTRAL && c.state.met.Contains(ME) && standing(s, c, ME) != "ally").OrderByDescending((c) => c.state!.influence[ME]).ToList();
                 return states.Count > 0 ? T.panels.vic.nextLeague(states[0].name, states[0].state!.influence[ME], ALLY_AT) : T.panels.vic.nextLeagueNone;
+            }
+            case "dominion":
+            {
+                double left = mine.need - mine.have;
+                return T.panels.vic.nextDominion(left);
             }
             default:
             {

@@ -322,7 +322,7 @@ public static partial class Checks
         {
             var s = Sea((2, 3, 6, 7), (15, 3, 21, 12));
             s.wars.Add(new War { a = 0, b = 1, since = -99 });
-            s.players[0].ai = true; s.turn = 60;
+            s.players[0].ai = true; s.turn = 60; foreach (var pl in s.players) pl.circle = 2;
             Tech(s, 0, "sailing", "shipbuilding", "cartography", "bronze");
             C(s, 0, 4, 5); C(s, 1, 19, 8);
             foreach (var p in s.players) for (int i = 0; i < p.explored.Count; i++) p.explored[i] = 1;

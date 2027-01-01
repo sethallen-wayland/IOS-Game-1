@@ -215,8 +215,7 @@ public static partial class Engine
         p.gold += gold - up.gold; p.lore += lore; p.mana += mana - up.mana;
         p.casts = 0;
         p.culture += culture;
-        traditionRound(s, pid);
-        if (string.IsNullOrEmpty(p.tradition) && p.traditions.Count < TRADITION_LIST.Count) pushLog(s, "Choose a tradition to follow", null, null, pid);
+        if (p.school == null && !p.ai) pushLog(s, "Choose your realm's path of magic", null, null, pid);
         returnHeroes(s, pid);
         // stocks: income comes in, and everything that needs a resource draws 1 of it every 5 turns
         JsMap<double> inc = stockIncome(s, pid), draw = stockDraw(s, pid);
@@ -318,13 +317,14 @@ public static partial class Engine
         biomeRound(s);
         realmRound(s);
         foreach (var c in s.cities) if (c.owner == NEUTRAL) { if (c.hitTurn < s.turn - 1) { c.hp = Math.Min(cityMaxHp(c), c.hp + 20); c.walls = Math.Min(wallMaxHp(s, c), c.walls + WALL_REPAIR); } }
-        bool steel = s.turn > 2 * ageLength(s);
+        bool steel = age(s) >= 2;
         foreach (var u in s.units) if (u.owner == NEUTRAL && string.IsNullOrEmpty(u.roams))
         {
             u.hp = Math.Min(100, u.hp + 10); u.fortified = 2; u.attacksLeft = 1;
             if (steel && u.type == "warrior") u.type = "spearman";
         }
-        if ((s.turn - 1) % ageLength(s) == 0 && s.turn > 1 && s.turn - 1 <= 5 * ageLength(s)) ageAwards(s);
+        // a new age: everyone is told, and the leaders of the age that ends are honoured
+        if (age(s) > s.worldAge) { ageAwards(s); s.worldAge = age(s); foreach (var p in s.players) if (p.alive) pushLog(s, $"A new age dawns: the {AGES[s.worldAge]}", null, null, p.id, false, "era"); }
         if (s.turn > (s.endless ? TURN_CAP : s.maxTurns))
         {
             s.over = true; s.victory = "fame";

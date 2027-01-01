@@ -398,6 +398,8 @@ public static partial class Engine
         add("culture", "City centre", 1);
         // the land a city has shaped gives up its power, worked or not
         if (!neutral) add("mana", "Shaped land", Math.Floor(cityTiles(s, c).Count((i) => s.tiles[i].shaped != null) / 2.0));
+        // each path of magic the realm walks gives every city its boon
+        foreach (var sc in pathsOf(s, c.owner)) add(PATH_BOON[sc].yield, $"Path of {SCHOOL_BY_ID[sc].name}", PATH_BOON[sc].n);
         if (c.capital)
         {
             add("production", "Capital", 1); add("gold", "Capital", 2); add("lore", "Capital", 1); add("culture", "Capital", 1);
