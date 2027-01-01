@@ -53,14 +53,14 @@ public sealed partial class Game
         var city = Shapes.Box(0.9f, 0.6f, 0.9f, 0xffffffff); cityMesh = Eng.AddMesh(city.v, city.i, rough: 0.6f);
         Eng.Quality(4, 60);
         Eng.Title("Meridian");
-        StartPlay();
-        ToMyTurn();
 
         var home = s.cities.FirstOrDefault(c => c.owner == sight.player);
         var hu = s.units.FirstOrDefault(u => u.owner == sight.player);
         look = home != null ? Hex3.Centre(home.x, home.y) : hu != null ? Hex3.Centre(hu.x, hu.y) : Hex3.Centre(s.w / 2, s.h / 2);
         string z = Host.Arg("zoom", "");
         if (z != "") zoom = float.Parse(z, System.Globalization.CultureInfo.InvariantCulture);
+        StartPlay();
+        ToMyTurn();
     }
 
     /// Where the camera stands: the Godot map's pose (tilt easing from 57 degrees far out to 43 close in, a 30 degree lens,
