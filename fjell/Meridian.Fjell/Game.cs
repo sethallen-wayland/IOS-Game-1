@@ -129,6 +129,8 @@ public sealed partial class Game
         if ((input.held & MerInput.KEY_DOWN) != 0) look.Z += step;
         wheelNow = input.wheel;
         if (input.wheel != 0 && !OverUi(mx, my)) zoom = Math.Clamp(zoom * MathF.Pow(1.15f, input.wheel), 0.3f, 3f);
+        // a trackpad pinch: spread the fingers to come nearer, pinch them to pull away
+        if (input.pinch != 0 && !OverUi(mx, my)) zoom = Math.Clamp(zoom * MathF.Exp(input.pinch * 1.5f), 0.3f, 3f);
         // keep the point looked at inside one copy of the world
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;

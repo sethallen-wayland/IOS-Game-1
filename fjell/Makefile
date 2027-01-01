@@ -27,7 +27,7 @@ BIN = build/meridian
 RES = build
 SHADERS = $(patsubst $(E)/engine/board/glsl/%,$(RES)/shaders/%.spv,$(wildcard $(E)/engine/board/glsl/*.vert $(E)/engine/board/glsl/*.frag))
 endif
-HOST = build/o/host.o build/o/dotnet.o build/o/sound.o
+HOST = build/o/host.o build/o/dotnet.o build/o/sound.o $(if $(filter Darwin,$(OS)),build/o/gesture_mac.o,)
 GAME_SRC = $(wildcard Meridian.Fjell/*.cs) $(wildcard ../godot/Meridian.Core/*.cs)
 
 all: $(BIN) $(SHADERS) $(RES)/game/Meridian.Fjell.dll art
@@ -40,6 +40,9 @@ build/o/%.o: host/%.cpp
 build/o/%.o: $(E)/engine/board/%.cpp
 	@mkdir -p build/o
 	$(CXX) $(FLAGS) -c $< -o $@
+build/o/gesture_mac.o: host/gesture_mac.mm host/gesture.h
+	@mkdir -p build/o
+	$(CXX) $(FLAGS) -fobjc-arc -c $< -o $@
 build/o/board_mtl.o: $(E)/engine/board/board.mm
 	@mkdir -p build/o
 	$(CXX) $(FLAGS) -fobjc-arc -c $< -o $@
