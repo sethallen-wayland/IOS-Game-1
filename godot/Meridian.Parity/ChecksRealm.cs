@@ -53,6 +53,45 @@ public static partial class Checks
             Eq(p.mana, 100 - shapeCost(s, 0), "paid for");
             Refused(s, new Act { type = "shape", city = c.id }, "Your realm has shaped land at will this turn already");
         });
+        Test("borders: a city whose land is all shaped presses into a weaker rival's borders", () =>
+        {
+            var s = World(new[] { "dwarves", "elves" }); var c = C(s, 0, 5, 5); var o = C(s, 1, 10, 5);
+            s.players[0].school = "flame"; s.players[1].school = "life";
+            foreach (int i in within(s, 5, 5, 2)) s.tiles[i].city = c.id;
+            foreach (int i in within(s, 10, 5, 2)) s.tiles[i].city = o.id;
+            foreach (int i in cityTiles(s, c)) if (shapeable(s, c, i)) shapeTile(s, i, "flame");
+            Eq(nextShape(s, c), -1, "its own land is all shaped");
+            int t = pushTarget(s, c);
+            True(t >= 0 && s.tiles[t].city == o.id && dist(s, 10, 5, t % s.w, t / s.w) >= 2, "a rival tile, not beside the rival city");
+            // a rival with as much shaped land holds it back
+            var theirs = cityTiles(s, o).Where((i) => shapeable(s, o, i)).Take(cityShaped(s, c) - PUSH_LEAD + 1).ToList();
+            foreach (int i in theirs) shapeTile(s, i, "life");
+            Eq(pushTarget(s, c), -1, "a rival that keeps up is not pushed");
+            foreach (int i in theirs) s.tiles[i].shaped = null;
+            c.shaping = 1000; shapeRound(s, 0);
+            Eq((s.tiles[t].city, s.tiles[t].shaped), ((int?)c.id, "flame"), "the tile is taken and shaped");
+            True(s.log.Any((l) => l.player == 1 && l.text.StartsWith($"The shaped land of {c.name} has taken a tile from {o.name}")), "the rival is told");
+            // a Working presses too
+            s.players[0].mana = 500;
+            int next = pushTarget(s, c);
+            if (next >= 0) { applyAction(s, new Act { type = "shape", city = c.id }); Eq(s.tiles[next].city, (int?)c.id, "a Working takes a tile"); }
+        });
+        Test("dominion: holding shaped land over a share of the world wins", () =>
+        {
+            var s = World(new[] { "dwarves", "elves" }); var c = C(s, 0, 5, 5); C(s, 1, 20, 5);
+            int need = dominionNeed(s);
+            Eq(victoryProgress(s, 0)["dominion"].need, need, "the need is a share of the land");
+            int n = 0;
+            foreach (int i in Enumerable.Range(0, s.tiles.Count))
+            {
+                var tt = s.tiles[i];
+                if (n >= need || isWater(tt) || tt.terrain == "mountain" || tt.terrain == "glacier" || (tt.city != null && tt.city != c.id)) continue;
+                tt.city = c.id; tt.shaped = "sight"; n++;
+            }
+            Eq(shapedCount(s, 0), need, "enough shaped land");
+            checkVictory(s, 0);
+            Eq((s.over, s.winner, s.victory), (true, (int?)0, "dominion"), "a Dominion victory");
+        });
         Test("ages: the age of the world moves on when the first realm rises to each Circle, and its leaders are honoured", () =>
         {
             var s = createGame(new GameConfig { seed = 5, size = "duel", players = new List<PlayerConfig> { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });

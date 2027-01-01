@@ -22,7 +22,7 @@ public static partial class Engine
         ("era", rx("new age begins|age award")),
         ("dread", rx("dread|citadel|taint|thrall|blight|omens")),
         ("spell", rx("^studied |choose a spell|mastered the school|study")),
-        ("magic", rx("shaped its land|shaped their land|meteor|withered|swayed|blighted by|hallowed|spell|mana|can be cast again|cannot be cast")),
+        ("magic", rx("shaped its land|shaped their land|shaped land of|meteor|withered|swayed|blighted by|hallowed|spell|mana|can be cast again|cannot be cast")),
         ("disaster", rx("volcano|erupt|ash and fire")),
         ("wonder", rx("have raised|has raised|stands elsewhere|wonder")),
         ("emergency", rx("emergency")),

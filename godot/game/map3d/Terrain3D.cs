@@ -321,9 +321,23 @@ public sealed partial class TileBuilder
         }
     }
 
+    /// Pale stone of land shaped to Sight: it catches the light.
+    static readonly Color SightStone = new(0.8f, 0.92f, 1.15f);
+    /// Marks of a school on land shaped to it, where the ground itself does not show it:
+    /// Sight raises pale standing stones (one beside a farm or mine), Shadow leaves bare snags on open ground.
+    void ShapedMarks(Tile t, bool built)
+    {
+        if (t.shaped == null) return;
+        if (t.shaped == "sight")
+            for (int q = 0; q < (built ? 1 : 3); q++) { var sp = built ? Spot(0.76f, 0.9f, 0.08f) : Spot(0.3f, 0.8f, 0.12f); if (sp.HasValue) AddProp(Prop.Rock, sp.Value, g.R(0.2f, 0.26f), SightStone, 2.0f); }
+        else if (t.shaped == "shadow" && !built)
+            for (int q = 0; q < 2; q++) { var sp = Spot(0.35f, 0.85f, 0.14f); if (sp.HasValue) AddProp(g.F() < 0.5f ? Prop.Snag : Prop.DeadTree, sp.Value, g.R(0.45f, 0.65f)); }
+    }
+
     void Scatter(Tile t, int i, bool built, bool forest, bool marsh, bool mountain)
     {
         var m = k.S; var md = Mood.Cur;
+        if (!mountain) ShapedMarks(t, built);
         if (mountain && t.volcano)
         {
             Volcano();

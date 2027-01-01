@@ -54,6 +54,7 @@ public static partial class T
                 "conquest" => $"Hold all {N(need)} first cities",
                 "league" => $"Ally {N(need)} city-states",
                 "lore" => "The Fifth Circle, 40 shaped tiles, then the Great Working",
+                "dominion" => $"Hold {N(need)} shaped tiles",
                 _ => "The most Fame at the last turn",
             };
             public const string fame = "Fame";
@@ -67,6 +68,7 @@ public static partial class T
             public static string nextLore(string circle, string why) => $"Your next step: rise to the {circle}. {why}.";
             public static string nextLoreLand(double left) => $"Your next step: shape {N(left)} more tile{S(left)} of land.";
             public const string nextLoreWork = "Your next step: begin the Great Working in a city.";
+            public static string nextDominion(double left) => $"Your next step: shape {N(left)} more tile{S(left)}. Workings shape at once, and a city whose land is all shaped presses into a weaker neighbour's.";
             public static string nextFame(string best) => $"Your next step: most of your Fame is from {best.ToLowerInvariant()}; more people, techs, quarters and wonders all add to it.";
             public const string fameBreakdown = "Your Fame";
             public const string closedNote = "Opens once every realm has a first city.";
@@ -200,7 +202,7 @@ public static partial class T
                 }),
                 ("victories", "Victories", new[] { "victory", "victories", "Great Work" }, () => new[]
                 {
-                    result.explain["conquest"], result.explain["league"], result.explain["lore"], result.explain["fame"],
+                    result.explain["conquest"], result.explain["league"], result.explain["lore"], result.explain["dominion"], result.explain["fame"],
                     "The Realm panel's Overview shows each way to win as bars for every realm you have met, and your next step.",
                 }),
                 ("trade", "Trade routes", new[] { "trade route", "caravan" }, () => new[]

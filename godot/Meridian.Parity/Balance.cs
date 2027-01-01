@@ -190,6 +190,8 @@ public static class Probe
         d["seatsHeldByConqueror"] = s.cities.Count(c => c.seat != null && c.owner != c.seat && c.owner != Engine.NEUTRAL);
         d["fallen"] = s.players.Count(p => !p.alive);
         foreach (var p in s.players) { d[$"endCircle{p.circle}"] = d.GetValueOrDefault($"endCircle{p.circle}") + 1; d["shapedEnd"] = d.GetValueOrDefault("shapedEnd") + Engine.shapedCount(s, p.id); }
+        // Dominion: the most shaped land any realm holds at the end, against what the victory needs
+        d["maxShapedSum"] = s.players.Max(p => Engine.shapedCount(s, p.id)); d["dominionNeedSum"] = Engine.dominionNeed(s);
         int most = s.players.Max(p => s.cities.Count(c => c.seat != null && c.owner == p.id));
         d["mostSeats" + most] = 1;
         // why each realm feared at the end is feared

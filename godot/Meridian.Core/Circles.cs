@@ -10,7 +10,7 @@ public static partial class Engine
 {
     public const int CIRCLE_MAX = 5;
     /// Lore that raising the realm to each Circle costs (the First is where every realm begins).
-    public static readonly SortedDictionary<int, double> CIRCLE_COST = new() { [2] = 100, [3] = 600, [4] = 1200, [5] = 1800 };
+    public static readonly SortedDictionary<int, double> CIRCLE_COST = new() { [2] = 100, [3] = 600, [4] = 1000, [5] = 1500 };
     /// Shaped tiles a realm must hold to rise to each Circle.
     public static readonly SortedDictionary<int, int> CIRCLE_LAND = new() { [2] = 3, [3] = 10, [4] = 20, [5] = 30 };
     /// Shaped tiles a realm must hold to begin the Great Working (and Ascendancy).
@@ -60,7 +60,7 @@ public static partial class Engine
         var p = s.players[pid];
         if (p.shapedOn == s.turn) return "Your realm has shaped land at will this turn already";
         if (besieged(s, c)) return "A besieged city cannot shape its land";
-        if (nextShape(s, c) < 0) return "No land left to shape in its borders";
+        if (nextShape(s, c) < 0 && pushTarget(s, c) < 0) return "No land left to shape in its borders";
         double cost = shapeCost(s, pid);
         return p.mana < cost ? $"Needs {Js.Str(cost)} mana" : null;
     }
@@ -71,6 +71,7 @@ public static partial class Engine
         p.mana -= shapeCost(s, c.owner);
         p.shapedOn = s.turn;
         int i = nextShape(s, c);
+        if (i < 0) { pushInto(s, c, pushTarget(s, c)); return; }
         string school = shapeSchool(s, c);
         shapeTile(s, i, school);
         if (school == "shadow") addDread(s, SHADOW_SHAPE_DREAD, c.owner, i % s.w, i / s.w);
@@ -200,7 +201,15 @@ public static partial class Engine
             c.shaping += shapePower(s, c);
             if (c.shaping < shapeNeeded(s, c)) continue;
             int i = nextShape(s, c);
-            if (i < 0) { c.shaping = Math.Min(c.shaping, shapeNeeded(s, c)); continue; }
+            if (i < 0)
+            {
+                // its own land is all shaped: the shaping presses on into a weaker neighbour's borders
+                int j = pushTarget(s, c);
+                if (j < 0) { c.shaping = Math.Min(c.shaping, shapeNeeded(s, c)); continue; }
+                c.shaping -= shapeNeeded(s, c);
+                pushInto(s, c, j);
+                continue;
+            }
             c.shaping -= shapeNeeded(s, c);
             string school = shapeSchool(s, c);
             shapeTile(s, i, school);
@@ -209,6 +218,45 @@ public static partial class Engine
             if (school == "shadow") addDread(s, SHADOW_SHAPE_DREAD, pid, i % s.w, i / s.w);
         }
         pushGroup(s, pid, shaped, (n) => $"{n} has shaped its land", (n, list) => $"{n} cities have shaped their land: {list}");
+    }
+    /// Shaped tiles a city's land must hold over a rival city's before it can press into that city's borders.
+    public const int PUSH_LEAD = 2;
+    /// Shaped tiles in a city's borders.
+    public static int cityShaped(State s, City c) => cityTiles(s, c).Count((i) => s.tiles[i].shaped != null);
+    /// The rival tile a city's shaped land presses into once its own is all shaped, or -1:
+    /// unshaped open ground in another realm's borders, touching this city's shaped land, within 3 of it,
+    /// not beside the rival city, with no quarter or wonder, held by a city with fewer shaped tiles.
+    public static int pushTarget(State s, City c)
+    {
+        int mine = cityShaped(s, c);
+        int best = -1; double bv = double.NegativeInfinity;
+        foreach (int i in within(s, c.x, c.y, 3))
+        {
+            var t = s.tiles[i];
+            if (t.city == null || t.city == c.id || t.shaped != null || t.quarter != null || t.wonder != null) continue;
+            if (isWater(t) || t.terrain == "mountain" || t.terrain == "glacier") continue;
+            var o = cityById(s, t.city.Value);
+            if (o == null || o.owner == c.owner) continue;
+            int x = i % s.w, y = i / s.w;
+            if (dist(s, o.x, o.y, x, y) < 2) continue;
+            if (!neighbors(s, i).Any((n) => s.tiles[n].city == c.id && s.tiles[n].shaped != null)) continue;
+            if (cityShaped(s, o) + PUSH_LEAD > mine) continue;
+            double v = -dist(s, c.x, c.y, x, y) * 2 + dist(s, o.x, o.y, x, y);
+            if (v > bv) { bv = v; best = i; }
+        }
+        return best;
+    }
+    /// The city takes tile i from its rival and shapes it: both realms hear of it.
+    public static void pushInto(State s, City c, int i)
+    {
+        var t = s.tiles[i];
+        var o = cityById(s, t.city!.Value)!;
+        t.city = c.id;
+        string school = shapeSchool(s, c);
+        shapeTile(s, i, school);
+        if (school == "shadow") addDread(s, SHADOW_SHAPE_DREAD, c.owner, i % s.w, i / s.w);
+        pushLog(s, $"The shaped land of {c.name} has pressed into the borders of {o.name}", i % s.w, i / s.w, c.owner);
+        if (o.owner != NEUTRAL) pushLog(s, $"The shaped land of {c.name} has taken a tile from {o.name}: shape more of your own to hold it back", i % s.w, i / s.w, o.owner);
     }
     /// Dread each tile shaped to Shadow adds.
     public const double SHADOW_SHAPE_DREAD = 0.5;
