@@ -1,0 +1,106 @@
+// The Realms panel: how near the player is to each way of winning, and the other realms, with war, peace, envoys, pacts
+// and the offers they have made. A realm not yet met is shown only as an unknown realm, with nothing to do.
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Fjell;
+
+public sealed partial class Game
+{
+    bool realmsOpen;
+    float realmsScroll;
+    int confirmWar = -1;
+
+    static string Cap(string t) => t.Length == 0 ? t : char.ToUpperInvariant(t[0]) + t[1..];
+
+    /// Offers waiting for the player's answer, for the top bar.
+    int OffersWaiting() => s.players.Count(o => o.id != sight.player && o.alive && (
+        canDo(s, new Act { type = "answer", player = o.id, accept = true }) == null ||
+        canDo(s, new Act { type = "pactAnswer", player = o.id, accept = true }) == null ||
+        canDo(s, new Act { type = "deal", player = o.id, accept = true }) == null));
+
+    void RealmsPanel()
+    {
+        int me = sight.player;
+        var p = s.players[me];
+        float w = 400, x = scrW - w - 16, y = 70, h = scrH - y - 16;
+        Panel(x, y, w, h);
+        Eng.Text(x + 18, y + 32, "REALMS", fontHead, Gold);
+        Eng.Text(x + 18, y + 58, $"Fame {fame(s, me):0}   ·   {circleName(Math.Max(1, p.circle))}   ·   {s.turn} of {s.maxTurns} turns", fontSmall, Ink);
+        if (Button(x + w - 40, y + 12, 26, 24, "×")) { realmsOpen = false; return; }
+
+        float top = y + 74, bottom = y + h - 12;
+        if (mx >= x && mx < x + w && my >= top && my < bottom && wheelNow != 0) realmsScroll = MathF.Max(0, realmsScroll - wheelNow * 40);
+        Eng.Clip(x, top, w, bottom - top);
+        float cy = top + 6 - realmsScroll;
+
+        // the ways to win
+        Eng.Text(x + 18, cy + 16, "THE WAYS TO WIN", fontSmall, Gold); cy += 26;
+        var pr = victoryProgress(s, me);
+        foreach (var (key, name) in new[] { ("conquest", "Conquest: hold every capital"), ("league", "League: allied city-states"), ("lore", "Ascendancy: the Circles and the Great Working"), ("dominion", "Dominion: shaped land") })
+        {
+            if (!pr.TryGetValue(key, out var g)) continue;
+            Eng.Text(x + 20, cy + 15, name, fontSmall, g.open ? Ink : Ink2);
+            string n = g.open ? $"{g.have}/{g.need}" : "closed";
+            Eng.Text(x + w - 22 - Eng.Width(n, fontSmall), cy + 15, n, fontSmall, Ink2);
+            Eng.Box(x + 20, cy + 21, w - 40, 4, 2, new Rgba(1, 1, 1, 0.08f));
+            if (g.open && g.need > 0) Eng.Box(x + 20, cy + 21, (w - 40) * Math.Clamp(g.have / (float)g.need, 0, 1), 4, 2, Gold);
+            cy += 32;
+        }
+        cy += 6;
+
+        // the other realms
+        Eng.Text(x + 18, cy + 16, "OTHER REALMS", fontSmall, Gold); cy += 26;
+        foreach (var o in s.players)
+        {
+            if (o.id == me) continue;
+            bool met = hasMet(s, me, o.id);
+            string name = met ? Cap(knownName(s, me, o.id)) : "Unknown realm";
+            string state = !o.alive ? "fallen" : !met ? "not yet met" : atWar(s, me, o.id) ? "at war with you" : "at peace with you";
+            float rowTop = cy;
+            if (met) Eng.Box(x + 16, cy + 4, 8, 8, 4, Rgba.Hex(uint.Parse(RACES[o.race].color.TrimStart('#'), System.Globalization.NumberStyles.HexNumber)));
+            Eng.Text(x + 30, cy + 15, name, fontSmall, met ? Ink : Ink2);
+            Eng.Text(x + w - 22 - Eng.Width(state, fontSmall), cy + 15, state, fontSmall, atWar(s, me, o.id) ? Bad : Ink2);
+            cy += 24;
+            if (!met || !o.alive) { cy += 6; continue; }
+
+            // their offers first, then what the player may do
+            var acts = new List<(string label, Act act, bool strong)>
+            {
+                ("Accept peace", new Act { type = "answer", player = o.id, accept = true }, true),
+                ("Refuse peace", new Act { type = "answer", player = o.id, accept = false }, false),
+                ("Accept pact", new Act { type = "pactAnswer", player = o.id, accept = true }, true),
+                ("Refuse pact", new Act { type = "pactAnswer", player = o.id, accept = false }, false),
+                ("Accept deal", new Act { type = "deal", player = o.id, accept = true }, true),
+                ("Refuse deal", new Act { type = "deal", player = o.id, accept = false }, false),
+                ("Offer peace", new Act { type = "peace", player = o.id }, false),
+                ("Send envoy", new Act { type = "envoy", player = o.id }, false),
+                ("Offer pact", new Act { type = "pact", player = o.id }, false),
+                ("Denounce", new Act { type = "denounce", player = o.id }, false),
+                ("Declare war", new Act { type = "declareWar", player = o.id }, false),
+            };
+            float bx = x + 30;
+            foreach (var (label, act, strong) in acts)
+            {
+                if (canDo(s, act) != null) continue;
+                float bw = BtnW(label);
+                if (bx + bw > x + w - 16) { bx = x + 30; cy += 32; }
+                bool visible = cy >= top - 1 && cy + 28 <= bottom + 1;
+                string shown = label == "Declare war" && confirmWar == o.id ? "Click again: war" : label;
+                bw = BtnW(shown);
+                if (visible && MyTurn && Button(bx, cy, bw, 28, shown, true, 0, strong || shown != label))
+                {
+                    if (label == "Declare war" && confirmWar != o.id) confirmWar = o.id;
+                    else { Act(act); confirmWar = -1; }
+                }
+                bx += bw + 6;
+            }
+            if (bx > x + 30) cy += 32;
+            cy += 8;
+            _ = rowTop;
+        }
+        float used = cy + realmsScroll - top;
+        realmsScroll = Math.Clamp(realmsScroll, 0, MathF.Max(0, used - (bottom - top)));
+        Eng.Unclip();
+    }
+}
