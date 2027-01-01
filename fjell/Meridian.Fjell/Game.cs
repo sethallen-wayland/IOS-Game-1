@@ -1,5 +1,6 @@
-// The game on the Fjell engine. For now: a match of computer players, the land as coloured hexes, and a line of words,
-// to see the rules, the board and the flat layer work together. The real map and panels replace this step by step.
+// The game on the Fjell engine. For now: a match of computer players on the real ground (Land.cs), boxes for units and
+// cities, and a line of words. Panels, the camera under the player's hand, and the new models come next.
+using System.Numerics;
 using Meridian.Core;
 using static Meridian.Core.Engine;
 
@@ -8,13 +9,14 @@ namespace Meridian.Fjell;
 public sealed class Game
 {
     State s = null!;
-    int landMesh = -1, unitMesh = -1, cityMesh = -1, seaMesh = -1;
+    Sight sight = null!;
+    Land land = null!;
+    Props props = null!;
+    int unitMesh = -1, cityMesh = -1;
     int fontTitle, fontBody;
     double time;
-    public const float R = 1f;                  // a hex's corner radius, in metres
-    public static readonly float RowStep = 1.5f * R, ColStep = MathF.Sqrt(3) * R;
-
-    public static (float x, float z) Centre(int col, int row) => ((col + 0.5f * (row & 1)) * ColStep, row * RowStep);
+    /// The point looked at, and how near (1 as the Godot map's first view; higher is nearer).
+    Vector3 look; float zoom = 1;
 
     public void Start()
     {
@@ -31,63 +33,65 @@ public sealed class Game
         fontTitle = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 22);
         fontBody = Eng.Face(Path.Combine(fonts, "AlegreyaSans-500.ttf"), 17);
         Eng.Build();
-        BuildLand();
-        unitMesh = Eng.AddMesh(Shapes.Box(0.35f, 0.5f, 0.35f, 0xffffffff).v, Shapes.Box(0.35f, 0.5f, 0.35f, 0xffffffff).i);
-        var city = Shapes.Box(0.7f, 0.6f, 0.7f, 0xffffffff); cityMesh = Eng.AddMesh(city.v, city.i, rough: 0.6f);
+
+        sight = new Sight(s, int.Parse(Host.Arg("player", "0")), Host.Flag("reveal"));
+        land = new Land(sight);
+        props = new Props();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int built = land.Update();
+        land.Veil();
+        Eng.Log($"Meridian.Fjell: built {built} chunks of ground in {sw.ElapsedMilliseconds} ms");
+
+        var unit = Shapes.Box(0.35f, 0.5f, 0.35f, 0xffffffff); unitMesh = Eng.AddMesh(unit.v, unit.i);
+        var city = Shapes.Box(0.9f, 0.6f, 0.9f, 0xffffffff); cityMesh = Eng.AddMesh(city.v, city.i, rough: 0.6f);
         Eng.Quality(4, 60);
         Eng.Title("Meridian");
+
+        var home = s.cities.FirstOrDefault(c => c.owner == sight.player);
+        var hu = s.units.FirstOrDefault(u => u.owner == sight.player);
+        look = home != null ? Hex3.Centre(home.x, home.y) : hu != null ? Hex3.Centre(hu.x, hu.y) : Hex3.Centre(s.w / 2, s.h / 2);
+        string z = Host.Arg("zoom", "");
+        if (z != "") zoom = float.Parse(z, System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    static uint Colour(Tile t)
+    /// Where the camera stands: the Godot map's pose (tilt easing from 57 degrees far out to 43 close in, a 30 degree lens,
+    /// 50 pixels to a metre at zoom 1).
+    void Pose(float height)
     {
-        uint c = t.terrain switch
-        {
-            "ocean" => 0x1f4b63, "coast" => 0x2f7487, "lake" => 0x3b7f8f, "grassland" => 0x5f8f3a, "plains" => 0x9a9a4e, "desert" => 0xd8c07a,
-            "tundra" => 0x8a927a, "snow" or "glacier" or "packice" => 0xe8eef2, "mountain" => 0x7a7368, _ => 0x808080,
-        };
-        if (t.feature is "forest") c = 0x3b6a2c; else if (t.feature is "jungle") c = 0x2f6a34; else if (t.feature is "marsh") c = 0x5a6e4a;
-        return c;
+        const float fov = 30 * MathF.PI / 180;
+        float t = Math.Clamp((zoom - 0.55f) / 1.6f, 0, 1); t = t * t * (3 - 2 * t);
+        float pitch = (57 + (43 - 57) * t) * MathF.PI / 180;
+        float d = MathF.Max(100f, height) / 2 / MathF.Tan(fov / 2) / (50 * zoom);
+        var eye = look + new Vector3(0, MathF.Sin(pitch), MathF.Cos(pitch)) * d;
+        Eng.Camera(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, fov, 1f, 400f);
     }
-    static bool Wet(Tile t) => t.terrain is "ocean" or "coast" or "lake";
-    static float Height(Tile t) => Wet(t) ? -0.15f : t.terrain == "mountain" ? 0.9f : t.hills ? 0.35f : 0.05f;
-
-    void BuildLand()
-    {
-        var v = new List<Vertex>(); var ix = new List<uint>();
-        var wv = new List<Vertex>(); var wix = new List<uint>();
-        for (int row = 0; row < s.h; row++)
-            for (int col = 0; col < s.w; col++)
-            {
-                var t = s.tiles[row * s.w + col];
-                var (cx, cz) = Centre(col, row);
-                bool wet = Wet(t);
-                var (vv, ii) = wet ? (wv, wix) : (v, ix);
-                float y = wet ? -0.02f : Height(t);
-                uint rgb = Colour(t), col32 = Shapes.Rgb(rgb);
-                Shapes.Hex(vv, ii, cx, y, cz, R * 0.985f, col32, wet ? 0 : 0.6f);
-            }
-        landMesh = Eng.AddMesh(v.ToArray(), ix.ToArray());
-        seaMesh = Eng.AddMesh(wv.ToArray(), wix.ToArray(), surface: Surface.Water);
-    }
-
-    static readonly uint[] Owners = { 0xd8b24a, 0xb23a2e, 0x3f7fc0, 0x5aa04a, 0x9a5ac0, 0x40b0b0 };
 
     public bool Frame(double dt, in MerInput input)
     {
         time += dt;
-        // The land, once
-        Span<Copy> one = stackalloc Copy[1]; one[0] = Shapes.At(0, 0, 0);
-        Eng.Put(landMesh, one); Eng.Put(seaMesh, one);
+        land.Draw(look, 40 / zoom, props);
+        props.Flush();
+
         var units = new List<Copy>(); var cities = new List<Copy>();
-        foreach (var c in s.cities) { var (x, z) = Centre(c.x, c.y); var k = Shapes.At(x, Height(tileAt(s, c.x, c.y)), z); Shapes.Tint(ref k, Owners[((c.owner % Owners.Length) + Owners.Length) % Owners.Length]); cities.Add(k); }
-        foreach (var u in s.units) { var (x, z) = Centre(u.x, u.y); var k = Shapes.At(x + 0.3f, Height(tileAt(s, u.x, u.y)), z + 0.2f); Shapes.Tint(ref k, Owners[((u.owner % Owners.Length) + Owners.Length) % Owners.Length]); units.Add(k); }
+        foreach (var c in s.cities)
+        {
+            int i = idx(s, c.x, c.y);
+            if (sight.CityShown(i) == null) continue;
+            var p = land.Nearest(Hex3.Centre(c.x, c.y), look); p.Y = Hex3.TopY(s.tiles[i]);
+            var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k);
+        }
+        foreach (var u in s.units)
+        {
+            int i = idx(s, u.x, u.y);
+            if (!sight.Seen(i)) continue;
+            var p = land.Nearest(Hex3.Centre(u.x, u.y), look); p.Y = Hex3.TopY(s.tiles[i]);
+            bool inCity = sight.CityShown(i) != null;
+            var k = Shapes.At(p.X + (inCity ? 0.55f : 0), p.Y, p.Z + (inCity ? 0.45f : 0)); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k);
+        }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
 
-        // Look at the first player's capital, or the middle of the map
-        var home = s.cities.FirstOrDefault(c => c.owner == 0);
-        var (ax, az) = home != null ? Centre(home.x, home.y) : Centre(s.w / 2, s.h / 2);
-        Eng.Camera(ax + 2, 16, az + 14, ax, 0, az, 0.75f, 0.5f, 600);
+        Pose(input.height / MathF.Max(input.scale, 1));
         Eng.Light(Sky.Day((float)time));
 
         // A line of words
@@ -95,11 +99,13 @@ public sealed class Game
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
         Eng.Text(24, 36, "MERIDIAN", fontTitle, new Rgba(0.93f, 0.74f, 0.41f));
-        var p = s.players[0];
-        string line = $"Turn {s.turn}   ·   {s.cities.Count(c => c.owner == 0)} cities   ·   {p.gold:0} gold   ·   Circle {p.circle}";
+        var pl = s.players[sight.player];
+        string line = $"Turn {s.turn}   ·   {s.cities.Count(c => c.owner == sight.player)} cities   ·   {pl.gold:0} gold   ·   Circle {pl.circle}";
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
         return true;
     }
+
+    static void Tint(ref Copy k, Col c) { var (r, g, b) = c.Linear; k.r = r; k.g = g; k.b = b; }
 }
 
 public static class Sky
@@ -107,9 +113,9 @@ public static class Sky
     /// A clear day: 31 numbers in the order MerApi.light reads them.
     public static float[] Day(float time) => new float[]
     {
-        0.45f, 0.75f, 0.35f,    3.0f, 2.85f, 2.55f,    0.42f, 0.52f, 0.70f,    0.22f, 0.20f, 0.16f,
+        0.42f, 0.78f, 0.46f,    1.2f, 1.14f, 1.02f,    0.30f, 0.34f, 0.42f,    0.14f, 0.12f, 0.10f,
         0.62f, 0.70f, 0.80f,    80, 420,    0.72f, 0.80f, 0.90f,    0.30f, 0.48f, 0.78f,
-        1.0f, time, 1.05f, 1.05f,    1, 1, 1,    0,
+        0.92f, time, 1.08f, 1.06f,    1, 1, 1,    0,
     };
 }
 
