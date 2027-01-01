@@ -55,6 +55,7 @@ art:
 	@mkdir -p $(RES)/art/fonts $(RES)/art/models
 	@cp ../godot/game/art/ui/fonts/*.ttf $(RES)/art/fonts/
 	@cp art/models/*.glb $(RES)/art/models/ 2>/dev/null || true
+	@mkdir -p $(RES)/art/sfx && cp ../godot/game/audio/sfx/*.wav $(RES)/art/sfx/
 # The models, made again from their Blender scripts (needs Blender; the results are kept in art/models)
 models:
 	blender -b --factory-startup --python art/blender/build.py -- all art/models

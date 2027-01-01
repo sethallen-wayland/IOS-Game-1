@@ -36,6 +36,7 @@ public sealed partial class Game
         Eng.Quality(4, 60);
         Eng.Title("Meridian");
         StartPlay();
+        Sfx.Load();
 
         // a scripted run (pictures, checks) goes straight into a match set by its arguments; otherwise the main menu
         bool scripted = new[] { "seed", "turns", "do", "map", "player", "zoom" }.Any(k => Host.Arg(k) != "") || Host.Flag("watch") || Host.Flag("reveal");

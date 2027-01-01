@@ -66,7 +66,10 @@ public sealed partial class Game
         if (selUnit is int u && (unitById(s, u) is not Unit uu || uu.owner != sight.player)) selUnit = null;
         if (selCity is int c && (cityById(s, c) is not City cc || cc.owner != sight.player)) selCity = null;
         if (selUnit == null && selCity == null) NextWaiting();
+        int had = notices.Count;
         TakeNotices();
+        if (s.over) { if (s.winner == sight.player) Sfx.Win(); else Sfx.Lose(); }
+        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); }
     }
 
     /// Kept for the captured-city choice: nothing is chosen for the player any more (the Magic panel and the unit card do it).
@@ -78,12 +81,35 @@ public sealed partial class Game
     {
         string? why = canDo(s, a);
         if (why != null) { Toast(why); return false; }
+        var actor = a.unit != 0 || a.type is "move" or "goto" or "attack" or "attackCity" ? unitById(s, a.unit) : null;
+        int unitsBefore = s.units.Count, foes = s.units.Count(u => u.owner != sight.player);
+        int citiesBefore = s.cities.Count(c => c.owner == sight.player);
         applyAction(s, a);
+        SoundOf(a, actor, foes, citiesBefore);
         sight.Refresh(); land.Update(); land.Veil();
         if (selUnit is int id && unitById(s, id) == null) selUnit = null;
+        _ = unitsBefore;
         return true;
     }
-    void Toast(string t) { toast = t; toastUntil = time + 3; }
+    void SoundOf(Act a, Unit? actor, int foesBefore, int citiesBefore)
+    {
+        var kind = actor != null ? Sfx.KindOf(unitDef(s, actor)) : ("foot", "melee");
+        switch (a.type)
+        {
+            case "goto": case "move": Sfx.Move(kind.Item1); break;
+            case "attack": case "attackCity":
+                Sfx.Attack(kind.Item2);
+                if (s.units.Count(u => u.owner != sight.player) < foesBefore) Sfx.Death();
+                if (s.cities.Count(c => c.owner == sight.player) > citiesBefore) Sfx.Captured();
+                break;
+            case "found": Sfx.Found(); break;
+            case "work": case "queue": Sfx.Work(); break;
+            case "study": case "path": case "promote": Sfx.Learn(); break;
+            case "cast": case "shape": Sfx.Magic(); break;
+            case "fate": Sfx.Captured(); break;
+        }
+    }
+    void Toast(string t) { toast = t; toastUntil = time + 3; Sfx.Deny(); }
 
     IEnumerable<Unit> Waiting() => s.units.Where(u => u.owner == sight.player && u.moves > 0 && !u.asleep && u.fortified == 0 && !u.guard && !u.resting
         && u.dest == null && !u.exploring && u.carrier == null && !skipped.Contains(u.id));
@@ -117,6 +143,7 @@ public sealed partial class Game
         if (!MyTurn) return;
         if (s.cities.Any(c => c.fateFor == sight.player)) { Toast("Decide the captured city's fate first"); return; }
         applyAction(s, new Act { type = "endTurn" });
+        Sfx.TurnEnd();
         ToMyTurn();
         Save();
     }
@@ -292,6 +319,7 @@ public sealed partial class Game
         bool hit = over && leftClick && !clickUsed && mx >= x && pressX >= x && pressY >= y && pressX < x + w && pressY < y + h;
         if (hit) clickUsed = true;
         if (key != 0 && keysNow.Contains(key)) { keysNow.Remove(key); hit = true; }
+        if (hit) { if (on) Sfx.Tap(); else Sfx.Deny(); }
         return hit && on;
     }
     float BtnW(string label) => Eng.Width(label, fontSmall) + 26;
