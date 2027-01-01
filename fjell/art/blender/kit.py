@@ -126,3 +126,12 @@ def crenels(tag, material, r, z, n=8, size=0.05, square=None):
             a = k / n * math.tau
             out.append(box(f'{tag}{k}', material, (size, size, size), at=(math.cos(a) * r, math.sin(a) * r, z)))
     return out
+
+def rod(name, material, a, b, r, seg=5, r1=None):
+    """A thin cylinder from point a to point b (posts, logs, rails)."""
+    a, b = Vector(a), Vector(b)
+    d = b - a; h = d.length
+    o = cone(name, material, r, r if r1 is None else r1, h, seg=seg, at=tuple(a))
+    o.rotation_mode = 'QUATERNION'
+    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    return o

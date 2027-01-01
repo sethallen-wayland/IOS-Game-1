@@ -32,7 +32,7 @@ public sealed class Showcase
             for (int x = -3; x <= 3; x++)
             {
                 var p = Hex3.Centre(x, y);
-                bool sea = y == -2 || (y == -1 && x > 1);
+                bool sea = y == -2 || (y == -1 && x > 1) || (land == "sea" && Math.Abs(x) + Math.Abs(y) <= 1);
                 if (sea) { Prism(m, p, -0.36f, Pal.Sand); Prism(w, p, Hex3.WaterY, Pal.WaterShallow, 0); continue; }
                 Prism(m, p, x == 0 && y == 0 ? 0.02f : 0, top);
             }
@@ -45,7 +45,7 @@ public sealed class Showcase
         for (int k = 0; k < count; k++)
         {
             float spread = MathF.Max(data.Max.X - data.Min.X, data.Max.Z - data.Min.Z) * 1.1f + 0.05f;
-            Vector3 at = k == 0 ? Hex3.Centre(0, 0) + new Vector3(0, 0.02f, 0) : Hex3.Centre(0, 0) + new Vector3(MathF.Cos(k * 2.4f) * spread * (1 + 0.15f * k), 0.02f, MathF.Sin(k * 2.4f) * spread * (0.9f + 0.12f * k));
+            Vector3 at = k == 0 ? Hex3.Centre(0, 0) + new Vector3(0, land == "sea" ? Hex3.WaterY : 0.02f, 0) : Hex3.Centre(0, 0) + new Vector3(MathF.Cos(k * 2.4f) * spread * (1 + 0.15f * k), 0.02f, MathF.Sin(k * 2.4f) * spread * (0.9f + 0.12f * k));
             float s = k == 0 ? 1 : rng.R(0.6f, 0.9f), yaw = rng.R(0, MathF.Tau);
             copies.Add(Place(at, yaw, s));
         }

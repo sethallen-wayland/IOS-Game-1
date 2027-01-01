@@ -7,6 +7,7 @@
 //   click:PX,PY   left-click a point on screen  key:K       a key (a letter, or a number such as 13 for return)
 //   sel:TYPE      choose the first own unit of that type     city   choose the first own city
 //   rel:DX,DY     right-click a tile this far from the chosen unit
+//   imp[:KIND]    look at the first tile with an improvement (of that kind)
 //   look:X,Y      look at a tile                wait:N      do nothing for N frames
 using System.Numerics;
 using Meridian.Core;
@@ -170,6 +171,7 @@ public sealed partial class Game
             case "sel": { var u = s.units.FirstOrDefault(x => x.owner == sight.player && x.type == arg); if (u != null) Choose(u: u.id); break; }
             case "city": { var k = s.cities.FirstOrDefault(x => x.owner == sight.player); if (k != null) Choose(c: k.id); break; }
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
+            case "imp": { int k = s.tiles.FindIndex(x => x.improvement == arg || (arg == "" && x.improvement != null)); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
         }

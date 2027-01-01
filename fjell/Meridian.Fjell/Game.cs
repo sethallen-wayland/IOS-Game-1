@@ -31,7 +31,7 @@ public sealed partial class Game
         int turns = int.Parse(Host.Arg("turns", "0"));
         Ai.resetAiMemo();
         while (!s.over && s.turn < turns) applyAction(s, Ai.aiNextAction(s));
-        Eng.Log($"Meridian.Fjell: {s.w}x{s.h} map, turn {s.turn}, {s.cities.Count} cities, {s.units.Count} units");
+        Eng.Log($"Meridian.Fjell: {s.w}x{s.h} map, turn {s.turn}, {s.cities.Count} cities, {s.units.Count} units, {s.tiles.Count(t => t.improvement != null)} improvements");
 
         string fonts = Path.Combine(Host.Resources, "art", "fonts");
         fontTitle = Eng.Face(Path.Combine(fonts, "Cinzel-700.ttf"), 22);
@@ -120,6 +120,19 @@ public sealed partial class Game
         props.Flush();
 
         var units = new List<Copy>(); var cities = new List<Copy>();
+        // tile improvements (farms, mines and the rest), each a Blender model filling its tile
+        float reach = 40 / zoom;
+        var centres = new HashSet<int>(s.cities.Select(c => idx(s, c.x, c.y)));
+        for (int i = 0; i < s.tiles.Count; i++)
+        {
+            var t = s.tiles[i];
+            if (t.improvement == null || centres.Contains(i) || !sight.Known(i) || sight.Veiled(i)) continue;
+            var p = land.Nearest(Hex3.Centre(i % s.w, i / s.w), look);
+            if (MathF.Abs(p.X - look.X) > reach || MathF.Abs(p.Z - look.Z) > reach) continue;
+            p.Y = Hex3.TopY(t);
+            int? owner = sight.OwnerAt(i);
+            models.Put(t.improvement, p, 0, 1f, owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1));
+        }
         foreach (var c in s.cities)
         {
             int i = idx(s, c.x, c.y);
