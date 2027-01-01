@@ -57,7 +57,11 @@ run: all
 shot: all
 	@mkdir -p build/tmp
 	$(BIN) --headless --frames=3 --size=1600x900 --shot=build/tmp/meridian.png $(ARGS)
+# Records computer-only matches with the rules alone (Meridian.Parity), then replays them inside the engine.
+replay: all
+	dotnet run -c Release --project ../godot/Meridian.Parity -- record build/traces 6
+	$(BIN) --headless --frames=1 --replay=build/traces
 clean:
 	rm -rf build
-.PHONY: all art run shot clean
+.PHONY: all art run shot replay clean
 -include $(HOST:.o=.d) $(BOARD:.o=.d)

@@ -120,6 +120,7 @@ int main(int argc, char** argv) {
     std::string err;
     B = board::Board::make(win, shaders, err);
     if (!B) { fprintf(stderr, "board: %s\n", err.c_str()); return 1; }
+    if (headless) SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
     if (!snd.open(err)) fprintf(stderr, "sound: %s (playing silently)\n", err.c_str());
     Dotnet net; std::string dll = (fs::path(res) / "game" / "Meridian.Fjell.dll").string();
     if (!net.start(dll, dir, err)) { fprintf(stderr, ".NET: %s\n", err.c_str()); return 1; }

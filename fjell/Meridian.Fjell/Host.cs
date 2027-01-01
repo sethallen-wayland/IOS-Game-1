@@ -9,6 +9,7 @@ public static unsafe class Host
     public static string Resources = "";
     public static string[] Args = Array.Empty<string>();
     public static Game? Game;
+    public static int Replayed;
 
     [UnmanagedCallersOnly]
     public static int Start(MerApi* api, byte* args)
@@ -19,6 +20,8 @@ public static unsafe class Host
             if (api->version != 1) { Console.Error.WriteLine("Meridian.Fjell: the host speaks API " + api->version + ", the game 1"); return 1; }
             var all = (Marshal.PtrToStringUTF8((IntPtr)args) ?? "").Split('\n');
             Resources = all[0]; Args = all.Skip(1).ToArray();
+            string replay = Arg("replay");
+            if (replay != "") { Replayed = Replay.Run(replay); Eng.Quit(); return 0; }
             Game = new Game();
             Game.Start();
             return 0;
@@ -29,7 +32,7 @@ public static unsafe class Host
     [UnmanagedCallersOnly]
     public static int Frame(double dt, MerInput* input)
     {
-        try { return Game!.Frame(dt, in *input) ? 1 : 0; }
+        try { return Game != null && Game.Frame(dt, in *input) ? 1 : 0; }
         catch (Exception e) { Console.Error.WriteLine("Meridian.Fjell: " + e); return 0; }
     }
 
