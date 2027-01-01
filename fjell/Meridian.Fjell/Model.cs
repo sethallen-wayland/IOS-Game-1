@@ -170,13 +170,13 @@ public sealed class Models
         return f;
     }
     /// Puts a copy of the model this frame (sent with Flush): its own colours, and its realm's parts tinted `team`.
-    public unsafe bool Put(string name, Vector3 at, float yaw, float scale, Col team)
+    public unsafe bool Put(string name, Vector3 at, float yaw, float scale, Col team, float squash = 1)
     {
         if (View is { } v && !v.Close(at) && Far(name) is { } f) name = f;
         if (Get(name) is not { } m) return false;
         float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
         var c = new Copy();
-        c.m[0] = cy * scale; c.m[2] = -sy * scale; c.m[5] = scale; c.m[8] = sy * scale; c.m[10] = cy * scale;
+        c.m[0] = cy * scale; c.m[2] = -sy * scale; c.m[5] = scale * squash; c.m[8] = sy * scale; c.m[10] = cy * scale;
         c.m[12] = at.X; c.m[13] = at.Y; c.m[14] = at.Z; c.m[15] = 1; c.r = c.g = c.b = c.a = 1;
         Add(m.main, c);
         if (m.team >= 0) { var (r, g, b) = team.Linear; c.r = r; c.g = g; c.b = b; Add(m.team, c); }

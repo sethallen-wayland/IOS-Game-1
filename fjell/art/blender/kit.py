@@ -100,7 +100,7 @@ def parent(children, at=(0, 0, 0), rot=0.0, scale=1.0):
 def house(tag, at, rot=0.0, scale=1.0, wall='#efe2c4', roof='#c8643c', w=0.22, d=0.16, h=0.13, chimney=True):
     """A cottage: walls, a pitched roof, a door and a chimney."""
     parts = [box(tag + 'w', mat(wall), (w, d, h)),
-             gable(tag + 'r', mat(roof), w, d, h * 0.75, at=(0, 0, h)),
+             gable(tag + 'r', paint(roof), w, d, h * 0.75, at=(0, 0, h)),
              box(tag + 'd', mat('#5e3f2a'), (w * 0.22, 0.01, h * 0.6), at=(0, -d / 2 - 0.004, 0))]
     if chimney: parts.append(box(tag + 'c', mat('#a19d94'), (w * 0.14, w * 0.14, h * 0.9), at=(w * 0.28, d * 0.15, h * 0.6)))
     return parent(parts, at, rot, scale)
@@ -192,3 +192,8 @@ def shade(hex_, f):
     h = hex_.lstrip('#'); c = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
     c = [round(x + (255 - x) * f) if f > 0 else round(x * (1 + f)) for x in c]
     return '#' + ''.join(f'{max(0, min(255, x)):02x}' for x in c)
+
+def paint(spec, f=0.0, rough=0.85):
+    """A material from a colour, or the realm's colour for 'team'; f lightens (> 0) or darkens (< 0) it."""
+    if spec == 'team': return team(shade('#d8d8d8', f) if f else '#d8d8d8')
+    return mat(shade(spec, f) if f else spec, rough=rough)

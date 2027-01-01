@@ -187,7 +187,7 @@ public sealed partial class Game
             case "sel": { var u = s.units.FirstOrDefault(x => x.owner == sight.player && x.type == arg); if (u != null) Choose(u: u.id); break; }
             case "city": { var k = s.cities.FirstOrDefault(x => x.owner == sight.player); if (k != null) Choose(c: k.id); break; }
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
-            case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null)); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
+            case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
         }

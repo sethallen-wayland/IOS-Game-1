@@ -50,7 +50,7 @@ public sealed partial class Game
         int turns = int.Parse(Host.Arg("turns", "0"));
         Ai.resetAiMemo();
         while (!st.over && st.turn < turns) applyAction(st, Ai.aiNextAction(st));
-        Eng.Log($"Meridian.Fjell: {st.w}x{st.h} map, turn {st.turn}, {st.cities.Count} cities, {st.units.Count} units, {st.tiles.Count(x => x.improvement != null)} improvements");
+        Eng.Log($"Meridian.Fjell: {st.w}x{st.h} map, turn {st.turn}, {st.cities.Count} cities, {st.units.Count} units, {st.tiles.Count(x => x.improvement != null)} improvements, {st.tiles.Count(x => x.quarter != null)} quarters, {st.tiles.Count(x => x.wonder != null)} wonders");
         Begin(st, me, Host.Flag("reveal"), w);
         string z = Host.Arg("zoom", "");
         if (z != "") zoom = float.Parse(z, System.Globalization.CultureInfo.InvariantCulture);
@@ -163,11 +163,19 @@ public sealed partial class Game
         {
             var t = s.tiles[i];
             bool res = t.resource != null && resourceVisible(s, sight.player, t);
-            if ((t.improvement == null && !t.ruin && !t.lair && !res) || centres.Contains(i) || !sight.Known(i)) continue;
+            if ((t.improvement == null && !t.ruin && !t.lair && !res && t.quarter == null && t.wonder == null) || centres.Contains(i) || !sight.Known(i)) continue;
             var p = land.Nearest(Hex3.Centre(i % s.w, i / s.w), look);
             if (!view.Holds(p.X, p.Z, 1.2f)) continue;
             p.Y = Hex3.TopY(t);
             int? owner = sight.OwnerAt(i);
+            // a quarter or wonder fills its tile (a pillaged one sunk to half height); a wonder without a model yet shows nothing
+            if (t.quarter != null && !sight.Veiled(i))
+            {
+                var col = owner is int qo ? Pal.Realm(s, qo) : Pal.Realm(s, -1);
+                models.Put("quarter_" + t.quarter, p, 0, 1f, col, t.pillaged ? 0.5f : 1f);
+                continue;
+            }
+            if (t.wonder != null && !sight.Veiled(i)) { models.Put("wonder_" + t.wonder, p, 0, 1f, owner is int wo ? Pal.Realm(s, wo) : Pal.Realm(s, -1)); continue; }
             if (t.improvement != null && !sight.Veiled(i)) models.Put(t.improvement, p, 0, 1f, owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1));
             if (t.ruin) models.Put("ruin", p, 0, 1f, Pal.Realm(s, -1));
             else if (t.lair) models.Put("lair", p, 0, 1f, Pal.Realm(s, -1));

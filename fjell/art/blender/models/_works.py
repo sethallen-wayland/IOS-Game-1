@@ -143,3 +143,7 @@ def crate(kit, tag, at, size=0.1, top=None):
             kit.box(f'{tag}sl{k}', kit.mat(WOOD), (size * 1.02, size * 1.02, size * 0.1), at=(at[0], at[1], size * (0.5 + k * 0.32) - size * 0.05))
     else: kit.box(tag, kit.mat(LWOOD), (size, size, size), at=(at[0], at[1], 0))
     if top: kit.blob(tag + 't', kit.mat(top), (size * 0.4, size * 0.4, size * 0.25), at=(at[0], at[1], size), subdiv=1, jitter=0.2)
+
+def kit_shade(hex_, f):
+    import kit
+    return kit.shade(hex_, f)
