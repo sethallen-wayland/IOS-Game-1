@@ -616,8 +616,9 @@ public partial class MatchScreen : Control
             if (u.owner == ME && promoChoices(s, u).Count > 0)
                 list.Add(new Note { text = T.match.note.promo(unitDef(s, u).name), go = () => { closeOverlay(); centre(u.x, u.y); select(Sel.Unit(u.id)); }, blocking = true, need = T.match.need.promo });
         foreach (string k in p.@short) { int n = s.units.Count((u) => u.owner == ME && unitShort(s, u).Contains(k)); if (n > 0) list.Add(new Note { text = T.match.note.@short(RESOURCE_NAME[k], n), go = () => openRealm() }); }
-        if (!Y(p.tradition) && availableTraditions(s, ME).Count > 0) list.Add(new Note { text = T.match.note.tradition, go = openTraditions, blocking = true, need = T.match.need.tradition });
-        if (DeepModels.CardsIdle(s, ME)) list.Add(new Note { text = T.match.note.policy, go = () => openRealm(false, "government"), blocking = true, need = T.match.need.policy });
+        // paths of magic: the first at the start, the second once the Third Circle opens it (CirclePanel.cs)
+        if (p.school == null) list.Add(new Note { text = T.circles.notePath, go = openCircles, blocking = true, need = T.match.need.research });
+        else if (p.school2 == null && p.circle >= SECOND_PATH_CIRCLE) list.Add(new Note { text = T.circles.noteSecond, go = openCircles, blocking = true, need = T.match.need.research });
         {
             var inc = income(s, ME);
             if (p.gold + inc.gold < 0 && inc.gold < 0) list.Add(new Note { text = T.match.note.broke(T.match.gold.ToLowerInvariant(), p.gold, inc.gold), go = closeOverlay });
@@ -994,6 +995,7 @@ public partial class MatchScreen : Control
         Tap treeBtn(bool trad)
         {
             if (!trad) return CircleBtn(inc.lore);
+            return MagicBtn();
             string? cur = trad ? p.tradition : p.research;
             bool needs = !Y(cur) && (trad ? availableTraditions(s, ME).Count : availableTechs(s, ME).Count) > 0;
             double bank = trad ? p.culture : p.lore, per = Math.Max(1, trad ? inc.culture : inc.lore);
