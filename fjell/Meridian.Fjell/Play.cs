@@ -210,6 +210,7 @@ public sealed partial class Game
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
             case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
+            case "shapetest": { FxBefore(); var (qx, qy) = TileAt(scrW / 2, scrH / 2) ?? (0, 0); foreach (var i in Enumerable.Range(0, s.tiles.Count).Where(i => dist(s, i % s.w, i / s.w, qx, qy) <= 1).Take(7)) s.tiles[i].shaped = "flame"; FxAfter(); break; }   // a picture of the shaping glow
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
             case "wartest": { newFoe = s.players.FirstOrDefault(o => o.id != sight.player && o.alive && hasMet(s, sight.player, o.id))?.id; WarBanner(); break; }   // a picture of the war banner

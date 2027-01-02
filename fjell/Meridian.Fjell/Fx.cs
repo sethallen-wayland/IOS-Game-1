@@ -10,18 +10,20 @@ namespace Meridian.Fjell;
 
 public sealed partial class Game
 {
-    record struct Fx(Vector3 at, double t0, string text, Rgba col, int kind);   // kind 0: number, 1: hit flash, 2: fall burst, 3: spell glow
+    record struct Fx(Vector3 at, double t0, string text, Rgba col, int kind);   // kind 0: number, 1: hit flash, 2: fall burst, 3: spell glow, 4: land shaped
     readonly List<Fx> fxs = new();
     readonly Dictionary<int, (Vector3 to, double t0)> lunges = new();
     Dictionary<int, (double hp, int x, int y, int owner, string type)> fxUnits = new();
     /// Units that just fell: drawn a moment longer, sinking into the ground as they shrink away.
     readonly List<(string type, int owner, int x, int y, double t0)> fallen = new();
     Dictionary<int, (double hp, double walls, int x, int y, int owner)> fxCities = new();
+    string?[] fxShaped = Array.Empty<string?>();
 
     void FxBefore()
     {
         fxUnits = s.units.ToDictionary(u => u.id, u => (u.hp, u.x, u.y, u.owner, u.type));
         fxCities = s.cities.ToDictionary(c => c.id, c => (c.hp, c.walls, c.x, c.y, c.owner));
+        fxShaped = s.tiles.Select(t => t.shaped).ToArray();
     }
 
     Vector3 FxAt(int x, int y, float up)
@@ -67,6 +69,18 @@ public sealed partial class Game
             if (!seen(c.x, c.y)) continue;
             if (!fxCities.TryGetValue(c.id, out var b)) { fxs.Add(new Fx(FxAt(c.x, c.y, 0.3f), time, "", gold, 3)); fxs.Add(new Fx(FxAt(c.x, c.y, 1.4f), time, c.name, gold, 0)); }
             else if (b.owner != c.owner) { fxs.Add(new Fx(FxAt(c.x, c.y, 0.5f), time, "", Rg(Pal.Realm(s, c.owner)), 2)); fxs.Add(new Fx(FxAt(c.x, c.y, 1.5f), time, "Captured", c.owner == sight.player ? gold : red, 0)); }
+        }
+        // land newly shaped (a city's Working, a Circle's sweep, a border push) glows in its school's colour as it turns
+        if (fxShaped.Length == s.tiles.Count)
+        {
+            int glows = 0;
+            for (int i = 0; i < s.tiles.Count && glows < 24; i++)
+            {
+                var sh = s.tiles[i].shaped;
+                if (sh == null || sh == fxShaped[i] || !sight.Seen(i)) continue;
+                var col = sh switch { "life" => new Rgba(0.5f, 0.95f, 0.45f), "flame" => new Rgba(1f, 0.5f, 0.25f), "sight" => new Rgba(0.6f, 0.8f, 1f), _ => new Rgba(0.65f, 0.4f, 0.9f) };
+                fxs.Add(new Fx(FxAt(i % s.w, i / s.w, 0.2f), time + 0.05 * glows, "", col, 4)); glows++;
+            }
         }
         if (a != null && a.type is "attack" or "attackCity" && unitById(s, a.unit) is Unit att)
             lunges[att.id] = (FxAt(a.x, a.y, 0), time);
@@ -176,7 +190,7 @@ public sealed partial class Game
         for (int k = fxs.Count - 1; k >= 0; k--)
         {
             var f = fxs[k];
-            float t = (float)(time - f.t0), life = f.kind == 0 ? 1.6f : 0.6f;
+            float t = (float)(time - f.t0), life = f.kind == 0 ? 1.6f : f.kind == 4 ? 1.5f : 0.6f;
             if (t > life) { fxs.RemoveAt(k); continue; }
             if (t < 0) continue;
             if (Project(f.at + new Vector3(0, f.kind == 0 ? t * 0.55f : 0, 0)) is not Vector2 p) continue;
@@ -208,6 +222,12 @@ public sealed partial class Game
                     }
                     float rr = 10 + t / life * 40;
                     Eng.Ring(p.X - rr, p.Y - rr * 0.6f, rr * 2, rr * 1.2f, rr * 0.6f, 3, new Rgba(0.95f, 0.95f, 0.9f, 0.8f * fade));
+                    break;
+                }
+                case 4:
+                {
+                    float r = 26 + t / life * 30;
+                    Eng.Glow(p.X - r, p.Y - r * 0.55f, r * 2, r * 1.1f, r * 0.9f, new Rgba(f.col.r, f.col.g, f.col.b, 0.55f * fade));
                     break;
                 }
                 case 3:
