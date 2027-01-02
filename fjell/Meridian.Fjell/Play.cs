@@ -603,6 +603,17 @@ public sealed partial class Game
                 }
             }
         }
+        // the next tile its borders would take, bought now
+        if (MyTurn && nextClaim(s, c) is int nc && nc >= 0)
+        {
+            var ba = new Act { type = "buyTile", city = c.id, x = nc % s.w, y = nc / s.w };
+            if (canDo(s, ba) == null || s.players[sight.player].gold < tilePrice(s, c, nc))
+            {
+                string bl = $"Buy the next tile of land ({tilePrice(s, c, nc):0} gold)";
+                if (Button(x + 14, cy, w - 28, 26, bl, canDo(s, ba) == null)) { Act(ba); Sfx.Work(); }
+                cy += 32;
+            }
+        }
         var targets = MyTurn ? s.units.Where(o => o.owner != sight.player && canDo(s, new Act { type = "strike", city = c.id, target = o.id }) == null).ToList() : new();
         if (targets.Count > 0) { Eng.Text(x + 18, cy + 12, $"The walls can strike: right-click an enemy in range ({targets.Count})", fontSmall, Gold); cy += 24; }
         Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
