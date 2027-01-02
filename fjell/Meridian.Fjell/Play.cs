@@ -154,6 +154,7 @@ public sealed partial class Game
     {
         scrW = input.width; scrH = input.height;
         mx = input.mouseX; my = input.mouseY;
+        if (scriptMouse is (float sx, float sy)) { mx = sx; my = sy; }
         leftClick = rightClick = false; keysNow.Clear();
         for (int k = 0; k < input.keyCount; k++) keysNow.Add(input.Key(k));
         int pressed = input.pressed, released = input.released;
@@ -169,6 +170,7 @@ public sealed partial class Game
     bool OverUi(float x, float y) => uiPrev.Any(r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
     bool Panning => leftDown && dragged && !pressOnUi;
 
+    (float, float)? scriptMouse;
     void Script(ref int pressed, ref int released)
     {
         if (scriptWait > 0) { scriptWait--; return; }
@@ -188,6 +190,7 @@ public sealed partial class Game
             case "city": { var k = s.cities.FirstOrDefault(x => x.owner == sight.player); if (k != null) Choose(c: k.id); break; }
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
             case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
+            case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
         }
@@ -360,6 +363,7 @@ public sealed partial class Game
         }
         bool rightPanel = fate == null && (magicOpen || realmsOpen || selCity != null);
         if (!rightPanel && !s.over) DrawMinimap();
+        if (!sheet && casting == null) DrawHoverCard();
         DrawNotices();
         CastingBanner();
 
