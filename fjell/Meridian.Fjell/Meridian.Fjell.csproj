@@ -15,5 +15,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../godot/Meridian.Core/Meridian.Core.csproj" />
+    <!-- the Godot game's words and encyclopedia pages (plain C#, no Godot in them) -->
+    <Compile Include="../../godot/game/Strings*.cs" LinkBase="Shared" />
+    <Compile Include="../../godot/game/PediaData.cs" LinkBase="Shared" />
   </ItemGroup>
 </Project>

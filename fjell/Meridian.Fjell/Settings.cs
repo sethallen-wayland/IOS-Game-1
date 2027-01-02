@@ -1,5 +1,5 @@
 // The settings (volumes, the minimap, the hover card) and the key help, both reached from the main menu and the pause menu
-// (the key help also with F1 or ?). The settings are kept beside the save, in fjell-settings.json.
+// (the key help also with ?). The settings are kept beside the save, in fjell-settings.json.
 using System.Text.Json;
 using Meridian.Core;
 using static Meridian.Core.Engine;
@@ -115,7 +115,7 @@ public sealed partial class Game
         Toggle("Minimap", () => prefs.minimap, v => prefs.minimap = v);
         Toggle("Tile card on hover", () => prefs.hoverCard, v => prefs.hoverCard = v);
         if (changed) { SavePrefs(); Sfx.Tap(); }
-        if (Button(x + 24, y + h - 52, 140, 34, "Keys (F1)")) { settingsOpen = false; keysOpen = true; }
+        if (Button(x + 24, y + h - 52, 140, 34, "Keys (?)")) { settingsOpen = false; keysOpen = true; }
         if (Button(x + w - 164, y + h - 52, 140, 34, "Done", true, 27, true)) settingsOpen = false;
         return true;
     }
@@ -127,7 +127,7 @@ public sealed partial class Game
         ("Return", "End the turn (or answer the open sheet)"), ("Tab or N", "Next unit or city that waits"),
         ("F / Z / X / H", "Fortify, sleep, explore, heal the chosen unit"), ("B", "Found a city with a settler"),
         ("M", "Magic: paths, study and spells"), ("V", "Realms: ways to win and diplomacy"), ("O", "Reports: every city and unit"),
-        ("4 / 5 / 6 / 7", "Lenses: settler, builder, threat, dread"), ("Esc", "Close a panel, or pause"), ("F1 or ?", "This list of keys"),
+        ("4 / 5 / 6 / 7", "Lenses: settler, builder, threat, dread"), ("P", "Drop a map pin under the pointer, or open the pins"), ("Esc", "Close a panel, or pause"), ("F1", "The encyclopedia"), ("?", "This list of keys"),
     };
 
     /// The key help. True while it is open.
