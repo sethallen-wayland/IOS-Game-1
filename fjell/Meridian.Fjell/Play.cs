@@ -519,8 +519,12 @@ public sealed partial class Game
             string? why = canDo(s, a);
             string label = $"Shape the land around {c.name}  ({shapeCost(s, sight.player):0} mana)";
             if (MyTurn && Button(x + 14, cy, w - 28, 30, label, why == null)) Act(a);
-            if (why != null && mx >= x + 14 && mx < x + w - 14 && my >= cy && my < cy + 30) Note(why, cy + 36, Ink2);
             cy += 40;
+            if (why != null && MyTurn)   // why it cannot, under the button
+            {
+                foreach (var l in Wrap(why, fontSmall, w - 40)) { Eng.Text(x + 20, cy + 6, l, fontSmall, Ink2); cy += 19; }
+                cy += 8;
+            }
         }
         Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
         if (c.queue.Count == 0) { Eng.Text(x + 18, cy + 16, "Nothing yet: choose below", fontSmall, Bad); cy += 28; }
