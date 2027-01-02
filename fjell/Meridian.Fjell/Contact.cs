@@ -66,7 +66,7 @@ public sealed partial class Game
         Add($"Your rule: {d.ruleText}", fontSmall, Ink2);
         lines.Add(("", fontSmall, Ink));
         lines.Add(("HOW A MATCH IS WON", fontSmall, Gold));
-        Add("Conquest: hold every realm's capital.  League: ally with the city-states.  Ascendancy: rise through the five Circles of Power and finish the Great Working.  Dominion: shape a great share of the world with your magic.  If no one has won by turn 160, the realm with the most Fame wins.", fontSmall, Ink);
+        Add("Conquest: hold every realm's capital.  League: ally with the city-states.  Ascendancy: rise through the five Circles of Power and finish the Great Working.  Dominion: shape a great share of the world with your magic.  If no one has won by turn " + s.maxTurns + ", the realm with the most Fame wins.", fontSmall, Ink);
         lines.Add(("", fontSmall, Ink));
         lines.Add(("YOUR FIRST STEPS", fontSmall, Gold));
         Add("1.  Found your capital: your settler is chosen, and the lens shows the best sites. Press B to found it where it stands.", fontSmall, Ink);
