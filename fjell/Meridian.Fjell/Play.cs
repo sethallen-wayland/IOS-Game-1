@@ -58,11 +58,53 @@ public sealed partial class Game
     void ToMyTurn()
     {
         if (!Human) return;
+        foesBefore = s.players.Where(o => o.id != sight.player && atWar(s, sight.player, o.id)).Select(o => o.id).ToHashSet();
+        heldBefore = s.cities.Where(c => c.owner == sight.player).Select(c => c.id).ToList();
+        // the other realms take their turns one after another, with a moment to watch any that act where you can see
+        if ((!scriptedRun || Host.Flag("paced")) && !s.over && s.current != sight.player) { rivalsPlaying = true; rivalWait = 0.35; return; }
         int guard = 0;
         FxBefore();
-        var foesBefore = s.players.Where(o => o.id != sight.player && atWar(s, sight.player, o.id)).Select(o => o.id).ToHashSet();
-        var heldBefore = s.cities.Where(c => c.owner == sight.player).Select(c => c.id).ToList();
         while (!s.over && s.current != sight.player && guard++ < 20000) applyAction(s, Ai.aiNextAction(s));
+        MyTurnOpens();
+    }
+    HashSet<int> foesBefore = new(); List<int> heldBefore = new();
+    bool rivalsPlaying; double rivalWait; string rivalLabel = "";
+
+    /// One step of the other realms' turns, each frame while they play: a realm that acted in sight is given a moment on screen.
+    void RivalStep(double dt)
+    {
+        if (!rivalsPlaying) return;
+        if ((rivalWait -= dt) > 0) return;
+        if (s.over || s.current == sight.player) { rivalsPlaying = false; rivalLabel = ""; MyTurnOpens(); return; }
+        int r = s.current, guard = 0;
+        FxBefore();
+        var before = fxUnits; var cBefore = fxCities;
+        while (!s.over && s.current == r && guard++ < 5000) applyAction(s, Ai.aiNextAction(s));
+        sight.Refresh(); land.Update(); land.Veil();
+        int seenActs = 0;
+        foreach (var u in s.units)
+            if (u.owner == r && sight.Seen(idx(s, u.x, u.y)) && (!before.TryGetValue(u.id, out var b) || b.x != u.x || b.y != u.y || Math.Abs(b.hp - u.hp) > 0.5)) seenActs++;
+        foreach (var u in s.units)
+            if (u.owner != r && before.TryGetValue(u.id, out var b) && Math.Abs(b.hp - u.hp) > 0.5 && sight.Seen(idx(s, u.x, u.y))) seenActs += 2;
+        foreach (var c in s.cities)
+            if (cBefore.TryGetValue(c.id, out var cb) && (cb.owner != c.owner || Math.Abs(cb.hp - c.hp) > 0.5) && sight.Seen(idx(s, c.x, c.y))) seenActs += 2;
+        FxAfter();
+        rivalLabel = seenActs > 0 ? $"{Cap(knownName(s, sight.player, r))} {(hasMet(s, sight.player, r) ? "are" : "is")} moving" : "";
+        rivalWait = seenActs == 0 ? 0.02 : Math.Min(1.4, 0.55 + 0.12 * seenActs);
+    }
+
+    /// Draws whose turn it is while the other realms play.
+    void RivalBanner()
+    {
+        if (!rivalsPlaying) return;
+        string t = rivalLabel != "" ? rivalLabel + "   (Space to hurry)" : "The other realms take their turns";
+        float tw = Eng.Width(t, fontSmall) + 28;
+        Eng.Box((scrW - tw) / 2, 64, tw, 28, 14, new Rgba(0.07f, 0.07f, 0.08f, 0.9f));
+        Eng.Text((scrW - tw) / 2 + 14, 83, t, fontSmall, Gold);
+    }
+
+    void MyTurnOpens()
+    {
         lostCity = heldBefore.Select(id => cityById(s, id)).FirstOrDefault(c => c == null || c.owner != sight.player) is City lc ? (lc.name, lc.owner) : heldBefore.Any(id => cityById(s, id) == null) ? ("A city", -1) : null;
         newFoe = s.players.FirstOrDefault(o => o.id != sight.player && o.alive && !foesBefore.Contains(o.id) && atWar(s, sight.player, o.id))?.id;
         skipped.Clear();
