@@ -144,7 +144,11 @@ public sealed partial class Game
         string line = fallen && !won ? "Your last city has fallen."
             : How.TryGetValue(key, out var hw) ? (won ? hw.mine : string.Format(hw.theirs, Cap(who), who)) : "";
         string sub = s.over ? $"{Kind.GetValueOrDefault(key, "The match is over")} · turn {s.turn}" : $"Turn {s.turn}";
-        float w = 520, h = 262, x = (scrW - w) / 2, y = (scrH - h) / 2 - 40;
+        // the standings: every realm the player has met (the rest stay unknown), by Fame
+        var rows = s.players.Select((p, i) => (p, i)).Where(t => t.i == sight.player || (me.metRealms ?? new()).Contains(t.i) || resultAside)
+            .OrderByDescending(t => t.i == s.winner ? 1 : 0).ThenByDescending(t => fame(s, t.i)).ToList();
+        int unmet = s.players.Count - rows.Count;
+        float w = 620, h = 272 + rows.Count * 26 + (unmet > 0 ? 24 : 0), x = (scrW - w) / 2, y = Math.Max(70, (scrH - h) / 2 - 30);
         Panel(x, y, w, h);
         Eng.Box(x, y, w, 4, 2, won ? Gold : Bad);
         float tw = Eng.Width(title.ToUpperInvariant(), fontBig);
@@ -152,9 +156,28 @@ public sealed partial class Game
         float cy = y + 122;
         foreach (var l in Wrap(line, fontBody, w - 60)) { Eng.Text(x + (w - Eng.Width(l, fontBody)) / 2, cy, l, fontBody, Ink); cy += Eng.LineHeight(fontBody); }
         Eng.Text(x + (w - Eng.Width(sub, fontSmall)) / 2, cy + 6, sub, fontSmall, Ink2);
+        cy += 40;
+        float[] cx = { x + 30, x + 300, x + 380, x + 460, x + 540 };
+        string[] head = { "Realm", "Fame", "Cities", "Circle", "Shaped" };
+        for (int k = 0; k < head.Length; k++) Eng.Text(cx[k], cy, head[k].ToUpperInvariant(), fontSmall, Gold);
+        cy += 8; Eng.Line(x + 24, cy, x + w - 24, cy, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.35f));
+        foreach (var (p, i) in rows)
+        {
+            cy += 26;
+            if (i == sight.player) Eng.Box(x + 20, cy - 18, w - 40, 24, 4, new Rgba(0.93f, 0.74f, 0.41f, 0.10f));
+            Eng.Box(cx[0], cy - 12, 10, 10, 5, Rg(Pal.Realm(s, i)));
+            string nm = (i == sight.player ? "You: " : "") + Cap(knownName(s, sight.player, i)) + (i == s.winner ? "  (winner)" : !p.alive ? "  (fallen)" : "");
+            Eng.Text(cx[0] + 18, cy, nm, fontSmall, p.alive ? Ink : Ink2);
+            Eng.Text(cx[1], cy, Math.Round(fame(s, i)).ToString(), fontSmall, Ink);
+            Eng.Text(cx[2], cy, s.cities.Count(c => c.owner == i).ToString(), fontSmall, Ink);
+            Eng.Text(cx[3], cy, p.circle.ToString(), fontSmall, Ink);
+            Eng.Text(cx[4], cy, shapedCount(s, i).ToString(), fontSmall, Ink);
+        }
+        if (unmet > 0) { cy += 24; Eng.Text(cx[0], cy, $"{unmet} realm{(unmet == 1 ? "" : "s")} you never met", fontSmall, Ink2); }
         float by = y + h - 56;
-        if (Button(x + 30, by, 210, 36, "View the map")) { resultAside = true; sight = new Sight(s, sight.player, true); land.Dispose(); land = new Land(sight); land.Update(); land.Veil(); }
-        if (Button(x + w - 240, by, 210, 36, "Main menu", true, 13, true)) { resultAside = false; OpenMenu(); }
+        if (Button(x + 30, by, 170, 36, "View the map")) { resultAside = true; sight = new Sight(s, sight.player, true); land.Dispose(); land = new Land(sight); land.Update(); land.Veil(); }
+        if (Button(x + (w - 170) / 2, by, 170, 36, "Play again")) { resultAside = false; NewGame(me.race); }
+        if (Button(x + w - 200, by, 170, 36, "Main menu", true, 13, true)) { resultAside = false; OpenMenu(); }
         return true;
     }
 }
