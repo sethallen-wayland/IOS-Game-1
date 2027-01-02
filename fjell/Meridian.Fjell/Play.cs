@@ -59,10 +59,12 @@ public sealed partial class Game
     {
         if (!Human) return;
         int guard = 0;
+        FxBefore();
         while (!s.over && s.current != sight.player && guard++ < 20000) applyAction(s, Ai.aiNextAction(s));
         skipped.Clear();
         Advised();
         sight.Refresh(); land.Update(); land.Veil();
+        FxAfter();
         if (selUnit is int u && (unitById(s, u) is not Unit uu || uu.owner != sight.player)) selUnit = null;
         if (selCity is int c && (cityById(s, c) is not City cc || cc.owner != sight.player)) selCity = null;
         if (selUnit == null && selCity == null) NextWaiting();
@@ -84,9 +86,11 @@ public sealed partial class Game
         var actor = a.unit != 0 || a.type is "move" or "goto" or "attack" or "attackCity" ? unitById(s, a.unit) : null;
         int unitsBefore = s.units.Count, foes = s.units.Count(u => u.owner != sight.player);
         int citiesBefore = s.cities.Count(c => c.owner == sight.player);
+        FxBefore();
         applyAction(s, a);
         SoundOf(a, actor, foes, citiesBefore);
         sight.Refresh(); land.Update(); land.Veil();
+        FxAfter(a);
         if (selUnit is int id && unitById(s, id) == null) selUnit = null;
         _ = unitsBefore;
         return true;
@@ -193,7 +197,8 @@ public sealed partial class Game
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
-            case "greet": { var pl = s.players[sight.player]; pl.greeted ??= new(); foreach (var id in pl.metRealms ?? new()) if (!pl.greeted.Contains(id)) pl.greeted.Add(id); break; }   // skips the first-contact cards
+            case "fxtest": { FxBefore(); foreach (var fu in s.units.Where(x => sight.Seen(idx(s, x.x, x.y))).Take(4)) fu.hp -= 23; var gone = s.units.FirstOrDefault(x => x.owner != sight.player && sight.Seen(idx(s, x.x, x.y))); if (gone != null) s.units.Remove(gone); FxAfter(); break; }   // a picture of the blow effects
+            case "greet": { var pl = s.players[sight.player]; pl.greeted ??= new(); if (!pl.greeted.Contains(sight.player)) pl.greeted.Add(sight.player); foreach (var id in pl.metRealms ?? new()) if (!pl.greeted.Contains(id)) pl.greeted.Add(id); break; }   // skips the first-contact cards
         }
         pressed |= btn; released |= btn;
     }
@@ -339,7 +344,7 @@ public sealed partial class Game
         if (Button(W - 578, 10, 122, 36, "Reports (O)", true, 'o')) { reportsOpen = !reportsOpen; magicOpen = realmsOpen = false; }
         if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = reportsOpen = false; if (realmsOpen) selCity = null; }
         if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = reportsOpen = false; if (magicOpen) selCity = null; }
-        bool sheet = s.over || !s.players[sight.player].alive || (MyTurn && FreshContact() != null);   // a sheet waits: Return is its own
+        bool sheet = s.over || !s.players[sight.player].alive || (MyTurn && (FreshContact() != null || (!Welcomed() && s.turn <= 3)));   // a sheet waits: Return is its own
         if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn && !sheet, sheet ? 0 : 13, true)) EndTurn();
         if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0))
         {
@@ -356,7 +361,7 @@ public sealed partial class Game
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 
         var fate = MyTurn ? s.cities.FirstOrDefault(c => c.fateFor == sight.player) : null;
-        if (ResultPanel() || IntroPanel()) { }
+        if (ResultPanel() || WelcomePanel() || IntroPanel()) { }
         else if (fate != null) FatePanel(fate);
         else
         {

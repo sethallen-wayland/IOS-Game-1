@@ -52,6 +52,43 @@ public sealed partial class Game
     }
 
     /// The introduction to a newly met people. True while it is open (nothing else is drawn under it).
+    /// The opening of a match: who the player leads, how a match is won, and the first few things to do. Shown once (the
+    /// player's own number in Player.greeted marks it as seen, so a saved game does not show it again).
+    bool Welcomed() { var p = s.players[sight.player]; return p.greeted != null && p.greeted.Contains(sight.player); }
+    bool WelcomePanel()
+    {
+        if (!MyTurn || s.over || Welcomed() || s.turn > 3) return false;
+        var me = s.players[sight.player]; var d = RACES[me.race];
+        float w = 600, x = (scrW - w) / 2, y = 100;
+        var lines = new List<(string t, int face, Rgba c)>();
+        void Add(string t, int face, Rgba c) { foreach (var l in Wrap(t, face, w - 48)) lines.Add((l, face, c)); }
+        Add(Who.GetValueOrDefault(me.race, ""), fontBody, Ink);
+        Add($"Your rule: {d.ruleText}", fontSmall, Ink2);
+        lines.Add(("", fontSmall, Ink));
+        lines.Add(("HOW A MATCH IS WON", fontSmall, Gold));
+        Add("Conquest: hold every realm's capital.  League: ally with the city-states.  Ascendancy: rise through the five Circles of Power and finish the Great Working.  Dominion: shape a great share of the world with your magic.  If no one has won by turn 160, the realm with the most Fame wins.", fontSmall, Ink);
+        lines.Add(("", fontSmall, Ink));
+        lines.Add(("YOUR FIRST STEPS", fontSmall, Gold));
+        Add("1.  Found your capital: your settler is chosen, and the lens shows the best sites. Press B to found it where it stands.", fontSmall, Ink);
+        Add("2.  Choose your path of magic in the Magic panel (M). It decides how your cities shape the land around them.", fontSmall, Ink);
+        Add("3.  Send your warrior out to lift the clouds and find your neighbours. A scout, built in your city, explores on its own (X).", fontSmall, Ink);
+        Add("4.  Press Return to end your turn. Tab jumps to whatever still waits for orders.", fontSmall, Ink);
+        lines.Add(("", fontSmall, Ink));
+        Add("F1 opens the encyclopedia and ? lists every key.", fontSmall, Ink2);
+        float h = 104 + lines.Sum(l => Eng.LineHeight(l.face)) + 60;
+        Panel(x, y, w, h);
+        var col = Pal.Realm(s, sight.player);
+        Eng.Box(x, y, w, 4, 2, Rg(col));
+        Eng.Text(x + 24, y + 36, "A NEW REALM", fontSmall, Gold);
+        Eng.Box(x + 24, y + 50, 40, 40, 20, Rg(col));
+        Eng.Text(x + 76, y + 78, $"You lead the {d.name}", fontHead, Ink);
+        float cy = y + 104;
+        foreach (var (t, face, c) in lines) { cy += Eng.LineHeight(face); Eng.Text(x + 24, cy, t, face, c); }
+        cy += 20;
+        if (Button(x + 24, cy, 140, 34, "Begin", true, 13, true)) { me.greeted ??= new(); me.greeted.Add(sight.player); }
+        return true;
+    }
+
     bool IntroPanel()
     {
         if (!MyTurn || s.over || FreshContact() is not int realm) return false;

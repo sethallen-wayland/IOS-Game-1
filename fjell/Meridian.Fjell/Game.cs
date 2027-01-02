@@ -219,12 +219,17 @@ public sealed partial class Game
             var p = land.Nearest(Hex3.Centre(u.x, u.y), look); p.Y = Hex3.TopY(s.tiles[i]);
             if (!view.Holds(p.X, p.Z, 1.5f)) continue;
             bool inCity = sight.CityShown(i) != null;
-            var at = Walk(u.id, new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0)), (float)dt);
+            var at = Lunge(u.id, Walk(u.id, new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0)), (float)dt));
             shownUnits.Add((u, at));
             // each race's own look (unit.race.glb from the Blender scripts), else the base figure
             string? race = u.owner >= 0 && u.owner < s.players.Count ? s.players[u.owner].race : null;
             string um = UnitModel(u.type);
-            if (!(race != null && models.Put(um + "." + race, at, 0, 1.3f, Pal.Realm(s, u.owner))) && !models.Put(um, at, 0, 1.3f, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
+            // alive on the board: fliers hover up and down, everyone else breathes a little
+            float ph = (float)time * 1.7f + u.id * 1.37f;
+            bool flies = unitDef(s, u).flying;
+            if (flies) at.Y += 0.12f + MathF.Sin(ph) * 0.06f;
+            float usz = 1.3f * (flies ? 1f : 1f + MathF.Sin(ph * 1.3f) * 0.012f);
+            if (!(race != null && models.Put(um + "." + race, at, 0, usz, Pal.Realm(s, u.owner))) && !models.Put(um, at, 0, usz, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
@@ -239,7 +244,7 @@ public sealed partial class Game
         if (keysNow.Contains(1073741882) && !menuOpen && Human) { keysNow.Remove(1073741882); if (pediaOpen) pediaOpen = false; else OpenPedia(); Sfx.Tap(); }
         if (keysNow.Contains(1073741882) || keysNow.Contains('/')) { keysOpen = !keysOpen; settingsOpen = false; keysNow.Remove(1073741882); keysNow.Remove('/'); }
         if (menuOpen) { if (!SettingsPanel() && !KeysPanel()) Menu(); return !quitAsked; }
-        if (Human || watch) DrawOverlay();
+        if (Human || watch) { DrawOverlay(); DrawFx(); }
         DrawPinsOnMap();
         LensLabels();
         uiRects.Add((0, 0, W, 56));
