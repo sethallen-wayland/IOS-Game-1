@@ -260,7 +260,17 @@ public sealed partial class Game
         var pl = s.players[sight.player];
         if (time >= incomeAt) { incomeAt = time + 0.5; try { inc = income(s, sight.player); } catch { } }   // what the realm makes a turn, refreshed twice a second
         static string Signed(double v) => v >= 0 ? $"+{v:0}" : $"{v:0}";
-        string line = $"Turn {s.turn}   ·   {Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities")}   ·   {pl.gold:0} gold ({Signed(inc.gold)})   ·   {pl.mana:0} mana ({Signed(inc.mana)})   ·   Circle {pl.circle}";
+        string cityCount = Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities");
+        // the fullest line that fits left of the buttons in this window
+        var lines = new[]
+        {
+            $"Turn {s.turn}   ·   {cityCount}   ·   {pl.gold:0} gold ({Signed(inc.gold)})   ·   {pl.mana:0} mana ({Signed(inc.mana)})   ·   Circle {pl.circle}",
+            $"Turn {s.turn}  ·  {cityCount}  ·  {pl.gold:0} gold ({Signed(inc.gold)})  ·  {pl.mana:0} mana  ·  Circle {pl.circle}",
+            $"Turn {s.turn}  ·  {pl.gold:0} gold ({Signed(inc.gold)})  ·  {pl.mana:0} mana",
+            $"Turn {s.turn}  ·  {pl.gold:0} gold",
+        };
+        float room = W - 600 - 200;
+        string line = lines.FirstOrDefault(l => Eng.Width(l, fontBody) <= room) ?? lines[^1];
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
         topLineEnd = 200 + Eng.Width(line, fontBody);
         if (!PediaPanel()) { DrawPanels(); MapClicks(); }
