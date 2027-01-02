@@ -555,6 +555,14 @@ public sealed partial class Game
                 string bl = $"Buy {rc:0}g"; float bw = Eng.Width(bl, fontSmall) + 18;
                 if (Button(tr - bw + 8, cy + 5, bw, 24, bl, canDo(s, ra) == null)) { Act(ra); Sfx.Built(); return; }
                 tr -= bw + 4;
+                if (s.players[sight.player].race == "darkelves")   // the Nyxari may pay in mana instead
+                {
+                    var rm = new Act { type = "rush", city = c.id, mana = true };
+                    double extra = it.kind == "unit" ? unitDefFor("darkelves", it.id).manaCost ?? 0 : 0;
+                    string ml = $"{rc + extra:0} mana"; float mw = Eng.Width(ml, fontSmall) + 18;
+                    if (Button(tr - mw + 8, cy + 5, mw, 24, ml, canDo(s, rm) == null)) { Act(rm); Sfx.Built(); return; }
+                    tr -= mw + 4;
+                }
             }
             Eng.Text(tr - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
             if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
