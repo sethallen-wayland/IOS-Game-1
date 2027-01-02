@@ -100,6 +100,16 @@ public sealed partial class Game
         else if (bannerCircle >= 0 && circle > bannerCircle) { bannerBig = $"Circle {circle}"; bannerSmall = "Your realm rises to the " + circleName(circle); bannerLife = 4f; Sfx.Learn(); }
         bannerAge = s.worldAge; bannerCircle = circle;
     }
+    int? newFoe;
+    /// A realm that went to war on the player during the other realms' turns takes the banner: it should not pass unseen.
+    void WarBanner()
+    {
+        if (newFoe is not int f) return;
+        bannerT0 = time; bannerLife = 4.5f;
+        bannerBig = "War"; bannerSmall = $"{Cap(knownName(s, sight.player, f))} {(hasMet(s, sight.player, f) ? "have" : "has")} declared war on you";
+        Sfx.Attack("siege");
+        newFoe = null;
+    }
     void DrawTurnBanner()
     {
         float t = (float)(time - bannerT0), life = bannerLife;
@@ -109,7 +119,7 @@ public sealed partial class Game
         float bw = Eng.Width(big, fontBig), sw = Eng.Width(small, fontHead), y = 190 - (1 - a) * 12;
         Eng.Glow(scrW / 2 - bw / 2 - 40, y - 60, bw + 80, 90, 60, new Rgba(0.03f, 0.03f, 0.04f, 0.55f * a));
         Eng.Text(scrW / 2 - bw / 2 + 2, y + 2, big, fontBig, new Rgba(0, 0, 0, 0.6f * a));
-        Eng.Text(scrW / 2 - bw / 2, y, big, fontBig, new Rgba(0.93f, 0.74f, 0.41f, a));
+        Eng.Text(scrW / 2 - bw / 2, y, big, fontBig, big == "War" ? new Rgba(0.92f, 0.36f, 0.28f, a) : new Rgba(0.93f, 0.74f, 0.41f, a));
         Eng.Text(scrW / 2 - sw / 2, y + 30, small, fontHead, new Rgba(0.93f, 0.92f, 0.88f, 0.9f * a));
     }
 
