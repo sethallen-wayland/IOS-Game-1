@@ -29,4 +29,8 @@ def draw(kit):
         for k in range(8):
             a = k * 2.2; r = 0.06 + (k % 3) * 0.03
             kit.blob(f'ore{k}', kit.mat(w.GOLD if k % 3 == 0 else w.DROCK, rough=0.4), (0.022, 0.02, 0.016), at=(0.5 + math.cos(a) * r, -0.42 + math.sin(a) * r, 0.01), jitter=0.3, seed=30 + k)
+def _draw_race(kit):
+    _draw0(kit); w.race_gate(kit, (0, 0.2))
+_draw0 = draw; draw = _draw_race
 make, far = w.detailed(draw, clutter=True)
+RACED = True

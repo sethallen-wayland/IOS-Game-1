@@ -26,3 +26,4 @@ def draw(kit):
         for k in range(5):
             kit.box(f'plank{k}', kit.mat(w.LWOOD if k % 2 else '#b89060'), (0.3, 0.05, 0.015), at=(-0.6, -0.12, k * 0.016)).rotation_euler = (0, 0, 0.2 + (k % 2) * 0.05)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

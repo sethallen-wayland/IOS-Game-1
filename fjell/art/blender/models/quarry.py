@@ -30,4 +30,8 @@ def draw(kit):
         kit.rod('crank', kit.mat(w.DWOOD), (0.4, 0.42, 0.3), (0.56, 0.42, 0.3), 0.01, seg=6)
         kit.cone('drum', kit.mat(w.WOOD), 0.03, 0.03, 0.08, seg=10, at=(0.44, 0.42, 0.3)).rotation_euler = (0, math.pi / 2, 0)
         kit.rod('ropecoil', kit.mat(w.CREAM), (0.48, 0.4, 0.5), (0.46, 0.42, 0.3), 0.004, seg=3)
+def _draw_race(kit):
+    _draw0(kit); w.race_gate(kit, (-0.1, 0.36), wd=0.3, h=0.22)
+_draw0 = draw; draw = _draw_race
 make, far = w.detailed(draw, clutter=True)
+RACED = True
