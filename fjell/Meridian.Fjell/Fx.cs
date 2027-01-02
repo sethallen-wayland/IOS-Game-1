@@ -1,0 +1,157 @@
+// What makes a blow felt: after anything changes the board (the player's own order, or the other realms' turns), the
+// health of every unit and city is compared with before. A blow shows as a flash and a red number rising from the one
+// struck, healing as a green one, a unit that falls as a burst of the realm's colour, and walls knocked down as a grey
+// number. The player's own attacker lunges at what it hits. Only what the player can see now is shown.
+using System.Numerics;
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Fjell;
+
+public sealed partial class Game
+{
+    record struct Fx(Vector3 at, double t0, string text, Rgba col, int kind);   // kind 0: number, 1: hit flash, 2: fall burst, 3: spell glow
+    readonly List<Fx> fxs = new();
+    readonly Dictionary<int, (Vector3 to, double t0)> lunges = new();
+    Dictionary<int, (double hp, int x, int y, int owner)> fxUnits = new();
+    Dictionary<int, (double hp, double walls, int x, int y, int owner)> fxCities = new();
+
+    void FxBefore()
+    {
+        fxUnits = s.units.ToDictionary(u => u.id, u => (u.hp, u.x, u.y, u.owner));
+        fxCities = s.cities.ToDictionary(c => c.id, c => (c.hp, c.walls, c.x, c.y, c.owner));
+    }
+
+    Vector3 FxAt(int x, int y, float up)
+    {
+        int i = idx(s, x, y);
+        var p = land.Nearest(Hex3.Centre(x, y), look); p.Y = Hex3.TopY(s.tiles[i]) + up; return p;
+    }
+
+    void FxAfter(Act? a = null)
+    {
+        bool seen(int x, int y) => sight.Seen(idx(s, x, y));
+        var red = new Rgba(1f, 0.42f, 0.32f); var green = new Rgba(0.55f, 0.95f, 0.5f); var grey = new Rgba(0.85f, 0.85f, 0.8f);
+        int n = 0, hits = 0, falls = 0;
+        foreach (var u in s.units)
+        {
+            if (!fxUnits.TryGetValue(u.id, out var b) || !seen(u.x, u.y)) continue;
+            double d = u.hp - b.hp;
+            if (Math.Abs(d) < 0.5) continue;
+            var at = FxAt(u.x, u.y, 0.9f);
+            double t = time + 0.08 * (n++ % 6);
+            fxs.Add(new Fx(at, t, (d < 0 ? "-" : "+") + Math.Round(Math.Abs(d)), d < 0 ? red : green, 0));
+            if (d < 0) { fxs.Add(new Fx(FxAt(u.x, u.y, 0.35f), t, "", red, 1)); hits++; }
+        }
+        foreach (var (id, b) in fxUnits)
+        {
+            if (unitById(s, id) != null || !seen(b.x, b.y)) continue;
+            if (a != null && a.type is "found" && a.unit == id) continue;   // a settler that founded a city has not fallen
+            if (b.hp <= 0.5) continue;
+            fxs.Add(new Fx(FxAt(b.x, b.y, 0.4f), time, "", Rg(Pal.Realm(s, b.owner)), 2));
+            fxs.Add(new Fx(FxAt(b.x, b.y, 0.9f), time, "Defeated", red, 0)); falls++;
+        }
+        foreach (var c in s.cities)
+        {
+            if (!fxCities.TryGetValue(c.id, out var b) || !seen(c.x, c.y)) continue;
+            double dw = c.walls - b.walls, dh = c.hp - b.hp;
+            if (dw < -0.5) fxs.Add(new Fx(FxAt(c.x, c.y, 1.5f), time, "-" + Math.Round(-dw) + " walls", grey, 0));
+            if (dh < -0.5) { fxs.Add(new Fx(FxAt(c.x, c.y, 1.25f), time + 0.1, "-" + Math.Round(-dh), red, 0)); fxs.Add(new Fx(FxAt(c.x, c.y, 0.5f), time, "", red, 1)); }
+        }
+        var gold = new Rgba(1f, 0.84f, 0.45f);
+        foreach (var c in s.cities)
+        {
+            if (!seen(c.x, c.y)) continue;
+            if (!fxCities.TryGetValue(c.id, out var b)) { fxs.Add(new Fx(FxAt(c.x, c.y, 0.3f), time, "", gold, 3)); fxs.Add(new Fx(FxAt(c.x, c.y, 1.4f), time, c.name, gold, 0)); }
+            else if (b.owner != c.owner) { fxs.Add(new Fx(FxAt(c.x, c.y, 0.5f), time, "", Rg(Pal.Realm(s, c.owner)), 2)); fxs.Add(new Fx(FxAt(c.x, c.y, 1.5f), time, "Captured", c.owner == sight.player ? gold : red, 0)); }
+        }
+        if (a != null && a.type is "attack" or "attackCity" && unitById(s, a.unit) is Unit att)
+            lunges[att.id] = (FxAt(a.x, a.y, 0), time);
+        if (a != null && a.type is "cast" && seen(a.x, a.y))
+            fxs.Add(new Fx(FxAt(a.x, a.y, 0.4f), time, "", new Rgba(0.75f, 0.6f, 1f), 3));
+        if (a == null) { if (hits > 0) Sfx.Attack("melee"); if (falls > 0) Sfx.Death(); }   // the other realms' blows, heard as the turn opens
+        if (fxs.Count > 80) fxs.RemoveRange(0, fxs.Count - 80);
+    }
+
+    /// An attacker leans toward what it struck for a moment, then settles back.
+    Vector3 Lunge(int id, Vector3 at)
+    {
+        if (!lunges.TryGetValue(id, out var l)) return at;
+        float t = (float)(time - l.t0) / 0.35f;
+        if (t >= 1) { lunges.Remove(id); return at; }
+        var d = l.to - at; d.Y = 0;
+        if (d.Length() > 0.01f) d = Vector3.Normalize(d);
+        return at + d * (MathF.Sin(t * MathF.PI) * 0.45f);
+    }
+
+    double bannerT0 = -99;
+    /// A new turn: its number and the age of the world, large across the top, fading after a moment.
+    void DrawTurnBanner()
+    {
+        float t = (float)(time - bannerT0);
+        if (t < 0 || t > 2.2f || s.over || menuOpen || (!Welcomed() && s.turn <= 3) || FreshContact() != null) return;
+        float a = t < 0.25f ? t / 0.25f : Math.Clamp((2.2f - t) / 0.7f, 0, 1);
+        string big = $"Turn {s.turn}", small = "The " + AGES[Math.Clamp(s.worldAge, 0, AGES.Length - 1)];
+        float bw = Eng.Width(big, fontBig), sw = Eng.Width(small, fontHead), y = 150 - (1 - a) * 12;
+        Eng.Glow(scrW / 2 - 200, y - 60, 400, 90, 60, new Rgba(0.03f, 0.03f, 0.04f, 0.55f * a));
+        Eng.Text(scrW / 2 - bw / 2 + 2, y + 2, big, fontBig, new Rgba(0, 0, 0, 0.6f * a));
+        Eng.Text(scrW / 2 - bw / 2, y, big, fontBig, new Rgba(0.93f, 0.74f, 0.41f, a));
+        Eng.Text(scrW / 2 - sw / 2, y + 30, small, fontHead, new Rgba(0.93f, 0.92f, 0.88f, 0.9f * a));
+    }
+
+    void DrawFx()
+    {
+        DrawTurnBanner();
+        for (int k = fxs.Count - 1; k >= 0; k--)
+        {
+            var f = fxs[k];
+            float t = (float)(time - f.t0), life = f.kind == 0 ? 1.6f : 0.6f;
+            if (t > life) { fxs.RemoveAt(k); continue; }
+            if (t < 0) continue;
+            if (Project(f.at + new Vector3(0, f.kind == 0 ? t * 0.55f : 0, 0)) is not Vector2 p) continue;
+            float fade = f.kind == 0 ? Math.Clamp((life - t) / 0.5f, 0, 1) : 1 - t / life;
+            switch (f.kind)
+            {
+                case 0:
+                {
+                                        var fnt = f.text.Length <= 4 ? fontTitle : fontBody;
+                    float w = Eng.Width(f.text, fnt);
+                    Eng.Text(p.X - w / 2 + 2, p.Y + 2, f.text, fnt, new Rgba(0, 0, 0, 0.75f * fade));
+                    Eng.Text(p.X - w / 2, p.Y, f.text, fnt, new Rgba(f.col.r, f.col.g, f.col.b, fade));
+                    break;
+                }
+                case 1:
+                {
+                    float r = 10 + t / life * 44;
+                    Eng.Glow(p.X - 18, p.Y - 18, 36, 36, 40 * (1 - t / life) + 10, new Rgba(1f, 0.75f, 0.35f, fade));
+                    Eng.Box(p.X - 9, p.Y - 9, 18, 18, 8.5f, new Rgba(1f, 0.97f, 0.85f, 0.9f * (1 - t / life)));
+                    Eng.Ring(p.X - r, p.Y - r * 0.6f, r * 2, r * 1.2f, r * 0.6f, 3, new Rgba(1f, 0.95f, 0.8f, 0.9f * fade));
+                    break;
+                }
+                case 2:
+                {
+                    for (int j = 0; j < 8; j++)
+                    {
+                        float a = j / 8f * MathF.Tau + 0.3f, d = 8 + t / life * 60, r = 7 * (1 - t / life) + 2;
+                        Eng.Box(p.X + MathF.Cos(a) * d - r, p.Y + MathF.Sin(a) * d * 0.6f - r - t * 20, r * 2, r * 2, r, new Rgba(f.col.r, f.col.g, f.col.b, fade));
+                    }
+                    float rr = 10 + t / life * 40;
+                    Eng.Ring(p.X - rr, p.Y - rr * 0.6f, rr * 2, rr * 1.2f, rr * 0.6f, 3, new Rgba(0.95f, 0.95f, 0.9f, 0.8f * fade));
+                    break;
+                }
+                case 3:
+                {
+                    float r = 20 + t / life * 50;
+                    Eng.Glow(p.X - r * 0.5f, p.Y - r * 0.3f, r, r * 0.6f, r * 0.8f, new Rgba(f.col.r, f.col.g, f.col.b, 0.6f * fade));
+                    Eng.Ring(p.X - r, p.Y - r * 0.6f, r * 2, r * 1.2f, r * 0.6f, 2.5f, new Rgba(1f, 0.95f, 1f, 0.8f * fade));
+                    for (int j = 0; j < 6; j++)
+                    {
+                        float a = j / 6f * MathF.Tau + t * 3, d = r * 0.8f;
+                        Eng.Diamond(p.X + MathF.Cos(a) * d, p.Y + MathF.Sin(a) * d * 0.6f - t * 30, 5, new Rgba(1f, 0.95f, 1f, fade));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}

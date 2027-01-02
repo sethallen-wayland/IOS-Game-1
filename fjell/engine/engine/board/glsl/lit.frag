@@ -41,6 +41,8 @@ void main() {
         }
         vec3 L = F.sun.xyz;
         float sh = shadowAt(wPos, N);
+        { vec2 cq = wPos.xz * 0.045 + vec2(F.eye.w * 0.018, F.eye.w * 0.011);   // shadows of passing clouds drifting over the land
+          sh *= 1.0 - 0.32 * smoothstep(0.52, 0.78, vnoise(cq) * 0.65 + vnoise(cq * 2.3 + 5.1) * 0.35); }
         float nl = max(dot(N, L), 0.0);
         vec3 H = normalize(L + V);
         float a = rough * rough, nh = max(dot(N, H), 0.0), d = nh * nh * (a * a - 1.0) + 1.0;
@@ -63,7 +65,7 @@ void main() {
         vec2 seen = texture(veil, vu).rg;
         float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(grey) * vec3(0.26, 0.29, 0.34), c, seen.r);   // land seen before but not now: dim, grey, a little blue
-        c *= seen.g;
+        c = mix(cloudAt(wPos.xz, F.eye.w), c, smoothstep(0.0, 0.55, seen.g));
     }
     float dist = length(F.eye.xyz - wPos);
     float fog = clamp((dist - F.fog.w) / max(F.fogEnd.x - F.fog.w, 1.0), 0.0, 1.0);

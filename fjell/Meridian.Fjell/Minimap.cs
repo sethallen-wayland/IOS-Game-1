@@ -25,7 +25,7 @@ public sealed partial class Game
     {
         int n = s.w * s.h;
         if (miniCol.Length != n) miniCol = new Rgba[n];
-        var unknown = new Rgba(0.08f, 0.08f, 0.09f);
+        var unknown = new Rgba(0.27f, 0.3f, 0.36f);   // the cloud over unexplored land
         for (int i = 0; i < n; i++)
         {
             if (!sight.Known(i)) { miniCol[i] = unknown; continue; }

@@ -59,6 +59,17 @@ static float waveHeight(float2 p, float t) {
     return sin(p.x * 0.9 + t * 1.3) * 0.5 + sin(p.y * 1.3 - t * 1.1) * 0.35 + sin((p.x + p.y) * 2.3 + t * 2.1) * 0.15;
 }
 
+static float hash2(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+static float vnoise(float2 p) {
+    float2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + float2(1, 0)), f.x), mix(hash2(i + float2(0, 1)), hash2(i + float2(1, 1)), f.x), f.y);
+}
+// Land never seen: a slow sea of cloud, lit from above, that hides the shapes beneath it.
+static float3 cloudAt(float2 p, float t) {
+    float2 q = p * 0.11 + float2(t * 0.012, t * 0.007);
+    float n = vnoise(q) * 0.5 + vnoise(q * 2.1 + 3.7) * 0.28 + vnoise(q * 4.3 - 1.3) * 0.14 + vnoise(q * 8.9 + 7.1) * 0.08;
+    return mix(float3(0.11, 0.13, 0.17), float3(0.42, 0.45, 0.52), smoothstep(0.25, 0.85, n));
+}
 fragment float4 litFS(VOut in [[stage_in]], bool front [[front_facing]], constant FrameData& F [[buffer(1)]], constant DrawPush& D [[buffer(3)]],
                       depth2d<float> shadowMap [[texture(0)]], texture2d<float> veil [[texture(1)]], texture2d<float> picture [[texture(2)]]) {
     float4 tex = picture.sample(repeatS, in.uv);
@@ -82,6 +93,8 @@ fragment float4 litFS(VOut in [[stage_in]], bool front [[front_facing]], constan
         }
         float3 L = F.sun.xyz;
         float sh = shadowAt(F, shadowMap, in.wPos, N);
+        { float2 cq = in.wPos.xz * 0.045 + float2(F.eye.w * 0.018, F.eye.w * 0.011);   // shadows of passing clouds drifting over the land
+          sh *= 1.0 - 0.32 * smoothstep(0.52, 0.78, vnoise(cq) * 0.65 + vnoise(cq * 2.3 + 5.1) * 0.35); }
         float nl = max(dot(N, L), 0.0);
         float3 H = normalize(L + V);
         float a = rough * rough, nh = max(dot(N, H), 0.0), d = nh * nh * (a * a - 1.0) + 1.0;
@@ -104,7 +117,7 @@ fragment float4 litFS(VOut in [[stage_in]], bool front [[front_facing]], constan
         float2 seen = veil.sample(veilS, vu).rg;
         float grey = dot(c, float3(0.2126, 0.7152, 0.0722));
         c = mix(float3(grey) * float3(0.26, 0.29, 0.34), c, seen.r);   // land seen before but not now: dim, grey, a little blue
-        c *= seen.g;
+        c = mix(cloudAt(in.wPos.xz, F.eye.w), c, smoothstep(0.0, 0.55, seen.g));
     }
     float dist = length(F.eye.xyz - in.wPos);
     float fog = clamp((dist - F.fog.w) / max(F.fogEnd.x - F.fog.w, 1.0), 0.0, 1.0);
@@ -129,7 +142,9 @@ vertex FOut fullVS(uint i [[vertex_id]]) {
 fragment float4 skyFS(FOut in [[stage_in]], constant FrameData& F [[buffer(1)]]) {
     float4 p = F.invViewProj * float4(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, 0.0, 1.0);
     float3 dir = normalize(p.xyz / p.w - F.eye.xyz);
-    return float4(skyColor(F, dir), 1.0);
+    float3 c = skyColor(F, dir);
+    if (dir.y < -0.01) { float3 hit = F.eye.xyz + dir * ((0.05 - F.eye.y) / dir.y); c = cloudAt(hit.xz, F.eye.w); }   // below the board: the cloud sea
+    return float4(c, 1.0);
 }
 static float3 aces(float3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 fragment float4 postFS(FOut in [[stage_in]], constant FrameData& F [[buffer(1)]], texture2d<float> scene [[texture(0)]]) {

@@ -733,7 +733,7 @@ public sealed class Land
                 var (tx, ty) = Hex3.At((x + 0.5f) * sx, (y + 0.5f) * sz);
                 int i = idx(s, tx, ty);
                 rg[(y * W + x) * 2] = (byte)(sight.Seen(i) ? 255 : 0);
-                rg[(y * W + x) * 2 + 1] = 255;
+                rg[(y * W + x) * 2 + 1] = (byte)(sight.Known(i) ? 255 : 0);   // never seen: the shader draws drifting cloud there
             }
         Eng.SetVeil(rg, W, H, 0, 0, WorldW, WorldH);
     }

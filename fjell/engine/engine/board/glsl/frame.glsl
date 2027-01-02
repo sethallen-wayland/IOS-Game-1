@@ -27,3 +27,15 @@ vec3 skyColor(vec3 dir) {
     c += F.sunColor.rgb * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.08);
     return c;
 }
+
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+// Land never seen: a slow sea of cloud, lit from above, that hides the shapes beneath it.
+vec3 cloudAt(vec2 p, float t) {
+    vec2 q = p * 0.11 + vec2(t * 0.012, t * 0.007);
+    float n = vnoise(q) * 0.5 + vnoise(q * 2.1 + 3.7) * 0.28 + vnoise(q * 4.3 - 1.3) * 0.14 + vnoise(q * 8.9 + 7.1) * 0.08;
+    return mix(vec3(0.11, 0.13, 0.17), vec3(0.42, 0.45, 0.52), smoothstep(0.25, 0.85, n));
+}
