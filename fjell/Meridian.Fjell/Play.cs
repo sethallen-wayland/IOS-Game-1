@@ -71,7 +71,7 @@ public sealed partial class Game
         int had = notices.Count;
         TakeNotices();
         if (s.over) { if (s.winner == sight.player) Sfx.Win(); else Sfx.Lose(); }
-        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); bannerT0 = time; }
+        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); NewTurnBanner(); }
     }
 
     /// Kept for the captured-city choice: nothing is chosen for the player any more (the Magic panel and the unit card do it).
@@ -407,7 +407,13 @@ public sealed partial class Game
         if (u.asleep) stats.Add(u.guard ? "fortified" : "asleep");
         if (u.dest != null) stats.Add("on the way");
         if (u.exploring) stats.Add("exploring");
+        if (d.strength > 0 || d.ranged > 0) { int next = u.xp < 15 ? 15 : u.xp < 45 ? 45 : u.xp < 90 ? 90 : 0; stats.Add(next > 0 ? $"XP {u.xp:0}/{next}" : $"XP {u.xp:0}"); }
         Eng.Text(x + 18, y + 56, string.Join("   ·   ", stats), fontSmall, Ink);
+        // health at a glance, in the realm's colour when hale
+        float hb = 120, hx = x + w - hb - 18, hy = y + 20;
+        Eng.Box(hx - 1, hy - 1, hb + 2, 8, 3, new Rgba(0.04f, 0.05f, 0.06f, 0.9f));
+        var hcol = u.hp > 60 ? Rgba.Hex(0x5f9e4a) : u.hp > 30 ? Rgba.Hex(0xd6a21f) : Rgba.Hex(0xc2452f);
+        Eng.Box(hx, hy, hb * (float)Math.Clamp(u.hp / 100.0, 0, 1), 6, 3, hcol);
         if (!mine || !MyTurn) return;
         Promotions(u, x + 18, y + 68, w - 36);
 

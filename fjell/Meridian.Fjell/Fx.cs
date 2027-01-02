@@ -84,16 +84,26 @@ public sealed partial class Game
         return at + d * (MathF.Sin(t * MathF.PI) * 0.45f);
     }
 
-    double bannerT0 = -99;
-    /// A new turn: its number and the age of the world, large across the top, fading after a moment.
+    double bannerT0 = -99; int bannerAge = -1, bannerCircle = -1; string? bannerBig, bannerSmall; float bannerLife = 2.2f;
+    /// A new turn: its number and the age of the world, large across the top, fading after a moment. A new age of the world,
+    /// or a new Circle of Power for the player, takes the banner instead, for longer.
+    void NewTurnBanner()
+    {
+        bannerT0 = time; bannerLife = 2.2f;
+        bannerBig = $"Turn {s.turn}"; bannerSmall = "The " + AGES[Math.Clamp(s.worldAge, 0, AGES.Length - 1)];
+        int circle = s.players[sight.player].circle;
+        if (bannerAge >= 0 && s.worldAge > bannerAge) { bannerBig = "A New Age Dawns"; bannerSmall = "The " + AGES[Math.Clamp(s.worldAge, 0, AGES.Length - 1)]; bannerLife = 4f; Sfx.Learn(); }
+        else if (bannerCircle >= 0 && circle > bannerCircle) { bannerBig = $"Circle {circle}"; bannerSmall = "Your realm rises to the " + circleName(circle); bannerLife = 4f; Sfx.Learn(); }
+        bannerAge = s.worldAge; bannerCircle = circle;
+    }
     void DrawTurnBanner()
     {
-        float t = (float)(time - bannerT0);
-        if (t < 0 || t > 2.2f || s.over || menuOpen || (!Welcomed() && s.turn <= 3) || FreshContact() != null) return;
-        float a = t < 0.25f ? t / 0.25f : Math.Clamp((2.2f - t) / 0.7f, 0, 1);
-        string big = $"Turn {s.turn}", small = "The " + AGES[Math.Clamp(s.worldAge, 0, AGES.Length - 1)];
+        float t = (float)(time - bannerT0), life = bannerLife;
+        if (bannerBig == null || t < 0 || t > life || s.over || menuOpen || (!Welcomed() && s.turn <= 3) || FreshContact() != null) return;
+        float a = t < 0.25f ? t / 0.25f : Math.Clamp((life - t) / 0.7f, 0, 1);
+        string big = bannerBig, small = bannerSmall ?? "";
         float bw = Eng.Width(big, fontBig), sw = Eng.Width(small, fontHead), y = 150 - (1 - a) * 12;
-        Eng.Glow(scrW / 2 - 200, y - 60, 400, 90, 60, new Rgba(0.03f, 0.03f, 0.04f, 0.55f * a));
+        Eng.Glow(scrW / 2 - bw / 2 - 40, y - 60, bw + 80, 90, 60, new Rgba(0.03f, 0.03f, 0.04f, 0.55f * a));
         Eng.Text(scrW / 2 - bw / 2 + 2, y + 2, big, fontBig, new Rgba(0, 0, 0, 0.6f * a));
         Eng.Text(scrW / 2 - bw / 2, y, big, fontBig, new Rgba(0.93f, 0.74f, 0.41f, a));
         Eng.Text(scrW / 2 - sw / 2, y + 30, small, fontHead, new Rgba(0.93f, 0.92f, 0.88f, 0.9f * a));
