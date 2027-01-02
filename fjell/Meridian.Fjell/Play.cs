@@ -115,6 +115,7 @@ public sealed partial class Game
             case "study": case "path": case "promote": Sfx.Learn(); break;
             case "cast": case "shape": Sfx.Magic(); break;
             case "fate": Sfx.Captured(); break;
+            case "strike": Sfx.Attack("ranged"); if (s.units.Count(u => u.owner != sight.player) < foesBefore) Sfx.Death(); break;
         }
     }
     void Toast(string t) { toast = t; toastUntil = time + 3; Sfx.Deny(); }
@@ -271,6 +272,13 @@ public sealed partial class Game
             _ = i;
         }
         if (rightClick && MyTurn && selUnit is int id && unitById(s, id) is Unit su && TileAt(mx, my) is (int tx, int ty)) Order(su, tx, ty);
+        // a walled city chosen: a right-click on an enemy in range looses its strike
+        else if (rightClick && MyTurn && selUnit == null && selCity is int sc && cityById(s, sc) is City wc && TileAt(mx, my) is (int sx, int sy)
+            && s.units.FirstOrDefault(o => o.x == sx && o.y == sy && o.owner != sight.player) is Unit foe)
+        {
+            var a = new Act { type = "strike", city = wc.id, target = foe.id };
+            Act(a);
+        }
     }
 
     void Order(Unit u, int x, int y)
@@ -338,6 +346,8 @@ public sealed partial class Game
         {
             Ring(idx(s, c.x, c.y), new Col(1f, 0.82f, 0.3f), 1.06f);
             if (c.owner == sight.player) foreach (var wi in cityYields(s, c).worked) if (wi != idx(s, c.x, c.y)) Ring(wi, new Col(0.98f, 0.9f, 0.55f), 0.5f);   // the tiles its people work
+            if (c.owner == sight.player && MyTurn && selUnit == null)   // enemies its walls can strike
+                foreach (var o in s.units) if (o.owner != sight.player && canDo(s, new Act { type = "strike", city = c.id, target = o.id }) == null) Ring(idx(s, o.x, o.y), new Col(1f, 0.3f, 0.2f), 0.9f);
         }
         if (!Panning && !OverUi(mx, my) && TileAt(mx, my) is (int hx, int hy)) Ring(idx(s, hx, hy), new Col(1, 1, 1), 0.98f);
         Eng.Put(ringMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rings));
@@ -553,6 +563,8 @@ public sealed partial class Game
                 cy += 8;
             }
         }
+        var targets = MyTurn ? s.units.Where(o => o.owner != sight.player && canDo(s, new Act { type = "strike", city = c.id, target = o.id }) == null).ToList() : new();
+        if (targets.Count > 0) { Eng.Text(x + 18, cy + 12, $"The walls can strike: right-click an enemy in range ({targets.Count})", fontSmall, Gold); cy += 24; }
         Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
         if (c.queue.Count == 0) { Eng.Text(x + 18, cy + 16, "Nothing yet: choose below", fontSmall, Bad); cy += 28; }
         for (int k = 0; k < c.queue.Count; k++)
