@@ -18,6 +18,7 @@ public sealed class Prefs
     public bool banner { get; set; } = true;        // the turn banner
     public bool tips { get; set; } = true;          // a hint the first time something comes up
     public List<string>? tipsSeen { get; set; }
+    public bool firstSteps { get; set; } = true;    // the First steps list of goals for a new player
     public string race { get; set; } = "";          // the last match's people, world and computer realms, offered again
     public string size { get; set; } = "small";
     public string level { get; set; } = "normal";
@@ -124,7 +125,7 @@ public sealed partial class Game
         Toggle("Minimap", () => prefs.minimap, v => prefs.minimap = v);
         Toggle("Tile card on hover", () => prefs.hoverCard, v => prefs.hoverCard = v);
         Toggle("Combat numbers and effects", () => prefs.effects3d, v => prefs.effects3d = v);
-        Toggle("Tips", () => prefs.tips, v => { prefs.tips = v; if (v) prefs.tipsSeen?.Clear(); });   // turning tips back on shows them all again
+        Toggle("Tips", () => prefs.tips, v => { prefs.tips = v; if (v) { prefs.tipsSeen?.Clear(); prefs.firstSteps = true; } });   // turning tips back on shows them all again
         Toggle("Turn banner", () => prefs.banner, v => prefs.banner = v);
         Toggle("Full screen", () => prefs.fullscreen, v => { prefs.fullscreen = v; Eng.Fullscreen(v); });
         if (changed) { SavePrefs(); Sfx.Tap(); }

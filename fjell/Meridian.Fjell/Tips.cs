@@ -65,4 +65,53 @@ public sealed partial class Game
             prefs.tipsSeen.Add(tip.id); tipNow = null; SavePrefs();
         }
     }
+
+    // ---------------------------------------------------------------- First steps: the opening goals, ticked off as they are met
+
+    record Step(string goal, string how, Func<bool> done);
+    List<Step>? stepList;
+
+    List<Step> Steps()
+    {
+        Player me() => s.players[sight.player];
+        int mine() => s.cities.Count(c => c.owner == sight.player);
+        return stepList ??= new List<Step>
+        {
+            new("Found your capital", "Choose your settler and press B.", () => mine() > 0),
+            new("Choose what your capital builds", "Click the city, then pick from the list on the right.", () => s.cities.Any(c => c.owner == sight.player && c.queue.Count > 0)),
+            new("Choose a path of magic", "Open Magic (M) and pick the path your realm will follow.", () => me().school != null),
+            new("Study your first spell", "In Magic (M), choose a spell to study; lore pays for it.", () => me().study != null || me().spells.Count > 0),
+            new("Meet another realm", "Send your scout out: press X with it chosen to explore.", () => s.players.Any(o => o.id != sight.player && hasMet(s, sight.player, o.id))),
+            new("Found a second city", "Build a Settler in your capital and pick a site rated high.", () => mine() >= 2),
+            new("Shape your first tile", "Cities shape the land as your realm rises; Shape the land in a city panel does it at once.", () => shapedCount(s, sight.player) > 0),
+            new("Reach the Second Circle", "Gather lore, then rise a Circle in Magic (M).", () => me().circle >= 2),
+        };
+    }
+
+    /// The First steps list, top left, while a new player still has goals left; each ticks off when met, and the list can be put away.
+    void DrawFirstSteps(bool sheet)
+    {
+        if (!prefs.tips || !prefs.firstSteps || s.over || sheet || pinsOpen || pediaOpen || (scriptedRun && !Host.Flag("tips"))) return;
+        var steps = Steps();
+        int done = steps.Count(st => st.done());
+        if (done == steps.Count) { prefs.firstSteps = false; SavePrefs(); return; }
+        float x = 16, y = 70, w = 330;
+        var next = steps.First(st => !st.done());
+        var how = Wrap(next.how, fontSmall, w - 36);
+        float h = 46 + steps.Count * 21 + 8 + how.Count * 18 + 10;
+        uiRects.Add((x, y, w, h));
+        Eng.Box(x, y, w, h, 10, new Rgba(0.06f, 0.06f, 0.07f, 0.9f));
+        Eng.Text(x + 16, y + 26, $"FIRST STEPS   {done}/{steps.Count}", fontSmall, Gold);
+        if (Button(x + w - 64, y + 8, 52, 24, "Hide")) { prefs.firstSteps = false; SavePrefs(); return; }
+        float ly = y + 50;
+        foreach (var st in steps)
+        {
+            bool ok = st.done(), isNext = st == next;
+            Eng.Box(x + 16, ly - 11, 12, 12, 3, ok ? Gold : new Rgba(1, 1, 1, isNext ? 0.35f : 0.12f));
+            Eng.Text(x + 38, ly, st.goal, fontSmall, ok ? Ink2 : isNext ? Ink : Ink2);
+            ly += 21;
+        }
+        ly += 6;
+        foreach (var l in how) { Eng.Text(x + 18, ly, l, fontSmall, Gold); ly += 18; }
+    }
 }
