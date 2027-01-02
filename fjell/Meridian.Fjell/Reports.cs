@@ -10,10 +10,11 @@ public sealed partial class Game
     bool reportsOpen;
     string reportsTab = "cities", reportsSort = "name"; bool reportsDesc;
     float reportsScroll;
+    float unitCardTop = 9999;   // where the unit card begins this frame, so a centred panel stops short of it
 
     void ReportsPanel()
     {
-        float w = Math.Min(760, scrW - 480), x = (scrW - w) / 2, y = 70, h = scrH - y - 16 - (selUnit != null ? 146 : 0);
+        float w = Math.Min(760, scrW - 480), x = (scrW - w) / 2, y = 70, h = (selUnit != null ? unitCardTop - 10 : scrH - 16) - y;
         Panel(x, y, w, h);
         Eng.Text(x + 18, y + 32, "REPORTS", fontHead, Gold);
         if (Button(x + w - 44, y + 12, 28, 26, "×", true, 27)) { reportsOpen = false; return; }
@@ -60,8 +61,23 @@ public sealed partial class Game
             if (reportsSort == key) Eng.Box(lx, top + 21, Eng.Width(l, fontSmall), reportsDesc ? 2 : 1, 1, Gold);   // the sorted column, underlined (thick: high first)
             cx += cw;
         }
-        float rowH = 30, ry = top + 30 - reportsScroll;
+        float rowH = 30;
         var list = sorted.ToList();
+        // the realm's totals, kept in view above the rows
+        if (list.Count > 1)
+        {
+            Eng.Box(x + 12, top + 28, w - 24, rowH - 2, 5, new Rgba(0.93f, 0.74f, 0.41f, 0.10f));
+            cx = x + 18;
+            string[] tot = { $"All {list.Count} cities", $"{list.Sum(r => r.size):0}", $"{list.Sum(r => r.food):0}", $"{list.Sum(r => r.prod):0}", $"{list.Sum(r => r.gold):0}", $"{list.Sum(r => r.lore):0}", $"{list.Sum(r => r.mana):0}", "" };
+            for (int k = 0; k < cols.Length - 1; k++)
+            {
+                float cw = cols[k].width == 0 ? nameW : cols[k].width;
+                Eng.Text(k == 0 ? cx : cx + cw - Eng.Width(tot[k], fontSmall) - 8, top + 48, tot[k], fontSmall, Gold);
+                cx += cw;
+            }
+            top += rowH;
+        }
+        float ry = top + 30 - reportsScroll;
         reportsScroll = Math.Clamp(reportsScroll, 0, MathF.Max(0, list.Count * rowH - (bottom - top - 30)));
         Eng.Clip(x, top + 28, w, bottom - top - 28);
         foreach (var r in list)

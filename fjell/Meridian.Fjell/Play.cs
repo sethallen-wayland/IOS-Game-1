@@ -488,7 +488,7 @@ public sealed partial class Game
         }
         // buttons wrap onto more rows when they do not fit one
         int rows = 1; { float bx0 = 18; foreach (var ac in acts) { float bw0 = BtnW(ac.label); if (bx0 + bw0 > w - 12) { rows++; bx0 = 18; } bx0 += bw0 + 8; } }
-        h += (rows - 1) * 42; y = scrH - h - 16;
+        h += (rows - 1) * 42; y = scrH - h - 16; unitCardTop = y;
         Panel(x, y, w, h);
         string realm = mine ? "yours" : u.owner < 0 ? "wild" : "of " + knownName(s, sight.player, u.owner);
         Eng.Text(x + 18, y + 30, UnitName(u).ToUpperInvariant(), fontHead, Gold);
@@ -582,14 +582,14 @@ public sealed partial class Game
             if (routeFrom(s, c.id) is Route rt && cityById(s, rt.to) is City dest)
             {
                 var rty = routeYield(s, rt);
-                Eng.Text(x + 18, cy + 14, rty.raided ? $"Trade route to {dest.name}: raided, it brings nothing" : $"Trade route to {dest.name}: {Yields(rty)}", fontSmall, rty.raided ? Bad : Ink);
+                Eng.Text(x + 18, cy + 14, rty.raided ? $"Trade route to {dest.name}: raided, it brings nothing" : $"Trade route to {dest.name}: {(Yields(rty) is var yt && yt != "" ? yt : "nothing yet")}", fontSmall, rty.raided ? Bad : Ink);
                 if (MyTurn && Button(x + w - 70, cy - 2, 56, 24, "End", true)) { Act(new Act { type = "unroute", from = c.id }); return; }
                 cy += 28;
             }
             else if (MyTurn)
             {
                 var opts = routeTargets(s, sight.player, c).Select(t => (t, ty: routeYield(s, new Route { owner = sight.player, from = c.id, to = t.id, toOwner = t.owner })))
-                    .OrderByDescending(o => o.ty.gold + o.ty.food + o.ty.production + 2 * o.ty.lore).Take(3).ToList();
+                    .Where(o => !o.ty.raided && Yields(o.ty) != "").OrderByDescending(o => o.ty.gold + o.ty.food + o.ty.production + 2 * o.ty.lore).Take(3).ToList();
                 if (opts.Count > 0)
                 {
                     Eng.Text(x + 18, cy + 14, "OPEN A TRADE ROUTE", fontSmall, Gold); cy += 22;

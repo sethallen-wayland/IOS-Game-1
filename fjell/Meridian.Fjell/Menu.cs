@@ -58,9 +58,24 @@ public sealed partial class Game
         Eng.Text(x + 24, cy + 14, "YOUR PEOPLE", fontSmall, Gold);
         if (Button(x + w - 110, cy - 4, 40, 28, "<")) raceAt--;
         if (Button(x + w - 64, cy - 4, 40, 28, ">")) raceAt++;
+        // every people at a glance: a chip in each one's colour, click to choose
+        for (int i = 0; i < races.Count; i++)
+        {
+            float chx = x + 152 + i * 24, chy = cy + 10;
+            var col = Rgba.Hex(uint.Parse(races[i].color.TrimStart('#'), System.Globalization.NumberStyles.HexNumber));
+            bool hov = MathF.Abs(mx - chx) < 11 && MathF.Abs(my - chy) < 11;
+            if (i == raceAt || hov) Eng.Box(chx - 10, chy - 10, 20, 20, 10, i == raceAt ? Gold : new Rgba(1, 1, 1, 0.5f));
+            Eng.Box(chx - 7, chy - 7, 14, 14, 7, col);
+            if (hov && leftClick && !clickUsed) { clickUsed = true; raceAt = i; Sfx.Tap(); }
+        }
         cy += 30;
         Eng.Box(x + 24, cy + 4, 12, 12, 6, Rgba.Hex(uint.Parse(r.color.TrimStart('#'), System.Globalization.NumberStyles.HexNumber)));
         Eng.Text(x + 44, cy + 16, r.name, fontHead, Ink);
+        if (AFFINITY.TryGetValue(r.id, out var school))
+        {
+            string lean = $"drawn to {char.ToUpperInvariant(school[0])}{school[1..]} magic";
+            Eng.Text(x + w - 24 - Eng.Width(lean, fontSmall), cy + 15, lean, fontSmall, Ink2);
+        }
         cy += 26;
         foreach (var l in Wrap(Who.GetValueOrDefault(r.id, ""), fontSmall, w - 48)) { Eng.Text(x + 24, cy + 15, l, fontSmall, Ink); cy += 19; }
         cy += 4;
