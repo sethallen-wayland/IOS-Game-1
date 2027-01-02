@@ -103,7 +103,7 @@ public sealed partial class Game
         if (!prefs.banner || bannerBig == null || t < 0 || t > life || s.over || menuOpen || (!Welcomed() && s.turn <= 3) || FreshContact() != null) return;
         float a = t < 0.25f ? t / 0.25f : Math.Clamp((life - t) / 0.7f, 0, 1);
         string big = bannerBig, small = bannerSmall ?? "";
-        float bw = Eng.Width(big, fontBig), sw = Eng.Width(small, fontHead), y = 150 - (1 - a) * 12;
+        float bw = Eng.Width(big, fontBig), sw = Eng.Width(small, fontHead), y = 190 - (1 - a) * 12;
         Eng.Glow(scrW / 2 - bw / 2 - 40, y - 60, bw + 80, 90, 60, new Rgba(0.03f, 0.03f, 0.04f, 0.55f * a));
         Eng.Text(scrW / 2 - bw / 2 + 2, y + 2, big, fontBig, new Rgba(0, 0, 0, 0.6f * a));
         Eng.Text(scrW / 2 - bw / 2, y, big, fontBig, new Rgba(0.93f, 0.74f, 0.41f, a));
