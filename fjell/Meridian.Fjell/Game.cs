@@ -54,7 +54,7 @@ public sealed partial class Game
         var st = createGame(new GameConfig { seed = seed, size = size, players = races.Select((r, k) => new PlayerConfig { race = r, ai = w || k != me }).ToList() });
         int turns = int.Parse(Host.Arg("turns", "0"));
         Ai.resetAiMemo();
-        while (!st.over && st.turn < turns) applyAction(st, Ai.aiNextAction(st));
+        for (int lt = -1; !st.over && st.turn < turns; ) { if (st.turn != lt) { lt = st.turn; NoteFame(st); } applyAction(st, Ai.aiNextAction(st)); }
         Eng.Log($"Meridian.Fjell: {st.w}x{st.h} map, turn {st.turn}, {st.cities.Count} cities, {st.units.Count} units, {st.tiles.Count(x => x.improvement != null)} improvements, {st.tiles.Count(x => x.quarter != null)} quarters, {st.tiles.Count(x => x.wonder != null)} wonders");
         if (Host.Flag("printlog"))   // every kind of line the rules wrote to a realm's log, numbers folded (a check for stale text)
             foreach (var t in st.log.Select(l => System.Text.RegularExpressions.Regex.Replace(l.text, "[0-9]+", "#")).Distinct().OrderBy(t => t)) Eng.Log("LOG " + t);
@@ -157,10 +157,18 @@ public sealed partial class Game
         else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = reportsOpen = pinsOpen = pediaOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
+    /// Every realm's Fame as each turn of this match opened (from when it was started or loaded here): the result's chart.
+    readonly SortedDictionary<int, double[]> fameByTurn = new(); State? fameOf;
+    void NoteFame(State st)
+    {
+        if (!ReferenceEquals(fameOf, st)) { fameByTurn.Clear(); fameOf = st; }
+        try { fameByTurn[st.turn] = st.players.Select((p, i) => fame(st, i)).ToArray(); } catch { }
+    }
     void PlayRound()
     {
         int t = s.turn;
         while (!s.over && s.turn == t) applyAction(s, Ai.aiNextAction(s));
+        NoteFame(s);
         sight.Refresh();
         land.Update();
         land.Veil();

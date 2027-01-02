@@ -14,6 +14,7 @@ public sealed partial class Game
 
     static string SaveDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meridian");
     static string SavePath => Path.Combine(SaveDir, "fjell-save.json");
+    static string FamePath => Path.Combine(SaveDir, "fjell-save-fame.txt");
 
     void OpenMenu()
     {
@@ -135,6 +136,9 @@ public sealed partial class Game
         {
             Directory.CreateDirectory(SaveDir);
             File.WriteAllText(SavePath, sight.player + "\n" + Json.Text(s));
+            // the Fame chart's history rides along beside the save: "turn:f0,f1,..." a line each
+            if (ReferenceEquals(fameOf, s))
+                File.WriteAllLines(FamePath, new[] { "seed:" + s.seed }.Concat(fameByTurn.Select(kv => kv.Key + ":" + string.Join(",", kv.Value.Select(v => v.ToString("0", System.Globalization.CultureInfo.InvariantCulture))))));
             if (!quiet) { savedNote = "Saved"; savedUntil = time + 2; }
         }
         catch (Exception e) { Toast("Could not save: " + e.Message); }
@@ -150,7 +154,25 @@ public sealed partial class Game
             var st = Json.Parse<State>(text[(nl + 1)..]);
             Ai.resetAiMemo();
             menuOpen = false; playing = true;
+            // the Fame chart's history, read before the match opens (opening it saves over the file)
+            var history = new SortedDictionary<int, double[]>();
+            try
+            {
+                var lines = File.Exists(FamePath) ? File.ReadAllLines(FamePath) : Array.Empty<string>();
+                if (lines.Length > 0 && lines[0] == "seed:" + st.seed)   // the same match's history, not an older one's
+                    foreach (var l in lines.Skip(1))
+                    {
+                        int c = l.IndexOf(':'); if (c < 0) continue;
+                        int t = int.Parse(l[..c]);
+                        var v = l[(c + 1)..].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                        if (t <= st.turn && v.Length == st.players.Count) history[t] = v;
+                    }
+            }
+            catch { history.Clear(); }
+            fameByTurn.Clear(); fameOf = st;
+            foreach (var kv in history) fameByTurn[kv.Key] = kv.Value;
             Begin(st, me, false, false);
+            NoteFame(st);
         }
         catch (Exception e) { Toast("Could not load the saved match: " + e.Message); }
     }

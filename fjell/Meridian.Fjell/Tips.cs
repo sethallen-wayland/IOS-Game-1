@@ -31,8 +31,14 @@ public sealed partial class Game
                 () => s.players.Any(o => o.id != sight.player && o.alive && atWar(s, sight.player, o.id))),
             new("circle", "A new Circle of Power: more of your land can be shaped, and new buildings and units open. Realms (V) shows every way to win.",
                 () => me().circle >= 2),
-            new("fame", "If no one has won by turn 160, the realm with the most Fame wins. Realms (V) shows how close each realm is to every victory.",
-                () => s.turn >= 100),
+            new("fame", $"If no one has won by turn {s.maxTurns}, the realm with the most Fame wins. Realms (V) shows how close each realm is to every victory.",
+                () => s.turn >= s.maxTurns * 5 / 8),
+            new("working", "A city can shape its next tile at once for mana: press Shape the land in its panel, once a turn for the whole realm. Shaped land gives its path's yield and mana.",
+                () => selCity is int wc && cityById(s, wc) is City c && canDo(s, new Act { type = "shape", city = c.id }) == null),
+            new("trade", "This city can open a trade route: pick a destination in its panel. Routes abroad earn gold and warm the realm at the other end.",
+                () => selCity is int tc && cityById(s, tc) is City c && routeFrom(s, c.id) == null && routeTargets(s, sight.player, c).Any()),
+            new("offer", "A realm has put an offer to you. Open Realms (V) to see the terms and accept or refuse them.",
+                () => s.deals?.Any(d => d.to == sight.player) == true),
         };
     }
 
