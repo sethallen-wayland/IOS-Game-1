@@ -1184,7 +1184,7 @@ public static partial class Engine
         new()
         {
             id = "ashari", name = "Ashari", adjective = "Ashari", color = "#b0447a", ink = "#fff0f6", free = false, rule = "caravan",
-            ruleText = "Trade routes pay a quarter more gold and reach 3 tiles farther. Cities work desert for +1 food and +1 gold, and an oasis for +1 more gold. Every city makes +2 gold from passing caravans. Walls cost half again as much.",
+            ruleText = "Trade routes pay a quarter more gold and reach 3 tiles farther. Cities work desert for +1 food and +1 gold, and an oasis for +1 more gold. Every city makes +2 gold and +1 production from passing caravans. Walls cost half again as much.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Roc Rider", strength = 52, note = "A desert roc: strong in the air" },

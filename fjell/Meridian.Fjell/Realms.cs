@@ -114,6 +114,14 @@ public sealed partial class Game
                 bx += bw + 6;
             }
             if (bx > x + 30) cy += 32;
+            // trades they would take now, balanced with gold as they would have it
+            if (MyTurn && !atWar(s, me, o.id))
+                foreach (var (label, terms) in TradeOffers(o.id))
+                {
+                    bool visible = cy >= top - 1 && cy + 26 <= bottom + 1;
+                    if (visible && Button(x + 30, cy, w - 60, 26, label, true)) { Act(new Act { type = "propose", player = o.id, terms = terms }); tradeCache.Clear(); }
+                    cy += 30;
+                }
             cy += 8;
             _ = rowTop;
         }
@@ -151,4 +159,33 @@ public sealed partial class Game
     static string DealText(Deal d) => d.terms is DealTerms t
         ? $"Their offer: they give {SideText(t.give, t.turns)}, for {SideText(t.get, t.turns)}."
         : $"Their offer: they give {BundleText(d.give)}, for {BundleText(d.get)}.";
+
+    readonly Dictionary<int, (string key, List<(string label, DealTerms terms)> offers)> tradeCache = new();
+    /// Up to two strategic trades a realm would sign now: selling five of what the player has plenty of, or buying five of
+    /// what it lacks, each balanced with gold by dealAsk. Worked out again only when the turn or the log moves on.
+    List<(string label, DealTerms terms)> TradeOffers(int them)
+    {
+        int me = sight.player;
+        string key = $"{s.turn}:{s.log.Count}:{s.players[me].gold:0}";
+        if (tradeCache.TryGetValue(them, out var c) && c.key == key) return c.offers;
+        var res = new List<(string, DealTerms)>();
+        try
+        {
+            var pm = s.players[me]; var po = s.players[them];
+            foreach (var g in STRATEGICS)
+            {
+                if (res.Count >= 2) break;
+                DealTerms? t = null; bool sell = false;
+                if (pm.stock[g] >= 8) { t = new DealTerms(); t.give.goods[g] = 5; sell = true; }
+                else if (pm.stock[g] < 3 && po.stock[g] >= 8) { t = new DealTerms(); t.get.goods[g] = 5; }
+                if (t == null || dealAsk(s, me, them, t) is not DealTerms bal || proposeBlock(s, me, them, bal) != null) continue;
+                string name = RESOURCE_NAME[g].ToLowerInvariant();
+                string label = sell ? $"Sell 5 {name} for {SideText(bal.get, bal.turns)}" : $"Buy 5 {name} for {SideText(bal.give, bal.turns).Replace($"5 {g}, ", "")}";
+                res.Add((label, bal));
+            }
+        }
+        catch { }
+        tradeCache[them] = (key, res);
+        return res;
+    }
 }
