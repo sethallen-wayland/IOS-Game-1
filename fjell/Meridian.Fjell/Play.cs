@@ -210,6 +210,7 @@ public sealed partial class Game
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
             case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
+            case "fatetest": { var (qx, qy) = TileAt(scrW / 2, scrH / 2) ?? (0, 0); var fc = s.cities.Where(c => c.owner != sight.player).OrderBy(c => dist(s, c.x, c.y, qx, qy)).FirstOrDefault(); if (fc != null) { fc.takenFrom = fc.owner; fc.owner = sight.player; fc.fateFor = sight.player; } break; }   // a picture of the fate sheet
             case "shapetest": { FxBefore(); var (qx, qy) = TileAt(scrW / 2, scrH / 2) ?? (0, 0); foreach (var i in Enumerable.Range(0, s.tiles.Count).Where(i => dist(s, i % s.w, i / s.w, qx, qy) <= 1).Take(7)) s.tiles[i].shaped = "flame"; FxAfter(); break; }   // a picture of the shaping glow
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
@@ -546,7 +547,16 @@ public sealed partial class Game
             if (k == 0) Eng.Box(x + 14, cy + 30, (w - 28) * (float)Math.Clamp(have / Math.Max(1, cost), 0, 1), 4, 2, Gold);
             Eng.Text(x + 24, cy + 22, itemName(s, c, it), fontSmall, Ink);
             double tn = Math.Ceiling(Turns(it)); string tl = tn == 1 ? "1 turn" : $"{tn:0} turns";
-            Eng.Text(x + w - 64 - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
+            float tr = x + w - 64;
+            // the first in line can be bought outright with gold (not wonders or settlers)
+            if (k == 0 && MyTurn && rushCost(s, c) is double rc)
+            {
+                var ra = new Act { type = "rush", city = c.id };
+                string bl = $"Buy {rc:0}g"; float bw = Eng.Width(bl, fontSmall) + 18;
+                if (Button(tr - bw + 8, cy + 5, bw, 24, bl, canDo(s, ra) == null)) { Act(ra); Sfx.Built(); return; }
+                tr -= bw + 4;
+            }
+            Eng.Text(tr - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
             if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
             cy += 38;
         }
@@ -603,19 +613,30 @@ public sealed partial class Game
 
     void FatePanel(City c)
     {
-        float w = 520, h = 190, x = (scrW - w) / 2, y = (scrH - h) / 2;
+        float w = 560, h = 330, x = (scrW - w) / 2, y = (scrH - h) / 2;
+        uiRects.Add((x, y, w, h));
         Panel(x, y, w, h);
         Eng.Text(x + 22, y + 36, $"{c.name.ToUpperInvariant()} HAS FALLEN", fontHead, Gold);
-        Eng.Text(x + 22, y + 66, "Decide its fate now.", fontSmall, Ink);
-        float bx = x + 22;
+        Eng.Text(x + 22, y + 62, $"Size {c.size}, {c.buildings.Count} building{(c.buildings.Count == 1 ? "" : "s")}. Decide its fate now.", fontSmall, Ink);
+        // each fate with what it brings, on its own row
+        int? back = returnTo(s, c, sight.player);
+        float ry = y + 84;
         foreach (var f in FATES)
         {
             var a = new Act { type = "fate", city = c.id, fate = f };
             string label = f switch { "keep" => "Keep it", "sack" => "Sack it", "burn" => "Burn it", _ => "Return it" };
             string? why = canDo(s, a);
-            float bw = 106;
-            if (Button(bx, y + 110, bw, 40, label, why == null)) { Act(a); Advised(); }
-            bx += bw + 12;
+            string what = f switch
+            {
+                "keep" => "It joins your realm as it stands.",
+                "sack" => $"+{sackGold(s, c):0} gold; it shrinks to size {Math.Max(1, c.size / 2)} and stays restless.",
+                "burn" => $"+{burnGold(s, c):0} gold; the city is gone, and every realm that knows you remembers.",
+                _ => back is int b ? $"Give it back to {knownName(s, sight.player, b)}, who founded it: they think well of you, and Fame." : "",
+            };
+            if (why != null) what = why;
+            if (Button(x + 22, ry, 116, 44, label, why == null, 0, f == "keep")) { Act(a); Advised(); }
+            foreach (var (l, k) in Wrap(what, fontSmall, w - 190).Select((l, k) => (l, k)).Take(2)) Eng.Text(x + 152, ry + (Wrap(what, fontSmall, w - 190).Count > 1 ? 17 : 27) + k * 19, l, fontSmall, why == null ? Ink : Ink2);
+            ry += 56;
         }
     }
 }
