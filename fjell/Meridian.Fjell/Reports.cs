@@ -19,7 +19,7 @@ public sealed partial class Game
         Eng.Text(x + 18, y + 32, "REPORTS", fontHead, Gold);
         if (Button(x + w - 44, y + 12, 28, 26, "×", true, 27)) { reportsOpen = false; return; }
         float tx = x + 140;
-        foreach (var (k, label) in new[] { ("cities", "Cities"), ("units", "Units"), ("events", "Events") })
+        foreach (var (k, label) in new[] { ("cities", "Cities"), ("units", "Units"), ("realm", "Realm"), ("events", "Events") })
         {
             if (Button(tx, y + 12, 90, 28, label, true, 0, reportsTab == k)) { reportsTab = k; reportsScroll = 0; }
             tx += 98;
@@ -27,7 +27,7 @@ public sealed partial class Game
         float top = y + 56, bottom = y + h - 12;
         bool over = mx >= x && mx < x + w && my >= top && my < bottom;
         if (over && wheelNow != 0) reportsScroll = MathF.Max(0, reportsScroll - wheelNow * 40);
-        if (reportsTab == "cities") CityTable(x, top, w, bottom); else if (reportsTab == "units") UnitTable(x, top, w, bottom); else EventTable(x, top, w, bottom);
+        if (reportsTab == "cities") CityTable(x, top, w, bottom); else if (reportsTab == "units") UnitTable(x, top, w, bottom); else if (reportsTab == "realm") RealmTable(x, top, w, bottom); else EventTable(x, top, w, bottom);
     }
 
     void CityTable(float x, float top, float w, float bottom)
@@ -177,5 +177,62 @@ public sealed partial class Game
         }
         Eng.Unclip();
         if (rows.Count == 0) Eng.Text(x + 18, top + 30, "Nothing has happened yet.", fontSmall, Ink2);
+    }
+
+    /// The realm as a whole: its strategic stocks, war weariness, and the world's dread with the realm's own taint.
+    void RealmTable(float x, float top, float w, float bottom)
+    {
+        var p = s.players[sight.player];
+        float cy = top + 8 - reportsScroll, lx = x + 18, rx = x + w - 18;
+        Eng.Clip(x, top, w, bottom - top);
+        void Head(string t) { Eng.Text(lx, cy + 16, t, fontSmall, Gold); cy += 26; }
+        void Row(string a, string b, Rgba ink) { Eng.Text(lx + 6, cy + 16, a, fontSmall, Ink); Eng.Text(rx - Eng.Width(b, fontSmall), cy + 16, b, fontSmall, ink); cy += 22; }
+
+        Head("STRATEGIC RESOURCES");
+        var sb = stockBreakdown(s, sight.player);
+        foreach (var k in STRATEGICS)
+        {
+            double have = p.stock.Get(k, 0); var b = sb.TryGetValue(k, out var bb) ? bb : null;
+            double inc = b?.income ?? 0, draw = b?.draw ?? 0;
+            bool shortNow = have <= 0 && draw > inc;
+            string right = $"{have:0} in store   ·   +{inc:0} a turn" + (draw > 0 ? $"   ·   units draw {draw:0} every {SUPPLY_EVERY} turns" : "");
+            if (shortNow) right = "none left: units that need it are ill-supplied";
+            Row(RESOURCE_NAME[k], right, shortNow ? Bad : Ink2);
+        }
+        cy += 8;
+        Head("WAR WEARINESS");
+        double weary = Math.Min(WEARY_MAX, Math.Floor(p.weariness / WEARY_STEP));
+        Row(weary > 0 ? "Your people tire of war" : "Your people are not weary of war", weary > 0 ? $"-{WEARY_PERCENT * weary:0}% to every yield" : "no loss", weary > 0 ? Bad : Ink2);
+        cy += 8;
+        Head("DREAD");
+        if (s.dark.fallen) Row("The Citadel has been thrown down: dread is gone", "", Ink2);
+        else
+        {
+            // where the Citadel stands, once the realm has seen its ground
+            if (s.dark.city is int dc && cityById(s, dc) is City cit && sight.Known(idx(s, cit.x, cit.y)))
+            {
+                if (Button(rx - 150, cy - 30, 150, 26, "Show the Citadel", true))
+                {
+                    reportsOpen = false;
+                    var to = land.Nearest(Hex3.Centre(cit.x, cit.y), look) with { Y = 0 };
+                    if (!scriptedRun && (to - look).Length() < 40) glideTo = to; else look = to;
+                }
+            }
+            Eng.Text(lx + 6, cy + 16, $"The world's dread: {s.dark.dread:0} of {DREAD_MAX:0}", fontSmall, Ink);
+            Eng.Box(lx + 260, cy + 8, rx - lx - 260, 6, 3, new Rgba(1, 1, 1, 0.08f));
+            Eng.Box(lx + 260, cy + 8, (rx - lx - 260) * (float)Math.Clamp(s.dark.dread / DREAD_MAX, 0, 1), 6, 3, new Rgba(0.62f, 0.36f, 0.85f));
+            cy += 24;
+            foreach (var d in DREAD_STEPS)
+            {
+                bool on = s.dark.band > DREAD_STEPS.IndexOf(d);
+                string line = $"{d.at}  {d.name}: {d.effect}";
+                foreach (var l in Wrap(line, fontSmall, w - 60)) { Eng.Text(lx + 6, cy + 16, l, fontSmall, on ? Bad : Ink2); cy += 19; }
+                cy += 3;
+            }
+            double worst = s.players.Where(o => o.alive).Select(o => o.taint).DefaultIfEmpty(0).Max();
+            Row("Your taint (your own share of the dread)", $"{Math.Floor(p.taint):0}   ·   the most any realm carries: {Math.Floor(worst):0}", Ink2);
+        }
+        reportsScroll = Math.Clamp(reportsScroll, 0, MathF.Max(0, cy + reportsScroll - bottom));
+        Eng.Unclip();
     }
 }
