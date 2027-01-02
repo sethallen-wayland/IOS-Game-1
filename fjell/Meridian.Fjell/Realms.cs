@@ -63,6 +63,13 @@ public sealed partial class Game
             Eng.Text(x + w - 22 - Eng.Width(state, fontSmall), cy + 15, state, fontSmall, atWar(s, me, o.id) ? Bad : Ink2);
             cy += 24;
             if (!met || !o.alive) { cy += 6; continue; }
+            // what their leader thinks of you, and their standing
+            {
+                double op = opinion(s, o.id, me);
+                string mood = $"{moodText(op)}   ·   Fame {fame(s, o.id):0}   ·   {circleName(Math.Max(1, o.circle))}";
+                Eng.Text(x + 30, cy + 13, mood, fontSmall, op <= -MOOD_AT ? Bad : op >= MOOD_AT ? Gold : Ink2);
+                cy += 22;
+            }
 
             // a deal they put to the player: what is on the table, before the buttons that answer it
             if (s.deals?.FirstOrDefault(dl => dl.from == o.id && dl.to == me) is Deal deal && cy >= top - 1 && cy + 20 <= bottom + 1)
