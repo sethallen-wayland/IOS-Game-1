@@ -510,7 +510,7 @@ public sealed partial class Game
         {
             var a = new Act { type = "shape", city = c.id };
             string? why = canDo(s, a);
-            string label = $"Working: shape land now ({shapeCost(s, sight.player):0} mana)";
+            string label = $"Shape the land around {c.name}  ({shapeCost(s, sight.player):0} mana)";
             if (MyTurn && Button(x + 14, cy, w - 28, 30, label, why == null)) Act(a);
             if (why != null && mx >= x + 14 && mx < x + w - 14 && my >= cy && my < cy + 30) Note(why, cy + 36, Ink2);
             cy += 40;
