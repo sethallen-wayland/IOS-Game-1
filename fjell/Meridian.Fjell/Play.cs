@@ -399,7 +399,7 @@ public sealed partial class Game
         if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn && !sheet, sheet ? 0 : 13, true)) EndTurn();
         // gold that will run out within ten turns at this rate
         bool broke = MyTurn && inc.gold < 0 && s.players[sight.player].gold < -inc.gold * 10;
-        if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0 || broke))
+        if (MyTurn && casting == null && (waiting > 0 || idle > 0 || wants != null || offers > 0 || broke))   // a spell being aimed has the line to itself
         {
             var parts = new List<string>();
             if (broke) parts.Add($"gold runs out in {Math.Max(0, Math.Floor(s.players[sight.player].gold / -inc.gold)):0} turns");

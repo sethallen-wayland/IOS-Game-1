@@ -173,6 +173,29 @@ public static partial class T
             /// The pages on the rules: id, title, the words that link to it, and its paragraphs.
             public static readonly (string id, string title, string[] words, Func<string[]> text)[] concepts =
             {
+                ("circles", "Circles of Power", new[] { "Circle", "Circles of Power", "Fifth Circle" }, () => new[]
+                {
+                    "A realm rises through five Circles of Power in place of a tree of research. Each Circle opens a whole tier at once: troops, buildings, quarters and spells.",
+                    $"Rising costs lore and asks for shaped land in your borders: the Second Circle {N(CIRCLE_COST[2])} lore and {N(CIRCLE_LAND[2])} shaped tiles, the Third {N(CIRCLE_COST[3])} and {N(CIRCLE_LAND[3])}, the Fourth {N(CIRCLE_COST[4])} and {N(CIRCLE_LAND[4])}, the Fifth {N(CIRCLE_COST[5])} and {N(CIRCLE_LAND[5])}. Your realm rises as soon as it has both.",
+                    "The crafts each Circle opens add to your Fame, and the world's age follows the Circle of the realm that leads. The Magic panel (M) shows both bars for your next Circle.",
+                }),
+                ("shaping", "Shaping the land", new[] { "shaping", "shaped land", "shape", "Working" }, () => new[]
+                {
+                    "Every city slowly shapes the tiles it holds to its realm's path of magic, and the ground itself changes: Life turns desert and tundra to plains and plains to grass and forest; Flame lays ash; Shadow sinks open ground into marsh; Sight keeps the ground and lights it.",
+                    "A shaped tile gives +1 of its path's yield when worked (Life food, Flame production, Sight lore, Shadow mana), and every two shaped tiles in a city's land give it +1 mana, worked or not. Each tile of Shadow adds to the world's dread.",
+                    "A city gathers 1 shaping a turn, +2 with a Sanctum, +1 for every 4 of its people, +1 at the Third Circle and +1 at the Fifth; each tile needs more than the last. A Working shapes a city's next tile at once for mana (more at each Circle), one Working a turn.",
+                    $"When all of a city's own land is shaped, its shaping presses into a rival city's borders nearby, if that city holds at least {N(PUSH_LEAD)} fewer shaped tiles: the tile changes hands. Shape your own land to hold such pressure back.",
+                }),
+                ("paths", "Paths of magic", new[] { "path", "paths", "school", "second path" }, () => new[]
+                {
+                    "Each people leans to one of four schools of magic: Life, Flame, Sight or Shadow. Your realm may choose its path once, at any time, in the Magic panel; until then it walks the one its people lean to.",
+                    $"A path gives every city +1 of its yield (Life food, Flame production, Sight lore, Shadow mana), decides how your land is shaped, and opens its spells. At the {circleName(SECOND_PATH_CIRCLE)} a realm may take a second path: its cities then shape every other tile to it.",
+                }),
+                ("mana", "Mana and spells", new[] { "mana", "spell", "spells", "cast" }, () => new[]
+                {
+                    "Mana comes from shaped land, from a Shadow path, from some buildings and quarters, and from the capital of some peoples. Spells, Workings and the upkeep of some units spend it.",
+                    "Study one spell at a time in the Magic panel; spells open with your paths and Circles. A realm may cast one spell a turn, and one more for each active Sanctum quarter. Most spells are aimed: choose the spell, then the unit, city or tile.",
+                }),
                 ("combat", "Combat", new[] { "combat", "flanking", "support", "fortified", "rough ground" }, () => new[]
                 {
                     "When one unit attacks another, each side's strength is added up from its lines: the unit's own strength, then health, promotions, the ground and the friends around it. The attack preview lists every line before you confirm.",
@@ -214,7 +237,7 @@ public static partial class T
                 ("fame", "Fame", new[] { "fame" }, () => new[]
                 {
                     "Fame is the score of a realm: if no one has won by the last turn, the most Fame wins.",
-                    $"Each person in your cities is worth 2, each tech 5, each quarter 4, each building 2, each city captured from its founder 30, each wonder {N(WONDER_FAME)}, each allied city-state {N(ALLY_FAME)}, each tradition {N(TRADITION_FAME)}, plus awards for deeds. While the Citadel stands every realm loses a tenth.",
+                    $"Each person in your cities is worth 2, each craft your Circles have opened 5, each quarter 4, each building 2, each city captured from its founder 30, each wonder {N(WONDER_FAME)}, each allied city-state {N(ALLY_FAME)}, plus awards for deeds. While the Citadel stands every realm loses a tenth.",
                     "Hover Fame on the top bar to see your own.",
                 }),
                 ("contentment", "Contentment", new[] { "contentment", "discontent", "unrest" }, () => new[]
@@ -239,7 +262,7 @@ public static partial class T
                 }),
                 ("weariness", "War weariness", new[] { "war weariness", "weariness" }, () => new[]
                 {
-                    $"Each war wears on a realm's people, more for the one that declared it. Every step of weariness takes {N(WEARY_PERCENT)}% from every yield of every city; it fades in peace. A Republic wearies faster, a Warhost slower.",
+                    $"Each war wears on a realm's people, more for the one that declared it. Every step of weariness takes {N(WEARY_PERCENT)}% from every yield of every city; it fades in peace.",
                 }),
             };
         }

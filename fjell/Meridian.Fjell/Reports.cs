@@ -120,7 +120,7 @@ public sealed partial class Game
         }
         float rowH = 30, ry = top + 30 - reportsScroll;
         reportsScroll = Math.Clamp(reportsScroll, 0, MathF.Max(0, units.Count * rowH - (bottom - top - 30)));
-        Eng.Text(x + 18, top + 17, "Unit", fontSmall, Ink2); Eng.Text(x + w * 0.38f, top + 17, "Health", fontSmall, Ink2);
+        Eng.Text(x + 18, top + 17, "Unit", fontSmall, Ink2); Eng.Text(x + w * 0.38f, top + 17, "Health", fontSmall, Ink2); Eng.Text(x + w * 0.28f, top + 17, "Strength", fontSmall, Ink2);
         Eng.Text(x + w * 0.5f, top + 17, "Where", fontSmall, Ink2); Eng.Text(x + w * 0.74f, top + 17, "Doing", fontSmall, Ink2);
         Eng.Clip(x, top + 28, w, bottom - top - 28);
         foreach (var u in units)
@@ -131,6 +131,7 @@ public sealed partial class Game
                 Eng.Box(x + 12, ry, w - 24, rowH - 2, 5, new Rgba(1, 1, 1, hov ? 0.09f : 0.04f));
                 if (hov && leftClick && !clickUsed) { clickUsed = true; reportsOpen = false; Choose(u: u.id); look = land.Nearest(Hex3.Centre(u.x, u.y), look) with { Y = 0 }; Sfx.Tap(); }
                 Eng.Text(x + 18, ry + 20, unitDef(s, u).name, fontSmall, Ink);
+                if (unitDef(s, u).strength > 0) Eng.Text(x + w * 0.28f, ry + 20, $"{unitDef(s, u).strength:0}", fontSmall, Ink2);
                 Eng.Box(x + w * 0.38f, ry + 11, 60, 7, 3, new Rgba(1, 1, 1, 0.08f));
                 Eng.Box(x + w * 0.38f, ry + 11, 60 * (float)Math.Clamp(u.hp / 100, 0, 1), 7, 3, u.hp > 60 ? Rgba.Hex(0x5f9e4a) : u.hp > 30 ? Rgba.Hex(0xd6a21f) : Rgba.Hex(0xc2452f));
                 Eng.Text(x + w * 0.5f, ry + 20, Where(u), fontSmall, Ink2);
