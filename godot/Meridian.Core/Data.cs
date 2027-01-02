@@ -1202,7 +1202,7 @@ public static partial class Engine
             {
                 ["skyrider"] = new() { name = "Frost Owl", strength = 46, sight = 4, note = "Flier with sight 4" },
                 ["warrior"] = new() { name = "Rimehand", strength = 24, note = "Warrior with strength 24 (30 with the giants' +6)" },
-                ["catapult"] = new() { name = "Stonehurler", strength = 28, tech = "bronze", cityBonus = 10, note = "Catapult from Bronze working, strength 28, +10 against cities" },
+                ["catapult"] = new() { name = "Stonehurler", strength = 28, tech = "bronze", cityBonus = 10, note = "Catapult with strength 28, +10 against cities" },
             },
             building = new() { replaces = "walls", name = "Frostwall", desc = "Walls of 100 health that must fall before the city can be harmed, and a ranged strike; enemy units beside the city have 1 less move" },
             cities = new() { "Hrimvald", "Coldhearth", "Ysmark", "Glacierwatch", "Skarrfell", "Whitecairn", "Brynhald", "Eisholm", "Tundrin", "Snowmantle", "Grimfrost", "Holtvarn" },
