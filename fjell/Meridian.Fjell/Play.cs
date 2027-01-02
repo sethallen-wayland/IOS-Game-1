@@ -446,7 +446,39 @@ public sealed partial class Game
         var d = unitDef(s, u);
         bool mine = u.owner == sight.player;
         bool promo = mine && MyTurn && promoOwed(u) && promoChoices(s, u).Count > 0;
-        float x = 16, h = promo ? 162 : 128, w = 470, y = scrH - h - 16;
+        float x = 16, h = promo ? 162 : 128, w = 470, y;
+        var acts = new List<(string label, Act? act, int key, Action? local)>();
+        if (mine && MyTurn)
+        {
+            if (u.type == "settler") acts.Add(("Found city (B)", new Act { type = "found", unit = u.id }, 'b', null));
+            if (u.type == "builder")
+            {
+                foreach (var job in new[] { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear" })
+                {
+                    var a = new Act { type = "work", unit = u.id, job = job };
+                    if (canDo(s, a) == null) acts.Add((job == "road" ? "Road (R)" : job == "clear" ? "Clear" : IMPROVEMENTS[job].name, a, job == "road" ? 'r' : 0, null));
+                }
+            }
+            if (!isCivilian(u)) acts.Add(("Fortify (F)", new Act { type = "sleep", unit = u.id, guard = true }, 'f', null));
+            acts.Add(("Sleep (Z)", new Act { type = "sleep", unit = u.id }, 'z', null));
+            if (!isCivilian(u)) acts.Add(("Explore (X)", new Act { type = "explore", unit = u.id, on = true }, 'x', null));
+            if (u.hp < 100) acts.Add(("Heal (H)", new Act { type = "rest", unit = u.id }, 'h', null));
+            if (u.dest != null) acts.Add(("Stop", new Act { type = "goto", unit = u.id, on = false }, 0, null));
+            if (u.asleep) acts.Add(("Wake", new Act { type = "wake", unit = u.id }, 0, null));
+            var up = new Act { type = "upgrade", unit = u.id };
+            if (canDo(s, up) == null && upgradeCost(s, u) is double uc) acts.Add(($"Upgrade: {unitDefFor(s.players[u.owner].race, d.upgradesTo!).name} ({uc:0}g)", up, 'u', null));
+            var pil = new Act { type = "pillage", unit = u.id };
+            if (!isCivilian(u) && canDo(s, pil) == null) acts.Add(("Pillage", pil, 0, null));
+            var twin = s.units.FirstOrDefault(o => o.id != u.id && o.owner == u.owner && o.x == u.x && o.y == u.y && canDo(s, new Act { type = "merge", unit = u.id, target = o.id }) == null);
+            if (twin != null) acts.Add((u.corps == 0 ? "Form corps" : "Form army", new Act { type = "merge", unit = u.id, target = twin.id }, 0, null));
+            acts.Add(("Skip (Space)", null, ' ', () => { skipped.Add(u.id); NextWaiting(); }));
+            acts.Add((confirmDisband == u.id ? "Click again: disband" : "Disband", null, 0, () => { if (confirmDisband == u.id) { confirmDisband = -1; Act(new Act { type = "disband", unit = u.id }); selUnit = null; NextWaiting(); } else confirmDisband = u.id; }));
+
+
+        }
+        // buttons wrap onto more rows when they do not fit one
+        int rows = 1; { float bx0 = 18; foreach (var ac in acts) { float bw0 = BtnW(ac.label); if (bx0 + bw0 > w - 12) { rows++; bx0 = 18; } bx0 += bw0 + 8; } }
+        h += (rows - 1) * 42; y = scrH - h - 16;
         Panel(x, y, w, h);
         string realm = mine ? "yours" : u.owner < 0 ? "wild" : "of " + knownName(s, sight.player, u.owner);
         Eng.Text(x + 18, y + 30, UnitName(u).ToUpperInvariant(), fontHead, Gold);
@@ -469,28 +501,11 @@ public sealed partial class Game
         if (!mine || !MyTurn) return;
         Promotions(u, x + 18, y + 68, w - 36);
 
-        var acts = new List<(string label, Act? act, int key, Action? local)>();
-        if (u.type == "settler") acts.Add(("Found city (B)", new Act { type = "found", unit = u.id }, 'b', null));
-        if (u.type == "builder")
-        {
-            foreach (var job in new[] { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear" })
-            {
-                var a = new Act { type = "work", unit = u.id, job = job };
-                if (canDo(s, a) == null) acts.Add((job == "road" ? "Road (R)" : job == "clear" ? "Clear" : IMPROVEMENTS[job].name, a, job == "road" ? 'r' : 0, null));
-            }
-        }
-        if (!isCivilian(u)) acts.Add(("Fortify (F)", new Act { type = "sleep", unit = u.id, guard = true }, 'f', null));
-        acts.Add(("Sleep (Z)", new Act { type = "sleep", unit = u.id }, 'z', null));
-        if (!isCivilian(u)) acts.Add(("Explore (X)", new Act { type = "explore", unit = u.id, on = true }, 'x', null));
-        if (u.hp < 100) acts.Add(("Heal (H)", new Act { type = "rest", unit = u.id }, 'h', null));
-        if (u.dest != null) acts.Add(("Stop", new Act { type = "goto", unit = u.id, on = false }, 0, null));
-        acts.Add(("Skip (Space)", null, ' ', () => { skipped.Add(u.id); NextWaiting(); }));
-
-        float bx = x + 18, by = y + h - 50;
+        float bx = x + 18, by = y + h - 50 - (rows - 1) * 42;
         foreach (var (label, act, key, local) in acts)
         {
             float bw = BtnW(label);
-            if (bx + bw > x + w - 12) break;
+            if (bx + bw > x + w - 12) { bx = x + 18; by += 42; }
             bool on = act == null || canDo(s, act) == null;
             if (Button(bx, by, bw, 34, label, on, key))
             {
@@ -501,6 +516,7 @@ public sealed partial class Game
         }
     }
 
+    int confirmDisband = -1;
     void CityPanel(City c)
     {
         bool mine = c.owner == sight.player;
