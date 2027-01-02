@@ -128,7 +128,7 @@ def _limb(kit, tag, a, b, r0, r1, m):
     return pole(kit, tag, a, b, r0, m, r1)
 
 def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, helm=None, hood=None, robe=False, scale=1.0,
-           hands=None, hair='#5a3a22', beard=None, cloak=None, boots='#4a3020', pauldrons=None, hat=None, armour=None, tabard=True):
+           hands=None, hair='#5a3a22', beard=None, cloak=None, boots='#4a3020', pauldrons=None, hat=None, armour=None, tabard=True, trim='#d8c890'):
     """A standing figure: legs, a body in `tunic` (the realm's colour unless given), arms, a head, and a helmet or hood.
     Close up it has boots, a flared tunic skirt and belt with a buckle, jointed arms ending in hands (`hands`: where the
     two hands hold things, right then left, or None to hang), a neck, a face, hair or a beard, and a cloak if asked.
@@ -166,8 +166,8 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
     leather = kit.mat(LEATHER); sk = kit.mat(skin)
     if robe:
         kit.cone(tag + 'robe', body, 0.115 * s, 0.072 * s, 0.3 * s, seg=14, at=(x, y, z))
-        kit.cone(tag + 'hem', kit.mat('#d8c890'), 0.118 * s, 0.114 * s, 0.02 * s, seg=14, at=(x, y, z + 0.005 * s))
-        kit.box(tag + 'trim', kit.mat('#d8c890'), (0.02 * s, 0.01 * s, 0.26 * s), at=S(0, -0.095, 0.02)).rotation_euler = (-0.14, 0, 0)
+        kit.cone(tag + 'hem', kit.mat(trim), 0.118 * s, 0.114 * s, 0.02 * s, seg=14, at=(x, y, z + 0.005 * s))
+        kit.box(tag + 'trim', kit.mat(trim), (0.02 * s, 0.01 * s, 0.26 * s), at=S(0, -0.095, 0.02)).rotation_euler = (-0.14, 0, 0)
         kit.cone(tag + 'sash', kit.team() if tunic is not None else kit.mat('#d8c890'), 0.084 * s, 0.083 * s, 0.022 * s, seg=14, at=S(0, 0, 0.19))
     else:
         for k, dx in enumerate((-0.042, 0.042)):
