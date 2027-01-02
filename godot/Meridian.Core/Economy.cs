@@ -412,7 +412,7 @@ public static partial class Engine
         if (rule == "flight" && neighbors(s, idx(s, c.x, c.y)).Any((i) => s.tiles[i].terrain == "mountain")) add("gold", "Dragon hoard", DRAGON_HOARD_GOLD);
         if (rule == "tidal" && !isCoastal(s, c)) add("food", "Far from the sea", -1);
         if (rule == "quarters") { add("production", "Ardeni guilds", 1 + c.quarters.Count); if (c.quarters.Count > 0) add("gold", "Guild quarters", c.quarters.Count); }
-        if (rule == "caravan") add("gold", "Caravan stop", 2);
+        if (rule == "caravan") { add("gold", "Caravan stop", 2); add("production", "Caravan stop", 1); }
         if (rule == "tidal" && isCoastal(s, c)) add("production", "Tide mills", 1);
         // worked tiles
         var w = WEIGHTS[c.focus];
