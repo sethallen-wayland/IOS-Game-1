@@ -6,7 +6,7 @@ def draw(kit):
     T = 0.34
     top = f.person(kit, armour=f.STEEL, legs=f.STEEL, helm=f.STEEL, pauldrons=f.STEEL, boots=f.DSTEEL, hands=[(0.05, -0.08, T - 0.12), (-0.02, -0.085, T - 0.13)])
     a.cape(kit, 'c', (0, 0, 0.2))
-    a.blade(kit, 'g', (0.02, -0.09, T - 0.1), (0.02, -0.1, top + 0.3), w=0.016, guard=0.05)
+    f.weapon(kit, 'g', (0.02, -0.09, T - 0.1), (0.02, -0.1, top + 0.3), 'great' if f.SWORDS.get(f.RACE) in ('straight', None) else f.SWORDS[f.RACE])
     a.plume(kit, 'p', (0, 0.0, top + 0.13))
     if f.HI:
         kit.box('visor', kit.mat(f.DSTEEL), (0.07, 0.01, 0.012), at=(0, -0.058, top + 0.085))
