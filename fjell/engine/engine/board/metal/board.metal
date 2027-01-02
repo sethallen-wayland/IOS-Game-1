@@ -116,7 +116,7 @@ fragment float4 litFS(VOut in [[stage_in]], bool front [[front_facing]], constan
         float2 vu = (in.wPos.xz - F.veilRect.xy) * F.veilRect.zw;
         float2 seen = veil.sample(veilS, vu).rg;
         float grey = dot(c, float3(0.2126, 0.7152, 0.0722));
-        c = mix(float3(grey) * float3(0.26, 0.29, 0.34), c, seen.r);   // land seen before but not now: dim, grey, a little blue
+        c = mix(mix(float3(grey) * float3(0.36, 0.39, 0.46), c * 0.42, 0.3), c, seen.r);   // land seen before but not now: dim and cool, a little of its colour left
         c = mix(cloudAt(in.wPos.xz, F.eye.w), c, smoothstep(0.0, 0.55, seen.g));
     }
     float dist = length(F.eye.xyz - in.wPos);

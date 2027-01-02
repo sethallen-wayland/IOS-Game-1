@@ -41,6 +41,7 @@ public unsafe struct MerApi
     public delegate* unmanaged<void> quit;
     public delegate* unmanaged<byte*, int> shot;
     public delegate* unmanaged<byte*, void> title;
+    public delegate* unmanaged<int, void> fullscreen;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -122,6 +123,7 @@ public static unsafe class Eng
     public static void Quit() => A->quit();
     public static bool Shot(string path) { fixed (byte* p = Z(path)) return A->shot(p) != 0; }
     public static void Title(string t) { fixed (byte* p = Z(t)) A->title(p); }
+    public static void Fullscreen(bool on) { if (A->fullscreen != null) A->fullscreen(on ? 1 : 0); }
 }
 
 [StructLayout(LayoutKind.Sequential)]

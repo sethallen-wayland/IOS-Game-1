@@ -46,6 +46,7 @@ typedef struct MerApi {
     void (*quit)(void);
     int32_t (*shot)(const char* pngPath);   // writes the last frame drawn
     void (*title)(const char* utf8);
+    void (*fullscreen)(int32_t on);   // the window fills the screen (desktop-sized, so switching is instant), or not
 } MerApi;
 
 enum { MER_LEFT = 1, MER_RIGHT = 2, MER_MIDDLE = 4 };
