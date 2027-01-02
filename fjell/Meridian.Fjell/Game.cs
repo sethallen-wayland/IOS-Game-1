@@ -37,6 +37,7 @@ public sealed partial class Game
         Eng.Title("Meridian");
         StartPlay();
         Sfx.Load();
+        LoadPrefs();
 
         // a scripted run (pictures, checks) goes straight into a match set by its arguments; otherwise the main menu
         bool scripted = new[] { "seed", "turns", "do", "map", "player", "zoom" }.Any(k => Host.Arg(k) != "") || Host.Flag("watch") || Host.Flag("reveal");
@@ -72,7 +73,7 @@ public sealed partial class Game
         look = home != null ? Hex3.Centre(home.x, home.y) : hu != null ? Hex3.Centre(hu.x, hu.y) : Hex3.Centre(s.w / 2, s.h / 2);
         zoom = 1;
         selUnit = selCity = null; casting = null; magicOpen = realmsOpen = false;
-        notices.Clear(); seenLog = s.log.Count; skipped.Clear();
+        notices.Clear(); seenLog = s.log.Count; skipped.Clear(); walkAt.Clear();
         ToMyTurn();
     }
 
@@ -134,7 +135,8 @@ public sealed partial class Game
         // keep the point looked at inside one copy of the world
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
-        if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
+        if (settingsOpen || keysOpen) { }
+        else if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
         else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
@@ -153,6 +155,7 @@ public sealed partial class Game
         time += dt;
         ReadInput(input);
         if (menuOpen) MenuDrift(dt); else Control(dt, input);
+        if (menuOpen || !Human && !watch) Sfx.Ambience(new Dictionary<string, float>(), (float)dt); else AmbienceFrame(dt);
         Pose(input.height);
         var view = Sight(input.width, input.height);
         land.Draw(view, props); models.View = view;
@@ -183,14 +186,16 @@ public sealed partial class Game
             else if (t.lair) models.Put("lair", p, 0, 1f, Pal.Realm(s, -1));
             if (res) models.Put("res_" + t.resource, p + Hex3.ResourceAt, 0, 1f, Pal.Realm(s, -1));
         }
-        foreach (var c in s.cities)
+        shownCities.Clear(); shownUnits.Clear();
+        foreach (var c0 in s.cities)
         {
-            int i = idx(s, c.x, c.y);
-            if (sight.CityShown(i) == null) continue;
+            int i = idx(s, c0.x, c0.y);
+            if (sight.CityShown(i) is not City c) continue;
             var p = land.Nearest(Hex3.Centre(c.x, c.y), look); p.Y = Hex3.TopY(s.tiles[i]);
             if (!view.Holds(p.X, p.Z, 2.5f)) continue;
             int tier = c.size <= 3 ? 0 : c.size <= 7 ? 1 : c.size <= 12 ? 2 : 3;
             string model = tier switch { 0 => "city_hamlet", 1 => "city_town", 2 => "city_city", _ => "city_great" };
+            shownCities.Add((c, p));
             if (!models.Put(model, p, 0, (c.capital ? 1.06f : 1f) * 1.5f, Pal.Realm(s, c.owner))) { var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k); }
         }
         foreach (var u in s.units)
@@ -200,7 +205,8 @@ public sealed partial class Game
             var p = land.Nearest(Hex3.Centre(u.x, u.y), look); p.Y = Hex3.TopY(s.tiles[i]);
             if (!view.Holds(p.X, p.Z, 1.5f)) continue;
             bool inCity = sight.CityShown(i) != null;
-            var at = new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0));
+            var at = Walk(u.id, new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0)), (float)dt);
+            shownUnits.Add((u, at));
             // each race's own look (unit.race.glb from the Blender scripts), else the base figure
             string? race = u.owner >= 0 && u.owner < s.players.Count ? s.players[u.owner].race : null;
             string um = UnitModel(u.type);
@@ -215,7 +221,9 @@ public sealed partial class Game
 
         // A line of words
         float W = input.width;
-        if (menuOpen) { Menu(); return !quitAsked; }
+        if (keysNow.Contains(1073741882) || keysNow.Contains('/')) { keysOpen = !keysOpen; settingsOpen = false; keysNow.Remove(1073741882); keysNow.Remove('/'); }
+        if (menuOpen) { if (!SettingsPanel() && !KeysPanel()) Menu(); return !quitAsked; }
+        if (Human || watch) DrawOverlay();
         uiRects.Add((0, 0, W, 56));
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
@@ -225,7 +233,8 @@ public sealed partial class Game
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
         DrawPanels();
         MapClicks();
-        if (pauseOpen) Pause();
+        if (SettingsPanel() || KeysPanel()) { }
+        else if (pauseOpen) Pause();
         return !quitAsked;
     }
 
@@ -242,6 +251,18 @@ public sealed partial class Game
             "naval" => "galley", "arcane" => "mage", "scout" => "scout", "civilian" => "builder", _ => "warrior",
         } : "warrior",
     };
+
+    /// Where each unit is drawn: it walks to its tile (about three tiles a second, with a light step) instead of jumping there;
+    /// a unit far from where it was (a long move off screen, or the camera going round the world) is put there at once.
+    readonly Dictionary<int, Vector3> walkAt = new();
+    Vector3 Walk(int id, Vector3 target, float dt)
+    {
+        if (!walkAt.TryGetValue(id, out var at) || Vector3.Distance(at, target) > 9f || watch && !Human && dt > 0.2f) { walkAt[id] = target; return target; }
+        var d = target - at; float len = d.Length(), step = 6.5f * dt;
+        if (len <= step) { walkAt[id] = target; return target; }
+        at += d / len * step; walkAt[id] = at;
+        return at + new Vector3(0, MathF.Abs(MathF.Sin((float)time * 14)) * 0.08f, 0);
+    }
 
     static void Tint(ref Copy k, Col c) { var (r, g, b) = c.Linear; k.r = r; k.g = g; k.b = b; }
 }

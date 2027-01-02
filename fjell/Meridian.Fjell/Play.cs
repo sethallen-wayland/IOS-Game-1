@@ -154,6 +154,7 @@ public sealed partial class Game
     {
         scrW = input.width; scrH = input.height;
         mx = input.mouseX; my = input.mouseY;
+        if (scriptMouse is (float sx, float sy)) { mx = sx; my = sy; }
         leftClick = rightClick = false; keysNow.Clear();
         for (int k = 0; k < input.keyCount; k++) keysNow.Add(input.Key(k));
         int pressed = input.pressed, released = input.released;
@@ -169,6 +170,7 @@ public sealed partial class Game
     bool OverUi(float x, float y) => uiPrev.Any(r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
     bool Panning => leftDown && dragged && !pressOnUi;
 
+    (float, float)? scriptMouse;
     void Script(ref int pressed, ref int released)
     {
         if (scriptWait > 0) { scriptWait--; return; }
@@ -188,6 +190,7 @@ public sealed partial class Game
             case "city": { var k = s.cities.FirstOrDefault(x => x.owner == sight.player); if (k != null) Choose(c: k.id); break; }
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
             case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
+            case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
         }
@@ -334,7 +337,8 @@ public sealed partial class Game
         int offers = MyTurn ? OffersWaiting() : 0;
         if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = false; if (realmsOpen) selCity = null; }
         if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = false; if (magicOpen) selCity = null; }
-        if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn, 13, true)) EndTurn();
+        bool sheet = s.over || !s.players[sight.player].alive || (MyTurn && FreshContact() != null);   // a sheet waits: Return is its own
+        if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn && !sheet, sheet ? 0 : 13, true)) EndTurn();
         if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0))
         {
             var parts = new List<string>();
@@ -348,7 +352,8 @@ public sealed partial class Game
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 
         var fate = MyTurn ? s.cities.FirstOrDefault(c => c.fateFor == sight.player) : null;
-        if (fate != null) FatePanel(fate);
+        if (ResultPanel() || IntroPanel()) { }
+        else if (fate != null) FatePanel(fate);
         else
         {
             if (selUnit is int id && unitById(s, id) is Unit u) UnitCard(u);
@@ -356,6 +361,9 @@ public sealed partial class Game
             else if (realmsOpen) RealmsPanel();
             else if (selCity is int cid && cityById(s, cid) is City c) CityPanel(c);
         }
+        bool rightPanel = fate == null && (magicOpen || realmsOpen || selCity != null);
+        if (!rightPanel && !s.over) DrawMinimap();
+        if (!sheet && casting == null && prefs.hoverCard) DrawHoverCard();
         DrawNotices();
         CastingBanner();
 

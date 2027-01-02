@@ -8,6 +8,8 @@ public static class Sfx
     static readonly Dictionary<string, double> last = new();
     static readonly Random rnd = new(3);
     public static bool On = true;
+    /// Volumes from 0 to 1 (the settings keep them): all sound, the effects, and the ambience of the land in view.
+    public static float Master = 0.8f, Effects = 1f, AmbienceVol = 0.6f;
 
     public static void Load()
     {
@@ -32,7 +34,38 @@ public static class Sfx
         double now = Environment.TickCount64;
         if (last.TryGetValue(kind, out var t) && now - t < gapMs) return;
         last[kind] = now;
-        Eng.Play(l[rnd.Next(l.Count)], MathF.Pow(10, db / 20));
+        Eng.Play(l[rnd.Next(l.Count)], MathF.Pow(10, db / 20) * Master * Effects);
+    }
+
+    // ---------------------------------------------------------------- ambience
+    // The land in view has a sound (after the Godot game's SoundScape.cs): sea, wind on the heights, wind, forest, jungle,
+    // marsh and open fields, each a long loop that glides toward its share of what the screen shows. Music stays off, as in
+    // the Godot game.
+    static readonly string[] Layers = { "sea", "highwind", "wind", "forest", "jungle", "marsh", "fields" };
+    static readonly Dictionary<string, (int voice, float level, float target)> amb = new();
+    static bool ambLoaded;
+    public static void Ambience(IDictionary<string, float> mix, float dt)
+    {
+        if (!ambLoaded)
+        {
+            ambLoaded = true;
+            string dir = Path.Combine(Host.Resources, "art", "ambient");
+            foreach (var n in Layers)
+            {
+                string f = Path.Combine(dir, n + ".ogg");
+                int id = File.Exists(f) ? Eng.Sound(f) : -1;
+                amb[n] = (id >= 0 ? Eng.Play(id, 0, 0, true) : -1, 0, 0);
+            }
+        }
+        foreach (var n in Layers)
+        {
+            var (v, lv, _) = amb[n];
+            float goal = On ? Math.Clamp(mix.TryGetValue(n, out var m) ? m : 0, 0, 1) : 0;
+            float step = dt * 0.35f;
+            lv = lv < goal ? MathF.Min(goal, lv + step) : MathF.Max(goal, lv - step);
+            amb[n] = (v, lv, goal);
+            if (v >= 0) Eng.Gain(v, lv * Master * AmbienceVol * 0.7f);
+        }
     }
 
     /// The sound family of a unit: how it moves and how it fights (as the Godot game chose).
