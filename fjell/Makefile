@@ -28,7 +28,7 @@ RES = build
 SHADERS = $(patsubst $(E)/engine/board/glsl/%,$(RES)/shaders/%.spv,$(wildcard $(E)/engine/board/glsl/*.vert $(E)/engine/board/glsl/*.frag))
 endif
 HOST = build/o/host.o build/o/dotnet.o build/o/sound.o $(if $(filter Darwin,$(OS)),build/o/gesture_mac.o,)
-GAME_SRC = $(wildcard Meridian.Fjell/*.cs) $(wildcard ../godot/Meridian.Core/*.cs)
+GAME_SRC = $(wildcard Meridian.Fjell/*.cs) $(wildcard ../godot/Meridian.Core/*.cs) $(wildcard ../godot/game/Strings*.cs) ../godot/game/PediaData.cs
 
 all: $(BIN) $(SHADERS) $(RES)/game/Meridian.Fjell.dll art
 $(BIN): $(HOST) $(BOARD)
