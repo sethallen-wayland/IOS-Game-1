@@ -137,6 +137,7 @@ public sealed partial class Game
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
         if (settingsOpen || keysOpen) { }
+        else if (keysNow.Contains(27) && casting == null && selCity != null && !pauseOpen && !magicOpen && !realmsOpen && !reportsOpen && !pinsOpen && !pediaOpen) { selCity = null; keysNow.Remove(27); }   // Esc closes the city first
         else if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen && !reportsOpen && !pinsOpen && !pediaOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
         else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = reportsOpen = pinsOpen = pediaOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
