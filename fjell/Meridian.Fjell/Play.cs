@@ -197,7 +197,7 @@ public sealed partial class Game
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
-            case "fxtest": { FxBefore(); foreach (var fu in s.units.Where(x => sight.Seen(idx(s, x.x, x.y))).Take(4)) fu.hp -= 23; var gone = s.units.FirstOrDefault(x => x.owner != sight.player && sight.Seen(idx(s, x.x, x.y))); if (gone != null) s.units.Remove(gone); FxAfter(); break; }   // a picture of the blow effects
+            case "fxtest": { FxBefore(); var (lx, ly) = TileAt(scrW / 2, scrH / 2) ?? (0, 0); var near = s.units.Where(x => sight.Seen(idx(s, x.x, x.y))).OrderBy(x => dist(s, x.x, x.y, lx, ly)).ToList(); foreach (var fu in near.Take(4)) fu.hp -= 23; var gone = near.Skip(1).FirstOrDefault(); if (gone != null) s.units.Remove(gone); FxAfter(); break; }   // a picture of the blow effects
             case "greet": { var pl = s.players[sight.player]; pl.greeted ??= new(); if (!pl.greeted.Contains(sight.player)) pl.greeted.Add(sight.player); foreach (var id in pl.metRealms ?? new()) if (!pl.greeted.Contains(id)) pl.greeted.Add(id); break; }   // skips the first-contact cards
         }
         pressed |= btn; released |= btn;

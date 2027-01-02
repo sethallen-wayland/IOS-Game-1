@@ -237,6 +237,18 @@ public sealed partial class Game
             float usz = 1.3f * (flies ? 1f : 1f + MathF.Sin(ph * 1.3f) * 0.012f);
             if (!(race != null && models.Put(um + "." + race, at, 0, usz, Pal.Realm(s, u.owner))) && !models.Put(um, at, 0, usz, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
+        // the fallen sink away over a second (no one stands on their tile for the draw above any more)
+        fallen.RemoveAll(f => time - f.t0 > 1.1);
+        foreach (var f in fallen)
+        {
+            float k = (float)Math.Clamp((time - f.t0 - 0.15) / 0.95, 0, 1);
+            var at = FxAt(f.x, f.y, -0.55f * k * k);
+            if (sight.CityShown(idx(s, f.x, f.y)) != null) { at.X += 0.6f; at.Z += 0.5f; }   // where it stood beside the town
+            if (!view.Holds(at.X, at.Z, 1.5f)) continue;
+            string? race = f.owner >= 0 && f.owner < s.players.Count ? s.players[f.owner].race : null;
+            string um = UnitModel(f.type); float sz = 1.3f * (1 - 0.45f * k);
+            if (!(race != null && models.Put(um + "." + race, at, 0, sz, Pal.Realm(s, f.owner)))) models.Put(um, at, 0, sz, Pal.Realm(s, f.owner));
+        }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
         models.Flush();
