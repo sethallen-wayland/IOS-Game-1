@@ -136,8 +136,12 @@ public sealed partial class Game
     void Choose(int? u = null, int? c = null)
     {
         selUnit = u; selCity = c; cityScroll = 0;
-        if (u is int id && unitById(s, id) is Unit uu) look = land.Nearest(Hex3.Centre(uu.x, uu.y), look) with { Y = 0 };
-        if (c is int ci && cityById(s, ci) is City cc) look = land.Nearest(Hex3.Centre(cc.x, cc.y), look) with { Y = 0 };
+        Vector3? to = null;
+        if (u is int id && unitById(s, id) is Unit uu) to = land.Nearest(Hex3.Centre(uu.x, uu.y), look) with { Y = 0 };
+        if (c is int ci && cityById(s, ci) is City cc) to = land.Nearest(Hex3.Centre(cc.x, cc.y), look) with { Y = 0 };
+        if (to is not Vector3 t) return;
+        if (!scriptedRun && (t - look).Length() < 40) { glideTo = t; return; }   // a glide for the player; a script (and a far jump) goes at once
+        look = t; glideTo = null;
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
     }

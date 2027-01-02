@@ -116,12 +116,22 @@ public sealed partial class Game
     }
 
     float lastX, lastY; bool dragging;
+    Vector3? glideTo;
 
     /// The player's hand on the map: drag with the left button or the keys to move, the wheel to come nearer.
     /// Return or space lets every realm play a turn (all are computer players for now).
     void Control(double dt, in MerInput input)
     {
         float pitch = Pitch(), ppm = 50 * zoom;
+        // the camera glides to what was chosen (a quarter of a second), unless the player takes it in hand
+        if (glideTo is Vector3 gt)
+        {
+            bool hand = dragging || (input.held & (MerInput.KEY_LEFT | MerInput.KEY_RIGHT | MerInput.KEY_UP | MerInput.KEY_DOWN)) != 0;
+            var gap = gt - look;
+            if (hand || gap.Length() < 0.02f) { if (!hand) look = gt; glideTo = null; }
+            else look += gap * MathF.Min(1, (float)dt * 12);
+            if (glideTo == null) { look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW; look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH; }
+        }
         if ((input.buttons & MerInput.LEFT) != 0 && (!Human || Panning))
         {
             if (dragging) { look.X -= (input.mouseX - lastX) / ppm; look.Z -= (input.mouseY - lastY) / (ppm * MathF.Sin(pitch)); }
