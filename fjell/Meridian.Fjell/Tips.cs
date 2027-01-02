@@ -89,8 +89,10 @@ public sealed partial class Game
     }
 
     /// The First steps list, top left, while a new player still has goals left; each ticks off when met, and the list can be put away.
+    float firstStepsBottom;
     void DrawFirstSteps(bool sheet)
     {
+        firstStepsBottom = 0;
         if (!prefs.tips || !prefs.firstSteps || s.over || sheet || pinsOpen || pediaOpen || (scriptedRun && !Host.Flag("tips"))) return;
         var steps = Steps();
         int done = steps.Count(st => st.done());
@@ -99,7 +101,7 @@ public sealed partial class Game
         var next = steps.First(st => !st.done());
         var how = Wrap(next.how, fontSmall, w - 36);
         float h = 46 + steps.Count * 21 + 8 + how.Count * 18 + 10;
-        uiRects.Add((x, y, w, h));
+        uiRects.Add((x, y, w, h)); firstStepsBottom = y + h;
         Eng.Box(x, y, w, h, 10, new Rgba(0.06f, 0.06f, 0.07f, 0.9f));
         Eng.Text(x + 16, y + 26, $"FIRST STEPS   {done}/{steps.Count}", fontSmall, Gold);
         if (Button(x + w - 64, y + 8, 52, 24, "Hide")) { prefs.firstSteps = false; SavePrefs(); return; }
