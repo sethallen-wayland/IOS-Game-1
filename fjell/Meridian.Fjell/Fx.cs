@@ -112,6 +112,16 @@ public sealed partial class Game
     void DrawFx()
     {
         DrawTurnBanner();
+        if (pathTip is (int pt, string ptxt) && selUnit != null)
+        {
+            var pp = FxAt(pt % s.w, pt / s.w, 0.15f);
+            if (Project(pp) is Vector2 ps)
+            {
+                float tw = Eng.Width(ptxt, fontSmall) + 18;
+                Eng.Box(ps.X - tw / 2, ps.Y + 14, tw, 24, 12, new Rgba(0.06f, 0.08f, 0.1f, 0.88f));
+                Eng.Text(ps.X - tw / 2 + 9, ps.Y + 31, ptxt, fontSmall, new Rgba(0.75f, 0.88f, 1f));
+            }
+        }
         if (!prefs.effects3d) { fxs.Clear(); return; }
         for (int k = fxs.Count - 1; k >= 0; k--)
         {
