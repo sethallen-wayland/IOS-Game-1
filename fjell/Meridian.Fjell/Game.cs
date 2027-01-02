@@ -136,8 +136,8 @@ public sealed partial class Game
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
         if (settingsOpen || keysOpen) { }
-        else if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
-        else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = false; keysNow.Remove(27); }
+        else if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen && !reportsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
+        else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = reportsOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
     void PlayRound()
@@ -217,6 +217,7 @@ public sealed partial class Game
         models.Flush();
 
         DrawRings();
+        if (!menuOpen) DrawLens();
         Eng.Light(Sky.Day((float)time));
 
         // A line of words
@@ -224,6 +225,7 @@ public sealed partial class Game
         if (keysNow.Contains(1073741882) || keysNow.Contains('/')) { keysOpen = !keysOpen; settingsOpen = false; keysNow.Remove(1073741882); keysNow.Remove('/'); }
         if (menuOpen) { if (!SettingsPanel() && !KeysPanel()) Menu(); return !quitAsked; }
         if (Human || watch) DrawOverlay();
+        LensLabels();
         uiRects.Add((0, 0, W, 56));
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
