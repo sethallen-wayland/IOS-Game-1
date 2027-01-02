@@ -17,4 +17,9 @@ def draw(kit):
         kit.cone('thread', kit.mat('#e87ab0'), 0.016, 0.016, 0.045, seg=10, at=(-0.135, -0.148, 0.02)).rotation_euler = (0, math.pi / 2, 0.3)
         kit.rod('twig', kit.mat(w.DWOOD), (0.02, -0.2, 0.005), (0.18, -0.1, 0.02), 0.006, seg=4)
         for k in range(3): kit.blob(f'leaf{k}', kit.mat('#4f9443'), (0.025, 0.015, 0.004), at=(0.06 + k * 0.05, -0.18 + k * 0.03, 0.025), subdiv=1, jitter=0.1)
+    if w.HI:   # close up: silk moths on the frame and a basket of cocoons
+        for k, (x, z) in enumerate(((-0.13, 0.2), (0.13, 0.14))):
+            for j in (-1, 1): kit.blob(f'moth{k}{j}', kit.mat('#f4f0e4'), (0.014, 0.004, 0.01), at=(x + j * 0.012, -0.015, z), subdiv=1, jitter=0)
+        kit.cone('basket', kit.mat('#b08a50'), 0.04, 0.05, 0.04, seg=12, at=(-0.03, 0.12, 0))
+        for k in range(4): kit.blob(f'bco{k}', kit.mat('#f1ead8'), (0.014, 0.018, 0.012), at=(-0.05 + k * 0.014, 0.12, 0.045), subdiv=1, jitter=0)
 make, far = w.detailed(draw, clutter=None)
