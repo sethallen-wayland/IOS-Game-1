@@ -513,7 +513,17 @@ public sealed partial class Game
         Eng.Text(x + 18, y + 58, $"Size {c.size}   ·   {yl.total.Get("food", 0):0} food   ·   {yl.total.Get("production", 0):0} production   ·   {yl.total.Get("gold", 0):0} gold", fontSmall, Ink);
         double Turns(QueueItem it) => Math.Max(1, Math.Ceiling((itemCost(s, c, it) - c.progress.Get(itemKey(it), 0)) / prod));
 
-        float cy = y + 72;
+        // growth: how long until the next size, or what stops it
+        {
+            double surplus = yl.total.Get("food", 0) - 2 * c.size;
+            int cap = (int)housing(s, c).total, need = growthNeeded(s, c);
+            if (besieged(s, c)) surplus = Math.Min(0, surplus);
+            if (surplus > 0 && c.size >= cap - 1 && c.size < cap) surplus = Math.Floor(surplus / 2);
+            string grow = surplus < 0 ? $"Starving: {surplus:0} food a turn" : c.size >= cap ? $"No room to grow: housing {cap}" : surplus == 0 ? "Not growing: no spare food"
+                : $"Grows in {Math.Max(1, Math.Ceiling((need - c.food) / surplus)):0} turn{(Math.Ceiling((need - c.food) / surplus) <= 1 ? "" : "s")}   ·   housing {c.size}/{cap}";
+            Eng.Text(x + 18, y + 78, grow, fontSmall, surplus < 0 || c.size >= cap ? Bad : Ink2);
+        }
+        float cy = y + 92;
         {
             var a = new Act { type = "shape", city = c.id };
             string? why = canDo(s, a);

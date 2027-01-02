@@ -74,7 +74,7 @@ public sealed partial class Game
             bool hov = mx >= cx && mx < cx + 160 && my >= cy && my < cy + 30;
             if (on || hov) Eng.Box(cx, cy, 160, 30, 6, on ? new Rgba(0.93f, 0.74f, 0.41f, 0.18f) : new Rgba(1, 1, 1, 0.05f));
             Eng.Text(cx + 12, cy + 21, name, fontSmall, on ? Gold : Ink);
-            if (hov && leftClick && !clickUsed) { clickUsed = true; pediaCat = k; pediaSearch = ""; pediaTyping = false; pediaListScroll = 0; Sfx.Tap(); }
+            if (hov && leftClick && !clickUsed) { clickUsed = true; pediaCat = k; pediaSearch = ""; pediaTyping = false; pediaListScroll = 0; Sfx.Tap(); if (Pedia.Order.FirstOrDefault(e => e.Cat == k) is PediaEntry first) GoPage(first.Id); }   // a kind opens on its first page
             cy += 32;
         }
 

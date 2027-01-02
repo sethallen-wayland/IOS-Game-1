@@ -108,6 +108,25 @@ public sealed partial class Game
             return hit && on;
         }
 
+        // the next Circle: the lore and the shaped land it needs, as two bars
+        if (p.circle < CIRCLE_MAX)
+        {
+            int next = p.circle + 1;
+            Head($"NEXT: THE {circleName(next).ToUpperInvariant()}");
+            void Bar(string label, double have, double need)
+            {
+                Eng.Text(x + 20, cy + 15, label, fontSmall, Ink);
+                string n = $"{Math.Min(have, need):0} / {need:0}";
+                Eng.Text(x + w - 22 - Eng.Width(n, fontSmall), cy + 15, n, fontSmall, have >= need ? Gold : Ink2);
+                Eng.Box(x + 20, cy + 22, w - 42, 5, 2.5f, new Rgba(1, 1, 1, 0.08f));
+                Eng.Box(x + 20, cy + 22, (w - 42) * (float)Math.Clamp(have / Math.Max(1, need), 0, 1), 5, 2.5f, Gold);
+                cy += 32;
+            }
+            Bar($"Lore  (+{inc.lore:0} a turn)", p.lore, CIRCLE_COST[next]);
+            Bar("Shaped land", shapedCount(s, sight.player), CIRCLE_LAND[next]);
+            cy += 4;
+        }
+
         // the path: the first at once, a second from the third Circle
         Head("PATH");
         string walks = p.school == null ? "Your realm walks no path yet." : $"Your realm walks the path of {SCHOOL_BY_ID[p.school].name}" + (p.school2 != null ? $" and of {SCHOOL_BY_ID[p.school2].name}." : ".");
