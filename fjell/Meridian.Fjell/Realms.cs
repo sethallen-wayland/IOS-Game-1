@@ -70,6 +70,17 @@ public sealed partial class Game
                 Eng.Text(x + 30, cy + 13, mood, fontSmall, op <= -MOOD_AT ? Bad : op >= MOOD_AT ? Gold : Ink2);
                 if (mx >= x + 30 && mx < x + w - 16 && my >= cy && my < cy + 20 && my >= top && my < bottom) moodTip = o.id;
                 cy += 22;
+                // how close they stand to a win, once they are halfway to one
+                var theirs = victoryProgress(s, o.id);
+                var best = EARLY_VICTORIES.Where(k => theirs.TryGetValue(k, out var g) && g.open && g.need > 0)
+                    .Select(k => (k, g: theirs[k])).OrderByDescending(t => t.g.have / (double)t.g.need).FirstOrDefault();
+                if (best.g != null && best.g.have * 2 >= best.g.need)
+                {
+                    string kn = best.k switch { "conquest" => "Conquest", "league" => "League", "lore" => "Ascendancy", _ => "Dominion" };
+                    bool near = nearVictory(best.k, best.g);
+                    Eng.Text(x + 30, cy + 13, near ? $"Close to a {kn} victory: {best.g.have}/{best.g.need}" : $"Nearest win: {kn} {best.g.have}/{best.g.need}", fontSmall, near ? Bad : Ink2);
+                    cy += 22;
+                }
             }
 
             // a deal they put to the player: what is on the table, before the buttons that answer it
