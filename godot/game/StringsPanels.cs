@@ -140,7 +140,7 @@ public static partial class T
                 ["policy"] = "Policy card", ["gov"] = "Government", ["spell"] = "Spell", ["race"] = "Race", ["terrain"] = "Terrain", ["feature"] = "Feature", ["res"] = "Resource", ["imp"] = "Improvement",
             };
             // the facts of an entry
-            public const string cls = "Class", strength = "Strength", ranged = "Ranged", moves = "Moves", sight = "Sight", cost = "Cost", upkeep = "Upkeep", needs = "Needs", tech = "Tech",
+            public const string cls = "Class", strength = "Strength", ranged = "Ranged", moves = "Moves", sight = "Sight", cost = "Cost", upkeep = "Upkeep", needs = "Needs", tech = "Opens with",
                 upgrades = "Upgrades to", tier = "Tier", manaCost = "Mana to train", yields = "Yields", housing = "Housing", contentment = "Contentment", quarter = "Stands in", after = "Needs first",
                 requires = "Requires", leadsTo = "Leads to", unlocks = "Unlocks", boost = "Insight", slot = "Slot", tradition = "Tradition", governments = "Governments", policies = "Policy cards",
                 school = "School", mana = "Mana", crystal = "Crystal", dread = "Dread", cooldown = "Cooldown", target = "Target", rule = "Rule", units = "Units", building = "Building",

@@ -48,7 +48,7 @@ public sealed partial class Game
             for (int j = 0; j < lines.Count; j++) Eng.Text(x + 14, y + 22 + j * 19, lines[j], fontSmall, Ink);
             if (Button(x + w - 30, y + 6, 22, 22, "×")) { notices.RemoveAt(k); return; }
             bool over = mx >= x && my >= y && mx < x + w - 34 && my < y + h;
-            if (over && leftClick && !clickUsed && n.x is int nx && n.y is int ny) { clickUsed = true; look = land.Nearest(Hex3.Centre(nx, ny), look) with { Y = 0 }; }
+            if (over && leftClick && !clickUsed && n.x is int nx && n.y is int ny) { clickUsed = true; var to = land.Nearest(Hex3.Centre(nx, ny), look) with { Y = 0 }; if (!scriptedRun && (to - look).Length() < 40) glideTo = to; else look = to; }
             y += h + 6;
         }
         if (notices.Count > 1 && Button(x, y, 110, 26, "Clear all")) notices.Clear();

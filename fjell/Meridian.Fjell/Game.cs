@@ -302,13 +302,48 @@ public sealed partial class Game
         string line = lines.FirstOrDefault(l => Eng.Width(l, fontBody) <= room) ?? lines[^1];
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
         topLineEnd = 200 + Eng.Width(line, fontBody);
-        if (!PediaPanel()) { DrawPanels(); MapClicks(); }
+        if (!PediaPanel()) { DrawPanels(); MapClicks(); TopBarTip(); }
         if (SettingsPanel() || KeysPanel()) { }
         else if (pauseOpen) Pause();
         return !quitAsked;
     }
 
     float topLineEnd = 480;
+    double breakAt; JsMap<IncomeBreakdown>? brk;
+    /// Pointing at the top line: where the realm's gold and mana come from and go, line by line.
+    void TopBarTip()
+    {
+        if (!Human || my >= 56 || mx < 200 || mx > topLineEnd || pediaOpen) return;
+        if (brk == null || time >= breakAt) { breakAt = time + 0.5; try { brk = incomeBreakdown(s, sight.player); } catch { return; } }
+        static string Label(string l) => l switch
+        {
+            "@percent" => "Bonuses and penalties in cities", "@rounding" => "Rounding", "@heroGifts" => "Gifts of heroes", "@manaUpkeep" => "Upkeep, paid in mana",
+            "@unitUpkeep" => "Unit upkeep", "@buildingUpkeep" => "Building upkeep", _ => l,
+        };
+        var rows = new List<(string text, double n, bool head)>();
+        foreach (var (k, title) in new[] { ("gold", "GOLD"), ("mana", "MANA") })
+        {
+            var b = brk[k];
+            rows.Add(($"{title} A TURN", b.total, true));
+            // the largest sources, then what is paid out, every line of it
+            var gain = b.lines.Where(l => l.n >= 0.5).OrderByDescending(l => l.n).ToList();
+            foreach (var l in gain.Take(6)) rows.Add((Label(l.label), l.n, false));
+            if (gain.Count > 6) rows.Add(("Other sources", gain.Skip(6).Sum(l => l.n), false));
+            foreach (var l in b.lines.Where(l => l.n <= -0.5).OrderBy(l => l.n)) rows.Add((Label(l.label), l.n, false));
+        }
+        float tw = rows.Max(r => Eng.Width(r.text, r.head ? fontSmall : fontSmall)) + 90, th = 14 + rows.Count * 21 + 8;
+        float tx = Math.Clamp(mx - tw / 2, 8, scrW - tw - 8), ty = 62;
+        Eng.Box(tx, ty, tw, th, 8, new Rgba(0.05f, 0.05f, 0.06f, 0.96f));
+        float ly = ty + 24;
+        foreach (var (text, n, head) in rows)
+        {
+            if (head && ly > ty + 30) ly += 6;
+            Eng.Text(tx + 12, ly, text, fontSmall, head ? new Rgba(0.93f, 0.74f, 0.41f) : new Rgba(0.93f, 0.92f, 0.88f));
+            string v = n >= 0 ? $"+{n:0}" : $"{n:0}";
+            Eng.Text(tx + tw - 12 - Eng.Width(v, fontSmall), ly, v, fontSmall, n >= 0 ? new Rgba(0.93f, 0.92f, 0.88f) : new Rgba(0.85f, 0.35f, 0.3f));
+            ly += 21;
+        }
+    }
     double incomeAt; Income inc = new();
     static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
