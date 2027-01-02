@@ -154,6 +154,7 @@ public sealed class Sight
 
 public sealed class TileBuilder
 {
+    public static bool cloudBanks = false;   // banked cloud props where the unknown meets known land (the shader's drifting cloud does this now)
     readonly Sight c; readonly Mb m, w; readonly List<PropCopy> props;
     State s => c.s;
     static Vector3 V(float x, float y, float z) => new(x, y, z);
@@ -240,7 +241,7 @@ public sealed class TileBuilder
             // the unknown: a dark slab, and cloud banked up where it meets known land
             bool edge = false; foreach (int n in nb) if (c.Known(n)) edge = true;
             Body(p, Hex3.CloudY, ((tx + ty) & 1) != 0 ? Pal.UnknownA : Pal.UnknownB, Pal.UnknownSide, Pal.UnknownSoil, nbTop, 0.06f);
-            if (edge)
+            if (edge && cloudBanks)
             {
                 pt = p + V(0, Hex3.CloudY, 0);
                 for (int e = 0; e < 6; e++)
