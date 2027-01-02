@@ -1067,7 +1067,7 @@ public static partial class Engine
         new()
         {
             id = "humans", name = "Ardeni", adjective = "Ardenic", color = "#b23a3a", ink = "#fff4e0", free = true, rule = "quarters",
-            ruleText = "Cities hold one quarter per 2 population instead of 3, and each quarter gives +1 housing.",
+            ruleText = "Cities hold one quarter per 2 population instead of 3, and each quarter gives +1 housing. Guilds: every city makes +1 production, and +1 production and +1 gold for each of its quarters.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Griffon Knight", note = "Flier: crosses any land; cannot take cities" },
@@ -1158,7 +1158,7 @@ public static partial class Engine
         new()
         {
             id = "drakkull", name = "Drakkull", adjective = "Drakkull", color = "#8e2b1a", ink = "#f0d29a", free = false, rule = "flight",
-            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production and every city beside one +1 gold, and the capital makes +1 production and +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
+            ruleText = "Once Riding is known, train one flying Drake rider for each city within 2 tiles of a mountain, every city near a mountain makes +1 production and every city beside one +1 gold, and the capital makes +2 lore. A volcano counts as a mountain, and its eruptions never touch a Drake rider.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Elder Drake", strength = 58, move = 4, cost = 150, note = "The greatest of the drakes" },
@@ -1171,7 +1171,7 @@ public static partial class Engine
         new()
         {
             id = "seaelves", name = "Nerethi", adjective = "Nerethi", color = "#2a5fa8", ink = "#eef6ff", free = false, rule = "tidal",
-            ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production. Cities not on the coast make 1 less food.",
+            ruleText = "Land units board and leave boats without ending their move and have +1 move at sea, and their ships are never stopped by reefs or pack ice. Cities work coast and ocean for +1 production, and cities on the coast make +1 production from tide mills. Cities not on the coast make 1 less food.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Storm Albatross", move = 6, strength = 42, sight = 4, note = "Flier with 6 moves and sight 4" },
@@ -1184,7 +1184,7 @@ public static partial class Engine
         new()
         {
             id = "ashari", name = "Ashari", adjective = "Ashari", color = "#b0447a", ink = "#fff0f6", free = false, rule = "caravan",
-            ruleText = "Trade routes pay a quarter more gold and reach 3 tiles farther. Cities work desert for +1 food and +1 gold, and an oasis for +1 more gold. Walls cost half again as much.",
+            ruleText = "Trade routes pay a quarter more gold and reach 3 tiles farther. Cities work desert for +1 food and +1 gold, and an oasis for +1 more gold. Every city makes +2 gold from passing caravans. Walls cost half again as much.",
             units = new()
             {
                 ["skyrider"] = new() { name = "Roc Rider", strength = 52, note = "A desert roc: strong in the air" },
