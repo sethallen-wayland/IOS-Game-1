@@ -90,6 +90,10 @@ public sealed partial class Game
                 ("Offer peace", new Act { type = "peace", player = o.id }, false),
                 ("Send envoy", new Act { type = "envoy", player = o.id }, false),
                 ("Offer pact", new Act { type = "pact", player = o.id }, false),
+                ("Research alliance", new Act { type = "ally", player = o.id, job = "research" }, false),
+                ("Trade alliance", new Act { type = "ally", player = o.id, job = "trade" }, false),
+                ("Military alliance", new Act { type = "ally", player = o.id, job = "military" }, false),
+                ("Gift 50 gold", new Act { type = "giftGold", player = o.id, gold = 50 }, false),
                 ("Denounce", new Act { type = "denounce", player = o.id }, false),
                 ("Declare war", new Act { type = "declareWar", player = o.id }, false),
             };
