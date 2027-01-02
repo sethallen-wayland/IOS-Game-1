@@ -96,12 +96,15 @@ public sealed partial class Game
         void Lines(string t, Rgba c) { foreach (var l in Wrap(t, fontSmall, w - 40)) { Eng.Text(x + 20, cy + 15, l, fontSmall, c); cy += 19; } cy += 4; }
         bool Row(string label, string sub, bool on, bool strong = false)
         {
-            bool visible = cy >= top - 1 && cy + 44 <= bottom + 1;
-            bool hit = visible && MyTurn && Button(x + 14, cy, w - 28, 44, "", on, 0, false);
-            if (strong) Eng.Ring(x + 14, cy, w - 28, 44, 7, 2, Gold);
+            var subs = Wrap(sub, fontSmall, w - 56);   // a long line wraps inside the card, never past its edge
+            if (subs.Count > 2) { subs = subs.Take(2).ToList(); subs[1] = subs[1].TrimEnd('.', ',', ' ') + "…"; }
+            float rh = 26 + subs.Count * 18;
+            bool visible = cy >= top - 1 && cy + rh <= bottom + 1;
+            bool hit = visible && MyTurn && Button(x + 14, cy, w - 28, rh, "", on, 0, false);
+            if (strong) Eng.Ring(x + 14, cy, w - 28, rh, 7, 2, Gold);
             Eng.Text(x + 26, cy + 19, label, fontSmall, on ? Ink : Ink2);
-            Eng.Text(x + 26, cy + 37, sub, fontSmall, Ink2);
-            cy += 48;
+            for (int k = 0; k < subs.Count; k++) Eng.Text(x + 26, cy + 37 + k * 18, subs[k], fontSmall, Ink2);
+            cy += rh + 4;
             return hit && on;
         }
 
@@ -120,7 +123,8 @@ public sealed partial class Game
         Head("STUDY");
         if (p.study != null && SPELL_BY_ID.TryGetValue(p.study, out var st))
             Lines($"Studying {st.name}: {p.studyPts:0} of {studyCost(s, sight.player, st.id):0}, {studyTurns(s, sight.player, st.id)} turns.", Ink);
-        else Lines("Nothing is being studied.", Bad);
+        else if (!openStudies(s, sight.player).Any()) Lines(p.school == null ? "Choose a path first: its spells open for study." : "Every spell open to you is known. Rising to the next Circle opens more.", Ink2);
+        else Lines("Nothing is being studied: choose a spell below.", Bad);
         foreach (var d in openStudies(s, sight.player))
         {
             if (d.id == p.study) continue;
