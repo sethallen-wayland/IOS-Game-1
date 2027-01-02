@@ -404,13 +404,16 @@ public static partial class Engine
         {
             add("production", "Capital", 1); add("gold", "Capital", 2); add("lore", "Capital", 1); add("culture", "Capital", 1);
             if (rule == "manaUpkeep") { add("mana", "Capital", 3); add("culture", "Dark court", 2); }
-            if (rule == "flight") { add("production", "High eyrie", 1); add("lore", "High eyrie", 2); }
+            if (rule == "flight") add("lore", "High eyrie", 2);
             if (rule == "giants") add("gold", "Fur trade", RIME_FUR_GOLD);
         }
         if (rule == "hidden") { add("food", "Kitchen gardens", 1); add("gold", "Kitchen gardens", 1); }
         if (rule == "flight" && within(s, c.x, c.y, 2).Any((i) => s.tiles[i].terrain == "mountain")) add("production", "Mountain roost", 1);
         if (rule == "flight" && neighbors(s, idx(s, c.x, c.y)).Any((i) => s.tiles[i].terrain == "mountain")) add("gold", "Dragon hoard", DRAGON_HOARD_GOLD);
         if (rule == "tidal" && !isCoastal(s, c)) add("food", "Far from the sea", -1);
+        if (rule == "quarters") { add("production", "Ardeni guilds", 1 + c.quarters.Count); if (c.quarters.Count > 0) add("gold", "Guild quarters", c.quarters.Count); }
+        if (rule == "caravan") add("gold", "Caravan stop", 2);
+        if (rule == "tidal" && isCoastal(s, c)) add("production", "Tide mills", 1);
         // worked tiles
         var w = WEIGHTS[c.focus];
         var cand = new List<Cand>();
