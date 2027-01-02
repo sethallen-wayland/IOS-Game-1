@@ -43,6 +43,11 @@ def look(race):
             WOOD: L.get('wood'), '#8a6240': L.get('wood'), '#4f6b3a': L.get('tunic'), '#4f8f4a': L.get('tunic'), '#4a3020': L.get('skin', SKIN) if L.get('barefoot') else None}
     for a, b in swap.items():
         if b: kit.REMAP[a.lower()] = b
+    from . import _racecity
+    st = _racecity.STYLES.get(race) if race else None
+    if st:   # the race's own stone, plaster and paving for its quarters and wonders
+        for a, b in {'#c9c6bd': st['stone'], '#a19d94': kit.shade(st['stone'], -0.15), '#efe6d2': st['wall'][0], '#cdbb94': kit.shade(st['stone'], 0.25)}.items():
+            kit.REMAP[a] = b
 
 def _build(kit):
     """The race's build: every part but the base stretched by its height and breadth, baked into the meshes."""

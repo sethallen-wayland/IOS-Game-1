@@ -38,3 +38,4 @@ def draw(kit):
         kit.bbox('target', kit.mat('#d8b850'), (0.12, 0.03, 0.12), at=(0.5, -0.45, 0.03), width=0.01)
         kit.cone('bull', kit.mat('#c03030'), 0.025, 0.025, 0.004, seg=12, at=(0.5, -0.466, 0.09)).rotation_euler = (math.pi / 2, 0, 0)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

@@ -29,3 +29,4 @@ def draw(kit):
         for j in (-1, 1): kit.cone(f'pan{j}', kit.mat('#b08040', rough=0.35), 0.02, 0.025, 0.006, seg=10, at=(0.2 + j * 0.06, 0.34, 0.13))
     q.banner(kit, 'fl', (-0.35, 0.6), 0.45)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

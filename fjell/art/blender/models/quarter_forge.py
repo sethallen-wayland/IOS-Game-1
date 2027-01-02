@@ -36,3 +36,4 @@ def draw(kit):
             a = k * 1.05
             kit.blob(f'lump{k}', kit.mat('#2a2628'), (0.02, 0.018, 0.014), at=(-0.55 + math.cos(a) * 0.15, 0.05 + math.sin(a) * 0.12, 0.005), jitter=0.3, seed=k)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

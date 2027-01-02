@@ -27,11 +27,43 @@ def yard(kit, r=0.86):
 def box(kit, *a, **k):
     return (kit.bbox if w.HI else kit.box)(*a, **k)
 
+ROOFS = {'elves': 'spire', 'dwarves': 'flat', 'orcs': 'hide', 'darkelves': 'spire', 'lizardfolk': 'stepped', 'halflings': 'turf',
+         'drakkull': 'flat', 'seaelves': 'dome', 'ashari': 'dome', 'rimeborn': 'steep', 'barrowed': 'slab'}
+
+def roof_for(kit, tag, m, w_, d, h):
+    """A hall's roof in its race's way: a gable (humans), spires, a flat parapet, a hide cone, steps, turf, domes, a
+    steep snow roof or a heavy slab."""
+    from . import _figure as f
+    kind = ROOFS.get(f.RACE, 'gable'); seg = 16 if w.HI else 8
+    if kind == 'gable': return [kit.gable(tag, m, w_, d, h * 0.55, at=(0, 0, h), overhang=0.12)]
+    if kind == 'steep': return [kit.gable(tag, kit.mat('#eef2f4'), w_, d, h * 0.9, at=(0, 0, h), overhang=0.15), kit.gable(tag + 'e', m, w_, d * 1.02, h * 0.1, at=(0, 0, h - 0.005), overhang=0.17)]
+    if kind == 'slab': return [kit.gable(tag, m, w_, d, h * 0.25, at=(0, 0, h), overhang=0.08)]
+    if kind == 'flat':
+        P = [kit.box(tag, m, (w_ + 0.02, d + 0.02, 0.025), at=(0, 0, h))]
+        for k in range(int(w_ / 0.06)): P.append(kit.box(f'{tag}m{k}', m, (0.03, d + 0.03, 0.03), at=(-w_ / 2 + 0.03 + k * 0.06, 0, h + 0.025)))
+        return P
+    if kind == 'spire':
+        n = max(1, int(w_ / 0.18)); P = [kit.box(tag + 'b', m, (w_, d, 0.02), at=(0, 0, h))]
+        for k in range(n): P.append(kit.cone(f'{tag}{k}', m, min(d, w_ / n) * 0.45, 0.0, h * 0.9, seg=seg, at=(-w_ / 2 + (k + 0.5) * w_ / n, 0, h)))
+        return P
+    if kind == 'dome':
+        n = max(1, int(w_ / 0.22)); P = [kit.box(tag + 'b', m, (w_, d, 0.015), at=(0, 0, h))]
+        for k in range(n): P.append(kit.blob(f'{tag}{k}', m, (min(d, w_ / n) * 0.45,) * 2 + (h * 0.4,), at=(-w_ / 2 + (k + 0.5) * w_ / n, 0, h), subdiv=2 if w.HI else 1, jitter=0))
+        return P
+    if kind == 'hide':
+        n = max(1, int(w_ / 0.2)); P = []
+        for k in range(n): P.append(kit.cone(f'{tag}{k}', m, min(d, w_ / n) * 0.62, 0.0, h * 0.8, seg=seg, at=(-w_ / 2 + (k + 0.5) * w_ / n, 0, h)))
+        return P
+    if kind == 'stepped':
+        return [kit.box(f'{tag}{k}', m, (w_ * (1 - k * 0.28), d * (1 - k * 0.28), h * 0.15), at=(0, 0, h + k * h * 0.15)) for k in range(3)]
+    if kind == 'turf':
+        return [kit.blob(tag, kit.mat('#6aa040'), (w_ * 0.55, d * 0.6, h * 0.35), at=(0, 0, h), subdiv=2 if w.HI else 1, jitter=0.02)]
+
 def hall(kit, tag, at, rot, w_, d, h, wall=IVORY, roof='team', columns=0):
     """A hall: walls, a roof in `roof` and, close up, windows, a door and a row of columns across its front."""
     x, y = at
     parts = [box(kit, tag + 'w', kit.mat(wall), (w_, d, h))]
-    parts.append(kit.gable(tag + 'r', kit.paint(roof), w_, d, h * 0.55, at=(0, 0, h), overhang=0.12))
+    parts += roof_for(kit, tag + 'r', kit.paint(roof), w_, d, h)
     parts.append(kit.box(tag + 'door', kit.mat('#5e3f2a'), (w_ * 0.14, 0.01, h * 0.55), at=(0, -d / 2 - 0.004, 0)))
     if w.HI:
         parts.append(kit.bbox(tag + 'base', kit.mat(DSTONE), (w_ + 0.03, d + 0.03, 0.03), width=0.006))
