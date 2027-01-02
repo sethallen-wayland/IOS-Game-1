@@ -115,6 +115,7 @@ public sealed partial class Game
             case "study": case "path": case "promote": Sfx.Learn(); break;
             case "cast": case "shape": Sfx.Magic(); break;
             case "fate": Sfx.Captured(); break;
+            case "strike": Sfx.Attack("ranged"); if (s.units.Count(u => u.owner != sight.player) < foesBefore) Sfx.Death(); break;
         }
     }
     void Toast(string t) { toast = t; toastUntil = time + 3; Sfx.Deny(); }
@@ -271,6 +272,13 @@ public sealed partial class Game
             _ = i;
         }
         if (rightClick && MyTurn && selUnit is int id && unitById(s, id) is Unit su && TileAt(mx, my) is (int tx, int ty)) Order(su, tx, ty);
+        // a walled city chosen: a right-click on an enemy in range looses its strike
+        else if (rightClick && MyTurn && selUnit == null && selCity is int sc && cityById(s, sc) is City wc && TileAt(mx, my) is (int sx, int sy)
+            && s.units.FirstOrDefault(o => o.x == sx && o.y == sy && o.owner != sight.player) is Unit foe)
+        {
+            var a = new Act { type = "strike", city = wc.id, target = foe.id };
+            Act(a);
+        }
     }
 
     void Order(Unit u, int x, int y)
@@ -338,6 +346,8 @@ public sealed partial class Game
         {
             Ring(idx(s, c.x, c.y), new Col(1f, 0.82f, 0.3f), 1.06f);
             if (c.owner == sight.player) foreach (var wi in cityYields(s, c).worked) if (wi != idx(s, c.x, c.y)) Ring(wi, new Col(0.98f, 0.9f, 0.55f), 0.5f);   // the tiles its people work
+            if (c.owner == sight.player && MyTurn && selUnit == null)   // enemies its walls can strike
+                foreach (var o in s.units) if (o.owner != sight.player && canDo(s, new Act { type = "strike", city = c.id, target = o.id }) == null) Ring(idx(s, o.x, o.y), new Col(1f, 0.3f, 0.2f), 0.9f);
         }
         if (!Panning && !OverUi(mx, my) && TileAt(mx, my) is (int hx, int hy)) Ring(idx(s, hx, hy), new Col(1, 1, 1), 0.98f);
         Eng.Put(ringMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rings));
@@ -446,7 +456,39 @@ public sealed partial class Game
         var d = unitDef(s, u);
         bool mine = u.owner == sight.player;
         bool promo = mine && MyTurn && promoOwed(u) && promoChoices(s, u).Count > 0;
-        float x = 16, h = promo ? 162 : 128, w = 470, y = scrH - h - 16;
+        float x = 16, h = promo ? 162 : 128, w = 470, y;
+        var acts = new List<(string label, Act? act, int key, Action? local)>();
+        if (mine && MyTurn)
+        {
+            if (u.type == "settler") acts.Add(("Found city (B)", new Act { type = "found", unit = u.id }, 'b', null));
+            if (u.type == "builder")
+            {
+                foreach (var job in new[] { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear" })
+                {
+                    var a = new Act { type = "work", unit = u.id, job = job };
+                    if (canDo(s, a) == null) acts.Add((job == "road" ? "Road (R)" : job == "clear" ? "Clear" : IMPROVEMENTS[job].name, a, job == "road" ? 'r' : 0, null));
+                }
+            }
+            if (!isCivilian(u)) acts.Add(("Fortify (F)", new Act { type = "sleep", unit = u.id, guard = true }, 'f', null));
+            acts.Add(("Sleep (Z)", new Act { type = "sleep", unit = u.id }, 'z', null));
+            if (!isCivilian(u)) acts.Add(("Explore (X)", new Act { type = "explore", unit = u.id, on = true }, 'x', null));
+            if (u.hp < 100) acts.Add(("Heal (H)", new Act { type = "rest", unit = u.id }, 'h', null));
+            if (u.dest != null) acts.Add(("Stop", new Act { type = "goto", unit = u.id, on = false }, 0, null));
+            if (u.asleep) acts.Add(("Wake", new Act { type = "wake", unit = u.id }, 0, null));
+            var up = new Act { type = "upgrade", unit = u.id };
+            if (canDo(s, up) == null && upgradeCost(s, u) is double uc) acts.Add(($"Upgrade: {unitDefFor(s.players[u.owner].race, d.upgradesTo!).name} ({uc:0}g)", up, 'u', null));
+            var pil = new Act { type = "pillage", unit = u.id };
+            if (!isCivilian(u) && canDo(s, pil) == null) acts.Add(("Pillage", pil, 0, null));
+            var twin = s.units.FirstOrDefault(o => o.id != u.id && o.owner == u.owner && o.x == u.x && o.y == u.y && canDo(s, new Act { type = "merge", unit = u.id, target = o.id }) == null);
+            if (twin != null) acts.Add((u.corps == 0 ? "Form corps" : "Form army", new Act { type = "merge", unit = u.id, target = twin.id }, 0, null));
+            acts.Add(("Skip (Space)", null, ' ', () => { skipped.Add(u.id); NextWaiting(); }));
+            acts.Add((confirmDisband == u.id ? "Click again: disband" : "Disband", null, 0, () => { if (confirmDisband == u.id) { confirmDisband = -1; Act(new Act { type = "disband", unit = u.id }); selUnit = null; NextWaiting(); } else confirmDisband = u.id; }));
+
+
+        }
+        // buttons wrap onto more rows when they do not fit one
+        int rows = 1; { float bx0 = 18; foreach (var ac in acts) { float bw0 = BtnW(ac.label); if (bx0 + bw0 > w - 12) { rows++; bx0 = 18; } bx0 += bw0 + 8; } }
+        h += (rows - 1) * 42; y = scrH - h - 16;
         Panel(x, y, w, h);
         string realm = mine ? "yours" : u.owner < 0 ? "wild" : "of " + knownName(s, sight.player, u.owner);
         Eng.Text(x + 18, y + 30, UnitName(u).ToUpperInvariant(), fontHead, Gold);
@@ -469,28 +511,11 @@ public sealed partial class Game
         if (!mine || !MyTurn) return;
         Promotions(u, x + 18, y + 68, w - 36);
 
-        var acts = new List<(string label, Act? act, int key, Action? local)>();
-        if (u.type == "settler") acts.Add(("Found city (B)", new Act { type = "found", unit = u.id }, 'b', null));
-        if (u.type == "builder")
-        {
-            foreach (var job in new[] { "farm", "mine", "lumbercamp", "pasture", "camp", "quarry", "plantation", "boats", "well", "road", "clear" })
-            {
-                var a = new Act { type = "work", unit = u.id, job = job };
-                if (canDo(s, a) == null) acts.Add((job == "road" ? "Road (R)" : job == "clear" ? "Clear" : IMPROVEMENTS[job].name, a, job == "road" ? 'r' : 0, null));
-            }
-        }
-        if (!isCivilian(u)) acts.Add(("Fortify (F)", new Act { type = "sleep", unit = u.id, guard = true }, 'f', null));
-        acts.Add(("Sleep (Z)", new Act { type = "sleep", unit = u.id }, 'z', null));
-        if (!isCivilian(u)) acts.Add(("Explore (X)", new Act { type = "explore", unit = u.id, on = true }, 'x', null));
-        if (u.hp < 100) acts.Add(("Heal (H)", new Act { type = "rest", unit = u.id }, 'h', null));
-        if (u.dest != null) acts.Add(("Stop", new Act { type = "goto", unit = u.id, on = false }, 0, null));
-        acts.Add(("Skip (Space)", null, ' ', () => { skipped.Add(u.id); NextWaiting(); }));
-
-        float bx = x + 18, by = y + h - 50;
+        float bx = x + 18, by = y + h - 50 - (rows - 1) * 42;
         foreach (var (label, act, key, local) in acts)
         {
             float bw = BtnW(label);
-            if (bx + bw > x + w - 12) break;
+            if (bx + bw > x + w - 12) { bx = x + 18; by += 42; }
             bool on = act == null || canDo(s, act) == null;
             if (Button(bx, by, bw, 34, label, on, key))
             {
@@ -501,6 +526,7 @@ public sealed partial class Game
         }
     }
 
+    int confirmDisband = -1;
     void CityPanel(City c)
     {
         bool mine = c.owner == sight.player;
@@ -525,6 +551,19 @@ public sealed partial class Game
             Eng.Text(x + 18, y + 78, grow, fontSmall, surplus < 0 || c.size >= cap ? Bad : Ink2);
         }
         float cy = y + 92;
+        // what its people favour when they choose tiles to work
+        if (MyTurn)
+        {
+            Eng.Text(x + 18, cy + 17, "Focus", fontSmall, Ink2);
+            float fx = x + 70;
+            foreach (var (k, label) in new[] { ("balanced", "Balanced"), ("food", "Food"), ("production", "Production"), ("gold", "Gold") })
+            {
+                float fw = BtnW(label) - 6;
+                if (Button(fx, cy, fw, 26, label, true, 0, c.focus == k) && c.focus != k) Act(new Act { type = "focus", city = c.id, focus = k });
+                fx += fw + 6;
+            }
+            cy += 34;
+        }
         {
             var a = new Act { type = "shape", city = c.id };
             string? why = canDo(s, a);
@@ -537,6 +576,35 @@ public sealed partial class Game
                 cy += 8;
             }
         }
+        // the city's trade route: where it runs and what it brings, or where it could run
+        {
+            static string Yields(RouteYield y) => string.Join(", ", new[] { y.gold > 0 ? $"+{y.gold:0} gold" : "", y.food > 0 ? $"+{y.food:0} food" : "", y.production > 0 ? $"+{y.production:0} production" : "", y.lore > 0 ? $"+{y.lore:0} lore" : "" }.Where(t => t != ""));
+            if (routeFrom(s, c.id) is Route rt && cityById(s, rt.to) is City dest)
+            {
+                var rty = routeYield(s, rt);
+                Eng.Text(x + 18, cy + 14, rty.raided ? $"Trade route to {dest.name}: raided, it brings nothing" : $"Trade route to {dest.name}: {Yields(rty)}", fontSmall, rty.raided ? Bad : Ink);
+                if (MyTurn && Button(x + w - 70, cy - 2, 56, 24, "End", true)) { Act(new Act { type = "unroute", from = c.id }); return; }
+                cy += 28;
+            }
+            else if (MyTurn)
+            {
+                var opts = routeTargets(s, sight.player, c).Select(t => (t, ty: routeYield(s, new Route { owner = sight.player, from = c.id, to = t.id, toOwner = t.owner })))
+                    .OrderByDescending(o => o.ty.gold + o.ty.food + o.ty.production + 2 * o.ty.lore).Take(3).ToList();
+                if (opts.Count > 0)
+                {
+                    Eng.Text(x + 18, cy + 14, "OPEN A TRADE ROUTE", fontSmall, Gold); cy += 22;
+                    foreach (var (t, ty) in opts)
+                    {
+                        string tl = $"To {t.name}: {Yields(ty)}";
+                        if (Button(x + 14, cy, w - 28, 28, tl, true)) { Act(new Act { type = "route", from = c.id, to = t.id }); return; }
+                        cy += 32;
+                    }
+                    cy += 4;
+                }
+            }
+        }
+        var targets = MyTurn ? s.units.Where(o => o.owner != sight.player && canDo(s, new Act { type = "strike", city = c.id, target = o.id }) == null).ToList() : new();
+        if (targets.Count > 0) { Eng.Text(x + 18, cy + 12, $"The walls can strike: right-click an enemy in range ({targets.Count})", fontSmall, Gold); cy += 24; }
         Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
         if (c.queue.Count == 0) { Eng.Text(x + 18, cy + 16, "Nothing yet: choose below", fontSmall, Bad); cy += 28; }
         for (int k = 0; k < c.queue.Count; k++)
@@ -555,6 +623,14 @@ public sealed partial class Game
                 string bl = $"Buy {rc:0}g"; float bw = Eng.Width(bl, fontSmall) + 18;
                 if (Button(tr - bw + 8, cy + 5, bw, 24, bl, canDo(s, ra) == null)) { Act(ra); Sfx.Built(); return; }
                 tr -= bw + 4;
+                if (s.players[sight.player].race == "darkelves")   // the Nyxari may pay in mana instead
+                {
+                    var rm = new Act { type = "rush", city = c.id, mana = true };
+                    double extra = it.kind == "unit" ? unitDefFor("darkelves", it.id).manaCost ?? 0 : 0;
+                    string ml = $"{rc + extra:0} mana"; float mw = Eng.Width(ml, fontSmall) + 18;
+                    if (Button(tr - mw + 8, cy + 5, mw, 24, ml, canDo(s, rm) == null)) { Act(rm); Sfx.Built(); return; }
+                    tr -= mw + 4;
+                }
             }
             Eng.Text(tr - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
             if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
