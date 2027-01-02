@@ -551,6 +551,19 @@ public sealed partial class Game
             Eng.Text(x + 18, y + 78, grow, fontSmall, surplus < 0 || c.size >= cap ? Bad : Ink2);
         }
         float cy = y + 92;
+        // what its people favour when they choose tiles to work
+        if (MyTurn)
+        {
+            Eng.Text(x + 18, cy + 17, "Focus", fontSmall, Ink2);
+            float fx = x + 70;
+            foreach (var (k, label) in new[] { ("balanced", "Balanced"), ("food", "Food"), ("production", "Production"), ("gold", "Gold") })
+            {
+                float fw = BtnW(label) - 6;
+                if (Button(fx, cy, fw, 26, label, true, 0, c.focus == k) && c.focus != k) Act(new Act { type = "focus", city = c.id, focus = k });
+                fx += fw + 6;
+            }
+            cy += 34;
+        }
         {
             var a = new Act { type = "shape", city = c.id };
             string? why = canDo(s, a);
