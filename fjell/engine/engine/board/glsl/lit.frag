@@ -64,7 +64,7 @@ void main() {
         vec2 vu = (wPos.xz - F.veilRect.xy) * F.veilRect.zw;
         vec2 seen = texture(veil, vu).rg;
         float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(grey) * vec3(0.26, 0.29, 0.34), c, seen.r);   // land seen before but not now: dim, grey, a little blue
+        c = mix(mix(vec3(grey) * vec3(0.36, 0.39, 0.46), c * 0.42, 0.3), c, seen.r);   // land seen before but not now: dim and cool, a little of its colour left
         c = mix(cloudAt(wPos.xz, F.eye.w), c, smoothstep(0.0, 0.55, seen.g));
     }
     float dist = length(F.eye.xyz - wPos);
