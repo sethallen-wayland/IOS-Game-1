@@ -19,7 +19,7 @@ public sealed partial class Game
         Eng.Text(x + 18, y + 32, "REPORTS", fontHead, Gold);
         if (Button(x + w - 44, y + 12, 28, 26, "×", true, 27)) { reportsOpen = false; return; }
         float tx = x + 140;
-        foreach (var (k, label) in new[] { ("cities", "Cities"), ("units", "Units") })
+        foreach (var (k, label) in new[] { ("cities", "Cities"), ("units", "Units"), ("events", "Events") })
         {
             if (Button(tx, y + 12, 90, 28, label, true, 0, reportsTab == k)) { reportsTab = k; reportsScroll = 0; }
             tx += 98;
@@ -27,7 +27,7 @@ public sealed partial class Game
         float top = y + 56, bottom = y + h - 12;
         bool over = mx >= x && mx < x + w && my >= top && my < bottom;
         if (over && wheelNow != 0) reportsScroll = MathF.Max(0, reportsScroll - wheelNow * 40);
-        if (reportsTab == "cities") CityTable(x, top, w, bottom); else UnitTable(x, top, w, bottom);
+        if (reportsTab == "cities") CityTable(x, top, w, bottom); else if (reportsTab == "units") UnitTable(x, top, w, bottom); else EventTable(x, top, w, bottom);
     }
 
     void CityTable(float x, float top, float w, float bottom)
@@ -142,5 +142,40 @@ public sealed partial class Game
         }
         Eng.Unclip();
         if (units.Count == 0) Eng.Text(x + 18, top + 56, "No units.", fontSmall, Ink2);
+    }
+
+    /// Everything the realm has been told, newest first: a click goes to where it happened.
+    void EventTable(float x, float top, float w, float bottom)
+    {
+        var rows = s.log.Where(l => l.player == sight.player && !Stale(l.text)).Reverse().Take(400).ToList();
+        float rowH = 26, ry = top + 8 - reportsScroll;
+        reportsScroll = Math.Clamp(reportsScroll, 0, MathF.Max(0, rows.Count * rowH - (bottom - top - 8)));
+        Eng.Clip(x, top, w, bottom - top);
+        int lastTurn = -1;
+        foreach (var l in rows)
+        {
+            if (ry + rowH > top && ry < bottom)
+            {
+                bool go = l.x is int && l.y is int;
+                bool hov = go && mx >= x + 12 && mx < x + w - 12 && my >= ry && my < ry + rowH - 2 && my > top;
+                if (hov) Eng.Box(x + 12, ry, w - 24, rowH - 2, 5, new Rgba(1, 1, 1, 0.07f));
+                if (l.turn != lastTurn) Eng.Text(x + 18, ry + 18, $"Turn {l.turn}", fontSmall, Gold);
+                string t = Worded(l.text);
+                float tw = w - 130;
+                while (t.Length > 3 && Eng.Width(t, fontSmall) > tw) t = t[..^2] + "…";
+                Eng.Text(x + 100, ry + 18, t, fontSmall, l.alert ? Bad : go ? Ink : Ink2);
+                if (hov && leftClick && !clickUsed && l.x is int lx && l.y is int ly)
+                {
+                    clickUsed = true; reportsOpen = false;
+                    var to = land.Nearest(Hex3.Centre(lx, ly), look) with { Y = 0 };
+                    if (!scriptedRun && (to - look).Length() < 40) glideTo = to; else look = to;
+                    Sfx.Tap();
+                }
+            }
+            lastTurn = l.turn;
+            ry += rowH;
+        }
+        Eng.Unclip();
+        if (rows.Count == 0) Eng.Text(x + 18, top + 30, "Nothing has happened yet.", fontSmall, Ink2);
     }
 }

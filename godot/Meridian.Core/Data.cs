@@ -714,7 +714,7 @@ public static partial class Engine
     public class AllianceDef { public string name = ""; public string desc = ""; }
     public static readonly JsMap<AllianceDef> ALLIANCE_KINDS = new()
     {
-        ["research"] = new() { name = "Research alliance", desc = "+2 lore in the capital for each level; from level 2, boosts for whatever the ally knows" },
+        ["research"] = new() { name = "Research alliance", desc = "+2 lore in the capital for each level" },
         ["trade"] = new() { name = "Trade alliance", desc = "+2 gold in the capital for each level; routes to the ally earn +2 gold" },
         ["military"] = new() { name = "Military alliance", desc = "+3 for each allied soldier beside yours when defending; +1 strength for each level against a common enemy" },
     };
