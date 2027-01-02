@@ -71,7 +71,7 @@ public sealed partial class Game
         int had = notices.Count;
         TakeNotices();
         if (s.over) { if (s.winner == sight.player) Sfx.Win(); else Sfx.Lose(); }
-        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); }
+        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); bannerT0 = time; }
     }
 
     /// Kept for the captured-city choice: nothing is chosen for the player any more (the Magic panel and the unit card do it).
