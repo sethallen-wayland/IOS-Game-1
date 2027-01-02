@@ -193,6 +193,7 @@ public sealed partial class Game
         if (!ReferenceEquals(fameOf, st)) { fameByTurn.Clear(); fameOf = st; }
         try { fameByTurn[st.turn] = st.players.Select((p, i) => fame(st, i)).ToArray(); } catch { }
     }
+    bool rivalHurry;
     void PlayRound()
     {
         int t = s.turn;
@@ -213,6 +214,12 @@ public sealed partial class Game
         PediaTyping();
         PinKeys();
         if (menuOpen) MenuDrift(dt); else Control(dt, input);
+        if (!menuOpen && Human)
+        {
+            if (rivalsPlaying && (keysNow.Contains(32) || keysNow.Contains(13))) { rivalHurry = true; keysNow.Remove(32); keysNow.Remove(13); }
+            RivalStep(rivalHurry ? 10 : dt);
+            if (!rivalsPlaying) rivalHurry = false;
+        }
         if (menuOpen || !Human && !watch) Sfx.Ambience(new Dictionary<string, float>(), (float)dt); else AmbienceFrame(dt);
         Pose(input.height);
         var view = Sight(input.width, input.height);
@@ -318,7 +325,7 @@ public sealed partial class Game
         if (menuOpen) { if (!SettingsPanel() && !KeysPanel()) Menu(); return !quitAsked; }
         if (Human || watch) { DrawOverlay(); DrawFx(); }
         DrawPinsOnMap();
-        LensLabels();
+        if (rivalsPlaying) RivalBanner(); else LensLabels();
         uiRects.Add((0, 0, W, 56));
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));

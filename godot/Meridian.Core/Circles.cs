@@ -10,7 +10,7 @@ public static partial class Engine
 {
     public const int CIRCLE_MAX = 5;
     /// Lore that raising the realm to each Circle costs (the First is where every realm begins).
-    public static readonly SortedDictionary<int, double> CIRCLE_COST = new() { [2] = 100, [3] = 600, [4] = 1000, [5] = 1500 };
+    public static readonly SortedDictionary<int, double> CIRCLE_COST = new() { [2] = 100, [3] = 600, [4] = 1000, [5] = 1200 };
     /// Shaped tiles a realm must hold to rise to each Circle.
     public static readonly SortedDictionary<int, int> CIRCLE_LAND = new() { [2] = 3, [3] = 10, [4] = 20, [5] = 30 };
     /// Shaped tiles a realm must hold to begin the Great Working (and Ascendancy).

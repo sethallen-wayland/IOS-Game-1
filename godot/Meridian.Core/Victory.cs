@@ -27,7 +27,7 @@ public static partial class Engine
         return r;
     }
     /// Share of the world's land a realm must hold shaped for a Dominion victory.
-    public const double DOMINION_SHARE = 0.08;
+    public const double DOMINION_SHARE = 0.077;
     /// Shaped tiles a Dominion victory needs: a share of every land tile that could be shaped.
     public static int dominionNeed(State s) => Math.Max(ASCEND_LAND + 10, (int)Math.Ceiling(DOMINION_SHARE * s.tiles.Count((t) => !isWater(t) && t.terrain != "mountain" && t.terrain != "glacier")));
     /// One step from winning (for Dominion, a tenth of the land short). Holding only your own first city does not count towards Conquest.
