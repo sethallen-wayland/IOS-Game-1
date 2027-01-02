@@ -25,7 +25,7 @@ public sealed partial class Game
     {
         int? at = !leftDown && !OverUi(mx, my) && TileAt(mx, my) is (int x, int y) ? idx(s, x, y) : null;
         if (at != hoverTile) { hoverTile = at ?? -1; hoverSince = time; }
-        if (hoverTile < 0 || time - hoverSince < 0.45 || !sight.Known(hoverTile)) return;
+        if (hoverTile < 0 || time - hoverSince < 0.45 || !sight.Known(hoverTile) || attackPreviewShown) return;
         int i = hoverTile; var t = s.tiles[i];
         bool inSight = sight.Seen(i), veiled = sight.Veiled(i);
         var lines = new List<(string text, int face, Rgba col)>();

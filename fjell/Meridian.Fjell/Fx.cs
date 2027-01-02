@@ -84,6 +84,7 @@ public sealed partial class Game
         return at + d * (MathF.Sin(t * MathF.PI) * 0.45f);
     }
 
+    bool attackPreviewShown;
     double bannerT0 = -99; int bannerAge = -1, bannerCircle = -1; string? bannerBig, bannerSmall; float bannerLife = 2.2f;
     /// A new turn: its number and the age of the world, large across the top, fading after a moment. A new age of the world,
     /// or a new Circle of Power for the player, takes the banner instead, for longer.
@@ -109,10 +110,40 @@ public sealed partial class Game
         Eng.Text(scrW / 2 - sw / 2, y + 30, small, fontHead, new Rgba(0.93f, 0.92f, 0.88f, 0.9f * a));
     }
 
+    /// Pointing at something the chosen unit can strike: the odds, side by side, before the blow is struck.
+    bool DrawAttackPreview()
+    {
+        if (!MyTurn || selUnit is not int id || unitById(s, id) is not Unit u || u.owner != sight.player || u.moves <= 0 || OverUi(mx, my)) return false;
+        if (TileAt(mx, my) is not (int x, int y) || !sight.Seen(idx(s, x, y))) return false;
+        var foe = s.units.FirstOrDefault(o => o.x == x && o.y == y && o.owner != u.owner && o.carrier == null && canDo(s, new Act { type = "attack", unit = u.id, target = o.id }) == null);
+        var fort = foe == null ? s.cities.FirstOrDefault(c => c.x == x && c.y == y && c.owner != u.owner && canDo(s, new Act { type = "attackCity", unit = u.id, city = c.id }) == null) : null;
+        if (foe == null && fort == null) return false;
+        Preview pv; string them;
+        if (foe != null) { pv = previewAttack(s, u, foe); them = unitDefFor(s.players[foe.owner >= 0 ? foe.owner : 0].race, foe.type).name; if (foe.owner < 0) them = unitDef(s, foe).name; }
+        else { pv = previewCityAttack(s, u, fort!); them = fort!.name; }
+        var rows = new List<(string t, int face, Rgba c)>();
+        rows.Add(($"{UnitName(u)}  {pv.attStr:0}   vs   {pv.defStr:0}  {them}", fontBody, Ink));
+        string dmg = pv.toWalls > 0 ? $"Walls take {pv.toWalls:0}" : $"{Cap(them)} takes {pv.toDefender:0}";
+        if (!pv.ranged) dmg += $"   ·   you take {pv.toAttacker:0}"; else dmg += "   ·   no blow back (ranged)";
+        rows.Add((dmg, fontSmall, Ink));
+        if (pv.kills) rows.Add((fort != null ? "The city falls to you" : "It will be destroyed", fontSmall, new Rgba(0.55f, 0.95f, 0.5f)));
+        else if (pv.dies) rows.Add(("Your unit would fall", fontSmall, new Rgba(1f, 0.42f, 0.32f)));
+        foreach (var (t, v) in pv.attLines.Skip(1).Take(4)) rows.Add(($"+ {t}: {v:+0;-0}", fontSmall, new Rgba(0.75f, 0.88f, 1f)));
+        foreach (var (t, v) in pv.defLines.Skip(1).Take(4)) rows.Add(($"  {them}: {t} {v:+0;-0}", fontSmall, new Rgba(1f, 0.75f, 0.65f)));
+        float w = rows.Max(r => Eng.Width(r.t, r.face)) + 36, h = 30 + rows.Sum(r => Eng.LineHeight(r.face));
+        float px = Math.Min(mx + 22, scrW - w - 10), py = Math.Min(my + 18, scrH - h - 10);
+        Eng.Box(px, py, w, h, 8, new Rgba(0.07f, 0.07f, 0.08f, 0.95f));
+        Eng.Box(px, py, w, 3, 2, pv.kills ? new Rgba(0.55f, 0.95f, 0.5f) : pv.dies ? new Rgba(1f, 0.42f, 0.32f) : Gold);
+        float cy = py + 10;
+        foreach (var (t, face, c) in rows) { cy += Eng.LineHeight(face); Eng.Text(px + 18, cy, t, face, c); }
+        return true;
+    }
+
     void DrawFx()
     {
         DrawTurnBanner();
-        if (pathTip is (int pt, string ptxt) && selUnit != null)
+        attackPreviewShown = DrawAttackPreview();
+        if (!attackPreviewShown && pathTip is (int pt, string ptxt) && selUnit != null)
         {
             var pp = FxAt(pt % s.w, pt / s.w, 0.15f);
             if (Project(pp) is Vector2 ps)
