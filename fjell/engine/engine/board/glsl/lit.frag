@@ -41,6 +41,8 @@ void main() {
         }
         vec3 L = F.sun.xyz;
         float sh = shadowAt(wPos, N);
+        { vec2 cq = wPos.xz * 0.045 + vec2(F.eye.w * 0.018, F.eye.w * 0.011);   // shadows of passing clouds drifting over the land
+          sh *= 1.0 - 0.32 * smoothstep(0.52, 0.78, vnoise(cq) * 0.65 + vnoise(cq * 2.3 + 5.1) * 0.35); }
         float nl = max(dot(N, L), 0.0);
         vec3 H = normalize(L + V);
         float a = rough * rough, nh = max(dot(N, H), 0.0), d = nh * nh * (a * a - 1.0) + 1.0;

@@ -32,7 +32,7 @@ public sealed partial class Game
     {
         bool seen(int x, int y) => sight.Seen(idx(s, x, y));
         var red = new Rgba(1f, 0.42f, 0.32f); var green = new Rgba(0.55f, 0.95f, 0.5f); var grey = new Rgba(0.85f, 0.85f, 0.8f);
-        int n = 0;
+        int n = 0, hits = 0, falls = 0;
         foreach (var u in s.units)
         {
             if (!fxUnits.TryGetValue(u.id, out var b) || !seen(u.x, u.y)) continue;
@@ -41,7 +41,7 @@ public sealed partial class Game
             var at = FxAt(u.x, u.y, 0.9f);
             double t = time + 0.08 * (n++ % 6);
             fxs.Add(new Fx(at, t, (d < 0 ? "-" : "+") + Math.Round(Math.Abs(d)), d < 0 ? red : green, 0));
-            if (d < 0) fxs.Add(new Fx(FxAt(u.x, u.y, 0.35f), t, "", red, 1));
+            if (d < 0) { fxs.Add(new Fx(FxAt(u.x, u.y, 0.35f), t, "", red, 1)); hits++; }
         }
         foreach (var (id, b) in fxUnits)
         {
@@ -49,7 +49,7 @@ public sealed partial class Game
             if (a != null && a.type is "found" && a.unit == id) continue;   // a settler that founded a city has not fallen
             if (b.hp <= 0.5) continue;
             fxs.Add(new Fx(FxAt(b.x, b.y, 0.4f), time, "", Rg(Pal.Realm(s, b.owner)), 2));
-            fxs.Add(new Fx(FxAt(b.x, b.y, 0.9f), time, "Defeated", red, 0));
+            fxs.Add(new Fx(FxAt(b.x, b.y, 0.9f), time, "Defeated", red, 0)); falls++;
         }
         foreach (var c in s.cities)
         {
@@ -69,6 +69,7 @@ public sealed partial class Game
             lunges[att.id] = (FxAt(a.x, a.y, 0), time);
         if (a != null && a.type is "cast" && seen(a.x, a.y))
             fxs.Add(new Fx(FxAt(a.x, a.y, 0.4f), time, "", new Rgba(0.75f, 0.6f, 1f), 3));
+        if (a == null) { if (hits > 0) Sfx.Attack("melee"); if (falls > 0) Sfx.Death(); }   // the other realms' blows, heard as the turn opens
         if (fxs.Count > 80) fxs.RemoveRange(0, fxs.Count - 80);
     }
 
@@ -88,7 +89,7 @@ public sealed partial class Game
     void DrawTurnBanner()
     {
         float t = (float)(time - bannerT0);
-        if (t < 0 || t > 2.2f || s.over) return;
+        if (t < 0 || t > 2.2f || s.over || menuOpen || (!Welcomed() && s.turn <= 3) || FreshContact() != null) return;
         float a = t < 0.25f ? t / 0.25f : Math.Clamp((2.2f - t) / 0.7f, 0, 1);
         string big = $"Turn {s.turn}", small = "The " + AGES[Math.Clamp(s.worldAge, 0, AGES.Length - 1)];
         float bw = Eng.Width(big, fontBig), sw = Eng.Width(small, fontHead), y = 150 - (1 - a) * 12;
