@@ -378,7 +378,7 @@ public sealed partial class Game
             if (idle > 0) parts.Add($"{idle} cit{(idle == 1 ? "y" : "ies")} building nothing");
             string t = string.Join("  ·  ", parts) + "   (Tab: next)";
             float tw = Eng.Width(t, fontSmall);
-            if (W - 600 - tw > 480) Eng.Text(W - 590 - tw, 34, t, fontSmall, Ink2);
+            if (W - 600 - tw > topLineEnd + 24) Eng.Text(W - 590 - tw, 34, t, fontSmall, Ink2);
             else
             {
                 // no room in the bar: a tag under the buttons, or left of a panel open down the right side

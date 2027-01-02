@@ -258,14 +258,19 @@ public sealed partial class Game
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
         Eng.Text(24, 36, "MERIDIAN", fontTitle, new Rgba(0.93f, 0.74f, 0.41f));
         var pl = s.players[sight.player];
-        string line = $"Turn {s.turn}   ·   {Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities")}   ·   {pl.gold:0} gold   ·   Circle {pl.circle}";
+        if (time >= incomeAt) { incomeAt = time + 0.5; try { inc = income(s, sight.player); } catch { } }   // what the realm makes a turn, refreshed twice a second
+        static string Signed(double v) => v >= 0 ? $"+{v:0}" : $"{v:0}";
+        string line = $"Turn {s.turn}   ·   {Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities")}   ·   {pl.gold:0} gold ({Signed(inc.gold)})   ·   {pl.mana:0} mana ({Signed(inc.mana)})   ·   Circle {pl.circle}";
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
+        topLineEnd = 200 + Eng.Width(line, fontBody);
         if (!PediaPanel()) { DrawPanels(); MapClicks(); }
         if (SettingsPanel() || KeysPanel()) { }
         else if (pauseOpen) Pause();
         return !quitAsked;
     }
 
+    float topLineEnd = 480;
+    double incomeAt; Income inc = new();
     static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
     /// Which model stands for a unit: its own where there is one, else its kind's.
