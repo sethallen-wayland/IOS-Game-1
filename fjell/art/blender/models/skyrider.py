@@ -14,7 +14,7 @@ WYRMS = {   # body, membrane
 }
 
 def rider(kit, seat, s=0.62, lance=True):
-    top = f.person(kit, tag='r', at=(0, 0.03, seat - 0.11 * s), scale=s, helm=f.STEEL, hands=[(0.07, -0.02, seat + 0.05), (-0.04, -0.07, seat + 0.03)])
+    top = f.person(kit, tag='r', at=(0, 0.03, seat - 0.11 * s), scale=s, helm=f.STEEL, armour=f.LEATHER, hands=[(0.07, -0.02, seat + 0.05), (-0.04, -0.07, seat + 0.03)])
     if lance: f.pole(kit, 'lance', (0.07, 0.04, seat), (0.09, -0.12, top + 0.14), 0.007, kit.mat(f.WOOD))
     return top
 
@@ -84,7 +84,7 @@ def draw(kit):
     f.base(kit, r=0.24)
     if race == 'halflings':
         z = balloon(kit, 0.12)
-        top = f.person(kit, tag='r', at=(0, 0.0, z - 0.02), scale=0.5, hands=None)
+        top = f.person(kit, tag='r', at=(0, 0.0, z - 0.02), scale=0.5, armour=f.LEATHER, hands=None)
         return
     z = 0.3
     b.hover_pole(kit, z - 0.06)

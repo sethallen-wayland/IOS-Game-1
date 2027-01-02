@@ -4,7 +4,7 @@ from . import _figure as f
 def draw(kit):
     f.base(kit)
     T = 0.34
-    top = f.person(kit, legs=f.LEATHER, hands=[(0.11, -0.03, T - 0.12), (-0.1, -0.04, T - 0.13)], beard='#5a3a22', hair='#5a3a22')
+    top = f.person(kit, armour=f.LEATHER, legs=f.LEATHER, hands=[(0.11, -0.03, T - 0.12), (-0.1, -0.04, T - 0.13)], beard='#5a3a22', hair='#5a3a22')
     f.shield(kit, (-0.11, -0.05, 0.2), face='#8a6240')
     f.pole(kit, 'club', (0.11, -0.02, top - 0.12), (0.16, 0.05, top + 0.12), 0.018, kit.mat(f.WOOD), 0.022 if f.HI else None)
     kit.blob('clubhead', kit.mat('#6b4630'), (0.035, 0.035, 0.05), at=(0.16, 0.05, top + 0.13), seed=4, subdiv=2 if f.HI else 1)

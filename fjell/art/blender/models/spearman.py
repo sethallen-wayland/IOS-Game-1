@@ -3,7 +3,7 @@ from . import _figure as f
 def draw(kit):
     f.base(kit)
     T = 0.34
-    top = f.person(kit, helm='#a08050', hands=[(0.11, -0.03, T - 0.1), (-0.1, -0.05, T - 0.13)])
+    top = f.person(kit, armour=f.LEATHER, helm='#a08050', hands=[(0.11, -0.03, T - 0.1), (-0.1, -0.05, T - 0.13)])
     f.shield(kit, (-0.115, -0.05, 0.2), r=0.085, round_=False)
     f.pole(kit, 'shaft', (0.11, -0.02, 0.05), (0.11, -0.02, top + 0.3), 0.01, kit.mat(f.WOOD))
     if f.HI:
