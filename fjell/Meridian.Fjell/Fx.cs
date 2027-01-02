@@ -92,6 +92,8 @@ public sealed partial class Game
 
     /// An attacker leans toward what it struck for a moment, then settles back.
     readonly Dictionary<int, double> shakes = new();
+    /// How far each unit leans this frame (set by Lunge, used once by the draw): about which world axis, and by how much.
+    readonly Dictionary<int, (Vector3 axis, float angle)> leanNow = new();
     Vector3 Lunge(int id, Vector3 at)
     {
         // a unit struck reels from the blow: a quick shudder that dies away
@@ -99,13 +101,16 @@ public sealed partial class Game
         {
             float k = (float)(time - sh0) / 0.4f;
             if (k >= 1) shakes.Remove(id);
-            else if (k > 0) { float a = MathF.Sin(k * 38) * 0.07f * (1 - k); at += new Vector3(a, 0, a * 0.5f); }
+            else if (k > 0) { float a = MathF.Sin(k * 38) * 0.07f * (1 - k); at += new Vector3(a, 0, a * 0.5f); leanNow[id] = (new Vector3(1, 0, -0.4f), MathF.Sin(k * 30) * 0.22f * (1 - k)); }   // and rocks on its feet
         }
         if (!lunges.TryGetValue(id, out var l)) return at;
         float t = (float)(time - l.t0) / 0.35f;
         if (t >= 1) { lunges.Remove(id); return at; }
         var d = l.to - at; d.Y = 0;
         if (d.Length() > 0.01f) { d = Vector3.Normalize(d); walkFace[id] = (MathF.Atan2(d.X, d.Z), time); }   // turns to face its blow
+        // it rears back a little, then throws its weight into the blow
+        float lean = t < 0.3f ? -MathF.Sin(t / 0.3f * MathF.PI) * 0.18f : MathF.Sin((t - 0.3f) / 0.7f * MathF.PI) * 0.42f;
+        leanNow[id] = (Vector3.Cross(Vector3.UnitY, d), lean);
         return at + d * (MathF.Sin(t * MathF.PI) * 0.45f);
     }
 

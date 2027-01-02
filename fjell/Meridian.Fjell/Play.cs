@@ -79,8 +79,16 @@ public sealed partial class Game
         int r = s.current, guard = 0;
         FxBefore();
         var before = fxUnits; var cBefore = fxCities;
-        while (!s.over && s.current == r && guard++ < 5000) applyAction(s, Ai.aiNextAction(s));
+        var blows = new List<(int unit, int x, int y)>();
+        while (!s.over && s.current == r && guard++ < 5000)
+        {
+            var act = Ai.aiNextAction(s);
+            applyAction(s, act);
+            if (act.type is "attack" or "attackCity") blows.Add((act.unit, act.x, act.y));
+        }
         sight.Refresh(); land.Update(); land.Veil();
+        foreach (var (bu, bx, by) in blows)   // each blow struck in sight is seen: the attacker lunges at its mark
+            if (unitById(s, bu) is Unit au && sight.Seen(idx(s, au.x, au.y))) lunges[bu] = (FxAt(bx, by, 0), time);
         int seenActs = 0;
         foreach (var u in s.units)
             if (u.owner == r && sight.Seen(idx(s, u.x, u.y)) && (!before.TryGetValue(u.id, out var b) || b.x != u.x || b.y != u.y || Math.Abs(b.hp - u.hp) > 0.5)) seenActs++;
@@ -102,7 +110,7 @@ public sealed partial class Game
             if (cBefore.TryGetValue(c.id, out var cb) && (cb.owner != c.owner || Math.Abs(cb.hp - c.hp) > 0.5) && sight.Seen(idx(s, c.x, c.y))) seenActs += 2;
         FxAfter();
         rivalLabel = seenActs > 0 ? $"{Cap(knownName(s, sight.player, r))} {(hasMet(s, sight.player, r) ? "are" : "is")} moving" : "";
-        rivalWait = seenActs == 0 ? 0.02 : Math.Min(1.4, 0.55 + 0.12 * seenActs);
+        rivalWait = seenActs == 0 ? 0.02 : Math.Min(1.1, 0.5 + 0.1 * seenActs);   // a long wait only for a realm busy in sight; Space hurries
     }
 
     /// Draws whose turn it is while the other realms play.

@@ -170,13 +170,24 @@ public sealed class Models
         return f;
     }
     /// Puts a copy of the model this frame (sent with Flush): its own colours, and its realm's parts tinted `team`.
-    public unsafe bool Put(string name, Vector3 at, float yaw, float scale, Col team, float squash = 1)
+    /// `lean` tips the copy by that angle about the world axis `leanAxis` (after its yaw): a lunge, a stagger, a fall.
+    public unsafe bool Put(string name, Vector3 at, float yaw, float scale, Col team, float squash = 1, Vector3 leanAxis = default, float lean = 0)
     {
         if (View is { } v && !v.Close(at) && Far(name) is { } f) name = f;
         if (Get(name) is not { } m) return false;
-        float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
         var c = new Copy();
-        c.m[0] = cy * scale; c.m[2] = -sy * scale; c.m[5] = scale * squash; c.m[8] = sy * scale; c.m[10] = cy * scale;
+        if (lean != 0 && leanAxis.LengthSquared() > 1e-6f)
+        {
+            var r = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(leanAxis), lean);
+            c.m[0] = r.M11 * scale; c.m[1] = r.M12 * scale; c.m[2] = r.M13 * scale;
+            float sq = scale * squash; c.m[4] = r.M21 * sq; c.m[5] = r.M22 * sq; c.m[6] = r.M23 * sq;
+            c.m[8] = r.M31 * scale; c.m[9] = r.M32 * scale; c.m[10] = r.M33 * scale;
+        }
+        else
+        {
+            float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
+            c.m[0] = cy * scale; c.m[2] = -sy * scale; c.m[5] = scale * squash; c.m[8] = sy * scale; c.m[10] = cy * scale;
+        }
         c.m[12] = at.X; c.m[13] = at.Y; c.m[14] = at.Z; c.m[15] = 1; c.r = c.g = c.b = c.a = 1;
         Add(m.main, c);
         if (m.team >= 0) { var (r, g, b) = team.Linear; c.r = r; c.g = g; c.b = b; Add(m.team, c); }

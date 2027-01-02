@@ -36,7 +36,7 @@ public sealed partial class Game
 
     void DrawNotices()
     {
-        float x = 16, y = 70, w = 430;
+        float x = 16, y = MathF.Max(70, firstStepsBottom + 10), w = 430;   // under the First steps list while it shows
         for (int k = 0; k < notices.Count; k++)
         {
             var n = notices[k];
