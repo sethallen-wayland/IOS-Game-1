@@ -296,7 +296,11 @@ public sealed partial class Game
                 float st = (float)time * 14;
                 yaw += MathF.Sin(st) * 0.13f; squash = 1 - 0.06f * MathF.Abs(MathF.Cos(st));
             }
-            if (!(race != null && models.Put(um + "." + race, at, yaw, usz, Pal.Realm(s, u.owner), squash)) && !models.Put(um, at, yaw, usz, Pal.Realm(s, u.owner), squash)) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
+            // a lunge or a stagger tips the figure; at rest, a ground unit shifts its weight from foot to foot now and then
+            Vector3 lax = default; float lean = 0;
+            if (leanNow.Remove(u.id, out var ln)) { lax = ln.axis; lean = ln.angle; }
+            else if (!flies) { lax = new Vector3(MathF.Cos(yaw), 0, -MathF.Sin(yaw)); lean = MathF.Sin(ph * 0.55f) * 0.035f; }
+            if (!(race != null && models.Put(um + "." + race, at, yaw, usz, Pal.Realm(s, u.owner), squash, lax, lean)) && !models.Put(um, at, yaw, usz, Pal.Realm(s, u.owner), squash, lax, lean)) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
         // the fallen sink away over a second (no one stands on their tile for the draw above any more)
         fallen.RemoveAll(f => time - f.t0 > 1.1);
@@ -308,7 +312,10 @@ public sealed partial class Game
             if (!view.Holds(at.X, at.Z, 1.5f)) continue;
             string? race = f.owner >= 0 && f.owner < s.players.Count ? s.players[f.owner].race : null;
             string um = UnitModel(f.type); float sz = 1.3f * (1 - 0.45f * k);
-            if (!(race != null && models.Put(um + "." + race, at, 0, sz, Pal.Realm(s, f.owner)))) models.Put(um, at, 0, sz, Pal.Realm(s, f.owner));
+            // it topples as it goes down
+            float kt = (float)Math.Clamp((time - f.t0) / 0.5, 0, 1), fall = 1.25f * kt * kt;
+            var fax = new Vector3(1, 0, 0.35f);
+            if (!(race != null && models.Put(um + "." + race, at, 0, sz, Pal.Realm(s, f.owner), 1, fax, fall))) models.Put(um, at, 0, sz, Pal.Realm(s, f.owner), 1, fax, fall);
         }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
