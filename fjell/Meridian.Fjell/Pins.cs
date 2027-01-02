@@ -114,7 +114,7 @@ public sealed partial class Game
         Panel(x, y, w, h);
         Eng.Text(x + 18, y + 32, "MAP PINS", fontHead, Gold);
         if (Button(x + w - 44, y + 12, 28, 26, "×", true, 0)) { pinsOpen = false; renamingPin = -1; return; }
-        Eng.Text(x + 18, y + 58, "P over the map drops a pin there.", fontSmall, Ink2);
+        Eng.Text(x + 18, y + 58, "Press P with the pointer on the map to drop a pin.", fontSmall, Ink2);
         float top = y + 72, bottom = y + h - 10;
         if (Pins.Count == 0) { Eng.Text(x + 18, top + 22, "No pins yet.", fontSmall, Ink2); return; }
         if (mx >= x && mx < x + w && my >= top && my < bottom && wheelNow != 0) pinsScroll = MathF.Max(0, MathF.Min(pinsScroll - wheelNow * 30, Pins.Count * rowH - (bottom - top)));
