@@ -120,6 +120,35 @@ public sealed partial class Game
 
     /// The player's hand on the map: drag with the left button or the keys to move, the wheel to come nearer.
     /// Return or space lets every realm play a turn (all are computer players for now).
+    /// Zooms toward (or away from) the ground under the pointer, so what the player points at stays under it.
+    void ZoomAt(float z)
+    {
+        if (z == zoom) return;
+        var g = Human && !menuOpen && glideTo == null ? GroundAt(mx, my) : null;
+        zoom = z;
+        if (g is not Vector3 g0 || (g0 - look).Length() > 30) return;
+        // move the camera until that ground is back under the pointer (the tilt changes with the zoom, so twice over)
+        var keepEye = eye;
+        for (int k = 0; k < 2; k++)
+        {
+            float pitch = Pitch(), dist = MathF.Max(100f, scrH) / 2 / MathF.Tan(fovY / 2) / (50 * zoom);
+            eye = look + new Vector3(0, MathF.Sin(pitch), MathF.Cos(pitch)) * dist;
+            if (GroundAt(mx, my) is not Vector3 g1) break;
+            var d = g0 - g1; d.Y = 0; look += d;
+        }
+        eye = keepEye;
+    }
+    /// The point on the ground under a point of the screen, or null above the horizon.
+    Vector3? GroundAt(float px, float py)
+    {
+        var f = Vector3.Normalize(look - eye);
+        var r = Vector3.Normalize(Vector3.Cross(f, Vector3.UnitY));
+        var u = Vector3.Cross(r, f);
+        float t = MathF.Tan(fovY / 2), nx = (px / scrW) * 2 - 1, ny = 1 - (py / scrH) * 2;
+        var d = f + r * (nx * t * scrW / scrH) + u * (ny * t);
+        if (d.Y >= -1e-4f) return null;
+        return eye + d * ((look.Y - eye.Y) / d.Y);
+    }
     void Control(double dt, in MerInput input)
     {
         float pitch = Pitch(), ppm = 50 * zoom;
@@ -145,9 +174,9 @@ public sealed partial class Game
         if ((input.held & MerInput.KEY_UP) != 0) look.Z -= step;
         if ((input.held & MerInput.KEY_DOWN) != 0) look.Z += step;
         wheelNow = input.wheel;
-        if (input.wheel != 0 && !OverUi(mx, my)) zoom = Math.Clamp(zoom * MathF.Pow(1.15f, input.wheel), 0.3f, 3f);
+        if (input.wheel != 0 && !OverUi(mx, my)) ZoomAt(Math.Clamp(zoom * MathF.Pow(1.15f, input.wheel), 0.3f, 3f));
         // a trackpad pinch: spread the fingers to come nearer, pinch them to pull away
-        if (input.pinch != 0 && !OverUi(mx, my)) zoom = Math.Clamp(zoom * MathF.Exp(input.pinch * 1.5f), 0.3f, 3f);
+        if (input.pinch != 0 && !OverUi(mx, my)) ZoomAt(Math.Clamp(zoom * MathF.Exp(input.pinch * 1.5f), 0.3f, 3f));
         // keep the point looked at inside one copy of the world
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
