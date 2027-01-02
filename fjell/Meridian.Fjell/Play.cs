@@ -510,7 +510,7 @@ public sealed partial class Game
             Eng.Box(x + 14, cy, w - 28, 34, 6, new Rgba(1, 1, 1, 0.05f));
             if (k == 0) Eng.Box(x + 14, cy + 30, (w - 28) * (float)Math.Clamp(have / Math.Max(1, cost), 0, 1), 4, 2, Gold);
             Eng.Text(x + 24, cy + 22, itemName(s, c, it), fontSmall, Ink);
-            string tl = $"{Turns(it):0} turns";
+            double tn = Math.Ceiling(Turns(it)); string tl = tn == 1 ? "1 turn" : $"{tn:0} turns";
             Eng.Text(x + w - 64 - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
             if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
             cy += 38;
