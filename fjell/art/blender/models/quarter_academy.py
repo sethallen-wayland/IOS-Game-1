@@ -36,3 +36,4 @@ def draw(kit):
             kit.box(f'rune{k}', kit.mat('#9ed4f5', glow=0.2), (0.02, 0.004, 0.03), at=(-0.5 + math.cos(a) * 0.092, -0.45 + math.sin(a) * 0.062, 0.025)).rotation_euler = (0, 0, a + math.pi / 2)
     q.tree(kit, 'tA', (-0.62, 0.05)); q.tree(kit, 'tB', (0.55, -0.45), 0.9)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

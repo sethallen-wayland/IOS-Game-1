@@ -30,3 +30,4 @@ def draw(kit):
         for k in range(3): kit.bbox(f'step{k}', kit.mat(q.DSTONE), (0.2 - k * 0.03, 0.04, 0.02), at=(0, 0.42 + k * 0.012, k * 0.02), width=0.004)
     q.tree(kit, 'tA', (-0.62, 0.35), 0.9); q.tree(kit, 'tB', (0.62, 0.3), 1.0)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

@@ -200,7 +200,10 @@ public sealed partial class Game
             int tier = c.size <= 3 ? 0 : c.size <= 7 ? 1 : c.size <= 12 ? 2 : 3;
             string model = tier switch { 0 => "city_hamlet", 1 => "city_town", 2 => "city_city", _ => "city_great" };
             shownCities.Add((c, p));
-            if (!models.Put(model, p, 0, (c.capital ? 1.06f : 1f) * 1.5f, Pal.Realm(s, c.owner))) { var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k); }
+            // each race builds its own town (city_TIER.race.glb), else the base one
+            string? crace = c.owner >= 0 && c.owner < s.players.Count ? s.players[c.owner].race : null;
+            float cs = (c.capital ? 1.06f : 1f) * 1.5f;
+            if (!(crace != null && models.Put(model + "." + crace, p, 0, cs, Pal.Realm(s, c.owner))) && !models.Put(model, p, 0, cs, Pal.Realm(s, c.owner))) { var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k); }
         }
         foreach (var u in s.units)
         {
@@ -252,7 +255,11 @@ public sealed partial class Game
     {
         "warrior" or "spearman" or "archer" or "horseman" or "scout" or "settler" or "builder" or "catapult" or "galley" or "swordsman" => type,
         "warbear" or "bannerguard" or "treant" or "runegolem" or "wartroll" or "cavespider" or "boghydra" or "badgerriders" or "emberwyrmling" or "tideserpent" or "djinn" or "bonecolossus" or "drakerider" or "skyrider" => type,
-        "pikeman" => "spearman", "crossbowman" or "pathfinder" => "archer", "ranger" => "scout",
+        "champion" or "pikeman" or "crossbowman" or "ranger" or "warlord" or "pathfinder" or "outrider" or "horsearcher" or "cataphract" or "knight" or "paladin" => type,
+        "batteringram" or "siegetower" or "trebuchet" or "bombard" or "ballista" or "scorpion" => type,
+        "cleric" or "highpriest" or "mage" or "pyromancer" or "seer" or "oracle" or "warlock" or "necromancer" or "archmage" or "sage" => type,
+        "longship" or "ironprow" or "trireme" or "warship" or "manofwar" => type,
+        "mirage" => "warrior",   // a false soldier: it looks like a Warrior on purpose
         _ => UNITS.TryGetValue(type, out var d) ? d.cls switch
         {
             "melee" => "swordsman", "anticav" => "spearman", "ranged" => "archer", "cavalry" => "horseman", "siege" => "catapult",

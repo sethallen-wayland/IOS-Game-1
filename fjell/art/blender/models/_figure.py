@@ -43,6 +43,11 @@ def look(race):
             WOOD: L.get('wood'), '#8a6240': L.get('wood'), '#4f6b3a': L.get('tunic'), '#4f8f4a': L.get('tunic'), '#4a3020': L.get('skin', SKIN) if L.get('barefoot') else None}
     for a, b in swap.items():
         if b: kit.REMAP[a.lower()] = b
+    from . import _racecity
+    st = _racecity.STYLES.get(race) if race else None
+    if st:   # the race's own stone, plaster and paving for its quarters and wonders
+        for a, b in {'#c9c6bd': st['stone'], '#a19d94': kit.shade(st['stone'], -0.15), '#efe6d2': st['wall'][0], '#cdbb94': kit.shade(st['stone'], 0.25)}.items():
+            kit.REMAP[a] = b
 
 def _build(kit):
     """The race's build: every part but the base stretched by its height and breadth, baked into the meshes."""
@@ -157,7 +162,9 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
         for k, dx in enumerate((-0.1, 0.1)):
             kit.cone(f'{tag}arm{k}', body, 0.026 * s, 0.022 * s, 0.15 * s, seg=5, at=(x + dx * s, y, top - 0.15 * s))
         kit.blob(tag + 'head', kit.mat(skin), (0.055 * s, 0.055 * s, 0.062 * s), at=(x, y, top + 0.07 * s), subdiv=1, jitter=0.04, seed=3)
-        if helm: kit.cone(tag + 'helm', kit.mat(helm), 0.062 * s, 0.03 * s, 0.07 * s, seg=7, at=(x, y, top + 0.08 * s))
+        if helm:
+            kit.cone(tag + 'helm', kit.mat(helm), 0.062 * s, 0.03 * s, 0.07 * s, seg=7, at=(x, y, top + 0.08 * s))
+            race_helm(kit, tag, x, y, top + 0.07 * s, s, kit.mat(helm))
         if hood: kit.cone(tag + 'hood', kit.mat(hood), 0.07 * s, 0.0, 0.13 * s, seg=7, at=(x, y, top + 0.05 * s))
         if LOOK.get('beard') and not beard: kit.blob(tag + 'beard', kit.mat(LOOK.get('hair', hair)), (0.045 * s, 0.03 * s, 0.045 * s), at=(x, y - 0.03 * s, top + 0.03 * s), subdiv=1, jitter=0.1, seed=12)
         _features(kit, tag, x, y, top + 0.07 * s, top, z, s, helm or hood)
@@ -222,8 +229,7 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
         h = kit.mat(helm, rough=0.35)
         kit.blob(tag + 'helm', h, (0.058 * s, 0.06 * s, 0.05 * s), at=(x, y + 0.002 * s, hz + 0.018 * s), subdiv=2, jitter=0.0)
         kit.cone(tag + 'helmrim', h, 0.062 * s, 0.06 * s, 0.012 * s, seg=14, at=(x, y, hz + 0.004 * s))
-        kit.box(tag + 'nasal', h, (0.01 * s, 0.008 * s, 0.04 * s), at=(x, y - 0.058 * s, hz - 0.018 * s))
-        kit.cone(tag + 'helmtop', h, 0.012 * s, 0.0, 0.03 * s, seg=6, at=(x, y, hz + 0.062 * s))
+        race_helm(kit, tag, x, y, hz, s, h)
     if hood:
         hd = kit.mat(hood)
         kit.blob(tag + 'hoodback', hd, (0.064 * s, 0.056 * s, 0.068 * s), at=(x, y + 0.028 * s, hz + 0.01 * s), subdiv=2, jitter=0.02)
@@ -253,7 +259,95 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
     _features(kit, tag, x, y, hz, top, z, s, helm or hood)
     return top
 
+HELMS = {   # each race's own helmet, over the plain cap (see race_helm)
+    None: 'nasal', 'humans': 'nasal', 'elves': 'leaf', 'dwarves': 'horned', 'orcs': 'spiked', 'darkelves': 'swept', 'lizardfolk': 'finned',
+    'halflings': 'kettle', 'drakkull': 'crest', 'seaelves': 'shell', 'ashari': 'dome', 'rimeborn': 'fur', 'barrowed': 'crown',
+}
+
+def race_helm(kit, tag, x, y, hz, s, h):
+    """What makes a helmet the race's own: a nasal bar, a swept leaf crest, horns, spikes, fins, a brim, a shell fan, an
+    onion point with a wrap, a fur rim, or a crown of rusted points. Close up it has its fine parts too."""
+    kind = HELMS.get(RACE, 'nasal')
+    seg = 8 if HI else 5
+    if kind == 'nasal':
+        kit.box(tag + 'nasal', h, (0.01 * s, 0.008 * s, 0.04 * s), at=(x, y - 0.058 * s, hz - 0.018 * s))
+        kit.cone(tag + 'helmtop', h, 0.012 * s, 0.0, 0.03 * s, seg=6, at=(x, y, hz + 0.062 * s))
+    elif kind == 'leaf':   # a tall crest swept back like a leaf, and cheek guards
+        c = kit.cone(tag + 'crest', h, 0.03 * s, 0.0, 0.11 * s, seg=4, at=(x, y + 0.01 * s, hz + 0.04 * s)); c.scale = (0.25, 1, 1); c.rotation_euler = (0.7, 0, 0)
+        if HI:
+            for k, side in enumerate((-1, 1)): kit.box(f'{tag}cheek{k}', h, (0.008 * s, 0.03 * s, 0.045 * s), at=(x + side * 0.055 * s, y - 0.02 * s, hz - 0.035 * s))
+    elif kind == 'horned':   # two stout horns and a faceguard
+        for k, side in enumerate((-1, 1)):
+            kit.cone(f'{tag}hhorn{k}', kit.mat('#e8dcc0', rough=0.6), 0.016 * s, 0.0, 0.07 * s, seg=seg, at=(x + side * 0.05 * s, y, hz + 0.03 * s)).rotation_euler = (0, side * 1.0, 0)
+        if HI: kit.box(tag + 'guard', h, (0.06 * s, 0.008 * s, 0.03 * s), at=(x, y - 0.058 * s, hz - 0.03 * s))
+    elif kind == 'spiked':   # three spikes along the top and a jaw guard
+        for k in range(3 if HI else 2):
+            kit.cone(f'{tag}spk{k}', h, 0.012 * s, 0.0, 0.05 * s, seg=seg, at=(x, y + (k - 1) * 0.025 * s, hz + 0.055 * s))
+        if HI: kit.cone(tag + 'jaw', h, 0.06 * s, 0.05 * s, 0.02 * s, seg=10, at=(x, y - 0.005 * s, hz - 0.045 * s))
+    elif kind == 'swept':   # a tall point swept back and blades at the temples
+        c = kit.cone(tag + 'point', h, 0.045 * s, 0.0, 0.13 * s, seg=seg, at=(x, y + 0.01 * s, hz + 0.03 * s)); c.rotation_euler = (0.6, 0, 0)
+        if HI:
+            for k, side in enumerate((-1, 1)): kit.cone(f'{tag}blade{k}', h, 0.01 * s, 0.0, 0.07 * s, seg=4, at=(x + side * 0.05 * s, y, hz + 0.02 * s)).rotation_euler = (0.5, side * 1.1, 0)
+    elif kind == 'finned':   # a row of fins down the crown and back
+        for k in range(4 if HI else 2):
+            kit.cone(f'{tag}fin{k}', kit.mat(LOOK.get('hair', '#e8a020')), 0.02 * s, 0.0, 0.04 * s, seg=3, at=(x, y - 0.02 * s + k * 0.025 * s, hz + 0.05 * s - k * 0.008 * s)).scale = (0.3, 1, 1)
+    elif kind == 'kettle':   # a wide brim all round
+        kit.cone(tag + 'kbrim', h, 0.085 * s, 0.08 * s, 0.01 * s, seg=14 if HI else 7, at=(x, y, hz + 0.008 * s))
+    elif kind == 'crest':   # a tall crest and a snout guard, with the horns through it
+        c = kit.cone(tag + 'dcrest', kit.team(), 0.03 * s, 0.0, 0.07 * s, seg=4, at=(x, y + 0.02 * s, hz + 0.045 * s)); c.scale = (0.25, 1, 1)
+        if HI: kit.box(tag + 'snoutguard', h, (0.035 * s, 0.03 * s, 0.01 * s), at=(x, y - 0.06 * s, hz - 0.0))
+    elif kind == 'shell':   # a fan crest like a scallop shell
+        for k in range(5 if HI else 3):
+            n = 5 if HI else 3; a = -0.9 + 1.8 * k / (n - 1)
+            c = kit.cone(f'{tag}fan{k}', h, 0.012 * s, 0.0, 0.07 * s, seg=4, at=(x, y + 0.01 * s, hz + 0.04 * s)); c.rotation_euler = (0, a, 0)
+    elif kind == 'dome':   # an onion point with a cloth wrap
+        kit.cone(tag + 'onion', h, 0.03 * s, 0.0, 0.07 * s, seg=seg, at=(x, y, hz + 0.055 * s))
+        kit.cone(tag + 'wrap', kit.mat(LOOK.get('veil', '#e6d2b0')), 0.064 * s, 0.062 * s, 0.025 * s, seg=14 if HI else 7, at=(x, y, hz + 0.0))
+    elif kind == 'fur':   # a fur rim and a tall cone
+        kit.cone(tag + 'furrim', kit.mat('#d8d4cc', rough=0.95), 0.068 * s, 0.066 * s, 0.025 * s, seg=14 if HI else 7, at=(x, y, hz - 0.005 * s))
+        kit.cone(tag + 'cone', h, 0.03 * s, 0.0, 0.05 * s, seg=seg, at=(x, y, hz + 0.055 * s))
+    elif kind == 'crown':   # a ring of rusted points
+        for k in range(6 if HI else 4):
+            a = k / (6 if HI else 4) * math.tau
+            kit.cone(f'{tag}pt{k}', kit.mat('#8a6a3a', rough=0.6), 0.01 * s, 0.0, 0.035 * s, seg=4, at=(x + math.cos(a) * 0.05 * s, y + math.sin(a) * 0.05 * s, hz + 0.04 * s))
+
+SHIELDS = {   # each race's shield: (shape, width, height): round, kite, spiked, blade, oval, tower
+    None: ('round', 1, 1), 'humans': ('round', 1, 1), 'elves': ('kite', 0.8, 1.35), 'dwarves': ('round', 1.15, 1.15), 'orcs': ('spiked', 1.05, 1.05),
+    'darkelves': ('blade', 0.6, 1.5), 'lizardfolk': ('oval', 0.8, 1.25), 'halflings': ('round', 0.8, 0.8), 'drakkull': ('kite', 1.0, 1.2),
+    'seaelves': ('shell', 1.0, 1.0), 'ashari': ('round', 0.95, 0.95), 'rimeborn': ('round', 1.25, 1.25), 'barrowed': ('tower', 0.9, 1.3),
+}
+
 def shield(kit, at, r=0.07, round_=True, face=None):
+    """The race's shield (SHIELDS) at `at`, facing the viewer."""
+    import bpy
+    before = set(bpy.data.objects)
+    _shield(kit, at, r, round_, face)
+    shape, sx, sz = SHIELDS.get(RACE, SHIELDS[None])
+    if shape in ('kite', 'blade', 'tower'): round_ = False
+    x, y, z = at
+    from mathutils import Matrix
+    bpy.context.view_layer.update()
+    M = Matrix.Translation((x, y, z)) @ Matrix.Diagonal((sx, 1, sz, 1)) @ Matrix.Translation((-x, -y, -z))
+    for o in [o for o in bpy.data.objects if o not in before and o.type == 'MESH']:
+        if o.data.users > 1: o.data = o.data.copy()
+        o.data.transform(M @ o.matrix_world); o.matrix_world = Matrix.Identity(4)
+    st = kit.mat(STEEL, rough=0.3)
+    if shape == 'spiked':
+        for k in range(6 if HI else 3):
+            a = k / (6 if HI else 3) * math.tau
+            kit.cone(f'sspike{k}', st, 0.008, 0.0, 0.03, seg=4, at=(x + math.cos(a) * r * 0.9, y - 0.01, z + math.sin(a) * r * 0.9)).rotation_euler = (0, -a + math.pi / 2, 0)
+    elif shape == 'kite':
+        c = kit.cone('kitepoint', kit.team('#e0e0e0') if face is None else kit.mat(face), r * sx * 0.75, 0.0, r * sz * 0.9, seg=4, at=(x, y, z - r * sz * 0.4))
+        c.rotation_euler = (math.pi, 0, math.pi / 4); c.scale = (1, 0.15, 1)
+    elif shape == 'shell' and HI:
+        for k in range(5):
+            a = -1.0 + k * 0.5
+            f_ = kit.box(f'ridge{k}', kit.team('#f0f0f0') if face is None else kit.mat(face), (0.006, 0.006, r * 1.7), at=(x, y - 0.018, z - r * 0.85))
+            f_.rotation_euler = (0, a * 0.6, 0)
+    elif shape == 'tower' and HI:
+        kit.box('towerband', kit.mat('#8a6a3a', rough=0.6), (r * sx * 1.9, 0.004, 0.01), at=(x, y - 0.016, z + r * sz * 0.5))
+
+def _shield(kit, at, r=0.07, round_=True, face=None):
     x, y, z = at
     if not HI:
         s = kit.cone('shield', kit.team('#e0e0e0') if face is None else kit.mat(face), r, r, 0.02, seg=10 if round_ else 4, at=(x, y, z))
@@ -381,3 +475,68 @@ def horse(kit, at=(0, 0, 0.03), coat='#8a5a3a', mane='#3a2a20'):
         pole(kit, f'hstrap{k}', (x + dx * 0.9, y, z + 0.35), (x + dx, y, z + 0.22), 0.003, tack)
         kit.box(f'hstirrup{k}', kit.mat(DSTEEL), (0.012, 0.03, 0.012), at=(x + dx, y, z + 0.21))
     return z + 0.36
+
+# Each race's own sword (the Swordsman's, the Champion's) and own rough weapon (the Warrior's): shapes drawn by weapon().
+SWORDS = {None: 'straight', 'humans': 'straight', 'elves': 'leafblade', 'dwarves': 'axe', 'orcs': 'cleaver', 'darkelves': 'serrated',
+          'lizardfolk': 'toothed', 'halflings': 'short', 'drakkull': 'falchion', 'seaelves': 'trident', 'ashari': 'scimitar',
+          'rimeborn': 'great', 'barrowed': 'notched'}
+CLUBS = {None: 'club', 'humans': 'club', 'elves': 'spear', 'dwarves': 'hammer', 'orcs': 'spikedclub', 'darkelves': 'sickle',
+         'lizardfolk': 'toothed', 'halflings': 'club', 'drakkull': 'spikedclub', 'seaelves': 'trident', 'ashari': 'scimitar',
+         'rimeborn': 'axe', 'barrowed': 'boneclub'}
+
+def weapon(kit, tag, grip, tip, style):
+    """A hand weapon from the grip (the hand) to its tip, in one of the races' styles."""
+    from mathutils import Vector
+    g, t = Vector(grip), Vector(tip); d = (t - g).normalized(); L = (t - g).length
+    side = Vector((1, 0, 0)) if abs(d.x) < 0.9 else Vector((0, 1, 0))
+    n = d.cross(side).normalized(); m = n.cross(d).normalized()   # m: the blade's edge direction
+    P = lambda a, b=0.0: tuple(g + d * a + m * b)
+    steel = kit.mat(STEEL, rough=0.3); gold = kit.mat('#d8b860', rough=0.35); wood = kit.mat(WOOD); dark = kit.mat('#2a2426')
+    def guard(w=0.03): pole(kit, tag + 'guard', P(0.012, -w), P(0.012, w), 0.008, gold)
+    if style in ('straight', 'short', 'great'):
+        k = {'straight': 1.0, 'short': 0.7, 'great': 1.15}[style]; w = {'straight': 0.011, 'short': 0.012, 'great': 0.018}[style]
+        pole(kit, tag + 'blade', P(0.012), P(L * k), w, steel, w * 0.3); guard(0.03 if style != 'great' else 0.05)
+        if style == 'great' and HI: pole(kit, tag + 'ice', P(0.03), P(L * k * 0.9), w * 0.5, kit.mat('#bfe4f4', glow=0.2), w * 0.2)
+    elif style == 'leafblade':
+        pole(kit, tag + 'b0', P(0.012), P(L * 0.6, 0.008), 0.009, steel, 0.014); pole(kit, tag + 'b1', P(L * 0.6, 0.008), P(L * 1.05), 0.014, steel, 0.002)
+        pole(kit, tag + 'guard', P(0.012, -0.025), P(0.012, 0.025), 0.006, kit.mat('#a9b88c'))
+    elif style in ('scimitar', 'falchion'):
+        pts = [P(0.012), P(L * 0.45, 0.012), P(L * 0.8, 0.03), P(L * 0.98, 0.05 if style == 'scimitar' else 0.02)]
+        for k in range(3): pole(kit, f'{tag}b{k}', pts[k], pts[k + 1], 0.011 if style == 'scimitar' else 0.016 - k * 0.002, steel, 0.01 if k < 2 else 0.003)
+        guard(0.025)
+    elif style == 'serrated':
+        pole(kit, tag + 'blade', P(0.012), P(L), 0.009, kit.mat(DSTEEL, rough=0.3), 0.002); guard(0.035)
+        for k in range(4 if HI else 2): kit.cone(f'{tag}tooth{k}', kit.mat(DSTEEL), 0.006, 0.0, 0.018, seg=3, at=P(0.06 + k * L * 0.2, 0.009)).rotation_euler = tuple(Vector((0, 0, 1)).rotation_difference(m).to_euler())
+    elif style == 'notched':
+        pole(kit, tag + 'blade', P(0.012), P(L * 0.95), 0.012, kit.mat('#8a7a6a', rough=0.7), 0.006); guard(0.03)
+        if HI:
+            for k in range(3): kit.box(f'{tag}notch{k}', kit.mat('#5a4a3a'), (0.008, 0.008, 0.008), at=P(0.08 + k * 0.07, 0.01))
+    elif style == 'cleaver':
+        pole(kit, tag + 'grip', P(0.0), P(L * 0.35), 0.01, wood)
+        b = kit.box(tag + 'blade', steel, (0.006, 0.055, L * 0.6), at=P(L * 0.35, 0.02)); b.rotation_mode = 'QUATERNION'; b.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d)
+    elif style in ('axe', 'hammer'):
+        pole(kit, tag + 'haft', P(-0.03), P(L), 0.01, wood)
+        if style == 'axe':
+            h = kit.cone(tag + 'head', steel, 0.05, 0.012, 0.012, seg=3 if not HI else 6, at=P(L * 0.9, 0.03)); h.rotation_mode = 'QUATERNION'; h.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(n)
+        else:
+            kit.blob(tag + 'head', steel, (0.035, 0.035, 0.03), at=P(L * 0.95), subdiv=1, jitter=0).scale = (1.6, 1, 1)
+    elif style in ('club', 'spikedclub', 'boneclub', 'toothed'):
+        m_ = {'club': wood, 'spikedclub': kit.mat('#4a3a2a'), 'boneclub': kit.mat('#e0d8c0', rough=0.6), 'toothed': wood}[style]
+        pole(kit, tag + 'shaft', P(0.0), P(L), 0.016, m_, 0.024)
+        kit.blob(tag + 'head', m_, (0.033, 0.033, 0.045), at=P(L), subdiv=2 if HI else 1, seed=4)
+        if style != 'club':
+            tm = kit.mat(STEEL) if style == 'spikedclub' else dark if style == 'toothed' else kit.mat('#c8c0a8')
+            for k in range(6 if HI else 3):
+                a = k * 2.1
+                kit.cone(f'{tag}sp{k}', tm, 0.008, 0.0, 0.025, seg=4, at=P(L * (0.7 + 0.05 * (k % 3)), 0.03 * math.cos(a))).rotation_euler = (math.sin(a) * -1.4, math.cos(a) * 1.4, 0)
+    elif style in ('spear', 'trident'):
+        pole(kit, tag + 'shaft', P(-0.08), P(L * 1.3), 0.008, wood)
+        if style == 'spear': kit.cone(tag + 'tip', steel, 0.014, 0.0, 0.05, seg=4, at=P(L * 1.3)).rotation_euler = tuple(Vector((0, 0, 1)).rotation_difference(d).to_euler())
+        else:
+            tm = kit.mat(kit.shade(STEEL, 0.1), rough=0.25)
+            pole(kit, tag + 'bar', P(L * 1.3, -0.03), P(L * 1.3, 0.03), 0.006, tm)
+            for k, b in enumerate((-0.03, 0.0, 0.03)): pole(kit, f'{tag}tine{k}', P(L * 1.3, b), P(L * 1.42, b), 0.005, tm, 0.001)
+    elif style == 'sickle':
+        pole(kit, tag + 'grip', P(0.0), P(L * 0.35), 0.01, dark)
+        pts = [P(L * 0.35), P(L * 0.6, 0.04), P(L * 0.75, 0.0), P(L * 0.7, -0.04)]
+        for k in range(3): pole(kit, f'{tag}b{k}', pts[k], pts[k + 1], 0.008, kit.mat(DSTEEL, rough=0.3), 0.004)

@@ -41,3 +41,4 @@ def kit_objs(kit, prefix):
     import bpy
     return [o for o in bpy.data.objects if o.name.startswith(prefix) and not o.get('_moved')]
 make, far = w.detailed(draw, clutter=None)
+RACED = True
