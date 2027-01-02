@@ -61,7 +61,9 @@ public sealed partial class Game
         int guard = 0;
         FxBefore();
         var foesBefore = s.players.Where(o => o.id != sight.player && atWar(s, sight.player, o.id)).Select(o => o.id).ToHashSet();
+        var heldBefore = s.cities.Where(c => c.owner == sight.player).Select(c => c.id).ToList();
         while (!s.over && s.current != sight.player && guard++ < 20000) applyAction(s, Ai.aiNextAction(s));
+        lostCity = heldBefore.Select(id => cityById(s, id)).FirstOrDefault(c => c == null || c.owner != sight.player) is City lc ? (lc.name, lc.owner) : heldBefore.Any(id => cityById(s, id) == null) ? ("A city", -1) : null;
         newFoe = s.players.FirstOrDefault(o => o.id != sight.player && o.alive && !foesBefore.Contains(o.id) && atWar(s, sight.player, o.id))?.id;
         skipped.Clear();
         Advised();
