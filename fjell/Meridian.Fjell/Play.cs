@@ -193,6 +193,7 @@ public sealed partial class Game
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
+            case "greet": { var pl = s.players[sight.player]; pl.greeted ??= new(); foreach (var id in pl.metRealms ?? new()) if (!pl.greeted.Contains(id)) pl.greeted.Add(id); break; }   // skips the first-contact cards
         }
         pressed |= btn; released |= btn;
     }
@@ -348,7 +349,9 @@ public sealed partial class Game
             if (waiting > 0) parts.Add($"{waiting} unit{(waiting == 1 ? "" : "s")} waiting");
             if (idle > 0) parts.Add($"{idle} cit{(idle == 1 ? "y" : "ies")} building nothing");
             string t = string.Join("  ·  ", parts) + "   (Tab: next)";
-            Eng.Text(W - 590 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
+            float tw = Eng.Width(t, fontSmall);
+            if (W - 600 - tw > 480) Eng.Text(W - 590 - tw, 34, t, fontSmall, Ink2);
+            else { Eng.Box(W - tw - 40, 56, tw + 24, 26, 13, new Rgba(0.07f, 0.07f, 0.08f, 0.88f)); Eng.Text(W - tw - 28, 74, t, fontSmall, Ink2); }   // no room in the bar: a tag under the buttons
         }
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 

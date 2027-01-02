@@ -45,6 +45,7 @@ public sealed partial class Game
         long seed = long.Parse(Host.Arg("seed", "9000"));
         string size = Host.Arg("map", "duel");
         var races = size == "duel" ? new[] { "humans", "orcs" } : new[] { "humans", "orcs", "elves", "dwarves" };
+        if (Host.Arg("races") != "") races = Host.Arg("races").Split(',');   // --races=elves,orcs,... picks who plays
         int me = int.Parse(Host.Arg("player", "0"));
         bool w = Host.Flag("watch");
         var st = createGame(new GameConfig { seed = seed, size = size, players = races.Select((r, k) => new PlayerConfig { race = r, ai = w || k != me }).ToList() });
