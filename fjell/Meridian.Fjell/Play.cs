@@ -392,9 +392,9 @@ public sealed partial class Game
         int waiting = MyTurn ? Waiting().Count() : 0, idle = MyTurn ? Idle().Count() : 0;
         string? wants = MyTurn ? MagicWants() : null;
         int offers = MyTurn ? OffersWaiting() : 0;
-        if (Button(W - 578, 10, 122, 36, "Reports (O)", true, 'o')) { reportsOpen = !reportsOpen; magicOpen = realmsOpen = false; }
-        if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = reportsOpen = false; if (realmsOpen) selCity = null; }
-        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = reportsOpen = false; if (magicOpen) selCity = null; }
+        if (Button(W - 578, 10, 122, 36, "Reports (O)", true, 'o')) { reportsOpen = !reportsOpen; magicOpen = realmsOpen = false; if (reportsOpen) Sfx.Open(); }
+        if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = reportsOpen = false; if (realmsOpen) { selCity = null; Sfx.Open(); } }
+        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = reportsOpen = false; if (magicOpen) { selCity = null; Sfx.Open(); } }
         bool sheet = s.over || !s.players[sight.player].alive || (MyTurn && (FreshContact() != null || (!Welcomed() && s.turn <= 3)));   // a sheet waits: Return is its own
         if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn && !sheet, sheet ? 0 : 13, true)) EndTurn();
         // gold that will run out within ten turns at this rate
