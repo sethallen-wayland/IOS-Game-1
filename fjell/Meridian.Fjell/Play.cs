@@ -724,6 +724,12 @@ public sealed partial class Game
                     tr -= mw + 4;
                 }
             }
+            // any later item can be moved up the line
+            if (k > 0 && MyTurn)
+            {
+                if (Button(tr - 30, cy + 5, 34, 24, "Up")) { Act(new Act { type = "reorder", city = c.id, from = k, to = k - 1 }); return; }
+                tr -= 40;
+            }
             Eng.Text(tr - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
             if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
             cy += 38;
