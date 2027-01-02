@@ -486,6 +486,8 @@ public sealed partial class Game
 
 
         }
+        // the card widens (to a point) to keep its orders on one row; past that they wrap
+        { float one = 18 + acts.Sum(ac => BtnW(ac.label) + 8) + 4; if (one > w && one <= Math.Min(640, scrW - 440)) w = one; }
         // buttons wrap onto more rows when they do not fit one
         int rows = 1; { float bx0 = 18; foreach (var ac in acts) { float bw0 = BtnW(ac.label); if (bx0 + bw0 > w - 12) { rows++; bx0 = 18; } bx0 += bw0 + 8; } }
         h += (rows - 1) * 42; y = scrH - h - 16; unitCardTop = y;
