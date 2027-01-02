@@ -84,8 +84,20 @@ public sealed partial class Game
         int seenActs = 0;
         foreach (var u in s.units)
             if (u.owner == r && sight.Seen(idx(s, u.x, u.y)) && (!before.TryGetValue(u.id, out var b) || b.x != u.x || b.y != u.y || Math.Abs(b.hp - u.hp) > 0.5)) seenActs++;
+        (int x, int y)? struck = null;   // the first of your own units or cities struck this step: the camera turns to it
         foreach (var u in s.units)
-            if (u.owner != r && before.TryGetValue(u.id, out var b) && Math.Abs(b.hp - u.hp) > 0.5 && sight.Seen(idx(s, u.x, u.y))) seenActs += 2;
+            if (u.owner != r && before.TryGetValue(u.id, out var b) && Math.Abs(b.hp - u.hp) > 0.5 && sight.Seen(idx(s, u.x, u.y)))
+            {
+                seenActs += 2;
+                if (u.owner == sight.player && b.hp > u.hp) struck ??= (u.x, u.y);
+            }
+        foreach (var c in s.cities)
+            if (c.owner == sight.player && cBefore.TryGetValue(c.id, out var cb0) && cb0.hp > c.hp + 0.5) struck ??= (c.x, c.y);
+        if (struck is (int sx, int sy) && !rivalHurry)
+        {
+            var to = land.Nearest(Hex3.Centre(sx, sy), look) with { Y = 0 };
+            if ((to - look).Length() < 40) glideTo = to;
+        }
         foreach (var c in s.cities)
             if (cBefore.TryGetValue(c.id, out var cb) && (cb.owner != c.owner || Math.Abs(cb.hp - c.hp) > 0.5) && sight.Seen(idx(s, c.x, c.y))) seenActs += 2;
         FxAfter();
