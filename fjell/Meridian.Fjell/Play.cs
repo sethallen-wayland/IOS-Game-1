@@ -582,14 +582,14 @@ public sealed partial class Game
             if (routeFrom(s, c.id) is Route rt && cityById(s, rt.to) is City dest)
             {
                 var rty = routeYield(s, rt);
-                Eng.Text(x + 18, cy + 14, rty.raided ? $"Trade route to {dest.name}: raided, it brings nothing" : $"Trade route to {dest.name}: {Yields(rty)}", fontSmall, rty.raided ? Bad : Ink);
+                Eng.Text(x + 18, cy + 14, rty.raided ? $"Trade route to {dest.name}: raided, it brings nothing" : $"Trade route to {dest.name}: {(Yields(rty) is var yt && yt != "" ? yt : "nothing yet")}", fontSmall, rty.raided ? Bad : Ink);
                 if (MyTurn && Button(x + w - 70, cy - 2, 56, 24, "End", true)) { Act(new Act { type = "unroute", from = c.id }); return; }
                 cy += 28;
             }
             else if (MyTurn)
             {
                 var opts = routeTargets(s, sight.player, c).Select(t => (t, ty: routeYield(s, new Route { owner = sight.player, from = c.id, to = t.id, toOwner = t.owner })))
-                    .OrderByDescending(o => o.ty.gold + o.ty.food + o.ty.production + 2 * o.ty.lore).Take(3).ToList();
+                    .Where(o => !o.ty.raided && Yields(o.ty) != "").OrderByDescending(o => o.ty.gold + o.ty.food + o.ty.production + 2 * o.ty.lore).Take(3).ToList();
                 if (opts.Count > 0)
                 {
                     Eng.Text(x + 18, cy + 14, "OPEN A TRADE ROUTE", fontSmall, Gold); cy += 22;
