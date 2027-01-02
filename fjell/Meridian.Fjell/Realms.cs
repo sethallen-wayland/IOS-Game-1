@@ -68,6 +68,7 @@ public sealed partial class Game
                 double op = opinion(s, o.id, me);
                 string mood = $"{moodText(op)}   ·   Fame {fame(s, o.id):0}   ·   {circleName(Math.Max(1, o.circle))}";
                 Eng.Text(x + 30, cy + 13, mood, fontSmall, op <= -MOOD_AT ? Bad : op >= MOOD_AT ? Gold : Ink2);
+                if (mx >= x + 30 && mx < x + w - 16 && my >= cy && my < cy + 20 && my >= top && my < bottom) moodTip = o.id;
                 cy += 22;
             }
 
@@ -115,7 +116,23 @@ public sealed partial class Game
         float used = cy + realmsScroll - top;
         realmsScroll = Math.Clamp(realmsScroll, 0, MathF.Max(0, used - (bottom - top)));
         Eng.Unclip();
+        // pointing at a leader's mood: why they feel so, line by line, to the left of the panel
+        if (moodTip is int who)
+        {
+            var ls = opinionLines(s, who, me).Where(l => Math.Abs(l.n) >= 0.5).ToList();
+            if (ls.Count == 0) ls.Add(new Line("Nothing yet: you are new to each other", 0));
+            float tw = ls.Max(l => Eng.Width(l.label, fontSmall)) + 80, th = 16 + ls.Count * 20, tx = x - tw - 10, ty = Math.Clamp(my - th / 2, 70, scrH - th - 16);
+            Eng.Box(tx, ty, tw, th, 8, new Rgba(0.05f, 0.05f, 0.06f, 0.95f));
+            for (int k = 0; k < ls.Count; k++)
+            {
+                var l = ls[k]; float ly = ty + 22 + k * 20;
+                Eng.Text(tx + 12, ly, l.label, fontSmall, Ink);
+                if (l.n != 0) { string n = l.n > 0 ? $"+{l.n:0}" : $"{l.n:0}"; Eng.Text(tx + tw - 12 - Eng.Width(n, fontSmall), ly, n, fontSmall, l.n > 0 ? Gold : Bad); }
+            }
+        }
+        moodTip = null;
     }
+    int? moodTip;
 
     static string SideText(DealSide d, int turns)
     {
