@@ -6,8 +6,12 @@ from . import _city
 def draw(kit):
     q.yard(kit)
     q.hall(kit, 'barracks', (-0.1, 0.55), 0.0, 0.62, 0.24, 0.2, wall='#b9b4a8')
-    kit.cone('tower', kit.mat(q.STONE), 0.1, 0.09, 0.55, seg=8, at=(0.55, 0.35, 0))
-    kit.cone('troof', kit.team(), 0.13, 0.0, 0.18, seg=8, at=(0.55, 0.35, 0.55))
+    from . import _figure as f
+    human = f.RACE not in q.RACE_HALLS
+    if human:
+        kit.cone('tower', kit.mat(q.STONE), 0.1, 0.09, 0.55, seg=8, at=(0.55, 0.35, 0))
+        kit.cone('troof', kit.team(), 0.13, 0.0, 0.18, seg=8, at=(0.55, 0.35, 0.55))
+    else: q.tower(kit, 'tower', 0.55, 0.35, 0.1, 0.55)
     for k in range(10):
         a = math.pi * 0.95 + k / 9 * math.pi * 1.1
         kit.box(f'wall{k}', kit.mat(q.DSTONE), (0.18, 0.05, 0.12), at=(math.cos(a) * 0.78, math.sin(a) * 0.7, 0)).rotation_euler = (0, 0, a + math.pi / 2)
@@ -31,7 +35,7 @@ def draw(kit):
             s = kit.cone(f'shield{k}', kit.team(), 0.035, 0.035, 0.008, seg=14, at=(-0.35 + k * 0.1, 0.425, 0.12))
             s.rotation_euler = (math.pi / 2, 0, 0)
             kit.blob(f'boss{k}', kit.mat('#b4bcc8', rough=0.3), (0.01, 0.006, 0.01), at=(-0.35 + k * 0.1, 0.417, 0.12))
-        for k in range(8):
+        for k in range(8 if human else 0):
             a = k / 8 * math.tau
             kit.box(f'tc{k}', kit.mat('#8f8a80'), (0.03, 0.03, 0.03), at=(0.55 + math.cos(a) * 0.1, 0.35 + math.sin(a) * 0.1, 0.5))
         kit.box('tw', kit.mat(q.GLASS), (0.03, 0.01, 0.06), at=(0.55, 0.26, 0.35))
