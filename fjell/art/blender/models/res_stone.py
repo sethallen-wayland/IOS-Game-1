@@ -17,4 +17,9 @@ def draw(kit):
         kit.rod('chisel', kit.mat('#737b88'), (0.1, -0.15, 0.005), (0.18, -0.12, 0.005), 0.005, seg=4)
         kit.rod('mallet', kit.mat(w.WOOD), (0.05, -0.2, 0.01), (0.14, -0.22, 0.01), 0.006, seg=4)
         kit.bbox('malhead', kit.mat(w.DWOOD), (0.03, 0.05, 0.03), at=(0.15, -0.22, 0.0))
+    if w.HI:   # close up: a rope sling round the top block, wooden wedges, and a split block
+        for k in (-1, 1): kit.box(f'sling{k}', kit.mat(w.CREAM), (0.172, 0.006, 0.006), at=(0, -0.01 + k * 0.04, 0.21))
+        kit.rod('slingup', kit.mat(w.CREAM), (0, -0.01, 0.21), (0, -0.01, 0.3), 0.003, seg=3)
+        for k in range(2): kit.cone(f'wedge{k}', kit.mat(w.WOOD), 0.012, 0.0, 0.04, seg=4, at=(-0.2 + k * 0.03, -0.12, 0.0)).rotation_euler = (0.3, 0, 0)
+        kit.bbox('halfa', kit.mat('#dedbd2'), (0.07, 0.08, 0.06), at=(-0.2, 0.12, 0)); kit.bbox('halfb', kit.mat('#d4d1c8'), (0.06, 0.08, 0.06), at=(-0.12, 0.13, 0))
 make, far = w.detailed(draw, clutter=None)

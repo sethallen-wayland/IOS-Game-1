@@ -3,9 +3,26 @@ import math
 from . import _works as w
 
 def crystal(kit, tag, at, h, r, col, lean=0.0, turn=0.0, glow=0.15):
-    c = kit.cone(tag, kit.mat(col, rough=0.2, glow=glow), r, 0.0, h, seg=5, at=at)
-    c.rotation_euler = (math.radians(lean), 0, math.radians(turn))
-    return c
+    """A crystal: far off a five-sided point; close up a six-sided prism with a faceted tip, a brighter core and a pale
+    ring of frost at its root."""
+    from . import _works as w
+    if not w.HI:
+        c = kit.cone(tag, kit.mat(col, rough=0.2, glow=glow), r, 0.0, h, seg=5, at=at)
+        c.rotation_euler = (math.radians(lean), 0, math.radians(turn))
+        return c
+    import bpy
+    before = set(bpy.data.objects)
+    m = kit.mat(col, rough=0.15, glow=glow)
+    kit.cone(tag, m, r, r * 0.92, h * 0.68, seg=6, at=(0, 0, 0))
+    kit.cone(tag + 'tip', m, r * 0.92, 0.0, h * 0.32, seg=6, at=(0, 0, h * 0.68))
+    kit.cone(tag + 'core', kit.mat(kit.shade(col, 0.35), rough=0.1, glow=glow * 3), r * 0.4, 0.0, h * 0.9, seg=6, at=(0, 0, 0.0))
+    kit.cone(tag + 'frost', kit.mat('#f0ecff', rough=0.4), r * 1.25, r * 1.0, r * 0.5, seg=6, at=(0, 0, 0))
+    import mathutils
+    bpy.context.view_layer.update()
+    M = mathutils.Matrix.Translation(at) @ mathutils.Matrix.Rotation(math.radians(turn), 4, 'Z') @ mathutils.Matrix.Rotation(math.radians(lean), 4, 'X')
+    parts = [ob for ob in bpy.data.objects if ob not in before]
+    for ob in parts: ob.matrix_world = M @ ob.matrix_world
+    return parts[0]
 
 def beast(kit, tag, at, yaw, size, body, belly, horns=False):
     """A four-legged beast: body, neck and head, legs, a tail; horns or antlers if asked."""

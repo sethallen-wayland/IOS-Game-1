@@ -15,4 +15,10 @@ def draw(kit):
             a = k * 2.1 + 0.5; rr = 0.2 + (k % 2) * 0.04
             kit.blob(f'lump{k}', kit.mat(['#b5552f', '#5a5560'][k % 2]), (0.02, 0.018, 0.015), at=(math.cos(a) * rr, math.sin(a) * rr, 0.005), jitter=0.3, seed=k)
         kit.box('ingstamp', kit.mat('#5a6070'), (0.05, 0.004, 0.02), at=(0.2, -0.171, 0.01))
+    if w.HI:   # close up: a pick leaning on the rock, a bucket of ore and a glint of fresh-cut metal
+        kit.rod('pickh', kit.mat(w.WOOD), (-0.2, -0.12, 0.0), (-0.14, -0.04, 0.2), 0.007, seg=6)
+        kit.rod('pickhd', kit.mat('#5a6070', rough=0.35), (-0.19, -0.02, 0.2), (-0.09, -0.06, 0.19), 0.008, seg=5, r1=0.002)
+        kit.cone('bucket', kit.mat(w.DWOOD), 0.035, 0.04, 0.05, seg=10, at=(-0.05, -0.2, 0))
+        for k in range(3): kit.blob(f'bore{k}', kit.mat('#b5552f'), (0.014, 0.014, 0.012), at=(-0.06 + k * 0.012, -0.2, 0.05), subdiv=1, jitter=0.3, seed=k)
+        kit.box('glint', kit.mat('#e0e4ec', rough=0.15), (0.03, 0.004, 0.02), at=(0.02, -0.14, 0.09))
 make, far = w.detailed(draw, clutter=None)
