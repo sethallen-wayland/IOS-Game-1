@@ -152,9 +152,12 @@ def plaza(kit, tier):
     kit.obj('plaza', bm, kit.mat('#b9a276' if tier == 0 else '#cdbb94', rough=0.95))
 
 def build(kit, tier=1):
+    from . import _racecity as rc
+    rs = rc.style()
     rnd = random.Random(40 + tier)
     plaza(kit, tier)
-    keep(kit, tier)
+    if rs: rc.keep(kit, tier, HI)
+    else: keep(kit, tier)
     # cottages in rings about the keep, leaving the front-right open; Blender's -y is the map's south
     n = (5, 10, 15, 20)[tier]
     placed = []
@@ -169,7 +172,8 @@ def build(kit, tier=1):
         roof = rnd.choice(('#b4583a', '#a04c32', '#c06a45', '#7f5f4a'))
         s = rnd.uniform(0.75, 1.0) * (1 + 0.05 * tier)
         rr = a + math.pi / 2 + rnd.uniform(-0.3, 0.3); ch = rnd.random() < 0.6
-        if HI: house_hi(kit, f'h{len(placed)}', (x, y, 0), rr, s, roof, ch, random.Random(len(placed) * 7 + tier), storeys=2 if tier >= 2 and len(placed) % 3 == 0 else 1)
+        if rs: rc.house(kit, f'h{len(placed)}', (x, y, 0), rr, s, random.Random(len(placed) * 7 + tier), HI)
+        elif HI: house_hi(kit, f'h{len(placed)}', (x, y, 0), rr, s, roof, ch, random.Random(len(placed) * 7 + tier), storeys=2 if tier >= 2 and len(placed) % 3 == 0 else 1)
         else: kit.house(f'h{len(placed)}', (x, y, 0), rot=rr, scale=s, roof=roof, chimney=ch)
     if HI:
         # a well in the square, market stalls, barrels and crates, garden trees and vegetable plots between the houses
@@ -201,14 +205,14 @@ def build(kit, tier=1):
                 tree(kit, f'tr{k}', (x, y, 0), s=rnd.uniform(0.8, 1.2))
     if tier >= 2:
         # a low wall arc behind the town
-        stone = kit.mat('#b9b5ab')
+        stone = kit.mat(rs['stone'] if rs else '#b9b5ab')
         R = 0.78 + 0.08 * tier
         for k in range(14):
             a = math.pi * 0.15 + k / 13 * math.pi * 0.95
             kit.box(f'wall{k}', stone, (0.2, 0.05, 0.1), at=(math.cos(a) * R, math.sin(a) * R * 0.9, 0)).rotation_euler = (0, 0, a + math.pi / 2)
             if HI:
                 for j in (-1, 1):   # battlements along the wall top, and a tower at every third stretch
-                    c = kit.box(f'wc{k}{j}', kit.mat('#a8a49a'), (0.05, 0.055, 0.035), at=(math.cos(a) * R + j * 0.05 * -math.sin(a), math.sin(a) * R * 0.9 + j * 0.05 * math.cos(a), 0.1))
+                    c = kit.box(f'wc{k}{j}', kit.mat(kit.shade(rs['stone'], -0.1) if rs else '#a8a49a'), (0.05, 0.055, 0.035), at=(math.cos(a) * R + j * 0.05 * -math.sin(a), math.sin(a) * R * 0.9 + j * 0.05 * math.cos(a), 0.1))
                     c.rotation_euler = (0, 0, a + math.pi / 2)
                 if k % 4 == 0:
                     kit.cone(f'wt{k}', stone, 0.06, 0.055, 0.17, seg=12, at=(math.cos(a) * R, math.sin(a) * R * 0.9, 0))
