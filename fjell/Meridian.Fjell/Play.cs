@@ -210,6 +210,7 @@ public sealed partial class Game
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
             case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
+            case "shapetest": { FxBefore(); var (qx, qy) = TileAt(scrW / 2, scrH / 2) ?? (0, 0); foreach (var i in Enumerable.Range(0, s.tiles.Count).Where(i => dist(s, i % s.w, i / s.w, qx, qy) <= 1).Take(7)) s.tiles[i].shaped = "flame"; FxAfter(); break; }   // a picture of the shaping glow
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
             case "wartest": { newFoe = s.players.FirstOrDefault(o => o.id != sight.player && o.alive && hasMet(s, sight.player, o.id))?.id; WarBanner(); break; }   // a picture of the war banner
@@ -518,8 +519,12 @@ public sealed partial class Game
             string? why = canDo(s, a);
             string label = $"Shape the land around {c.name}  ({shapeCost(s, sight.player):0} mana)";
             if (MyTurn && Button(x + 14, cy, w - 28, 30, label, why == null)) Act(a);
-            if (why != null && mx >= x + 14 && mx < x + w - 14 && my >= cy && my < cy + 30) Note(why, cy + 36, Ink2);
             cy += 40;
+            if (why != null && MyTurn)   // why it cannot, under the button
+            {
+                foreach (var l in Wrap(why, fontSmall, w - 40)) { Eng.Text(x + 20, cy + 6, l, fontSmall, Ink2); cy += 19; }
+                cy += 8;
+            }
         }
         Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
         if (c.queue.Count == 0) { Eng.Text(x + 18, cy + 16, "Nothing yet: choose below", fontSmall, Bad); cy += 28; }
