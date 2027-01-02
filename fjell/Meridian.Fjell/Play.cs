@@ -563,6 +563,33 @@ public sealed partial class Game
                 cy += 8;
             }
         }
+        // the city's trade route: where it runs and what it brings, or where it could run
+        {
+            static string Yields(RouteYield y) => string.Join(", ", new[] { y.gold > 0 ? $"+{y.gold:0} gold" : "", y.food > 0 ? $"+{y.food:0} food" : "", y.production > 0 ? $"+{y.production:0} production" : "", y.lore > 0 ? $"+{y.lore:0} lore" : "" }.Where(t => t != ""));
+            if (routeFrom(s, c.id) is Route rt && cityById(s, rt.to) is City dest)
+            {
+                var rty = routeYield(s, rt);
+                Eng.Text(x + 18, cy + 14, rty.raided ? $"Trade route to {dest.name}: raided, it brings nothing" : $"Trade route to {dest.name}: {Yields(rty)}", fontSmall, rty.raided ? Bad : Ink);
+                if (MyTurn && Button(x + w - 70, cy - 2, 56, 24, "End", true)) { Act(new Act { type = "unroute", from = c.id }); return; }
+                cy += 28;
+            }
+            else if (MyTurn)
+            {
+                var opts = routeTargets(s, sight.player, c).Select(t => (t, ty: routeYield(s, new Route { owner = sight.player, from = c.id, to = t.id, toOwner = t.owner })))
+                    .OrderByDescending(o => o.ty.gold + o.ty.food + o.ty.production + 2 * o.ty.lore).Take(3).ToList();
+                if (opts.Count > 0)
+                {
+                    Eng.Text(x + 18, cy + 14, "OPEN A TRADE ROUTE", fontSmall, Gold); cy += 22;
+                    foreach (var (t, ty) in opts)
+                    {
+                        string tl = $"To {t.name}: {Yields(ty)}";
+                        if (Button(x + 14, cy, w - 28, 28, tl, true)) { Act(new Act { type = "route", from = c.id, to = t.id }); return; }
+                        cy += 32;
+                    }
+                    cy += 4;
+                }
+            }
+        }
         var targets = MyTurn ? s.units.Where(o => o.owner != sight.player && canDo(s, new Act { type = "strike", city = c.id, target = o.id }) == null).ToList() : new();
         if (targets.Count > 0) { Eng.Text(x + 18, cy + 12, $"The walls can strike: right-click an enemy in range ({targets.Count})", fontSmall, Gold); cy += 24; }
         Eng.Text(x + 18, cy + 14, "BUILDING", fontSmall, Gold); cy += 24;
