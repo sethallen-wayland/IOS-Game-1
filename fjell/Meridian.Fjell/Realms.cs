@@ -26,7 +26,17 @@ public sealed partial class Game
         float w = 400, x = scrW - w - 16, y = 70, h = scrH - y - 16;
         Panel(x, y, w, h);
         Eng.Text(x + 18, y + 32, "REALMS", fontHead, Gold);
-        Eng.Text(x + 18, y + 58, $"Fame {fame(s, me):0}   ·   {circleName(Math.Max(1, p.circle))}   ·   {s.turn} of {s.maxTurns} turns", fontSmall, Ink);
+        string fameHead = $"Fame {fame(s, me):0}   ·   {circleName(Math.Max(1, p.circle))}   ·   {s.turn} of {s.maxTurns} turns";
+        Eng.Text(x + 18, y + 58, fameHead, fontSmall, Ink);
+        // pointing at Fame: where it comes from
+        if (mx >= x + 18 && mx < x + 18 + Eng.Width($"Fame {fame(s, me):0}", fontSmall) + 4 && my >= y + 42 && my < y + 64)
+        {
+            var b = fameBreakdown(s, me);
+            var fl = new List<Line> { new("People in your cities", b.population), new("Crafts your Circles have opened", b.techs), new("Quarters", b.quarters), new("Buildings", b.buildings),
+                new("Cities taken from their founders", b.conquest), new("Wonders", b.wonders), new("Allied city-states", b.allies), new("Deeds and awards", b.awards), new("The Citadel's shadow", b.shadow) }
+                .Where(l => Math.Abs(l.n) >= 0.5).ToList();
+            fameTip = fl;
+        }
         if (Button(x + w - 40, y + 12, 26, 24, "×")) { realmsOpen = false; return; }
 
         float top = y + 74, bottom = y + h - 12;
@@ -175,8 +185,20 @@ public sealed partial class Game
             }
         }
         moodTip = null;
+        if (fameTip is List<Line> ft && ft.Count > 0)
+        {
+            float tw = ft.Max(l => Eng.Width(l.label, fontSmall)) + 80, th = 16 + ft.Count * 20, tx = x - tw - 10, ty = y + 40;
+            Eng.Box(tx, ty, tw, th, 8, new Rgba(0.05f, 0.05f, 0.06f, 0.95f));
+            for (int k = 0; k < ft.Count; k++)
+            {
+                var l = ft[k]; float ly = ty + 22 + k * 20;
+                Eng.Text(tx + 12, ly, l.label, fontSmall, Ink);
+                string n = l.n > 0 ? $"+{l.n:0}" : $"{l.n:0}"; Eng.Text(tx + tw - 12 - Eng.Width(n, fontSmall), ly, n, fontSmall, l.n > 0 ? Gold : Bad);
+            }
+        }
+        fameTip = null;
     }
-    int? moodTip;
+    int? moodTip; List<Line>? fameTip;
 
     static string SideText(DealSide d, int turns)
     {
