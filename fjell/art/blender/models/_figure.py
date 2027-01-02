@@ -182,6 +182,13 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
             for k, sy in enumerate((-1, 1)):
                 kit.box(f'{tag}tabard{k}', kit.team(), (0.085 * s, 0.008 * s, 0.2 * s), at=S(0, sy * 0.09, 0.09))
                 kit.box(f'{tag}tabhem{k}', kit.team('#b0b0b0'), (0.087 * s, 0.009 * s, 0.012 * s), at=S(0, sy * 0.0905, 0.085))
+            # an emblem on the front of the tabard, a pouch and a knife on the belt, and a strap across the chest
+            em = kit.cone(tag + 'emblem', kit.team('#f0f0f0'), 0.018 * s, 0.018 * s, 0.004 * s, seg=4, at=S(0, -0.096, 0.235))
+            em.rotation_euler = (math.pi / 2, math.pi / 4, 0)
+            kit.blob(tag + 'pouch', leather, (0.018 * s, 0.012 * s, 0.02 * s), at=S(0.06, -0.07, 0.16), subdiv=1, jitter=0.05)
+            kit.box(tag + 'knife', kit.mat('#3e2a1c'), (0.008 * s, 0.01 * s, 0.045 * s), at=S(-0.065, -0.06, 0.125))
+            f_ = kit.box(tag + 'strap', leather, (0.012 * s, 0.006 * s, 0.17 * s), at=S(0.0, -0.094, 0.175))
+            f_.rotation_euler = (0, 0.6, 0)
     kit.cone(tag + 'shoulders', cowl, 0.094 * s, 0.05 * s, 0.035 * s, seg=12, at=(x, y, top - 0.012 * s))
     if pauldrons:
         for k, dx in enumerate((-0.085, 0.085)):

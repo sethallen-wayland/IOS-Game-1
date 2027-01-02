@@ -22,4 +22,22 @@ def draw(kit):
             f.pole(kit, f'll{k}{j}', knee, foot, 0.011, ch2, 0.004)
     if f.HI:
         for k in range(6): f.pole(kit, f'hair{k}', (0, 0.05 + k * 0.03, 0.3 - abs(k - 2.5) * 0.01), ((k % 2 - 0.5) * 0.04, 0.05 + k * 0.03, 0.33), 0.003, ch2)
+def _detail(kit):
+    """Close up: knee joints, bristles on the legs, chelicerae, a pattern of pale spots and silk threads on the base."""
+    import math
+    if not f.HI: return
+    ch2 = kit.mat('#1a161e', rough=0.4); pale = kit.mat('#c8c0d8'); silk = kit.mat('#e8e6f0')
+    for k, s in enumerate((-1, 1)):
+        for j in range(4):
+            a = -0.9 + j * 0.55
+            knee = (s * (0.15 + 0.02 * math.cos(a)), -0.08 + j * 0.03 + math.sin(a) * 0.12, 0.27)
+            kit.blob(f'knee{k}{j}', ch2, (0.016, 0.016, 0.016), at=knee, subdiv=1, jitter=0)
+            for q in range(2): f.pole(kit, f'bristle{k}{j}{q}', knee, (knee[0] + s * 0.02, knee[1] + (q - 0.5) * 0.02, knee[2] + 0.025), 0.002, ch2)
+    for k in range(5):
+        kit.blob(f'spot{k}', pale, (0.01, 0.012, 0.004), at=((k % 2 - 0.5) * 0.06, 0.04 + k * 0.035, 0.3 - abs(k - 2) * 0.012), subdiv=1, jitter=0)
+    for k in range(4):
+        a = k / 4 * math.tau + 0.4
+        f.pole(kit, f'silk{k}', (0, 0.12, 0.12), (math.cos(a) * 0.26, math.sin(a) * 0.26, 0.035), 0.0015, silk)
+_draw0 = draw
+def draw(kit): _draw0(kit); _detail(kit)
 make, far = b.detailed(draw)
