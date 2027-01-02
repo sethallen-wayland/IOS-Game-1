@@ -59,7 +59,7 @@ public sealed partial class Game
             foreach (var u in s.units.Where(u => idx(s, u.x, u.y) == i && u.carrier == null && (sight.reveal || canSeeUnit(s, sight.player, u))))
             {
                 string side = u.owner == sight.player ? "Yours" : u.owner < 0 ? "Wild" : Cap(knownName(s, sight.player, u.owner));
-                lines.Add(($"{side}: {unitDef(s, u).name}, health {u.hp:0}", fontSmall, u.owner == sight.player ? Ink : Bad));
+                { var ud = unitDef(s, u); string str = ud.strength > 0 ? $", strength {ud.strength:0}" + (ud.ranged > 0 ? $"/{ud.ranged:0}" : "") : ""; lines.Add(($"{side}: {ud.name}{str}, health {u.hp:0}", fontSmall, u.owner == sight.player ? Ink : Bad)); }
             }
         double? cost = null;
         try
