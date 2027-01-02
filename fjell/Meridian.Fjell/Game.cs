@@ -252,7 +252,11 @@ public sealed partial class Game
     {
         "warrior" or "spearman" or "archer" or "horseman" or "scout" or "settler" or "builder" or "catapult" or "galley" or "swordsman" => type,
         "warbear" or "bannerguard" or "treant" or "runegolem" or "wartroll" or "cavespider" or "boghydra" or "badgerriders" or "emberwyrmling" or "tideserpent" or "djinn" or "bonecolossus" or "drakerider" or "skyrider" => type,
-        "pikeman" => "spearman", "crossbowman" or "pathfinder" => "archer", "ranger" => "scout",
+        "champion" or "pikeman" or "crossbowman" or "ranger" or "warlord" or "pathfinder" or "outrider" or "horsearcher" or "cataphract" or "knight" or "paladin" => type,
+        "batteringram" or "siegetower" or "trebuchet" or "bombard" or "ballista" or "scorpion" => type,
+        "cleric" or "highpriest" or "mage" or "pyromancer" or "seer" or "oracle" or "warlock" or "necromancer" or "archmage" or "sage" => type,
+        "longship" or "ironprow" or "trireme" or "warship" or "manofwar" => type,
+        "mirage" => "warrior",   // a false soldier: it looks like a Warrior on purpose
         _ => UNITS.TryGetValue(type, out var d) ? d.cls switch
         {
             "melee" => "swordsman", "anticav" => "spearman", "ranged" => "archer", "cavalry" => "horseman", "siege" => "catapult",
