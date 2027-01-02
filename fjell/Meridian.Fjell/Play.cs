@@ -335,8 +335,9 @@ public sealed partial class Game
         int waiting = MyTurn ? Waiting().Count() : 0, idle = MyTurn ? Idle().Count() : 0;
         string? wants = MyTurn ? MagicWants() : null;
         int offers = MyTurn ? OffersWaiting() : 0;
-        if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = false; if (realmsOpen) selCity = null; }
-        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = false; if (magicOpen) selCity = null; }
+        if (Button(W - 578, 10, 122, 36, "Reports (O)", true, 'o')) { reportsOpen = !reportsOpen; magicOpen = realmsOpen = false; }
+        if (Button(W - 448, 10, 122, 36, offers > 0 ? "Realms (V) !" : "Realms (V)", true, 'v')) { realmsOpen = !realmsOpen; magicOpen = reportsOpen = false; if (realmsOpen) selCity = null; }
+        if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = reportsOpen = false; if (magicOpen) selCity = null; }
         bool sheet = s.over || !s.players[sight.player].alive || (MyTurn && FreshContact() != null);   // a sheet waits: Return is its own
         if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn && !sheet, sheet ? 0 : 13, true)) EndTurn();
         if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0))
@@ -347,7 +348,7 @@ public sealed partial class Game
             if (waiting > 0) parts.Add($"{waiting} unit{(waiting == 1 ? "" : "s")} waiting");
             if (idle > 0) parts.Add($"{idle} cit{(idle == 1 ? "y" : "ies")} building nothing");
             string t = string.Join("  ·  ", parts) + "   (Tab: next)";
-            Eng.Text(W - 460 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
+            Eng.Text(W - 590 - Eng.Width(t, fontSmall), 34, t, fontSmall, Ink2);
         }
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 
@@ -357,11 +358,12 @@ public sealed partial class Game
         else
         {
             if (selUnit is int id && unitById(s, id) is Unit u) UnitCard(u);
-            if (magicOpen) MagicPanel();
+            if (reportsOpen) ReportsPanel();
+            else if (magicOpen) MagicPanel();
             else if (realmsOpen) RealmsPanel();
             else if (selCity is int cid && cityById(s, cid) is City c) CityPanel(c);
         }
-        bool rightPanel = fate == null && (magicOpen || realmsOpen || selCity != null);
+        bool rightPanel = fate == null && (magicOpen || realmsOpen || reportsOpen || selCity != null);
         if (!rightPanel && !s.over) DrawMinimap();
         if (!sheet && casting == null && prefs.hoverCard) DrawHoverCard();
         DrawNotices();

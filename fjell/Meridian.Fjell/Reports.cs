@@ -1,0 +1,129 @@
+// The Reports panel (after the Godot game's Reports.cs): every city in a table that sorts by any column and opens the city on
+// a click, and every unit with its health, where it is and what it is doing, chosen and looked at on a click.
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Fjell;
+
+public sealed partial class Game
+{
+    bool reportsOpen;
+    string reportsTab = "cities", reportsSort = "name"; bool reportsDesc;
+    float reportsScroll;
+
+    void ReportsPanel()
+    {
+        float w = Math.Min(760, scrW - 480), x = (scrW - w) / 2, y = 70, h = scrH - y - 16 - (selUnit != null ? 146 : 0);
+        Panel(x, y, w, h);
+        Eng.Text(x + 18, y + 32, "REPORTS", fontHead, Gold);
+        if (Button(x + w - 44, y + 12, 28, 26, "×", true, 27)) { reportsOpen = false; return; }
+        float tx = x + 140;
+        foreach (var (k, label) in new[] { ("cities", "Cities"), ("units", "Units") })
+        {
+            if (Button(tx, y + 12, 90, 28, label, true, 0, reportsTab == k)) { reportsTab = k; reportsScroll = 0; }
+            tx += 98;
+        }
+        float top = y + 56, bottom = y + h - 12;
+        bool over = mx >= x && mx < x + w && my >= top && my < bottom;
+        if (over && wheelNow != 0) reportsScroll = MathF.Max(0, reportsScroll - wheelNow * 40);
+        if (reportsTab == "cities") CityTable(x, top, w, bottom); else UnitTable(x, top, w, bottom);
+    }
+
+    void CityTable(float x, float top, float w, float bottom)
+    {
+        var rows = s.cities.Where(c => c.owner == sight.player).Select(c =>
+        {
+            var yl = cityYields(s, c);
+            double prod = Math.Max(1, besieged(s, c) ? Math.Floor(yl.total.Get("production", 0) / 2) : yl.total.Get("production", 0));
+            string making = c.queue.Count == 0 ? "nothing" : itemName(s, c, c.queue[0]);
+            double left = c.queue.Count == 0 ? 0 : Math.Max(1, Math.Ceiling((itemCost(s, c, c.queue[0]) - c.progress.Get(itemKey(c.queue[0]), 0)) / prod));
+            return (c, size: (double)c.size, food: yl.total.Get("food", 0), prod: yl.total.Get("production", 0), gold: yl.total.Get("gold", 0),
+                lore: yl.total.Get("lore", 0), mana: yl.total.Get("mana", 0), making, left);
+        }).ToList();
+        IEnumerable<(City c, double size, double food, double prod, double gold, double lore, double mana, string making, double left)> sorted = reportsSort switch
+        {
+            "size" => rows.OrderBy(r => r.size), "food" => rows.OrderBy(r => r.food), "prod" => rows.OrderBy(r => r.prod), "gold" => rows.OrderBy(r => r.gold),
+            "lore" => rows.OrderBy(r => r.lore), "mana" => rows.OrderBy(r => r.mana), "making" => rows.OrderBy(r => r.making), _ => rows.OrderBy(r => r.c.name),
+        };
+        if (reportsDesc) sorted = sorted.Reverse();
+        var cols = new (string key, string label, float width)[] { ("name", "City", 0), ("size", "Size", 56), ("food", "Food", 60), ("prod", "Prod.", 60), ("gold", "Gold", 60), ("lore", "Lore", 60), ("mana", "Mana", 60), ("making", "Making", 200) };
+        float fixedW = cols.Sum(c => c.width), nameW = w - 36 - fixedW;
+        float cx = x + 18;
+        foreach (var (key, label, width) in cols)
+        {
+            float cw = width == 0 ? nameW : width;
+            string l = label;
+            bool hit = leftClick && !clickUsed && mx >= cx && mx < cx + cw && my >= top && my < top + 24;
+            if (hit) { clickUsed = true; if (reportsSort == key) reportsDesc = !reportsDesc; else { reportsSort = key; reportsDesc = key != "name" && key != "making"; } Sfx.Tap(); }
+            float lx = key == "name" ? cx : key == "making" ? cx + 16 : cx + cw - Eng.Width(l, fontSmall) - 8;
+            Eng.Text(lx, top + 17, l, fontSmall, reportsSort == key ? Gold : Ink2);
+            if (reportsSort == key) Eng.Box(lx, top + 21, Eng.Width(l, fontSmall), reportsDesc ? 2 : 1, 1, Gold);   // the sorted column, underlined (thick: high first)
+            cx += cw;
+        }
+        float rowH = 30, ry = top + 30 - reportsScroll;
+        var list = sorted.ToList();
+        reportsScroll = Math.Clamp(reportsScroll, 0, MathF.Max(0, list.Count * rowH - (bottom - top - 30)));
+        Eng.Clip(x, top + 28, w, bottom - top - 28);
+        foreach (var r in list)
+        {
+            if (ry + rowH > top + 28 && ry < bottom)
+            {
+                bool hov = mx >= x + 12 && mx < x + w - 12 && my >= ry && my < ry + rowH - 2 && my > top + 28;
+                Eng.Box(x + 12, ry, w - 24, rowH - 2, 5, new Rgba(1, 1, 1, hov ? 0.09f : 0.04f));
+                if (hov && leftClick && !clickUsed) { clickUsed = true; reportsOpen = false; Choose(c: r.c.id); look = land.Nearest(Hex3.Centre(r.c.x, r.c.y), look) with { Y = 0 }; Sfx.Tap(); }
+                cx = x + 18;
+                string[] cells = { r.c.name, $"{r.size:0}", $"{r.food:0}", $"{r.prod:0}", $"{r.gold:0}", $"{r.lore:0}", $"{r.mana:0}", r.c.queue.Count == 0 ? "Nothing" : $"{r.making} · {r.left:0}" };
+                for (int k = 0; k < cols.Length; k++)
+                {
+                    float cw = cols[k].width == 0 ? nameW : cols[k].width;
+                    var ink = k == 7 && r.c.queue.Count == 0 ? Bad : k == 0 ? Ink : Ink2;
+                    string t = cells[k];
+                    while (t.Length > 3 && Eng.Width(t, fontSmall) > cw - 10) t = t[..^2] + "…";
+                    Eng.Text(k == 0 ? cx : k == 7 ? cx + 16 : cx + cw - Eng.Width(t, fontSmall) - 8, ry + 20, t, fontSmall, ink);
+                    if (k == 0 && r.c.capital) Eng.Diamond(cx + Eng.Width(t, fontSmall) + 10, ry + 15, 4, Rgba.Hex(0xd9a514));
+                    cx += cw;
+                }
+            }
+            ry += rowH;
+        }
+        Eng.Unclip();
+        if (list.Count == 0) Eng.Text(x + 18, top + 56, "No cities yet.", fontSmall, Ink2);
+    }
+
+    void UnitTable(float x, float top, float w, float bottom)
+    {
+        var units = s.units.Where(u => u.owner == sight.player).OrderBy(u => unitDef(s, u).name).ThenBy(u => u.id).ToList();
+        string State(Unit u) => u.carrier != null ? "aboard a ship" : u.asleep ? "asleep" : u.fortified > 0 ? "fortified" : u.exploring ? "exploring"
+            : u.dest != null ? "on the move" : u.resting ? "healing" : u.guard ? "on guard" : u.moves > 0 ? "waiting for orders" : "done this turn";
+        string Where(Unit u)
+        {
+            var c = s.cities.Where(c => c.owner == sight.player).OrderBy(c => dist(s, c.x, c.y, u.x, u.y)).FirstOrDefault();
+            if (c == null) return "";
+            int d = dist(s, c.x, c.y, u.x, u.y);
+            return d == 0 ? $"in {c.name}" : $"{d} from {c.name}";
+        }
+        float rowH = 30, ry = top + 30 - reportsScroll;
+        reportsScroll = Math.Clamp(reportsScroll, 0, MathF.Max(0, units.Count * rowH - (bottom - top - 30)));
+        Eng.Text(x + 18, top + 17, "Unit", fontSmall, Ink2); Eng.Text(x + w * 0.38f, top + 17, "Health", fontSmall, Ink2);
+        Eng.Text(x + w * 0.5f, top + 17, "Where", fontSmall, Ink2); Eng.Text(x + w * 0.74f, top + 17, "Doing", fontSmall, Ink2);
+        Eng.Clip(x, top + 28, w, bottom - top - 28);
+        foreach (var u in units)
+        {
+            if (ry + rowH > top + 28 && ry < bottom)
+            {
+                bool hov = mx >= x + 12 && mx < x + w - 12 && my >= ry && my < ry + rowH - 2 && my > top + 28;
+                Eng.Box(x + 12, ry, w - 24, rowH - 2, 5, new Rgba(1, 1, 1, hov ? 0.09f : 0.04f));
+                if (hov && leftClick && !clickUsed) { clickUsed = true; reportsOpen = false; Choose(u: u.id); look = land.Nearest(Hex3.Centre(u.x, u.y), look) with { Y = 0 }; Sfx.Tap(); }
+                Eng.Text(x + 18, ry + 20, unitDef(s, u).name, fontSmall, Ink);
+                Eng.Box(x + w * 0.38f, ry + 11, 60, 7, 3, new Rgba(1, 1, 1, 0.08f));
+                Eng.Box(x + w * 0.38f, ry + 11, 60 * (float)Math.Clamp(u.hp / 100, 0, 1), 7, 3, u.hp > 60 ? Rgba.Hex(0x5f9e4a) : u.hp > 30 ? Rgba.Hex(0xd6a21f) : Rgba.Hex(0xc2452f));
+                Eng.Text(x + w * 0.5f, ry + 20, Where(u), fontSmall, Ink2);
+                string st = State(u);
+                Eng.Text(x + w * 0.74f, ry + 20, st, fontSmall, st == "waiting for orders" ? Gold : Ink2);
+            }
+            ry += rowH;
+        }
+        Eng.Unclip();
+        if (units.Count == 0) Eng.Text(x + 18, top + 56, "No units.", fontSmall, Ink2);
+    }
+}
