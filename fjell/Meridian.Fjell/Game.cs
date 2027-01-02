@@ -237,6 +237,18 @@ public sealed partial class Game
             float usz = 1.3f * (flies ? 1f : 1f + MathF.Sin(ph * 1.3f) * 0.012f);
             if (!(race != null && models.Put(um + "." + race, at, 0, usz, Pal.Realm(s, u.owner))) && !models.Put(um, at, 0, usz, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
+        // the fallen sink away over a second (no one stands on their tile for the draw above any more)
+        fallen.RemoveAll(f => time - f.t0 > 1.1);
+        foreach (var f in fallen)
+        {
+            float k = (float)Math.Clamp((time - f.t0 - 0.15) / 0.95, 0, 1);
+            var at = FxAt(f.x, f.y, -0.55f * k * k);
+            if (sight.CityShown(idx(s, f.x, f.y)) != null) { at.X += 0.6f; at.Z += 0.5f; }   // where it stood beside the town
+            if (!view.Holds(at.X, at.Z, 1.5f)) continue;
+            string? race = f.owner >= 0 && f.owner < s.players.Count ? s.players[f.owner].race : null;
+            string um = UnitModel(f.type); float sz = 1.3f * (1 - 0.45f * k);
+            if (!(race != null && models.Put(um + "." + race, at, 0, sz, Pal.Realm(s, f.owner)))) models.Put(um, at, 0, sz, Pal.Realm(s, f.owner));
+        }
         Eng.Put(cityMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(cities));
         Eng.Put(unitMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(units));
         models.Flush();
@@ -258,14 +270,29 @@ public sealed partial class Game
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));
         Eng.Text(24, 36, "MERIDIAN", fontTitle, new Rgba(0.93f, 0.74f, 0.41f));
         var pl = s.players[sight.player];
-        string line = $"Turn {s.turn}   ·   {Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities")}   ·   {pl.gold:0} gold   ·   Circle {pl.circle}";
+        if (time >= incomeAt) { incomeAt = time + 0.5; try { inc = income(s, sight.player); } catch { } }   // what the realm makes a turn, refreshed twice a second
+        static string Signed(double v) => v >= 0 ? $"+{v:0}" : $"{v:0}";
+        string cityCount = Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities");
+        // the fullest line that fits left of the buttons in this window
+        var lines = new[]
+        {
+            $"Turn {s.turn}   ·   {cityCount}   ·   {pl.gold:0} gold ({Signed(inc.gold)})   ·   {pl.mana:0} mana ({Signed(inc.mana)})   ·   Circle {pl.circle}",
+            $"Turn {s.turn}  ·  {cityCount}  ·  {pl.gold:0} gold ({Signed(inc.gold)})  ·  {pl.mana:0} mana  ·  Circle {pl.circle}",
+            $"Turn {s.turn}  ·  {pl.gold:0} gold ({Signed(inc.gold)})  ·  {pl.mana:0} mana",
+            $"Turn {s.turn}  ·  {pl.gold:0} gold",
+        };
+        float room = W - 600 - 200;
+        string line = lines.FirstOrDefault(l => Eng.Width(l, fontBody) <= room) ?? lines[^1];
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
+        topLineEnd = 200 + Eng.Width(line, fontBody);
         if (!PediaPanel()) { DrawPanels(); MapClicks(); }
         if (SettingsPanel() || KeysPanel()) { }
         else if (pauseOpen) Pause();
         return !quitAsked;
     }
 
+    float topLineEnd = 480;
+    double incomeAt; Income inc = new();
     static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
     /// Which model stands for a unit: its own where there is one, else its kind's.

@@ -71,7 +71,7 @@ public sealed partial class Game
         int had = notices.Count;
         TakeNotices();
         if (s.over) { if (s.winner == sight.player) Sfx.Win(); else Sfx.Lose(); }
-        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); NewTurnBanner(); if (!scriptedRun) Save(quiet: true); }
+        else { Sfx.TurnStart(); if (notices.Skip(Math.Min(had, notices.Count)).Any(n => n.text.Contains(" completed ") || n.text.Contains(" repaired "))) Sfx.Built(); else if (notices.Count > had) Sfx.Notify(); NewTurnBanner(); if (!scriptedRun) Save(quiet: true); }
     }
 
     /// Kept for the captured-city choice: nothing is chosen for the player any more (the Magic panel and the unit card do it).
@@ -146,11 +146,18 @@ public sealed partial class Game
     {
         if (!MyTurn) return;
         if (s.cities.Any(c => c.fateFor == sight.player)) { Toast("Decide the captured city's fate first"); return; }
+        // a city left building nothing is shown once before the turn ends (a second press ends it anyway)
+        if (idleWarned != s.turn && Idle().FirstOrDefault() is City idle)
+        {
+            idleWarned = s.turn; Choose(c: idle.id);
+            Toast($"{idle.name} is building nothing. Choose something, or press End turn again");
+            return;
+        }
         applyAction(s, new Act { type = "endTurn" });
         Sfx.TurnEnd();
-        ToMyTurn();
-        Save();
+        ToMyTurn();   // saves the match as the player's next turn opens
     }
+    int idleWarned = -1;
 
     // ---------------------------------------------------------------- the mouse, the keys, a script
 
@@ -197,7 +204,7 @@ public sealed partial class Game
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
             case "zoom": zoom = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
             case "wait": scriptWait = int.Parse(arg); break;
-            case "fxtest": { FxBefore(); foreach (var fu in s.units.Where(x => sight.Seen(idx(s, x.x, x.y))).Take(4)) fu.hp -= 23; var gone = s.units.FirstOrDefault(x => x.owner != sight.player && sight.Seen(idx(s, x.x, x.y))); if (gone != null) s.units.Remove(gone); FxAfter(); break; }   // a picture of the blow effects
+            case "fxtest": { FxBefore(); var (lx, ly) = TileAt(scrW / 2, scrH / 2) ?? (0, 0); var near = s.units.Where(x => sight.Seen(idx(s, x.x, x.y))).OrderBy(x => dist(s, x.x, x.y, lx, ly)).ToList(); foreach (var fu in near.Take(4)) fu.hp -= 23; var gone = near.Skip(1).FirstOrDefault(); if (gone != null) s.units.Remove(gone); FxAfter(); break; }   // a picture of the blow effects
             case "greet": { var pl = s.players[sight.player]; pl.greeted ??= new(); if (!pl.greeted.Contains(sight.player)) pl.greeted.Add(sight.player); foreach (var id in pl.metRealms ?? new()) if (!pl.greeted.Contains(id)) pl.greeted.Add(id); break; }   // skips the first-contact cards
         }
         pressed |= btn; released |= btn;
@@ -378,7 +385,7 @@ public sealed partial class Game
             if (idle > 0) parts.Add($"{idle} cit{(idle == 1 ? "y" : "ies")} building nothing");
             string t = string.Join("  ·  ", parts) + "   (Tab: next)";
             float tw = Eng.Width(t, fontSmall);
-            if (W - 600 - tw > 480) Eng.Text(W - 590 - tw, 34, t, fontSmall, Ink2);
+            if (W - 600 - tw > topLineEnd + 24) Eng.Text(W - 590 - tw, 34, t, fontSmall, Ink2);
             else
             {
                 // no room in the bar: a tag under the buttons, or left of a panel open down the right side

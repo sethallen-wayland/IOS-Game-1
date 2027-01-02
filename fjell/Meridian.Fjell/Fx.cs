@@ -13,12 +13,14 @@ public sealed partial class Game
     record struct Fx(Vector3 at, double t0, string text, Rgba col, int kind);   // kind 0: number, 1: hit flash, 2: fall burst, 3: spell glow
     readonly List<Fx> fxs = new();
     readonly Dictionary<int, (Vector3 to, double t0)> lunges = new();
-    Dictionary<int, (double hp, int x, int y, int owner)> fxUnits = new();
+    Dictionary<int, (double hp, int x, int y, int owner, string type)> fxUnits = new();
+    /// Units that just fell: drawn a moment longer, sinking into the ground as they shrink away.
+    readonly List<(string type, int owner, int x, int y, double t0)> fallen = new();
     Dictionary<int, (double hp, double walls, int x, int y, int owner)> fxCities = new();
 
     void FxBefore()
     {
-        fxUnits = s.units.ToDictionary(u => u.id, u => (u.hp, u.x, u.y, u.owner));
+        fxUnits = s.units.ToDictionary(u => u.id, u => (u.hp, u.x, u.y, u.owner, u.type));
         fxCities = s.cities.ToDictionary(c => c.id, c => (c.hp, c.walls, c.x, c.y, c.owner));
     }
 
@@ -50,6 +52,7 @@ public sealed partial class Game
             if (b.hp <= 0.5) continue;
             fxs.Add(new Fx(FxAt(b.x, b.y, 0.4f), time, "", Rg(Pal.Realm(s, b.owner)), 2));
             fxs.Add(new Fx(FxAt(b.x, b.y, 0.9f), time, "Defeated", red, 0)); falls++;
+            fallen.Add((b.type, b.owner, b.x, b.y, time));
         }
         foreach (var c in s.cities)
         {
