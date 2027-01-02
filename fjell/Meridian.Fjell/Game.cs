@@ -328,8 +328,10 @@ public sealed partial class Game
         static string Signed(double v) => v >= 0 ? $"+{v:0}" : $"{v:0}";
         string cityCount = Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities");
         // the fullest line that fits left of the buttons in this window
+        string dread = s.dark.fallen || s.dark.dread < 1 ? "" : $"   ·   Dread {s.dark.dread:0}";
         var lines = new[]
         {
+            $"Turn {s.turn}   ·   {cityCount}   ·   {pl.gold:0} gold ({Signed(inc.gold)})   ·   {pl.mana:0} mana ({Signed(inc.mana)})   ·   Circle {pl.circle}{dread}",
             $"Turn {s.turn}   ·   {cityCount}   ·   {pl.gold:0} gold ({Signed(inc.gold)})   ·   {pl.mana:0} mana ({Signed(inc.mana)})   ·   Circle {pl.circle}",
             $"Turn {s.turn}  ·  {cityCount}  ·  {pl.gold:0} gold ({Signed(inc.gold)})  ·  {pl.mana:0} mana  ·  Circle {pl.circle}",
             $"Turn {s.turn}  ·  {pl.gold:0} gold ({Signed(inc.gold)})  ·  {pl.mana:0} mana",
