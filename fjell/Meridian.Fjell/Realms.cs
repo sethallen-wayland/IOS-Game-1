@@ -136,6 +136,27 @@ public sealed partial class Game
             cy += 8;
             _ = rowTop;
         }
+        // the city-states the realm knows: who each stands with, and the realm's influence; a click opens one
+        var states = s.cities.Where(c => c.state != null && c.owner == NEUTRAL && c.state.met.Contains(me)).OrderBy(c => c.name).ToList();
+        if (states.Count > 0)
+        {
+            cy += 4;
+            Eng.Text(x + 18, cy + 16, "CITY-STATES", fontSmall, Gold); cy += 26;
+            foreach (var c in states)
+            {
+                var st = c.state!;
+                double mineInf = me < st.influence.Count ? st.influence[me] : 0;
+                string ally = st.ally is int a ? (a == me ? "your ally" : hasMet(s, me, a) ? "ally of " + Cap(knownName(s, me, a)) : "ally of an unknown realm") : "no ally";
+                bool hov = mx >= x + 14 && mx < x + w - 14 && my >= cy && my < cy + 22 && my >= top && my < bottom;
+                if (hov) Eng.Box(x + 14, cy, w - 28, 22, 4, new Rgba(1, 1, 1, 0.07f));
+                Eng.Text(x + 30, cy + 15, c.name, fontSmall, st.ally == me ? Gold : Ink);
+                string right = $"{ally}   ·   you {mineInf:0}";
+                Eng.Text(x + w - 22 - Eng.Width(right, fontSmall), cy + 15, right, fontSmall, Ink2);
+                if (hov && leftClick && !clickUsed) { clickUsed = true; realmsOpen = false; Choose(c: c.id); Sfx.Tap(); }
+                cy += 24;
+            }
+            cy += 8;
+        }
         float used = cy + realmsScroll - top;
         realmsScroll = Math.Clamp(realmsScroll, 0, MathF.Max(0, used - (bottom - top)));
         Eng.Unclip();
