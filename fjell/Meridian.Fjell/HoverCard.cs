@@ -72,7 +72,8 @@ public sealed partial class Game
 
         float w = Math.Max(240, lines.Max(l => Eng.Width(l.text, l.face)) + 28), h = 14 + lines.Sum(l => Eng.LineHeight(l.face) + 2) + 6;
         float x0 = mx + 20, y0 = my + 22;
-        if (x0 + w > scrW - 8) x0 = mx - w - 14;
+        float right = selCity != null || magicOpen || realmsOpen ? scrW - 416 - 8 : scrW - 8;   // clear of a panel down the right side
+        if (x0 + w > right) x0 = mx - w - 14;
         if (y0 + h > scrH - 8) y0 = scrH - h - 8;
         Eng.Glow(x0, y0, w, h, 10, new Rgba(0, 0, 0, 0.35f));
         Eng.Box(x0, y0, w, h, 8, new Rgba(0.08f, 0.08f, 0.09f, 0.96f));
