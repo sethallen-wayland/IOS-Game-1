@@ -110,7 +110,7 @@ public sealed partial class Game
             if (cBefore.TryGetValue(c.id, out var cb) && (cb.owner != c.owner || Math.Abs(cb.hp - c.hp) > 0.5) && sight.Seen(idx(s, c.x, c.y))) seenActs += 2;
         FxAfter();
         rivalLabel = seenActs > 0 ? $"{Cap(knownName(s, sight.player, r))} {(hasMet(s, sight.player, r) ? "are" : "is")} moving" : "";
-        rivalWait = seenActs == 0 ? 0.02 : Math.Min(1.4, 0.55 + 0.12 * seenActs);
+        rivalWait = seenActs == 0 ? 0.02 : Math.Min(1.1, 0.5 + 0.1 * seenActs);   // a long wait only for a realm busy in sight; Space hurries
     }
 
     /// Draws whose turn it is while the other realms play.
