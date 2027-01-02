@@ -1,4 +1,4 @@
-# Necromancer (Shadow): a black robe with bone trim, a skull-topped bone staff with a sickly green glow, a collar of bone
+# Necromancer (Shadow): the race's robe with a black stole and bone trim, a skull-topped bone staff with a sickly green glow, a collar of bone
 # spikes and skulls at its feet.
 from . import _figure as f, _arms as a, _caster as c
 def draw(kit):

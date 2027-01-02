@@ -1,4 +1,4 @@
-# Oracle (Sight): layered veils in deep blue and silver, a silver circlet with a third eye, four glowing eyes of light
+# Oracle (Sight): the race's robe under a deep blue stole and veil, a silver circlet with a third eye, four glowing eyes of light
 # circling it and a mirror held up.
 from . import _figure as f, _arms as a, _caster as c
 def draw(kit):

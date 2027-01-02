@@ -1,4 +1,4 @@
-# Sage (hero): a grey scholar's robe with a mantle in the realm's colour, a great open book held in both hands, spectacles,
+# Sage (hero): the race's robe with a grey scholar's stole with a mantle in the realm's colour, a great open book held in both hands, spectacles,
 # scrolls in a case on the back and a little lamp-light floating beside.
 from . import _figure as f, _arms as a, _caster as c
 def draw(kit):

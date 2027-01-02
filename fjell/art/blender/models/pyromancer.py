@@ -1,9 +1,9 @@
-# Pyromancer (Flame): a black-and-ember robe, a horned hood, no staff: fire held in both open hands and three flames
+# Pyromancer (Flame): the race's robe with an ember stole, a horned hood, no staff: fire held in both open hands and three flames
 # circling overhead.
 from . import _figure as f, _arms as a, _caster as c
 def draw(kit):
     T = 0.33
-    top, T = c.caster(kit, '#2a1a18', '#ff6a2a', '#ffb347', head='hood', hands=[(0.12, -0.08, T - 0.08), (-0.12, -0.08, T - 0.08)])
+    top, T = c.caster(kit, '#c0401a', '#ffb347', '#ffb347', head='hood', hands=[(0.12, -0.08, T - 0.08), (-0.12, -0.08, T - 0.08)])
     for k, x in enumerate((0.12, -0.12)):
         kit.spiky(f'fire{k}', kit.mat('#ff8a2a', glow=1.5), 0.03, 0.0, 0.08, seg=6, at=(x, -0.08, T - 0.07), inner=0.5)
     a.float_ring(kit, 'ring', (0, 0, top + 0.2), 0.08, '#ffb347', n=3)

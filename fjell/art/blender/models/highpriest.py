@@ -1,11 +1,11 @@
-# High Priest (Life): a taller figure in a white and gold robe with a high mitre, a crook-headed gold staff and a smoking
+# High Priest (Life): a taller figure in the race's robe with a gold stole with a high mitre, a crook-headed gold staff and a smoking
 # censer on a chain; a soft halo of green light.
 from . import _figure as f, _arms as a, _caster as c
 import math
 def draw(kit):
-    top, T = c.caster(kit, '#f4f0e4', '#e0b840', '#9ae07a', scale=1.06)
+    top, T = c.caster(kit, '#e0b840', '#f4f0e4', '#9ae07a', scale=1.06)
     gold = kit.mat('#e0b840', rough=0.3)
-    kit.cone('mitre', kit.mat('#f4f0e4'), 0.05, 0.02, 0.14, seg=4 if not f.HI else 8, at=(0, 0, top + 0.1)).scale = (1, 0.6, 1)
+    kit.cone('mitre', kit.mat('#e0b840'), 0.05, 0.02, 0.14, seg=4 if not f.HI else 8, at=(0, 0, top + 0.1)).scale = (1, 0.6, 1)
     f.pole(kit, 'staff', (0.13, -0.035, 0.04), (0.13, -0.035, top + 0.2), 0.011, gold)
     for k in range(5 if f.HI else 3):
         a0, a1 = k / 5 * 3.6, (k + 1) / 5 * 3.6

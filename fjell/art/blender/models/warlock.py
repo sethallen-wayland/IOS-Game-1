@@ -1,9 +1,9 @@
-# Warlock (Shadow): a deep purple robe and a pointed dark hood hiding the face, a twisted black staff with a violet flame,
+# Warlock (Shadow): the race's robe with a purple stole and a pointed dark hood hiding the face, a twisted black staff with a violet flame,
 # and a shadow pooling at the feet.
 from . import _figure as f, _arms as a, _caster as c
 import math
 def draw(kit):
-    top, T = c.caster(kit, '#3a1f4a', '#9a5ad8', '#b070ff', head='hood_dark')
+    top, T = c.caster(kit, '#6a2f8a', '#9a5ad8', '#b070ff', head='hood_dark')
     for k in range(6 if f.HI else 3):
         n = 6 if f.HI else 3
         p = lambda t: (0.12 + 0.012 * math.sin(t * 9), -0.035 + 0.012 * math.cos(t * 9), 0.04 + t * (top + 0.16))

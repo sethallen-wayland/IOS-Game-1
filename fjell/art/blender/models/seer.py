@@ -1,4 +1,4 @@
-# Seer (Sight): a pale blue robe with silver trim, a blindfold across the eyes, a crystal ball held before it and a tall
+# Seer (Sight): the race's robe with a pale blue stole, a blindfold across the eyes, a crystal ball held before it and a tall
 # staff hung with little mirrors.
 from . import _figure as f, _arms as a, _caster as c
 def draw(kit):

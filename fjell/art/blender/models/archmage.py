@@ -1,9 +1,9 @@
-# Archmage (any school): a white robe sewn with gold stars, a very tall starry hat, a long beard, a staff with four
+# Archmage (any school): the race's robe sewn with gold stars, a white stole, a very tall starry hat, a long beard, a staff with four
 # coloured stones for the four schools, and rings of light turning round it.
 from . import _figure as f, _arms as a, _caster as c
 import math
 def draw(kit):
-    top, T = c.caster(kit, '#eae6f0', '#e0b840', '#ffffff', head='hat', beard='#f0f0f0', scale=1.06)
+    top, T = c.caster(kit, '#f4f0e4', '#e0b840', '#ffffff', head='hat', beard='#f0f0f0', scale=1.06)
     f.pole(kit, 'staff', (0.13, -0.035, 0.04), (0.13, -0.035, top + 0.22), 0.012, kit.mat('#e0d8c0'))
     for k, col in enumerate(('#9ae07a', '#ffb347', '#b8e0ff', '#b070ff')):
         an = k / 4 * math.tau
