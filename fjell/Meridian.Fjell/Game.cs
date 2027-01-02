@@ -79,7 +79,7 @@ public sealed partial class Game
         look = home != null ? Hex3.Centre(home.x, home.y) : hu != null ? Hex3.Centre(hu.x, hu.y) : Hex3.Centre(s.w / 2, s.h / 2);
         zoom = 1;
         selUnit = selCity = null; casting = null; magicOpen = realmsOpen = false;
-        notices.Clear(); seenLog = s.log.Count; skipped.Clear(); walkAt.Clear();
+        notices.Clear(); seenLog = s.log.Count; skipped.Clear(); walkAt.Clear(); rivalsPlaying = false; rivalHurry = false;
         ToMyTurn();
     }
 
