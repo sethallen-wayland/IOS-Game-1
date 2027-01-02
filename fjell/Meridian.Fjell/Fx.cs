@@ -45,7 +45,7 @@ public sealed partial class Game
             var at = FxAt(u.x, u.y, 0.9f);
             double t = time + 0.08 * (n++ % 6);
             fxs.Add(new Fx(at, t, (d < 0 ? "-" : "+") + Math.Round(Math.Abs(d)), d < 0 ? red : green, 0));
-            if (d < 0) { fxs.Add(new Fx(FxAt(u.x, u.y, 0.35f), t, "", red, 1)); hits++; }
+            if (d < 0) { fxs.Add(new Fx(FxAt(u.x, u.y, 0.35f), t, "", red, 1)); hits++; shakes[u.id] = t + 0.14; }
         }
         foreach (var (id, b) in fxUnits)
         {
@@ -91,8 +91,16 @@ public sealed partial class Game
     }
 
     /// An attacker leans toward what it struck for a moment, then settles back.
+    readonly Dictionary<int, double> shakes = new();
     Vector3 Lunge(int id, Vector3 at)
     {
+        // a unit struck reels from the blow: a quick shudder that dies away
+        if (shakes.TryGetValue(id, out var sh0))
+        {
+            float k = (float)(time - sh0) / 0.4f;
+            if (k >= 1) shakes.Remove(id);
+            else if (k > 0) { float a = MathF.Sin(k * 38) * 0.07f * (1 - k); at += new Vector3(a, 0, a * 0.5f); }
+        }
         if (!lunges.TryGetValue(id, out var l)) return at;
         float t = (float)(time - l.t0) / 0.35f;
         if (t >= 1) { lunges.Remove(id); return at; }
