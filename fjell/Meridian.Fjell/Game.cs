@@ -8,6 +8,8 @@ namespace Meridian.Fjell;
 
 public sealed partial class Game
 {
+    /// A run set by its arguments (pictures, checks): it never writes the player's saved match.
+    bool scriptedRun;
     State s = null!;
     Sight sight = null!;
     Land land = null!;
@@ -40,8 +42,9 @@ public sealed partial class Game
         LoadPrefs();
 
         // a scripted run (pictures, checks) goes straight into a match set by its arguments; otherwise the main menu
-        bool scripted = new[] { "seed", "turns", "do", "map", "player", "zoom" }.Any(k => Host.Arg(k) != "") || Host.Flag("watch") || Host.Flag("reveal");
-        if (!scripted || Host.Flag("menu")) { OpenMenu(); return; }
+        scriptedRun = new[] { "seed", "turns", "do", "map", "player", "zoom" }.Any(k => Host.Arg(k) != "") || Host.Flag("watch") || Host.Flag("reveal");
+        bool scripted = scriptedRun;
+        if (!scripted || Host.Flag("menu")) { scriptedRun = false; OpenMenu(); return; }
         long seed = long.Parse(Host.Arg("seed", "9000"));
         string size = Host.Arg("map", "duel");
         var races = size == "duel" ? new[] { "humans", "orcs" } : new[] { "humans", "orcs", "elves", "dwarves" };
@@ -53,6 +56,8 @@ public sealed partial class Game
         Ai.resetAiMemo();
         while (!st.over && st.turn < turns) applyAction(st, Ai.aiNextAction(st));
         Eng.Log($"Meridian.Fjell: {st.w}x{st.h} map, turn {st.turn}, {st.cities.Count} cities, {st.units.Count} units, {st.tiles.Count(x => x.improvement != null)} improvements, {st.tiles.Count(x => x.quarter != null)} quarters, {st.tiles.Count(x => x.wonder != null)} wonders");
+        if (Host.Flag("printlog"))   // every kind of line the rules wrote to a realm's log, numbers folded (a check for stale text)
+            foreach (var t in st.log.Select(l => System.Text.RegularExpressions.Regex.Replace(l.text, "[0-9]+", "#")).Distinct().OrderBy(t => t)) Eng.Log("LOG " + t);
         Begin(st, me, Host.Flag("reveal"), w);
         string z = Host.Arg("zoom", "");
         if (z != "") zoom = float.Parse(z, System.Globalization.CultureInfo.InvariantCulture);

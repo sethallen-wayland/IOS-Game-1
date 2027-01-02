@@ -71,7 +71,7 @@ public sealed partial class Game
         int had = notices.Count;
         TakeNotices();
         if (s.over) { if (s.winner == sight.player) Sfx.Win(); else Sfx.Lose(); }
-        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); NewTurnBanner(); }
+        else { Sfx.TurnStart(); if (notices.Count > had) Sfx.Notify(); NewTurnBanner(); if (!scriptedRun) Save(quiet: true); }
     }
 
     /// Kept for the captured-city choice: nothing is chosen for the player any more (the Magic panel and the unit card do it).
@@ -379,7 +379,14 @@ public sealed partial class Game
             string t = string.Join("  ·  ", parts) + "   (Tab: next)";
             float tw = Eng.Width(t, fontSmall);
             if (W - 600 - tw > 480) Eng.Text(W - 590 - tw, 34, t, fontSmall, Ink2);
-            else { Eng.Box(W - tw - 40, 56, tw + 24, 26, 13, new Rgba(0.07f, 0.07f, 0.08f, 0.88f)); Eng.Text(W - tw - 28, 74, t, fontSmall, Ink2); }   // no room in the bar: a tag under the buttons
+            else
+            {
+                // no room in the bar: a tag under the buttons, or left of a panel open down the right side
+                bool sidePanel = selCity != null || magicOpen || realmsOpen || reportsOpen;
+                float right = sidePanel ? W - 430 : W - 16;
+                float ty = sidePanel && lensMode != null ? 96 : 60;   // below the lens's name when both sit mid-screen
+                Eng.Box(right - tw - 24, ty, tw + 24, 26, 13, new Rgba(0.07f, 0.07f, 0.08f, 0.88f)); Eng.Text(right - tw - 12, ty + 18, t, fontSmall, Ink2);
+            }
         }
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 
@@ -503,7 +510,7 @@ public sealed partial class Game
             Eng.Box(x + 14, cy, w - 28, 34, 6, new Rgba(1, 1, 1, 0.05f));
             if (k == 0) Eng.Box(x + 14, cy + 30, (w - 28) * (float)Math.Clamp(have / Math.Max(1, cost), 0, 1), 4, 2, Gold);
             Eng.Text(x + 24, cy + 22, itemName(s, c, it), fontSmall, Ink);
-            string tl = $"{Turns(it):0} turns";
+            double tn = Math.Ceiling(Turns(it)); string tl = tn == 1 ? "1 turn" : $"{tn:0} turns";
             Eng.Text(x + w - 64 - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
             if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
             cy += 38;

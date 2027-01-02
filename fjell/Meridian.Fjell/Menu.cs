@@ -105,14 +105,15 @@ public sealed partial class Game
         Save();
     }
 
-    void Save()
+    /// Writes the match; `quiet` (the autosave at the start of each of the player's turns) shows no note.
+    void Save(bool quiet = false)
     {
         if (!playing || s.over) return;
         try
         {
             Directory.CreateDirectory(SaveDir);
             File.WriteAllText(SavePath, sight.player + "\n" + Json.Text(s));
-            savedNote = "Saved"; savedUntil = time + 2;
+            if (!quiet) { savedNote = "Saved"; savedUntil = time + 2; }
         }
         catch (Exception e) { Toast("Could not save: " + e.Message); }
     }

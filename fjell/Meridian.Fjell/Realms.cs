@@ -64,6 +64,12 @@ public sealed partial class Game
             cy += 24;
             if (!met || !o.alive) { cy += 6; continue; }
 
+            // a deal they put to the player: what is on the table, before the buttons that answer it
+            if (s.deals?.FirstOrDefault(dl => dl.from == o.id && dl.to == me) is Deal deal && cy >= top - 1 && cy + 20 <= bottom + 1)
+            {
+                foreach (var l in Wrap(DealText(deal), fontSmall, w - 60)) { Eng.Text(x + 30, cy + 15, l, fontSmall, Gold); cy += 19; }
+                cy += 4;
+            }
             // their offers first, then what the player may do
             var acts = new List<(string label, Act act, bool strong)>
             {
@@ -103,4 +109,18 @@ public sealed partial class Game
         realmsScroll = Math.Clamp(realmsScroll, 0, MathF.Max(0, used - (bottom - top)));
         Eng.Unclip();
     }
+
+    static string SideText(DealSide d, int turns)
+    {
+        var parts = new List<string>();
+        if (d.gold > 0) parts.Add($"{d.gold:0} gold");
+        if (d.perTurn > 0) parts.Add($"{d.perTurn:0} gold a turn for {turns} turns");
+        foreach (var (k, n) in d.goods) if (n > 0) parts.Add($"{n:0} {k}");
+        if (d.pact) parts.Add("a pact");
+        return parts.Count > 0 ? string.Join(", ", parts) : "nothing";
+    }
+    static string BundleText(Bundle b) => b.n > 0 ? $"{b.n:0} {b.kind}" : "nothing";
+    static string DealText(Deal d) => d.terms is DealTerms t
+        ? $"Their offer: they give {SideText(t.give, t.turns)}, for {SideText(t.get, t.turns)}."
+        : $"Their offer: they give {BundleText(d.give)}, for {BundleText(d.get)}.";
 }
