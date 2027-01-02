@@ -136,8 +136,12 @@ public sealed partial class Game
     void Choose(int? u = null, int? c = null)
     {
         selUnit = u; selCity = c; cityScroll = 0;
-        if (u is int id && unitById(s, id) is Unit uu) look = land.Nearest(Hex3.Centre(uu.x, uu.y), look) with { Y = 0 };
-        if (c is int ci && cityById(s, ci) is City cc) look = land.Nearest(Hex3.Centre(cc.x, cc.y), look) with { Y = 0 };
+        Vector3? to = null;
+        if (u is int id && unitById(s, id) is Unit uu) to = land.Nearest(Hex3.Centre(uu.x, uu.y), look) with { Y = 0 };
+        if (c is int ci && cityById(s, ci) is City cc) to = land.Nearest(Hex3.Centre(cc.x, cc.y), look) with { Y = 0 };
+        if (to is not Vector3 t) return;
+        if (!scriptedRun && (t - look).Length() < 40) { glideTo = t; return; }   // a glide for the player; a script (and a far jump) goes at once
+        look = t; glideTo = null;
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
     }
@@ -376,9 +380,12 @@ public sealed partial class Game
         if (Button(W - 318, 10, 118, 36, wants != null ? "Magic (M) !" : "Magic (M)", true, 'm')) { magicOpen = !magicOpen; realmsOpen = reportsOpen = false; if (magicOpen) selCity = null; }
         bool sheet = s.over || !s.players[sight.player].alive || (MyTurn && (FreshContact() != null || (!Welcomed() && s.turn <= 3)));   // a sheet waits: Return is its own
         if (Button(W - 188, 10, 172, 36, MyTurn ? "End turn" : s.over ? "Match over" : "Other realms...", MyTurn && !sheet, sheet ? 0 : 13, true)) EndTurn();
-        if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0))
+        // gold that will run out within ten turns at this rate
+        bool broke = MyTurn && inc.gold < 0 && s.players[sight.player].gold < -inc.gold * 10;
+        if (MyTurn && (waiting > 0 || idle > 0 || wants != null || offers > 0 || broke))
         {
             var parts = new List<string>();
+            if (broke) parts.Add($"gold runs out in {Math.Max(0, Math.Floor(s.players[sight.player].gold / -inc.gold)):0} turns");
             if (wants != null) parts.Add(wants);
             if (offers > 0) parts.Add($"{offers} offer{(offers == 1 ? "" : "s")} to answer");
             if (waiting > 0) parts.Add($"{waiting} unit{(waiting == 1 ? "" : "s")} waiting");

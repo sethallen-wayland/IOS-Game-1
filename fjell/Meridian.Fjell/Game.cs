@@ -116,12 +116,22 @@ public sealed partial class Game
     }
 
     float lastX, lastY; bool dragging;
+    Vector3? glideTo;
 
     /// The player's hand on the map: drag with the left button or the keys to move, the wheel to come nearer.
     /// Return or space lets every realm play a turn (all are computer players for now).
     void Control(double dt, in MerInput input)
     {
         float pitch = Pitch(), ppm = 50 * zoom;
+        // the camera glides to what was chosen (a quarter of a second), unless the player takes it in hand
+        if (glideTo is Vector3 gt)
+        {
+            bool hand = dragging || (input.held & (MerInput.KEY_LEFT | MerInput.KEY_RIGHT | MerInput.KEY_UP | MerInput.KEY_DOWN)) != 0;
+            var gap = gt - look;
+            if (hand || gap.Length() < 0.02f) { if (!hand) look = gt; glideTo = null; }
+            else look += gap * MathF.Min(1, (float)dt * 12);
+            if (glideTo == null) { look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW; look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH; }
+        }
         if ((input.buttons & MerInput.LEFT) != 0 && (!Human || Panning))
         {
             if (dragging) { look.X -= (input.mouseX - lastX) / ppm; look.Z -= (input.mouseY - lastY) / (ppm * MathF.Sin(pitch)); }
@@ -235,7 +245,8 @@ public sealed partial class Game
             bool flies = unitDef(s, u).flying;
             if (flies) at.Y += 0.12f + MathF.Sin(ph) * 0.06f;
             float usz = 1.3f * (flies ? 1f : 1f + MathF.Sin(ph * 1.3f) * 0.012f);
-            if (!(race != null && models.Put(um + "." + race, at, 0, usz, Pal.Realm(s, u.owner))) && !models.Put(um, at, 0, usz, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
+            float yaw = Facing(u.id, (float)dt);
+            if (!(race != null && models.Put(um + "." + race, at, yaw, usz, Pal.Realm(s, u.owner))) && !models.Put(um, at, yaw, usz, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
         // the fallen sink away over a second (no one stands on their tile for the draw above any more)
         fallen.RemoveAll(f => time - f.t0 > 1.1);
@@ -315,12 +326,24 @@ public sealed partial class Game
     /// Where each unit is drawn: it walks to its tile (about three tiles a second, with a light step) instead of jumping there;
     /// a unit far from where it was (a long move off screen, or the camera going round the world) is put there at once.
     readonly Dictionary<int, Vector3> walkAt = new();
+    /// Which way each walking unit faces and when it last took a step: it turns to its road, then back to face the viewer.
+    readonly Dictionary<int, (float yaw, double t)> walkFace = new();
+    readonly Dictionary<int, float> faceNow = new();
+    float Facing(int id, float dt)
+    {
+        float want = walkFace.TryGetValue(id, out var f) && time - f.t < 0.7 ? f.yaw : 0;
+        float cur = faceNow.TryGetValue(id, out var c) ? c : 0;
+        float diff = MathF.IEEERemainder(want - cur, MathF.Tau);
+        cur += diff * Math.Min(1, dt * 9); faceNow[id] = cur;
+        return cur;
+    }
     Vector3 Walk(int id, Vector3 target, float dt)
     {
         if (!walkAt.TryGetValue(id, out var at) || Vector3.Distance(at, target) > 9f || watch && !Human && dt > 0.2f) { walkAt[id] = target; return target; }
         var d = target - at; float len = d.Length(), step = 6.5f * dt;
         if (len <= step) { walkAt[id] = target; return target; }
         at += d / len * step; walkAt[id] = at;
+        walkFace[id] = (MathF.Atan2(d.X, d.Z), time);
         return at + new Vector3(0, MathF.Abs(MathF.Sin((float)time * 14)) * 0.08f, 0);
     }
 
