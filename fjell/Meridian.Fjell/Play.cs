@@ -383,7 +383,7 @@ public sealed partial class Game
             {
                 // no room in the bar: a tag under the buttons, or left of a panel open down the right side
                 bool sidePanel = selCity != null || magicOpen || realmsOpen || reportsOpen;
-                float right = sidePanel ? W - 390 : W - 16;
+                float right = sidePanel ? W - 430 : W - 16;
                 Eng.Box(right - tw - 24, 60, tw + 24, 26, 13, new Rgba(0.07f, 0.07f, 0.08f, 0.88f)); Eng.Text(right - tw - 12, 78, t, fontSmall, Ink2);
             }
         }
