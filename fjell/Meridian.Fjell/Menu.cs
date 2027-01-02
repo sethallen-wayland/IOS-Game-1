@@ -9,7 +9,7 @@ namespace Meridian.Fjell;
 public sealed partial class Game
 {
     bool menuOpen, pauseOpen, quitAsked, playing;
-    int raceAt; string sizeChoice = "duel", levelChoice = "normal";
+    int raceAt; string sizeChoice = "small", levelChoice = "normal"; bool menuChoicesRead;
     string savedNote = ""; double savedUntil;
 
     static string SaveDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meridian");
@@ -40,6 +40,13 @@ public sealed partial class Game
         Eng.Text((W - Eng.Width(tag, fontBody)) / 2, H * 0.2f + 40, tag, fontBody, Ink);
 
         var races = RACES.Values.ToList();
+        if (!menuChoicesRead)   // the last match's choices, once
+        {
+            menuChoicesRead = true;
+            if (MAP_SIZES.ContainsKey(prefs.size)) sizeChoice = prefs.size;
+            if (prefs.level is "easy" or "normal" or "hard") levelChoice = prefs.level;
+            int ri = races.FindIndex(x => x.id == prefs.race); if (ri >= 0) raceAt = ri;
+        }
         raceAt = ((raceAt % races.Count) + races.Count) % races.Count;
         var r = races[raceAt];
         float w = 560, x = (W - w) / 2, y = H * 0.2f + 80;
@@ -85,7 +92,7 @@ public sealed partial class Game
 
         bool canContinue = File.Exists(SavePath);
         float bw2 = (w - 48 - 24) / 4;
-        if (Button(x + 24, cy, bw2, 40, "New game", true, 13, true)) NewGame(r.id);
+        if (Button(x + 24, cy, bw2, 40, "New game", true, 13, true)) { prefs.race = r.id; prefs.size = sizeChoice; prefs.level = levelChoice; SavePrefs(); NewGame(r.id); }
         if (Button(x + 24 + bw2 + 8, cy, bw2, 40, "Continue", canContinue)) Load();
         if (Button(x + 24 + (bw2 + 8) * 2, cy, bw2, 40, "Settings")) settingsOpen = true;
         if (Button(x + 24 + (bw2 + 8) * 3, cy, bw2, 40, "Quit")) quitAsked = true;

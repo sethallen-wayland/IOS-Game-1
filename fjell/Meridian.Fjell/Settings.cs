@@ -16,6 +16,9 @@ public sealed class Prefs
     public bool fullscreen { get; set; } = false;
     public bool effects3d { get; set; } = true;     // combat numbers, flashes and bursts
     public bool banner { get; set; } = true;        // the turn banner
+    public string race { get; set; } = "";          // the last match's people, world and computer realms, offered again
+    public string size { get; set; } = "small";
+    public string level { get; set; } = "normal";
 }
 
 public sealed partial class Game
