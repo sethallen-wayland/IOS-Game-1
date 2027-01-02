@@ -316,7 +316,11 @@ public sealed partial class Game
             if (u.dest is int d) Ring(d, new Col(0.55f, 0.8f, 1f), 0.7f);
             Ring(idx(s, u.x, u.y), new Col(1f, 0.82f, 0.3f), 1.06f);
         }
-        if (selCity is int cid && cityById(s, cid) is City c) Ring(idx(s, c.x, c.y), new Col(1f, 0.82f, 0.3f), 1.06f);
+        if (selCity is int cid && cityById(s, cid) is City c)
+        {
+            Ring(idx(s, c.x, c.y), new Col(1f, 0.82f, 0.3f), 1.06f);
+            if (c.owner == sight.player) foreach (var wi in cityYields(s, c).worked) if (wi != idx(s, c.x, c.y)) Ring(wi, new Col(0.98f, 0.9f, 0.55f), 0.5f);   // the tiles its people work
+        }
         if (!Panning && !OverUi(mx, my) && TileAt(mx, my) is (int hx, int hy)) Ring(idx(s, hx, hy), new Col(1, 1, 1), 0.98f);
         Eng.Put(ringMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rings));
     }
