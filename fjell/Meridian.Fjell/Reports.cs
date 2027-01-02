@@ -208,6 +208,16 @@ public sealed partial class Game
         if (s.dark.fallen) Row("The Citadel has been thrown down: dread is gone", "", Ink2);
         else
         {
+            // where the Citadel stands, once the realm has seen its ground
+            if (s.dark.city is int dc && cityById(s, dc) is City cit && sight.Known(idx(s, cit.x, cit.y)))
+            {
+                if (Button(rx - 150, cy - 30, 150, 26, "Show the Citadel", true))
+                {
+                    reportsOpen = false;
+                    var to = land.Nearest(Hex3.Centre(cit.x, cit.y), look) with { Y = 0 };
+                    if (!scriptedRun && (to - look).Length() < 40) glideTo = to; else look = to;
+                }
+            }
             Eng.Text(lx + 6, cy + 16, $"The world's dread: {s.dark.dread:0} of {DREAD_MAX:0}", fontSmall, Ink);
             Eng.Box(lx + 260, cy + 8, rx - lx - 260, 6, 3, new Rgba(1, 1, 1, 0.08f));
             Eng.Box(lx + 260, cy + 8, (rx - lx - 260) * (float)Math.Clamp(s.dark.dread / DREAD_MAX, 0, 1), 6, 3, new Rgba(0.62f, 0.36f, 0.85f));
