@@ -37,6 +37,7 @@ public sealed partial class Game
         Eng.Title("Meridian");
         StartPlay();
         Sfx.Load();
+        LoadPrefs();
 
         // a scripted run (pictures, checks) goes straight into a match set by its arguments; otherwise the main menu
         bool scripted = new[] { "seed", "turns", "do", "map", "player", "zoom" }.Any(k => Host.Arg(k) != "") || Host.Flag("watch") || Host.Flag("reveal");
@@ -134,7 +135,8 @@ public sealed partial class Game
         // keep the point looked at inside one copy of the world
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
-        if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
+        if (settingsOpen || keysOpen) { }
+        else if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
         else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
@@ -153,6 +155,7 @@ public sealed partial class Game
         time += dt;
         ReadInput(input);
         if (menuOpen) MenuDrift(dt); else Control(dt, input);
+        if (menuOpen || !Human && !watch) Sfx.Ambience(new Dictionary<string, float>(), (float)dt); else AmbienceFrame(dt);
         Pose(input.height);
         var view = Sight(input.width, input.height);
         land.Draw(view, props); models.View = view;
@@ -218,7 +221,8 @@ public sealed partial class Game
 
         // A line of words
         float W = input.width;
-        if (menuOpen) { Menu(); return !quitAsked; }
+        if (keysNow.Contains(1073741882) || keysNow.Contains('/')) { keysOpen = !keysOpen; settingsOpen = false; keysNow.Remove(1073741882); keysNow.Remove('/'); }
+        if (menuOpen) { if (!SettingsPanel() && !KeysPanel()) Menu(); return !quitAsked; }
         if (Human || watch) DrawOverlay();
         uiRects.Add((0, 0, W, 56));
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
@@ -229,7 +233,8 @@ public sealed partial class Game
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
         DrawPanels();
         MapClicks();
-        if (pauseOpen) Pause();
+        if (SettingsPanel() || KeysPanel()) { }
+        else if (pauseOpen) Pause();
         return !quitAsked;
     }
 

@@ -363,7 +363,7 @@ public sealed partial class Game
         }
         bool rightPanel = fate == null && (magicOpen || realmsOpen || selCity != null);
         if (!rightPanel && !s.over) DrawMinimap();
-        if (!sheet && casting == null) DrawHoverCard();
+        if (!sheet && casting == null && prefs.hoverCard) DrawHoverCard();
         DrawNotices();
         CastingBanner();
 

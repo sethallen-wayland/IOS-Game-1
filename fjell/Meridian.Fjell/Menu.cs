@@ -75,10 +75,11 @@ public sealed partial class Game
         cy += 56;
 
         bool canContinue = File.Exists(SavePath);
-        float bw2 = (w - 48 - 16) / 3;
+        float bw2 = (w - 48 - 24) / 4;
         if (Button(x + 24, cy, bw2, 40, "New game", true, 13, true)) NewGame(r.id);
         if (Button(x + 24 + bw2 + 8, cy, bw2, 40, "Continue", canContinue)) Load();
-        if (Button(x + 24 + (bw2 + 8) * 2, cy, bw2, 40, "Quit")) quitAsked = true;
+        if (Button(x + 24 + (bw2 + 8) * 2, cy, bw2, 40, "Settings")) settingsOpen = true;
+        if (Button(x + 24 + (bw2 + 8) * 3, cy, bw2, 40, "Quit")) quitAsked = true;
         if (time < toastUntil) Note(toast, y + h + 16, Bad);
     }
 
@@ -124,7 +125,7 @@ public sealed partial class Game
 
     void Pause()
     {
-        float W = scrW, H = scrH, w = 320, h = 250, x = (W - w) / 2, y = (H - h) / 2;
+        float W = scrW, H = scrH, w = 320, h = 338, x = (W - w) / 2, y = (H - h) / 2;
         uiRects.Add((0, 0, W, H));
         Eng.Box(0, 0, W, H, 0, new Rgba(0, 0, 0, 0.45f));
         Panel(x, y, w, h);
@@ -132,8 +133,10 @@ public sealed partial class Game
         float by = y + 60;
         if (Button(x + 24, by, w - 48, 36, "Resume", true, 0, true)) pauseOpen = false;
         if (Button(x + 24, by + 44, w - 48, 36, "Save", playing)) Save();
-        if (Button(x + 24, by + 88, w - 48, 36, "Main menu")) { Save(); OpenMenu(); }
-        if (Button(x + 24, by + 132, w - 48, 36, "Quit")) { Save(); quitAsked = true; }
+        if (Button(x + 24, by + 88, w - 48, 36, "Settings")) settingsOpen = true;
+        if (Button(x + 24, by + 132, w - 48, 36, "Keys")) keysOpen = true;
+        if (Button(x + 24, by + 176, w - 48, 36, "Main menu")) { Save(); OpenMenu(); }
+        if (Button(x + 24, by + 220, w - 48, 36, "Quit")) { Save(); quitAsked = true; }
         if (time < savedUntil) Note(savedNote, y + h + 12, Ink2);
     }
 }
