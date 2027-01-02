@@ -1,0 +1,5 @@
+Meridian.Fjell: 43 sounds in 24 kinds
+Meridian.Fjell: 40x26 map, turn 40, 8 cities, 17 units, 6 improvements, 1 quarters, 0 wonders
+Meridian.Fjell: built 20 chunks of ground in 205 ms
+Meridian.Fjell: no model /Users/runner/work/IOS-Game-1/IOS-Game-1/fjell/build/Meridian.app/Contents/Resources/../Resources/art/models/scout.humans.glb
+wrote /Users/runner/work/IOS-Game-1/IOS-Game-1/fjell/../out/meridian-mac.png (1600x900) on Apple Paravirtual device, 178445 triangles, 42 ms

@@ -1,0 +1,19 @@
+clang++ -std=c++20 -O2 -g -mavx2 -mfma -Wall -Wextra -Wno-unused-function -mmacosx-version-min=13.0 -MMD -MP -I/Users/runner/sdl/include/SDL2 -D_THREAD_SAFE -c host/host.cpp -o build/o/host.o
+clang++ -std=c++20 -O2 -g -mavx2 -mfma -Wall -Wextra -Wno-unused-function -mmacosx-version-min=13.0 -MMD -MP -I/Users/runner/sdl/include/SDL2 -D_THREAD_SAFE -c host/dotnet.cpp -o build/o/dotnet.o
+clang++ -std=c++20 -O2 -g -mavx2 -mfma -Wall -Wextra -Wno-unused-function -mmacosx-version-min=13.0 -MMD -MP -I/Users/runner/sdl/include/SDL2 -D_THREAD_SAFE -c host/sound.cpp -o build/o/sound.o
+clang++ -std=c++20 -O2 -g -mavx2 -mfma -Wall -Wextra -Wno-unused-function -mmacosx-version-min=13.0 -MMD -MP -I/Users/runner/sdl/include/SDL2 -D_THREAD_SAFE -fobjc-arc -c host/gesture_mac.mm -o build/o/gesture_mac.o
+clang++ -std=c++20 -O2 -g -mavx2 -mfma -Wall -Wextra -Wno-unused-function -mmacosx-version-min=13.0 -MMD -MP -I/Users/runner/sdl/include/SDL2 -D_THREAD_SAFE -c engine/engine/board/board.cpp -o build/o/board.o
+clang++ -std=c++20 -O2 -g -mavx2 -mfma -Wall -Wextra -Wno-unused-function -mmacosx-version-min=13.0 -MMD -MP -I/Users/runner/sdl/include/SDL2 -D_THREAD_SAFE -c engine/engine/board/sketch.cpp -o build/o/sketch.o
+clang++ -std=c++20 -O2 -g -mavx2 -mfma -Wall -Wextra -Wno-unused-function -mmacosx-version-min=13.0 -MMD -MP -I/Users/runner/sdl/include/SDL2 -D_THREAD_SAFE -fobjc-arc -c engine/engine/board/board.mm -o build/o/board_mtl.o
+clang++ build/o/host.o build/o/dotnet.o build/o/sound.o build/o/gesture_mac.o build/o/board.o build/o/sketch.o build/o/board_mtl.o -L/Users/runner/sdl/lib -lSDL2 -framework Metal -framework QuartzCore -framework Cocoa -o build/Meridian.app/Contents/MacOS/meridian
+cp engine/engine/board/metal/board.metal build/Meridian.app/Contents/Resources/shaders/board.metal
+dotnet publish -c Release Meridian.Fjell -o build/Meridian.app/Contents/Resources/game --nologo -v q
+/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Relations.cs(155,26): warning CS8602: Dereference of a possibly null reference. [/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Meridian.Core.csproj]
+/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Relations.cs(158,17): warning CS8602: Dereference of a possibly null reference. [/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Meridian.Core.csproj]
+/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Relations.cs(165,17): warning CS8602: Dereference of a possibly null reference. [/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Meridian.Core.csproj]
+/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Relations.cs(184,69): warning CS8602: Dereference of a possibly null reference. [/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Meridian.Core.csproj]
+/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Relations.cs(185,38): warning CS8602: Dereference of a possibly null reference. [/Users/runner/work/IOS-Game-1/IOS-Game-1/godot/Meridian.Core/Meridian.Core.csproj]
+/Users/runner/work/IOS-Game-1/IOS-Game-1/fjell/Meridian.Fjell/Play.cs(25,34): warning CS0649: Field 'Game.autoUntil' is never assigned to, and will always have its default value 0 [/Users/runner/work/IOS-Game-1/IOS-Game-1/fjell/Meridian.Fjell/Meridian.Fjell.csproj]
+sh mac/bundle.sh
+bundled SDL libSDL2-2.0.0.dylib, .NET host 11.0.1, runtime 8.0.34
+-rw-r--r--  1 runner  staff    84M Jan  2 13:35 build/Meridian-mac.zip
