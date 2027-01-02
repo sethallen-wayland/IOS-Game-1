@@ -210,6 +210,7 @@ public sealed partial class Game
             case "sel": { var u = s.units.FirstOrDefault(x => x.owner == sight.player && x.type == arg); if (u != null) Choose(u: u.id); break; }
             case "city": { var k = s.cities.FirstOrDefault(x => x.owner == sight.player); if (k != null) Choose(c: k.id); break; }
             case "look": { var n = N(); look = Hex3.Centre(n[0], n[1]); break; }
+            case "cstate": { var k = s.cities.FirstOrDefault(c => c.state != null && c.owner == NEUTRAL && c.state.met.Contains(sight.player)); if (k != null) Choose(c: k.id); break; }
             case "imp": { int k = s.tiles.FindIndex(x => arg == "ruin" ? x.ruin : arg == "lair" ? x.lair : x.improvement == arg || (arg == "" && x.improvement != null) || (arg.StartsWith("q=") && x.quarter != null && (arg == "q=" || x.quarter == arg[2..])) || (arg.StartsWith("w=") && x.wonder != null && (arg == "w=" || x.wonder == arg[2..]))); if (k >= 0) look = Hex3.Centre(k % s.w, k / s.w); break; }
             case "hover": { var n = N(); scriptMouse = (n[0], n[1]); mx = n[0]; my = n[1]; break; }   // the pointer rests here from now on
             case "fatetest": { var (qx, qy) = TileAt(scrW / 2, scrH / 2) ?? (0, 0); var fc = s.cities.Where(c => c.owner != sight.player).OrderBy(c => dist(s, c.x, c.y, qx, qy)).FirstOrDefault(); if (fc != null) { fc.takenFrom = fc.owner; fc.owner = sight.player; fc.fateFor = sight.player; } break; }   // a picture of the fate sheet
@@ -270,6 +271,8 @@ public sealed partial class Game
                 else Choose(u: mine[(at + 1) % mine.Count].id);
             }
             else if (city != null) Choose(c: city.id);
+            else if (s.cities.FirstOrDefault(c => c.x == x && c.y == y && c.state != null && c.owner == NEUTRAL && c.state.met.Contains(sight.player)) is City cs && sight.Known(i))
+                Choose(c: cs.id);   // a city-state the realm knows: its standing, and a gift
             else { selUnit = null; selCity = null; }
             _ = i;
         }
@@ -549,6 +552,45 @@ public sealed partial class Game
             if (l.n != 0) { string n = l.n > 0 ? $"+{l.n:0}" : $"{l.n:0}"; Eng.Text(tx + tw - 12 - Eng.Width(n, fontSmall), ly, n, fontSmall, l.n > 0 ? Ink : Bad); }
         }
     }
+    /// A city-state: what it gives its ally, who stands best with it (realms the player has met; the rest stay unknown),
+    /// and a gift of gold for influence.
+    void CityStateView(City c, float x, float y, float w)
+    {
+        var st = c.state!;
+        var bonus = STATE_BONUSES.TryGetValue(st.bonus, out var bd) && bd != null ? bd : null;
+        Eng.Text(x + 18, y + 58, $"City-state   ·   size {c.size}", fontSmall, Ink);
+        float cy = y + 74;
+        if (bonus != null) foreach (var l in Wrap($"Its ally gains {bonus.name}: {bonus.desc}", fontSmall, w - 36)) { Eng.Text(x + 18, cy + 14, l, fontSmall, Ink2); cy += 19; }
+        cy += 8;
+        string allyName = st.ally is int a ? (a == sight.player ? "you" : hasMet(s, sight.player, a) ? Cap(knownName(s, sight.player, a)) : "Unknown realm") : "no one";
+        Eng.Text(x + 18, cy + 14, $"Allied with {allyName}", fontSmall, st.ally == sight.player ? Gold : Ink); cy += 20;
+        Eng.Text(x + 18, cy + 14, $"Its ally is the realm with the most influence, at least {ALLY_AT:0}", fontSmall, Ink2); cy += 28;
+        Eng.Text(x + 18, cy + 14, "INFLUENCE", fontSmall, Gold); cy += 22;
+        var rows = s.players.Where(o => o.alive && (o.id == sight.player || hasMet(s, sight.player, o.id)) && o.id < st.influence.Count)
+            .OrderByDescending(o => st.influence[o.id]).ToList();
+        double topInf = Math.Max(ALLY_AT, rows.Select(o => st.influence[o.id]).DefaultIfEmpty(0).Max());
+        foreach (var o in rows)
+        {
+            string nm = o.id == sight.player ? "You" : Cap(knownName(s, sight.player, o.id));
+            double v = st.influence[o.id];
+            Eng.Text(x + 18, cy + 14, nm, fontSmall, o.id == sight.player ? Gold : Ink);
+            Eng.Text(x + w - 18 - Eng.Width($"{v:0}", fontSmall), cy + 14, $"{v:0}", fontSmall, Ink2);
+            Eng.Box(x + 140, cy + 7, w - 200, 5, 2, new Rgba(1, 1, 1, 0.08f));
+            Eng.Box(x + 140, cy + 7, (w - 200) * (float)Math.Clamp(v / topInf, 0, 1), 5, 2, Rg(Pal.Realm(s, o.id)));
+            cy += 22;
+        }
+        cy += 10;
+        if (MyTurn)
+        {
+            var ga = new Act { type = "gift", city = c.id };
+            string? why = canDo(s, ga);
+            if (Button(x + 14, cy, w - 28, 30, $"Send a gift: {giftCost(age(s)):0} gold for +{giftInfluence(s, sight.player):0} influence", why == null)) { Act(ga); Sfx.Work(); }
+            cy += 36;
+            if (why != null) { Eng.Text(x + 18, cy + 12, why, fontSmall, Ink2); cy += 22; }
+        }
+        cy += 6;
+        foreach (var l in Wrap("Influence also grows with a trade route to it, and when you clear a lair or slay raiders near it; attacking it throws yours away.", fontSmall, w - 36)) { Eng.Text(x + 18, cy + 14, l, fontSmall, Ink2); cy += 19; }
+    }
     void CityPanel(City c)
     {
         bool mine = c.owner == sight.player;
@@ -556,6 +598,7 @@ public sealed partial class Game
         Panel(x, y, w, h);
         Eng.Text(x + 18, y + 32, c.name.ToUpperInvariant(), fontHead, Gold);
         if (c.capital) Eng.Text(x + 24 + Eng.Width(c.name.ToUpperInvariant(), fontHead), y + 31, "·  capital", fontSmall, Ink2);
+        if (!mine && c.state != null) { CityStateView(c, x, y, w); return; }
         if (!mine) { Eng.Text(x + 18, y + 58, $"Size {c.size}", fontSmall, Ink); return; }
         var yl = cityYields(s, c);
         double prod = Math.Max(1, besieged(s, c) ? Math.Floor(yl.total.Get("production", 0) / 2) : yl.total.Get("production", 0));
