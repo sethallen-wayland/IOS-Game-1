@@ -18,10 +18,21 @@ public sealed partial class Game
     void TakeNotices()
     {
         if (seenLog > s.log.Count) seenLog = 0;
-        foreach (var l in s.log.Skip(seenLog)) if (l.player == sight.player) notices.Add(l);
+        foreach (var l in s.log.Skip(seenLog)) if (l.player == sight.player && !Stale(l.text)) notices.Add(new LogEntry { turn = l.turn, text = Worded(l.text), x = l.x, y = l.y, player = l.player, alert = l.alert, kind = l.kind });
         seenLog = s.log.Count;
         while (notices.Count > 6) notices.RemoveAt(0);
     }
+
+    /// Lines the rules still write about systems the magic rebuild took out of sight (tradition and tech boosts, research,
+    /// traditions, governments): the player has nothing to do with them, so they are not shown.
+    static readonly string[] STALE = { "Inspiration:", "Insight:", "Researched ", "Tradition completed", "your government stands" };
+    static bool Stale(string t) => STALE.Any(p => t.StartsWith(p) || t.Contains(p));
+
+    /// Small wording fixes for this screen: the panel's real name and key, "an", and a repair read as one.
+    static string Worded(string t) => t
+        .Replace("answer in Realm", "answer in Realms (V)")
+        .Replace(" a Ascendancy", " an Ascendancy")
+        .Replace(" completed Repair ", " repaired its ");
 
     void DrawNotices()
     {
