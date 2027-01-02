@@ -45,7 +45,8 @@ public static partial class Pedia
         builtFor = race;
         Entries.Clear(); Order.Clear();
         void add(PediaEntry e) { if (Entries.ContainsKey(e.Id)) return; Entries[e.Id] = e; Order.Add(e); }
-        string techName(string? id) => id != null && TECHS.TryGetValue(id, out var t) && t != null ? t.name : T.panels.pedia.none;
+        // what opens a thing is a Circle of Power now, not a tech: "The Second Circle"
+        string techName(string? id) => id != null && TECHS.TryGetValue(id, out var t) && t != null ? "The " + circleName(t.tier) : T.panels.pedia.none;
         var R = RACES[race];
 
         // ---- the rules ----
@@ -70,7 +71,7 @@ public static partial class Pedia
             if ((d.manaUpkeep ?? 0) > 0) e.Facts.Add((T.panels.pedia.upkeep, T.panels.pedia.manaTurn(d.manaUpkeep!.Value)));
             if ((d.manaCost ?? 0) > 0) e.Facts.Add((T.panels.pedia.manaCost, N(d.manaCost!.Value)));
             if (d.needs != null && d.needs.Any((kv) => kv.Value > 0)) e.Facts.Add((T.panels.pedia.needs, string.Join(", ", d.needs.Where((kv) => kv.Value > 0).Select((kv) => $"{N(kv.Value)} {RESOURCE_NAME[kv.Key]}"))));
-            if (d.tech != null) { e.Facts.Add((T.panels.pedia.tech, techName(d.tech))); e.Related.Add($"tech:{d.tech}"); }
+            if (d.tech != null) { e.Facts.Add((T.panels.pedia.tech, techName(d.tech))); }
             if (d.upgradesTo != null && UNITS.ContainsKey(d.upgradesTo)) { e.Facts.Add((T.panels.pedia.upgrades, unitDefFor(race, d.upgradesTo).name)); e.Related.Add($"unit:{d.upgradesTo}"); }
             if (d.needs != null) foreach (var kv in d.needs) if (kv.Value > 0) e.Related.Add($"res:{kv.Key}");
             if (b.special && b.onlyRace != null) { e.Text.Add(T.panels.pedia.onlyRace(RACES[b.onlyRace].name)); e.Related.Add($"race:{b.onlyRace}"); }
@@ -86,7 +87,7 @@ public static partial class Pedia
             var d = QUARTERS[q];
             var e = new PediaEntry { Id = $"quarter:{q}", Cat = "quarter", Title = d.name, Icon = Icons.ForItem("quarter", q), Summary = Yields(d.@base) is string y && y != "" ? $"{y} · {d.adjacency}" : d.adjacency };
             e.Facts.Add((T.panels.pedia.cost, T.panels.pedia.costProd(d.cost)));
-            e.Facts.Add((T.panels.pedia.tech, techName(d.tech))); e.Related.Add($"tech:{d.tech}");
+            e.Facts.Add((T.panels.pedia.tech, techName(d.tech)));
             if (Yields(d.@base) != "") e.Facts.Add((T.panels.pedia.yields, Yields(d.@base)));
             e.Facts.Add((T.panels.pedia.adjacency, d.adjacency));
             var inIt = BUILDING_LIST.Where((b) => b.quarter == q).ToList();
@@ -99,7 +100,7 @@ public static partial class Pedia
             var d = buildingDefFor(race, bd.id);
             var e = new PediaEntry { Id = $"building:{bd.id}", Cat = "building", Title = d.name, Icon = Icons.ForItem("building", bd.id), Summary = d.desc };
             e.Facts.Add((T.panels.pedia.cost, T.panels.pedia.costProd(d.cost)));
-            e.Facts.Add((T.panels.pedia.tech, techName(d.tech))); e.Related.Add($"tech:{d.tech}");
+            e.Facts.Add((T.panels.pedia.tech, techName(d.tech)));
             if (Yields(d.yields) != "") e.Facts.Add((T.panels.pedia.yields, Yields(d.yields)));
             if ((d.housing ?? 0) != 0) e.Facts.Add((T.panels.pedia.housing, T.signed(d.housing!.Value)));
             if ((d.contentment ?? 0) != 0) e.Facts.Add((T.panels.pedia.contentment, T.signed(d.contentment!.Value)));
@@ -115,7 +116,7 @@ public static partial class Pedia
         {
             var e = new PediaEntry { Id = $"wonder:{w.id}", Cat = "wonder", Title = w.name, Icon = Icons.ForItem("wonder", w.id), Summary = w.desc };
             e.Facts.Add((T.panels.pedia.cost, T.panels.pedia.costProd(w.cost)));
-            e.Facts.Add((T.panels.pedia.tech, techName(w.tech))); e.Related.Add($"tech:{w.tech}");
+            e.Facts.Add((T.panels.pedia.tech, techName(w.tech)));
             if (Yields(w.yields) != "") e.Facts.Add((T.panels.pedia.yields, Yields(w.yields)));
             if ((w.housing ?? 0) != 0) e.Facts.Add((T.panels.pedia.housing, T.signed(w.housing!.Value)));
             var place = new List<string>();
@@ -193,7 +194,7 @@ public static partial class Pedia
             if (sp.dread > 0) e.Facts.Add((T.panels.pedia.dread, N(sp.dread)));
             e.Facts.Add((T.panels.pedia.cooldown, T.panels.pedia.turnsN(sp.cooldown)));
             e.Facts.Add((T.panels.pedia.target, T.panels.pedia.targets.GetValueOrDefault(sp.target, sp.target)));
-            e.Facts.Add((T.panels.pedia.tech, techName(sp.tech))); e.Related.Add($"tech:{sp.tech}");
+            e.Facts.Add((T.panels.pedia.tech, techName(sp.tech)));
             if (sp.dread > 0) e.Related.Add("concept:dread");
             add(e);
         }
@@ -231,7 +232,7 @@ public static partial class Pedia
             var e = new PediaEntry { Id = $"res:{k}", Cat = "res", Title = name, Icon = k, Mono = false, Summary = T.match.key.kindNote.GetValueOrDefault(kind, "") };
             e.Facts.Add((T.panels.pedia.kind, T.panels.pedia.resourceKind(kind)));
             e.Facts.Add((T.panels.pedia.improvement, IMPROVEMENTS[imp].name)); e.Related.Add($"imp:{imp}");
-            if (RESOURCE_REVEAL.TryGetValue(k, out var rv) && rv != null) { e.Facts.Add((T.panels.pedia.reveal, techName(rv))); e.Related.Add($"tech:{rv}"); }
+            if (RESOURCE_REVEAL.TryGetValue(k, out var rv) && rv != null) { e.Facts.Add((T.panels.pedia.reveal, techName(rv))); }
             if (kind == "strategic")
             {
                 e.Related.Add("concept:stocks");
@@ -246,7 +247,7 @@ public static partial class Pedia
             var e = new PediaEntry { Id = $"imp:{k}", Cat = "imp", Title = d.name, Icon = k, Mono = false, Summary = Yields(d.yields) };
             e.Facts.Add((T.panels.pedia.yields, Yields(d.yields)));
             if ((d.housing ?? 0) != 0) e.Facts.Add((T.panels.pedia.housing, T.signed(d.housing!.Value)));
-            e.Facts.Add((T.panels.pedia.tech, techName(d.tech))); e.Related.Add($"tech:{d.tech}");
+            e.Facts.Add((T.panels.pedia.tech, techName(d.tech)));
             foreach (var (rk, ri) in RESOURCE_IMPROVEMENT) if (ri == k) e.Related.Add($"res:{rk}");
             add(e);
         }
