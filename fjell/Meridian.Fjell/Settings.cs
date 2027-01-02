@@ -127,7 +127,7 @@ public sealed partial class Game
         ("Return", "End the turn (or answer the open sheet)"), ("Tab or N", "Next unit or city that waits"),
         ("F / Z / X / H", "Fortify, sleep, explore, heal the chosen unit"), ("B", "Found a city with a settler"),
         ("M", "Magic: paths, study and spells"), ("V", "Realms: ways to win and diplomacy"), ("O", "Reports: every city and unit"),
-        ("4 / 5 / 6 / 7", "Lenses: settler, builder, threat, dread"), ("Esc", "Close a panel, or pause"), ("F1 or ?", "This list of keys"),
+        ("4 / 5 / 6 / 7", "Lenses: settler, builder, threat, dread"), ("P", "Drop a map pin under the pointer, or open the pins"), ("Esc", "Close a panel, or pause"), ("F1 or ?", "This list of keys"),
     };
 
     /// The key help. True while it is open.

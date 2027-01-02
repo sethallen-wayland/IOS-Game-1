@@ -358,6 +358,7 @@ public sealed partial class Game
         else
         {
             if (selUnit is int id && unitById(s, id) is Unit u) UnitCard(u);
+            if (pinsOpen) PinsPanel();
             if (reportsOpen) ReportsPanel();
             else if (magicOpen) MagicPanel();
             else if (realmsOpen) RealmsPanel();

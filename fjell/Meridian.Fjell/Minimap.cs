@@ -79,6 +79,7 @@ public sealed partial class Game
             float bx0 = fx0 - shiftX - a * w, bx1 = fx1 - shiftX - a * w, by0 = fy0 - shiftY - b * h, by1 = fy1 - shiftY - b * h;
             Eng.Ring(x + bx0, y + by0, bx1 - bx0, by1 - by0, 2, 1.5f, new Rgba(1, 1, 1, 0.9f));
         }
+        DrawPinsOnMinimap(x, y, tw, th);
         Eng.Unclip();
         // a click or drag moves the camera
         miniDrag = leftDown && pressX >= x && pressY >= y && pressX < x + w && pressY < y + h;
