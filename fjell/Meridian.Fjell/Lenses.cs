@@ -61,8 +61,11 @@ public sealed partial class Game
         if (!Human || lensMode == null) return;
         string t = LensName[lensMode] + (autoActive ? "" : $"  ({Array.IndexOf(LensModes, lensMode) + 4} to close)");
         float tw = Eng.Width(t, fontSmall) + 24;
-        Eng.Box((scrW - tw) / 2, 64, tw, 26, 13, new Rgba(0.07f, 0.07f, 0.08f, 0.88f));
-        Eng.Text((scrW - tw) / 2 + 12, 82, t, fontSmall, Gold);
+        if (casting == null)   // a spell being aimed has the line under the bar to itself
+        {
+            Eng.Box((scrW - tw) / 2, 64, tw, 26, 13, new Rgba(0.07f, 0.07f, 0.08f, 0.88f));
+            Eng.Text((scrW - tw) / 2 + 12, 82, t, fontSmall, Gold);
+        }
         if (lensMode != "settler" || siteCache == null || zoom < 0.7f) return;
         foreach (var (i, sc) in siteCache)
         {
