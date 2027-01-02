@@ -5,7 +5,7 @@ import math
 def draw(kit):
     f.base(kit)
     T = 0.34
-    top = f.person(kit, hood='#4f6b3a', hands=[(0.08, -0.04, T - 0.16), (-0.13, -0.03, T - 0.01)])
+    top = f.person(kit, armour='#4f8f4a', legs='#5b4a3a', hood='#4f6b3a', hands=[(0.08, -0.04, T - 0.16), (-0.13, -0.03, T - 0.01)])
     wood = kit.mat('#8a6240')
     n = 10 if f.HI else 6
     pts = [(-0.14, -0.02 + 0.03 * math.sin(k / n * math.pi) * 1.6, top - 0.18 + 0.36 * (k / n)) for k in range(n + 1)]

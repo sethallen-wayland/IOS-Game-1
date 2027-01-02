@@ -51,6 +51,6 @@ def draw(kit):
         f.pole(kit, 'prowneck', (L * 1.1, 0, H + 0.05), (L * 1.13, 0, H + 0.09), 0.012, trim)
         kit.cone('masttop', dark, 0.02, 0.0, 0.03, seg=6, at=(0, 0, H + 0.44))
         for k, x in enumerate((-0.2, 0.18)):
-            f.person(kit, tag=f'crew{k}', at=(x, 0, H - 0.02), scale=0.45, helm=f.STEEL)
+            f.person(kit, tag=f'crew{k}', at=(x, 0, H - 0.02), scale=0.45, helm=f.STEEL, armour=f.LEATHER)
 make, far = f.detailed(draw)
 RACED = True

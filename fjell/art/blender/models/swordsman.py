@@ -4,7 +4,7 @@ from . import _figure as f
 def draw(kit):
     f.base(kit)
     T = 0.34
-    top = f.person(kit, legs=f.DSTEEL, helm=f.STEEL, hands=[(0.12, -0.035, T - 0.08), (-0.1, -0.04, T - 0.12)], pauldrons=f.STEEL, boots='#3a3a40')
+    top = f.person(kit, armour=f.DSTEEL, legs=f.DSTEEL, helm=f.STEEL, hands=[(0.12, -0.035, T - 0.08), (-0.1, -0.04, T - 0.12)], pauldrons=f.STEEL, boots='#3a3a40')
     f.shield(kit, (-0.115, -0.05, 0.21))
     if f.HI:
         s = kit.mat('#d0d6e0', rough=0.25)

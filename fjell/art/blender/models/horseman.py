@@ -7,7 +7,7 @@ def draw(kit):
     before = set(bpy.data.objects)
     seat = f.horse(kit)
     s = 0.9; z0 = seat - 0.13
-    top = f.person(kit, tag='r', at=(0, 0.01, z0), helm=f.STEEL, scale=s, hands=[(0.1, -0.02, seat + 0.05), (-0.03, -0.1, seat + 0.03)], cloak='#8a3030' if f.HI else None)
+    top = f.person(kit, tag='r', at=(0, 0.01, z0), helm=f.STEEL, scale=s, hands=[(0.1, -0.02, seat + 0.05), (-0.03, -0.1, seat + 0.03)], armour=f.SKIN if f.RACE == 'orcs' else f.LEATHER, cloak='team' if f.HI else None)
     f.pole(kit, 'lance', (0.1, 0.02, seat), (0.12, -0.12, top + 0.28), 0.01, kit.mat(f.WOOD))
     if f.HI:
         kit.spiky('tip', kit.mat(f.STEEL, rough=0.3), 0.02, 0.0, 0.06, seg=2, at=(0.12, -0.12, top + 0.28), inner=0.35)

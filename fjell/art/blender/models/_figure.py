@@ -13,7 +13,7 @@ LOOKS = {
     'humans': {},
     'elves': dict(skin='#f0d2b4', hair='#f2dc8a', tall=1.13, wide=0.84, ears=1, metal='#e3e8cf', metald='#a9b88c', leather='#7a6038', tunic='#3f7a46', wood='#c9b48a', mount='elk'),
     'dwarves': dict(hair='#d8642a', tall=0.8, wide=1.34, beard=1, metal='#b9b2a4', metald='#6e6a68', leather='#5a3a22', tunic='#7a5a3a', wood='#6e4a2c', mount='ram'),
-    'orcs': dict(skin='#9cc862', hair='#2a2b33', tall=1.02, wide=1.3, tusks=1, metal='#8f867a', metald='#5c554d', leather='#6e4c2e', tunic='#a8824e', wood='#5a4030', mount='boar'),
+    'orcs': dict(skin='#9cc862', hair='#2a2b33', tall=1.02, wide=1.3, tusks=1, metal='#8f867a', metald='#5c554d', leather='#6e4c2e', tunic='#a8824e', wood='#5a4030', mount='wolf'),
     'darkelves': dict(skin='#b9a8cc', hair='#f1eef6', tall=1.1, wide=0.86, ears=1, metal='#54486a', metald='#2e2838', leather='#2a2030', tunic='#3a2f4a', wood='#3a3038', mount='panther'),
     'lizardfolk': dict(skin='#4fae9a', hair='#e8a020', wide=1.06, snout=1, tail=1, barefoot=1, metal='#e0d6b0', metald='#a89a70', leather='#7a5a30', tunic='#c9a35a', wood='#9a7a4a', mount='lizard'),
     'halflings': dict(hair='#8a5a34', tall=0.66, wide=1.0, barefoot=1, metal='#c08552', metald='#8a6a4a', leather='#6e4527', tunic='#7a9a4a', wood='#a87a48', mount='pony'),
@@ -40,7 +40,7 @@ def look(race):
     kit.REMAP.clear()
     L = LOOK
     swap = {SKIN: L.get('skin'), '#5a3a22': L.get('hair'), STEEL: L.get('metal'), DSTEEL: L.get('metald'), LEATHER: L.get('leather'),
-            WOOD: L.get('wood'), '#8a6240': L.get('wood'), '#4f6b3a': L.get('tunic'), '#4a3020': L.get('skin', SKIN) if L.get('barefoot') else None}
+            WOOD: L.get('wood'), '#8a6240': L.get('wood'), '#4f6b3a': L.get('tunic'), '#4f8f4a': L.get('tunic'), '#4a3020': L.get('skin', SKIN) if L.get('barefoot') else None}
     for a, b in swap.items():
         if b: kit.REMAP[a.lower()] = b
 
@@ -128,22 +128,32 @@ def _limb(kit, tag, a, b, r0, r1, m):
     return pole(kit, tag, a, b, r0, m, r1)
 
 def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, helm=None, hood=None, robe=False, scale=1.0,
-           hands=None, hair='#5a3a22', beard=None, cloak=None, boots='#4a3020', pauldrons=None, hat=None):
+           hands=None, hair='#5a3a22', beard=None, cloak=None, boots='#4a3020', pauldrons=None, hat=None, armour=None, tabard=True):
     """A standing figure: legs, a body in `tunic` (the realm's colour unless given), arms, a head, and a helmet or hood.
     Close up it has boots, a flared tunic skirt and belt with a buckle, jointed arms ending in hands (`hands`: where the
-    two hands hold things, right then left, or None to hang), a neck, a face, hair or a beard, and a cloak if asked."""
+    two hands hold things, right then left, or None to hang), a neck, a face, hair or a beard, and a cloak if asked.
+    As in the Godot game's figures, a soldier is dressed in `armour` (its race's leather, metal or tunic) with a tabard in the
+    realm's colour over it (`tabard`); a robe is its own colour with a sash and mantle in the realm's colour. `cloak='team'`
+    is a cloak in the realm's colour."""
     x, y, z = at; s = scale
-    body = kit.team() if tunic is None else kit.mat(tunic)
+    body = kit.mat(tunic) if tunic is not None else kit.mat(armour) if armour is not None else kit.team()
+    tab = armour is not None and tunic is None and tabard and not robe
+    if cloak == 'team': cloak = None; cloak_team = True
+    else: cloak_team = False
+    cowl = kit.team() if robe and tunic is not None else body
     top = z + (0.3 if robe else 0.31) * s
     if not HI:
         if robe:
             kit.cone(tag + 'robe', body, 0.11 * s, 0.07 * s, 0.3 * s, seg=8, at=(x, y, z))
+            if tunic is not None: kit.cone(tag + 'sash', kit.team(), 0.092 * s, 0.09 * s, 0.03 * s, seg=8, at=(x, y, z + 0.17 * s))
         else:
             for k, dx in enumerate((-0.04, 0.04)):
                 kit.cone(f'{tag}leg{k}', kit.mat(legs), 0.03 * s, 0.028 * s, 0.16 * s, seg=5, at=(x + dx * s, y, z))
             kit.cone(tag + 'body', body, 0.085 * s, 0.075 * s, 0.17 * s, seg=7, at=(x, y, z + 0.14 * s))
             kit.cone(tag + 'belt', kit.mat(LEATHER), 0.088 * s, 0.087 * s, 0.025 * s, seg=7, at=(x, y, z + 0.15 * s))
-        kit.cone(tag + 'shoulders', body, 0.09 * s, 0.05 * s, 0.03 * s, seg=7, at=(x, y, top - 0.01 * s))
+            if tab: kit.box(tag + 'tabard', kit.team(), (0.1 * s, 0.012 * s, 0.17 * s), at=(x, y - 0.078 * s, z + 0.135 * s))
+        kit.cone(tag + 'shoulders', cowl, 0.09 * s, 0.05 * s, 0.03 * s, seg=7, at=(x, y, top - 0.01 * s))
+        if cloak_team: kit.box(tag + 'cloak', kit.team(), (0.15 * s, 0.015 * s, 0.24 * s), at=(x, y + 0.08 * s, z + 0.06 * s))
         for k, dx in enumerate((-0.1, 0.1)):
             kit.cone(f'{tag}arm{k}', body, 0.026 * s, 0.022 * s, 0.15 * s, seg=5, at=(x + dx * s, y, top - 0.15 * s))
         kit.blob(tag + 'head', kit.mat(skin), (0.055 * s, 0.055 * s, 0.062 * s), at=(x, y, top + 0.07 * s), subdiv=1, jitter=0.04, seed=3)
@@ -158,7 +168,7 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
         kit.cone(tag + 'robe', body, 0.115 * s, 0.072 * s, 0.3 * s, seg=14, at=(x, y, z))
         kit.cone(tag + 'hem', kit.mat('#d8c890'), 0.118 * s, 0.114 * s, 0.02 * s, seg=14, at=(x, y, z + 0.005 * s))
         kit.box(tag + 'trim', kit.mat('#d8c890'), (0.02 * s, 0.01 * s, 0.26 * s), at=S(0, -0.095, 0.02)).rotation_euler = (-0.14, 0, 0)
-        kit.cone(tag + 'sash', kit.mat('#d8c890'), 0.084 * s, 0.083 * s, 0.018 * s, seg=14, at=S(0, 0, 0.19))
+        kit.cone(tag + 'sash', kit.team() if tunic is not None else kit.mat('#d8c890'), 0.084 * s, 0.083 * s, 0.022 * s, seg=14, at=S(0, 0, 0.19))
     else:
         for k, dx in enumerate((-0.042, 0.042)):
             _limb(kit, f'{tag}leg{k}', S(dx, 0, 0.05), S(dx * 0.9, 0, 0.17), 0.029 * s, 0.032 * s, kit.mat(legs))
@@ -168,7 +178,11 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
         kit.cone(tag + 'body', body, 0.08 * s, 0.088 * s, 0.13 * s, seg=12, at=S(0, 0, 0.18))
         kit.cone(tag + 'belt', leather, 0.086 * s, 0.085 * s, 0.022 * s, seg=12, at=S(0, 0, 0.17))
         kit.box(tag + 'buckle', kit.mat('#d8b860', rough=0.4), (0.024 * s, 0.01 * s, 0.018 * s), at=S(0, -0.085, 0.172))
-    kit.cone(tag + 'shoulders', body, 0.094 * s, 0.05 * s, 0.035 * s, seg=12, at=(x, y, top - 0.012 * s))
+        if tab:   # the tabard in the realm's colour, front and back, with a trimmed hem
+            for k, sy in enumerate((-1, 1)):
+                kit.box(f'{tag}tabard{k}', kit.team(), (0.085 * s, 0.008 * s, 0.2 * s), at=S(0, sy * 0.09, 0.09))
+                kit.box(f'{tag}tabhem{k}', kit.team('#b0b0b0'), (0.087 * s, 0.009 * s, 0.012 * s), at=S(0, sy * 0.0905, 0.085))
+    kit.cone(tag + 'shoulders', cowl, 0.094 * s, 0.05 * s, 0.035 * s, seg=12, at=(x, y, top - 0.012 * s))
     if pauldrons:
         for k, dx in enumerate((-0.085, 0.085)):
             kit.blob(f'{tag}paul{k}', kit.mat(pauldrons, rough=0.4), (0.038 * s, 0.04 * s, 0.025 * s), at=S(dx, 0, top / s - z / s - 0.0), subdiv=1, jitter=0.0)
@@ -214,8 +228,9 @@ def person(kit, tag='p', at=(0, 0, 0.03), tunic=None, legs=LEATHER, skin=SKIN, h
         kit.cone(tag + 'brim', ht, 0.095 * s, 0.09 * s, 0.01 * s, seg=16, at=(x, y, hz + 0.03 * s))
         c = kit.cone(tag + 'hat', ht, 0.055 * s, 0.0, 0.18 * s, seg=12, at=(x, y, hz + 0.035 * s)); c.rotation_euler = (0.15, -0.1, 0)
         kit.cone(tag + 'hatband', kit.mat('#d8c890'), 0.056 * s, 0.054 * s, 0.014 * s, seg=12, at=(x, y, hz + 0.038 * s))
+    if cloak_team: cloak = True
     if cloak:
-        cl = kit.mat(cloak)
+        cl = kit.team() if cloak_team else kit.mat(cloak)
         import bmesh
         bm = bmesh.new()
         w0, w1, zt, zb = 0.085 * s, 0.13 * s, top - 0.01 * s, z + 0.06 * s

@@ -3,7 +3,7 @@ from . import _figure as f
 def draw(kit):
     f.base(kit)
     T = 0.34
-    top = f.person(kit, hood='#6b5a3a', legs='#5a4530', hands=[(0.12, -0.03, T - 0.1), (-0.11, 0.0, T - 0.2)])
+    top = f.person(kit, armour={'elves': '#4a7a4a', 'darkelves': '#2a2433'}.get(f.RACE, '#7a6a52'), tabard=False, cloak='team', hood='#6b5a3a', legs='#5a4530', hands=[(0.12, -0.03, T - 0.1), (-0.11, 0.0, T - 0.2)])
     f.pole(kit, 'staff', (0.12, -0.03, 0.04), (0.12, -0.03, top + 0.15), 0.011, kit.mat(f.WOOD))
     kit.cone('pack', kit.mat('#8a6a48'), 0.05, 0.045, 0.12, seg=6 if not f.HI else 10, at=(0, 0.08, top - 0.15))
     if f.HI:

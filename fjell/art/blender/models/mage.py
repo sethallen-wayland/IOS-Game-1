@@ -6,9 +6,9 @@ def draw(kit):
     f.base(kit)
     T = 0.33
     if f.HI:
-        top = f.person(kit, robe=True, hat='#3a2f5a', beard='#d8d4cc', hands=[(0.12, -0.035, T - 0.08), (-0.09, -0.06, T - 0.14)])
+        top = f.person(kit, robe=True, tunic='#c0442a', hat='#6a1a14', beard='#d8d4cc', hands=[(0.12, -0.035, T - 0.08), (-0.09, -0.06, T - 0.14)])
     else:
-        top = f.person(kit, robe=True, hood='#3a2f5a')
+        top = f.person(kit, robe=True, tunic='#c0442a', hood='#6a1a14')
     f.pole(kit, 'staff', (0.12, -0.03, 0.04), (0.12, -0.03, top + 0.2), 0.011, kit.mat('#5e3f2a'))
     if f.HI:
         for k in range(6):   # the staff head curling round the stone
