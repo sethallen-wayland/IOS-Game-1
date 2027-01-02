@@ -16,6 +16,8 @@ public sealed class Prefs
     public bool fullscreen { get; set; } = false;
     public bool effects3d { get; set; } = true;     // combat numbers, flashes and bursts
     public bool banner { get; set; } = true;        // the turn banner
+    public bool tips { get; set; } = true;          // a hint the first time something comes up
+    public List<string>? tipsSeen { get; set; }
     public string race { get; set; } = "";          // the last match's people, world and computer realms, offered again
     public string size { get; set; } = "small";
     public string level { get; set; } = "normal";
@@ -89,7 +91,7 @@ public sealed partial class Game
     bool SettingsPanel()
     {
         if (!settingsOpen) return false;
-        float W = scrW, H = scrH, w = 460, h = 454, x = (W - w) / 2, y = (H - h) / 2;
+        float W = scrW, H = scrH, w = 460, h = 492, x = (W - w) / 2, y = (H - h) / 2;
         uiRects.Add((0, 0, W, H));
         Eng.Box(0, 0, W, H, 0, new Rgba(0, 0, 0, 0.45f));
         Panel(x, y, w, h);
@@ -122,6 +124,7 @@ public sealed partial class Game
         Toggle("Minimap", () => prefs.minimap, v => prefs.minimap = v);
         Toggle("Tile card on hover", () => prefs.hoverCard, v => prefs.hoverCard = v);
         Toggle("Combat numbers and effects", () => prefs.effects3d, v => prefs.effects3d = v);
+        Toggle("Tips", () => prefs.tips, v => { prefs.tips = v; if (v) prefs.tipsSeen?.Clear(); });   // turning tips back on shows them all again
         Toggle("Turn banner", () => prefs.banner, v => prefs.banner = v);
         Toggle("Full screen", () => prefs.fullscreen, v => { prefs.fullscreen = v; Eng.Fullscreen(v); });
         if (changed) { SavePrefs(); Sfx.Tap(); }
