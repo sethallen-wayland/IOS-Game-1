@@ -41,7 +41,8 @@ public sealed partial class Game
     {
         if (!prefs.tips || s.over || sheet || !MyTurn || casting != null || (scriptedRun && !Host.Flag("tips"))) return;
         prefs.tipsSeen ??= new();
-        if (tipNow == null || prefs.tipsSeen.Contains(tipNow))
+        // a tip whose moment has passed (the settler has founded its city) gives way; it may come back if the moment does
+        if (tipNow == null || prefs.tipsSeen.Contains(tipNow) || Tips().FirstOrDefault(t => t.id == tipNow) is not Tip cur || !cur.when())
             tipNow = Tips().FirstOrDefault(t => !prefs.tipsSeen.Contains(t.id) && t.when())?.id;
         if (tipNow == null || Tips().FirstOrDefault(t => t.id == tipNow) is not Tip tip) return;
         float W = scrW, H = scrH, w = 540;
