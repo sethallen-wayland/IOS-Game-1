@@ -547,7 +547,16 @@ public sealed partial class Game
             if (k == 0) Eng.Box(x + 14, cy + 30, (w - 28) * (float)Math.Clamp(have / Math.Max(1, cost), 0, 1), 4, 2, Gold);
             Eng.Text(x + 24, cy + 22, itemName(s, c, it), fontSmall, Ink);
             double tn = Math.Ceiling(Turns(it)); string tl = tn == 1 ? "1 turn" : $"{tn:0} turns";
-            Eng.Text(x + w - 64 - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
+            float tr = x + w - 64;
+            // the first in line can be bought outright with gold (not wonders or settlers)
+            if (k == 0 && MyTurn && rushCost(s, c) is double rc)
+            {
+                var ra = new Act { type = "rush", city = c.id };
+                string bl = $"Buy {rc:0}g"; float bw = Eng.Width(bl, fontSmall) + 18;
+                if (Button(tr - bw + 8, cy + 5, bw, 24, bl, canDo(s, ra) == null)) { Act(ra); Sfx.Built(); return; }
+                tr -= bw + 4;
+            }
+            Eng.Text(tr - Eng.Width(tl, fontSmall), cy + 22, tl, fontSmall, Ink2);
             if (MyTurn && Button(x + w - 50, cy + 5, 26, 24, "×")) { Act(new Act { type = "unqueue", city = c.id, index = k }); return; }
             cy += 38;
         }
