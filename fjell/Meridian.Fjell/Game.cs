@@ -136,8 +136,8 @@ public sealed partial class Game
         look.X = ((look.X % land.WorldW) + land.WorldW) % land.WorldW;
         look.Z = ((look.Z % land.WorldH) + land.WorldH) % land.WorldH;
         if (settingsOpen || keysOpen) { }
-        else if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen && !reportsOpen && !pinsOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
-        else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = reportsOpen = pinsOpen = false; keysNow.Remove(27); }
+        else if (keysNow.Contains(27) && casting == null && !magicOpen && !realmsOpen && !reportsOpen && !pinsOpen && !pediaOpen) { pauseOpen = !pauseOpen; keysNow.Remove(27); }
+        else if (keysNow.Contains(27) && casting == null) { magicOpen = realmsOpen = reportsOpen = pinsOpen = pediaOpen = false; keysNow.Remove(27); }
         if (!Human && (keysNow.Contains(13) || keysNow.Contains(32))) PlayRound();
     }
     void PlayRound()
@@ -154,7 +154,9 @@ public sealed partial class Game
     {
         time += dt;
         ReadInput(input);
+        typedNow = Typed(input);
         PinTyping(input);
+        PediaTyping();
         PinKeys();
         if (menuOpen) MenuDrift(dt); else Control(dt, input);
         if (menuOpen || !Human && !watch) Sfx.Ambience(new Dictionary<string, float>(), (float)dt); else AmbienceFrame(dt);
@@ -224,6 +226,7 @@ public sealed partial class Game
 
         // A line of words
         float W = input.width;
+        if (keysNow.Contains(1073741882) && !menuOpen && Human) { keysNow.Remove(1073741882); if (pediaOpen) pediaOpen = false; else OpenPedia(); Sfx.Tap(); }
         if (keysNow.Contains(1073741882) || keysNow.Contains('/')) { keysOpen = !keysOpen; settingsOpen = false; keysNow.Remove(1073741882); keysNow.Remove('/'); }
         if (menuOpen) { if (!SettingsPanel() && !KeysPanel()) Menu(); return !quitAsked; }
         if (Human || watch) DrawOverlay();
@@ -236,8 +239,7 @@ public sealed partial class Game
         var pl = s.players[sight.player];
         string line = $"Turn {s.turn}   ·   {Plural(s.cities.Count(c => c.owner == sight.player), "city", "cities")}   ·   {pl.gold:0} gold   ·   Circle {pl.circle}";
         Eng.Text(200, 35, line, fontBody, new Rgba(0.93f, 0.92f, 0.88f));
-        DrawPanels();
-        MapClicks();
+        if (!PediaPanel()) { DrawPanels(); MapClicks(); }
         if (SettingsPanel() || KeysPanel()) { }
         else if (pauseOpen) Pause();
         return !quitAsked;
