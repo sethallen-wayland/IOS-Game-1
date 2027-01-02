@@ -245,8 +245,14 @@ public sealed partial class Game
             bool flies = unitDef(s, u).flying;
             if (flies) at.Y += 0.12f + MathF.Sin(ph) * 0.06f;
             float usz = 1.3f * (flies ? 1f : 1f + MathF.Sin(ph * 1.3f) * 0.012f);
-            float yaw = Facing(u.id, (float)dt);
-            if (!(race != null && models.Put(um + "." + race, at, yaw, usz, Pal.Realm(s, u.owner))) && !models.Put(um, at, yaw, usz, Pal.Realm(s, u.owner))) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
+            float yaw = Facing(u.id, (float)dt), squash = 1;
+            // on the march: a sway from side to side with each stride, and a dip as each foot lands
+            if (!flies && walkFace.TryGetValue(u.id, out var wf) && time - wf.t < 0.08)
+            {
+                float st = (float)time * 14;
+                yaw += MathF.Sin(st) * 0.13f; squash = 1 - 0.06f * MathF.Abs(MathF.Cos(st));
+            }
+            if (!(race != null && models.Put(um + "." + race, at, yaw, usz, Pal.Realm(s, u.owner), squash)) && !models.Put(um, at, yaw, usz, Pal.Realm(s, u.owner), squash)) { var k = Shapes.At(at.X, at.Y, at.Z); Tint(ref k, Pal.Realm(s, u.owner)); units.Add(k); }
         }
         // the fallen sink away over a second (no one stands on their tile for the draw above any more)
         fallen.RemoveAll(f => time - f.t0 > 1.1);
