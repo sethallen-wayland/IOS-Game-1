@@ -24,6 +24,7 @@ LOOKS = {
     'barrowed': dict(skin='#c9c4b0', hair='#3a3a40', wide=0.84, eyes=1, hunch=1, metal='#8a8a7a', metald='#4a4a48', leather='#3a342e', tunic='#3d3d4a', wood='#4a4238', mount='wolf'),
 }
 LOOK = {}
+RACE = None   # the race the units are being made for (None: the base look)
 MOUNTS = {   # coat, mane
     'horse': ('#8a5a3a', '#3a2a20'), 'elk': ('#9a7a56', '#e8dcc0'), 'ram': ('#d8d0bc', '#a89a80'), 'boar': ('#5a4032', '#2a1e18'),
     'panther': ('#2a2630', '#1a181e'), 'lizard': ('#5a9a4a', '#e8a020'), 'pony': ('#a8743e', '#f0e0c0'), 'drake': ('#a83222', '#f0c040'),
@@ -32,8 +33,9 @@ MOUNTS = {   # coat, mane
 
 def look(race):
     """Sets the race the next units are made for (None: the base look), with the colours it swaps."""
-    global LOOK
+    global LOOK, RACE
     import kit
+    RACE = race
     LOOK = dict(LOOKS.get(race) or {}) if race else {}
     kit.REMAP.clear()
     L = LOOK

@@ -246,6 +246,7 @@ public sealed partial class Game
     static string UnitModel(string type) => type switch
     {
         "warrior" or "spearman" or "archer" or "horseman" or "scout" or "settler" or "builder" or "catapult" or "galley" or "swordsman" => type,
+        "warbear" or "bannerguard" or "treant" or "runegolem" or "wartroll" or "cavespider" or "boghydra" or "badgerriders" or "emberwyrmling" or "tideserpent" or "djinn" or "bonecolossus" or "drakerider" or "skyrider" => type,
         "pikeman" => "spearman", "crossbowman" or "pathfinder" => "archer", "ranger" => "scout",
         _ => UNITS.TryGetValue(type, out var d) ? d.cls switch
         {
