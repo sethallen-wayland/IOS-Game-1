@@ -72,7 +72,7 @@ public sealed partial class Game
         look = home != null ? Hex3.Centre(home.x, home.y) : hu != null ? Hex3.Centre(hu.x, hu.y) : Hex3.Centre(s.w / 2, s.h / 2);
         zoom = 1;
         selUnit = selCity = null; casting = null; magicOpen = realmsOpen = false;
-        notices.Clear(); seenLog = s.log.Count; skipped.Clear();
+        notices.Clear(); seenLog = s.log.Count; skipped.Clear(); walkAt.Clear();
         ToMyTurn();
     }
 
@@ -202,7 +202,7 @@ public sealed partial class Game
             var p = land.Nearest(Hex3.Centre(u.x, u.y), look); p.Y = Hex3.TopY(s.tiles[i]);
             if (!view.Holds(p.X, p.Z, 1.5f)) continue;
             bool inCity = sight.CityShown(i) != null;
-            var at = new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0));
+            var at = Walk(u.id, new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0)), (float)dt);
             shownUnits.Add((u, at));
             // each race's own look (unit.race.glb from the Blender scripts), else the base figure
             string? race = u.owner >= 0 && u.owner < s.players.Count ? s.players[u.owner].race : null;
@@ -246,6 +246,18 @@ public sealed partial class Game
             "naval" => "galley", "arcane" => "mage", "scout" => "scout", "civilian" => "builder", _ => "warrior",
         } : "warrior",
     };
+
+    /// Where each unit is drawn: it walks to its tile (about three tiles a second, with a light step) instead of jumping there;
+    /// a unit far from where it was (a long move off screen, or the camera going round the world) is put there at once.
+    readonly Dictionary<int, Vector3> walkAt = new();
+    Vector3 Walk(int id, Vector3 target, float dt)
+    {
+        if (!walkAt.TryGetValue(id, out var at) || Vector3.Distance(at, target) > 9f || watch && !Human && dt > 0.2f) { walkAt[id] = target; return target; }
+        var d = target - at; float len = d.Length(), step = 6.5f * dt;
+        if (len <= step) { walkAt[id] = target; return target; }
+        at += d / len * step; walkAt[id] = at;
+        return at + new Vector3(0, MathF.Abs(MathF.Sin((float)time * 14)) * 0.08f, 0);
+    }
 
     static void Tint(ref Copy k, Col c) { var (r, g, b) = c.Linear; k.r = r; k.g = g; k.b = b; }
 }
