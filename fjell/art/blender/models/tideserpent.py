@@ -23,4 +23,23 @@ def draw(kit):
         kit.cone(f'crest{k}', kit.team(), 0.018, 0, 0.04, seg=3, at=(pts[k][0], pts[k][1], pts[k][2] + 0.035))
     for k in range(0, n, 4):
         if pts[k][2] < 0.06: kit.blob(f'splash{k}', foam, (0.05, 0.05, 0.015), at=(pts[k][0], pts[k][1], 0.025), subdiv=1, jitter=0.2, seed=k)
+def _detail(kit):
+    """Close up: whiskers, a belly stripe of pale plates on the neck, barnacles on the coils and drops of spray."""
+    if not f.HI: return
+    import math
+    belly = kit.mat('#b8e0d0'); barn = kit.mat('#d8d0c0'); foam = kit.mat('#f4fafa')
+    n = 16
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        hump = max(0.0, math.sin(t * math.pi * 2.6)) * 0.1 if t < 0.72 else 0.0
+        neck = max(0.0, (t - 0.68) / 0.32) ** 1.3 * 0.42
+        pts.append((math.sin(t * 5.0) * 0.05, 0.24 - t * 0.42, 0.01 + hump + neck))
+    for k in range(11, n): kit.blob(f'plate{k}', belly, (0.025, 0.012, 0.018), at=(pts[k][0], pts[k][1] - 0.035, pts[k][2]), subdiv=1, jitter=0)
+    for k in (2, 5, 8): kit.blob(f'barn{k}', barn, (0.012, 0.012, 0.008), at=(pts[k][0] + 0.02, pts[k][1], pts[k][2] + 0.03), subdiv=1, jitter=0.2, seed=k)
+    top = pts[-1]
+    for k, s in enumerate((-1, 1)): f.pole(kit, f'whisker{k}', (top[0] + s * 0.02, top[1] - 0.09, top[2]), (top[0] + s * 0.08, top[1] - 0.12, top[2] - 0.05), 0.003, kit.mat('#1e5060'), 0.001)
+    for k in range(6): kit.blob(f'spray{k}', foam, (0.008, 0.008, 0.008), at=(math.cos(k) * 0.12, math.sin(k) * 0.12 - 0.05, 0.05 + (k % 3) * 0.03), subdiv=1, jitter=0)
+_draw0 = draw
+def draw(kit): _draw0(kit); _detail(kit)
 make, far = b.detailed(draw)
