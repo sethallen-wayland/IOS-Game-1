@@ -18,7 +18,7 @@ public sealed partial class Game
     void TakeNotices()
     {
         if (seenLog > s.log.Count) seenLog = 0;
-        foreach (var l in s.log.Skip(seenLog)) if (l.player == sight.player && !Stale(l.text)) notices.Add(new LogEntry { turn = l.turn, text = Worded(l.text), x = l.x, y = l.y, player = l.player, alert = l.alert, kind = l.kind });
+        foreach (var l in s.log.Skip(seenLog)) if (l.player == sight.player && !Stale(l.text)) { var t = Worded(l.text); notices.RemoveAll(n => n.text == t); notices.Add(new LogEntry { turn = l.turn, text = t, x = l.x, y = l.y, player = l.player, alert = l.alert, kind = l.kind }); }   // a reminder said again replaces the old one
         seenLog = s.log.Count;
         while (notices.Count > 6) notices.RemoveAt(0);
     }
