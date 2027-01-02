@@ -6,4 +6,5 @@ def draw(kit):
     for q in range(5):
         a = 1.2 + q * 0.5
         kit.blob(f'float{q}', kit.mat('#e2533a' if q % 2 == 0 else w.CREAM), (0.035, 0.035, 0.03), at=(math.cos(a) * 0.42 + 0.2, -(math.sin(a) * 0.34 + 0.2), 0.01), jitter=0)
-make, far = w.detailed(draw, clutter=None)
+make, far = w.detailed(draw, clutter=None, mark=None)
+RACED = True

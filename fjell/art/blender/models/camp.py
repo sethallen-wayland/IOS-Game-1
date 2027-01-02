@@ -1,8 +1,13 @@
-# A hunting camp: two hide tents, a fire ring with flames, and a drying rack of pelts.
+# A hunting camp: two hide tents (each race's own shelters), a fire ring with flames, and a drying rack of pelts.
 import math
 from . import _works as w
 def draw(kit):
+    from . import _figure as f, _racecity as rc
+    styled = f.RACE in rc.STYLES
     for k, (x, y, yaw, col) in enumerate(((-0.45, 0.45, 20, '#c9a56a'), (0.4, 0.5, -25, '#b98a55'))):
+        if styled:   # the race's own shelters in place of hide tents
+            import random
+            rc.house(kit, f'tent{k}', (x, y, 0), math.radians(yaw), 1.4, random.Random(k + 3), w.HI); continue
         kit.cone(f'tent{k}', kit.mat(col), 0.26, 0.02, 0.36, seg=6, at=(x, y, 0), rot=math.radians(yaw))
         kit.rod(f'pole{k}', kit.mat(w.DWOOD), (x, y, 0.34), (x, y, 0.45), 0.01, seg=3)
         a = math.radians(yaw) - math.pi / 2
@@ -18,7 +23,7 @@ def draw(kit):
     kit.box('peltA', kit.mat('#a8744a'), (0.08, 0.01, 0.12), at=(0.51, -0.3, 0.08))
     kit.box('peltB', kit.mat('#c7a27c'), (0.08, 0.01, 0.11), at=(0.62, -0.25, 0.09))
     if w.HI:
-        for k, (x, y, yaw) in enumerate(((-0.45, 0.45, 20), (0.4, 0.5, -25))):
+        for k, (x, y, yaw) in enumerate(((-0.45, 0.45, 20), (0.4, 0.5, -25)) if not styled else ()):
             for j in range(4):   # poles crossing at the tent top, a stripe of hide and pegs with guy ropes
                 a = math.radians(yaw) + j * math.pi / 2 + 0.4
                 kit.rod(f'tp{k}{j}', kit.mat(w.DWOOD), (x, y, 0.33), (x + math.cos(a) * 0.05, y + math.sin(a) * 0.05, 0.47), 0.006, seg=3)
@@ -37,3 +42,4 @@ def draw(kit):
         kit.rod('bow', kit.mat(w.WOOD), (0.18, 0.32, 0.0), (0.2, 0.34, 0.28), 0.006, seg=4)
         kit.rod('spear', kit.mat(w.WOOD), (0.24, 0.32, 0.0), (0.27, 0.35, 0.38), 0.006, seg=4)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

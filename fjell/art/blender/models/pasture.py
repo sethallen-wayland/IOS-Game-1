@@ -21,3 +21,4 @@ def draw(kit):
             kit.rod(f'straw{k}', kit.mat('#e3c35c'), (-0.5 + math.cos(a) * 0.1, -0.25 + math.sin(a) * 0.1, 0.0), (-0.5 + math.cos(a) * 0.16, -0.25 + math.sin(a) * 0.14, 0.01), 0.004, seg=3)
         w.sheep(kit, 'lamb', (-0.1, 0.12), 1.0)
 make, far = w.detailed(draw, clutter=True)
+RACED = True

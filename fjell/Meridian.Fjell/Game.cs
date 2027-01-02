@@ -181,11 +181,17 @@ public sealed partial class Game
             if (t.quarter != null && !sight.Veiled(i))
             {
                 var col = owner is int qo ? Pal.Realm(s, qo) : Pal.Realm(s, -1);
-                models.Put("quarter_" + t.quarter, p, 0, 1f, col, t.pillaged ? 0.5f : 1f);
+                string? qrace = owner is int qo2 && qo2 >= 0 && qo2 < s.players.Count ? s.players[qo2].race : null;
+                if (!(qrace != null && models.Put("quarter_" + t.quarter + "." + qrace, p, 0, 1f, col, t.pillaged ? 0.5f : 1f))) models.Put("quarter_" + t.quarter, p, 0, 1f, col, t.pillaged ? 0.5f : 1f);
                 continue;
             }
             if (t.wonder != null && !sight.Veiled(i)) { models.Put("wonder_" + t.wonder, p, 0, 1f, owner is int wo ? Pal.Realm(s, wo) : Pal.Realm(s, -1)); continue; }
-            if (t.improvement != null && !sight.Veiled(i)) models.Put(t.improvement, p, 0, 1f, owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1));
+            if (t.improvement != null && !sight.Veiled(i))
+            {   // worked in its owner's race's way (NAME.race.glb), else the base one
+                var icol = owner is int o ? Pal.Realm(s, o) : Pal.Realm(s, -1);
+                string? irace = owner is int io && io >= 0 && io < s.players.Count ? s.players[io].race : null;
+                if (!(irace != null && models.Put(t.improvement + "." + irace, p, 0, 1f, icol))) models.Put(t.improvement, p, 0, 1f, icol);
+            }
             if (t.ruin) models.Put("ruin", p, 0, 1f, Pal.Realm(s, -1));
             else if (t.lair) models.Put("lair", p, 0, 1f, Pal.Realm(s, -1));
             if (res) models.Put("res_" + t.resource, p + Hex3.ResourceAt, 0, 1f, Pal.Realm(s, -1));

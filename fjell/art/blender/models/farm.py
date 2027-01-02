@@ -25,3 +25,4 @@ def draw(kit):
             kit.blob(f'hen{k}', kit.mat('#f4efe4' if k else '#a0603a'), (0.025, 0.018, 0.02), at=(x, y, 0.03), subdiv=1, jitter=0.05)
             kit.cone(f'comb{k}', kit.mat('#d03030'), 0.006, 0.0, 0.012, seg=3, at=(x + 0.018, y, 0.045))
 make, far = w.detailed(draw, clutter=True)
+RACED = True
