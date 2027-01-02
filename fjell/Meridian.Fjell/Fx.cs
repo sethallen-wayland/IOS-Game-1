@@ -99,7 +99,7 @@ public sealed partial class Game
     void DrawTurnBanner()
     {
         float t = (float)(time - bannerT0), life = bannerLife;
-        if (bannerBig == null || t < 0 || t > life || s.over || menuOpen || (!Welcomed() && s.turn <= 3) || FreshContact() != null) return;
+        if (!prefs.banner || bannerBig == null || t < 0 || t > life || s.over || menuOpen || (!Welcomed() && s.turn <= 3) || FreshContact() != null) return;
         float a = t < 0.25f ? t / 0.25f : Math.Clamp((life - t) / 0.7f, 0, 1);
         string big = bannerBig, small = bannerSmall ?? "";
         float bw = Eng.Width(big, fontBig), sw = Eng.Width(small, fontHead), y = 150 - (1 - a) * 12;
@@ -112,6 +112,7 @@ public sealed partial class Game
     void DrawFx()
     {
         DrawTurnBanner();
+        if (!prefs.effects3d) { fxs.Clear(); return; }
         for (int k = fxs.Count - 1; k >= 0; k--)
         {
             var f = fxs[k];

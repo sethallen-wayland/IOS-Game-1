@@ -86,6 +86,7 @@ MerApi api() {
     a.quit = [] { quitting = true; };
     a.shot = [](const char* path) -> int32_t { int w, h; auto px = B->readBack(w, h); if (px.empty()) return 0; return stbi_write_png(path, w, h, 4, px.data(), w * 4) ? 1 : 0; };
     a.title = [](const char* t) { if (win) SDL_SetWindowTitle(win, t); };
+    a.fullscreen = [](int32_t on) { if (win) SDL_SetWindowFullscreen(win, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); };
     return a;
 }
 }  // namespace

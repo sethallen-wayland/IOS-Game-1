@@ -13,6 +13,9 @@ public sealed class Prefs
     public float ambience { get; set; } = 0.6f;
     public bool minimap { get; set; } = true;
     public bool hoverCard { get; set; } = true;
+    public bool fullscreen { get; set; } = false;
+    public bool effects3d { get; set; } = true;     // combat numbers, flashes and bursts
+    public bool banner { get; set; } = true;        // the turn banner
 }
 
 public sealed partial class Game
@@ -25,6 +28,7 @@ public sealed partial class Game
     {
         try { if (File.Exists(PrefsPath)) prefs = JsonSerializer.Deserialize<Prefs>(File.ReadAllText(PrefsPath)) ?? new(); } catch (Exception) { prefs = new(); }
         ApplyPrefs();
+        if (prefs.fullscreen) Eng.Fullscreen(true);
     }
     void SavePrefs()
     {
@@ -82,7 +86,7 @@ public sealed partial class Game
     bool SettingsPanel()
     {
         if (!settingsOpen) return false;
-        float W = scrW, H = scrH, w = 460, h = 340, x = (W - w) / 2, y = (H - h) / 2;
+        float W = scrW, H = scrH, w = 460, h = 454, x = (W - w) / 2, y = (H - h) / 2;
         uiRects.Add((0, 0, W, H));
         Eng.Box(0, 0, W, H, 0, new Rgba(0, 0, 0, 0.45f));
         Panel(x, y, w, h);
@@ -114,6 +118,9 @@ public sealed partial class Game
         Volume("Ambience", () => prefs.ambience, v => prefs.ambience = v);
         Toggle("Minimap", () => prefs.minimap, v => prefs.minimap = v);
         Toggle("Tile card on hover", () => prefs.hoverCard, v => prefs.hoverCard = v);
+        Toggle("Combat numbers and effects", () => prefs.effects3d, v => prefs.effects3d = v);
+        Toggle("Turn banner", () => prefs.banner, v => prefs.banner = v);
+        Toggle("Full screen", () => prefs.fullscreen, v => { prefs.fullscreen = v; Eng.Fullscreen(v); });
         if (changed) { SavePrefs(); Sfx.Tap(); }
         if (Button(x + 24, y + h - 52, 140, 34, "Keys (?)")) { settingsOpen = false; keysOpen = true; }
         if (Button(x + w - 164, y + h - 52, 140, 34, "Done", true, 27, true)) settingsOpen = false;
