@@ -83,7 +83,7 @@ public sealed partial class Game
         float t = (float)(time - l.t0) / 0.35f;
         if (t >= 1) { lunges.Remove(id); return at; }
         var d = l.to - at; d.Y = 0;
-        if (d.Length() > 0.01f) d = Vector3.Normalize(d);
+        if (d.Length() > 0.01f) { d = Vector3.Normalize(d); walkFace[id] = (MathF.Atan2(d.X, d.Z), time); }   // turns to face its blow
         return at + d * (MathF.Sin(t * MathF.PI) * 0.45f);
     }
 
