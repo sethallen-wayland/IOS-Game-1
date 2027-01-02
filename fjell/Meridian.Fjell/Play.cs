@@ -267,6 +267,7 @@ public sealed partial class Game
         if (Act(a) && unitById(s, u.id) is Unit after && after.moves <= 0) NextWaiting();
     }
 
+    string? pathKey; RoutePlan? pathPlan; (int tile, string text)? pathTip;
     /// Rings on the ground: the chosen unit's tile, where it can go this turn, what it can strike, and the tile under the mouse.
     void DrawRings()
     {
@@ -294,10 +295,32 @@ public sealed partial class Game
                     if (can) Ring(i, new Col(1f, 0.25f, 0.2f));
                 }
             }
+            // where the mouse points beyond this turn's reach: the way there, dot by dot, and how many turns it takes
+            pathTip = null;
+            if (MyTurn && u.owner == sight.player && !OverUi(mx, my) && TileAt(mx, my) is (int px_, int py_))
+            {
+                int hi = idx(s, px_, py_);
+                if (hi != idx(s, u.x, u.y) && sight.Known(hi) && !reachable(s, u).ContainsKey(hi))
+                {
+                    string key = $"{u.id}|{hi}|{s.turn}|{u.moves}|{u.x},{u.y}";
+                    if (key != pathKey) { pathKey = key; pathPlan = routeTo(s, u, px_, py_); }
+                    if (pathPlan != null && pathPlan.why == null && pathPlan.tiles != null)
+                    {
+                        foreach (var ti in pathPlan.tiles) if (ti != hi && ti != idx(s, u.x, u.y)) Ring(ti, new Col(0.55f, 0.8f, 1f), 0.32f);
+                        Ring(hi, new Col(0.55f, 0.8f, 1f), 0.8f);
+                        pathTip = (hi, pathPlan.turns == 1 ? "1 turn" : $"{pathPlan.turns} turns");
+                    }
+                    else if (pathPlan?.why != null) pathTip = (hi, pathPlan.why);
+                }
+            }
             if (u.dest is int d) Ring(d, new Col(0.55f, 0.8f, 1f), 0.7f);
             Ring(idx(s, u.x, u.y), new Col(1f, 0.82f, 0.3f), 1.06f);
         }
-        if (selCity is int cid && cityById(s, cid) is City c) Ring(idx(s, c.x, c.y), new Col(1f, 0.82f, 0.3f), 1.06f);
+        if (selCity is int cid && cityById(s, cid) is City c)
+        {
+            Ring(idx(s, c.x, c.y), new Col(1f, 0.82f, 0.3f), 1.06f);
+            if (c.owner == sight.player) foreach (var wi in cityYields(s, c).worked) if (wi != idx(s, c.x, c.y)) Ring(wi, new Col(0.98f, 0.9f, 0.55f), 0.5f);   // the tiles its people work
+        }
         if (!Panning && !OverUi(mx, my) && TileAt(mx, my) is (int hx, int hy)) Ring(idx(s, hx, hy), new Col(1, 1, 1), 0.98f);
         Eng.Put(ringMesh, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rings));
     }

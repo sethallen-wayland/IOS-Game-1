@@ -20,7 +20,8 @@ public sealed partial class Game
         menuOpen = true; pauseOpen = false; playing = false;
         // the backdrop: two computer realms some turns into a match, all of it in view
         var rnd = new Random();
-        var st = createGame(new GameConfig { seed = rnd.Next(1, 1_000_000), size = "duel", players = new() { new() { race = "humans", ai = true }, new() { race = "elves", ai = true } } });
+        var pair = RACE_LIST.OrderBy(_ => rnd.Next()).Take(2).ToList();   // a different pair of peoples each time, so the backdrop shows their own towns
+        var st = createGame(new GameConfig { seed = rnd.Next(1, 1_000_000), size = "duel", players = new() { new() { race = pair[0], ai = true }, new() { race = pair[1], ai = true } } });
         Ai.resetAiMemo();
         while (!st.over && st.turn < 30) applyAction(st, Ai.aiNextAction(st));
         Begin(st, 0, true, true);
@@ -38,11 +39,14 @@ public sealed partial class Game
         string tag = "Shape a land through magic";
         Eng.Text((W - Eng.Width(tag, fontBody)) / 2, H * 0.2f + 40, tag, fontBody, Ink);
 
-        float w = 560, x = (W - w) / 2, y = H * 0.2f + 80, h = 370;
-        Panel(x, y, w, h);
         var races = RACES.Values.ToList();
         raceAt = ((raceAt % races.Count) + races.Count) % races.Count;
         var r = races[raceAt];
+        float w = 560, x = (W - w) / 2, y = H * 0.2f + 80;
+        var ownNames = r.units.Select(kv => kv.Value.name).Concat(UNITS.Values.Where(u => u.special && u.onlyRace == r.id).Select(u => u.name)).ToList();
+        int textLines = Wrap(Who.GetValueOrDefault(r.id, ""), fontSmall, w - 48).Count() + Wrap(r.ruleText, fontSmall, w - 48).Count() + Wrap($"Their own: {string.Join(", ", ownNames)}; {r.building.name}", fontSmall, w - 48).Count();
+        float h = 300 + textLines * 19;
+        Panel(x, y, w, h);
         float cy = y + 22;
         Eng.Text(x + 24, cy + 14, "YOUR PEOPLE", fontSmall, Gold);
         if (Button(x + w - 110, cy - 4, 40, 28, "<")) raceAt--;
@@ -51,7 +55,12 @@ public sealed partial class Game
         Eng.Box(x + 24, cy + 4, 12, 12, 6, Rgba.Hex(uint.Parse(r.color.TrimStart('#'), System.Globalization.NumberStyles.HexNumber)));
         Eng.Text(x + 44, cy + 16, r.name, fontHead, Ink);
         cy += 26;
+        foreach (var l in Wrap(Who.GetValueOrDefault(r.id, ""), fontSmall, w - 48)) { Eng.Text(x + 24, cy + 15, l, fontSmall, Ink); cy += 19; }
+        cy += 4;
         foreach (var l in Wrap(r.ruleText, fontSmall, w - 48)) { Eng.Text(x + 24, cy + 15, l, fontSmall, Ink2); cy += 19; }
+        var own = r.units.Select(kv => kv.Value.name).Concat(UNITS.Values.Where(u => u.special && u.onlyRace == r.id).Select(u => u.name)).ToList();
+        string ownLine = $"Their own: {string.Join(", ", own)}; {r.building.name}";
+        foreach (var l in Wrap(ownLine, fontSmall, w - 48)) { Eng.Text(x + 24, cy + 15, l, fontSmall, Ink2); cy += 19; }
         cy = MathF.Max(cy + 10, y + 150);
 
         Eng.Text(x + 24, cy + 14, "WORLD", fontSmall, Gold); cy += 24;
