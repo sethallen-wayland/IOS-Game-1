@@ -638,7 +638,7 @@ public static partial class T
             ["conquest"] = "Conquest: one realm holds every realm's first capital at once. Guard your own capital to deny it.",
             ["league"] = "League: one realm is the ally of most city-states. Gifts and trade routes win them over.",
             ["lore"] = "Ascendancy: a realm rises to the Fifth Circle, holds 40 shaped tiles, and completes the Great Working in one of its cities. Every realm is told when it begins; taking or besieging that city stops it.",
-            ["dominion"] = "Dominion: a realm holds shaped land over 8% of the world's land. A city whose own land is all shaped presses into the borders of a rival city with less shaped land; shape your own to hold it back.",
+            ["dominion"] = "Dominion: a realm holds shaped land over about 8% of the world's land. A city whose own land is all shaped presses into the borders of a rival city with less shaped land; shape your own to hold it back.",
             ["fame"] = "Fame: nobody won outright by the last turn, so the realm with the most Fame wins.",
             ["last"] = "Every other realm has fallen.",
         };
