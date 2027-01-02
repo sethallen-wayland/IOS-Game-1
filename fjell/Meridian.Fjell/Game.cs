@@ -183,14 +183,16 @@ public sealed partial class Game
             else if (t.lair) models.Put("lair", p, 0, 1f, Pal.Realm(s, -1));
             if (res) models.Put("res_" + t.resource, p + Hex3.ResourceAt, 0, 1f, Pal.Realm(s, -1));
         }
-        foreach (var c in s.cities)
+        shownCities.Clear(); shownUnits.Clear();
+        foreach (var c0 in s.cities)
         {
-            int i = idx(s, c.x, c.y);
-            if (sight.CityShown(i) == null) continue;
+            int i = idx(s, c0.x, c0.y);
+            if (sight.CityShown(i) is not City c) continue;
             var p = land.Nearest(Hex3.Centre(c.x, c.y), look); p.Y = Hex3.TopY(s.tiles[i]);
             if (!view.Holds(p.X, p.Z, 2.5f)) continue;
             int tier = c.size <= 3 ? 0 : c.size <= 7 ? 1 : c.size <= 12 ? 2 : 3;
             string model = tier switch { 0 => "city_hamlet", 1 => "city_town", 2 => "city_city", _ => "city_great" };
+            shownCities.Add((c, p));
             if (!models.Put(model, p, 0, (c.capital ? 1.06f : 1f) * 1.5f, Pal.Realm(s, c.owner))) { var k = Shapes.At(p.X, p.Y, p.Z); Tint(ref k, Pal.Realm(s, c.owner)); cities.Add(k); }
         }
         foreach (var u in s.units)
@@ -201,6 +203,7 @@ public sealed partial class Game
             if (!view.Holds(p.X, p.Z, 1.5f)) continue;
             bool inCity = sight.CityShown(i) != null;
             var at = new Vector3(p.X + (inCity ? 0.6f : 0), p.Y, p.Z + (inCity ? 0.5f : 0));
+            shownUnits.Add((u, at));
             // each race's own look (unit.race.glb from the Blender scripts), else the base figure
             string? race = u.owner >= 0 && u.owner < s.players.Count ? s.players[u.owner].race : null;
             string um = UnitModel(u.type);
@@ -216,6 +219,7 @@ public sealed partial class Game
         // A line of words
         float W = input.width;
         if (menuOpen) { Menu(); return !quitAsked; }
+        if (Human || watch) DrawOverlay();
         uiRects.Add((0, 0, W, 56));
         Eng.Fall(0, 0, W, 56, new Rgba(0.05f, 0.05f, 0.06f, 0.92f), new Rgba(0.05f, 0.05f, 0.06f, 0.70f));
         Eng.Line(0, 56, W, 56, 1, new Rgba(0.93f, 0.74f, 0.41f, 0.6f));

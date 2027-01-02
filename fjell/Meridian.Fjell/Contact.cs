@@ -1,0 +1,123 @@
+// First contact and the end of a match (after the Godot game's Intro.cs and result page): when the player meets another
+// people, a sheet introduces them (who they are, the rule they break, their own units and building); when the match ends,
+// or the player's last city falls, a sheet says who won and how, with the map to look over and a way back to the menu.
+using Meridian.Core;
+using static Meridian.Core.Engine;
+
+namespace Meridian.Fjell;
+
+public sealed partial class Game
+{
+    static readonly Dictionary<string, string> Who = new()
+    {
+        ["humans"] = "Restless builders and traders of the green heartlands, the Ardeni raise crowded cities and fill them with guilds and quarters.",
+        ["elves"] = "The Sylvaren are an old people of the great forest. They build within the woods and never fell a tree.",
+        ["dwarves"] = "The Durn carve their halls under the mountains, deep-mining stone and iron and walking the high passes others cannot cross.",
+        ["orcs"] = "Clans of the eastern steppe, the Gorrakh live for the fight and grow sullen when too long at peace.",
+        ["darkelves"] = "The Nyxari of the dark wooded hills pay their way in mana as readily as in gold, and their sorcerers rule.",
+        ["lizardfolk"] = "Cold-blooded and patient, the Sszathi glide through the southern marshes and jungles as if they were open road.",
+        ["halflings"] = "Small folk of the western hills, the Hollin keep their burrows hidden and their pantries full.",
+        ["drakkull"] = "Drake-riders of the southern fire hills, the Drakkull nest by volcanoes and fly where others march.",
+        ["seaelves"] = "The Nerethi of the eastern isles are a people of the tide, as much at home on the waves as on land.",
+        ["ashari"] = "Desert wanderers of the southern sands, the Ashari raise cities around oases and call up djinn from the dunes.",
+        ["rimeborn"] = "Hardy folk of the frozen north, the Rimeborn thrive where snow and tundra kill others, and ride armoured bears to war.",
+        ["barrowed"] = "The Barrowed rise from the misty northern moors: the dead who would not rest, at home in marsh and frozen fen.",
+    };
+    static readonly Dictionary<string, (string mine, string theirs)> How = new()
+    {
+        ["conquest"] = ("Every seat of power is yours.", "{0} hold every seat of power."),
+        ["wonders"] = ("Your wonders will outlast the age.", "{0} raised enough wonders to be remembered above all."),
+        ["league"] = ("The city-states stand with you.", "The city-states stand with {1}."),
+        ["lore"] = ("The Great Working is finished.", "{0} finished the Great Working."),
+        ["dominion"] = ("The land itself answers to you.", "The land itself answers to {1}."),
+        ["fame"] = ("Your people stand above the rest.", "{0} earned more Fame."),
+        ["last"] = ("No rival remains.", "{0} are the last realm standing."),
+    };
+    static readonly Dictionary<string, string> Kind = new()
+    {
+        ["conquest"] = "Conquest victory", ["wonders"] = "Wonder victory", ["league"] = "League victory", ["lore"] = "Ascendancy",
+        ["dominion"] = "Dominion", ["fame"] = "Fame victory", ["last"] = "Last realm standing",
+    };
+
+    /// The result sheet is put aside while the player looks over the map.
+    bool resultAside;
+
+    /// Realms met and not yet introduced (kept in the save as Player.greeted, so none is missed).
+    int? FreshContact()
+    {
+        var p = s.players[sight.player];
+        p.greeted ??= new();
+        return (p.metRealms ?? new()).Where(id => id != sight.player && id >= 0 && id < s.players.Count && s.players[id].alive && !p.greeted.Contains(id))
+            .OrderBy(id => p.metOn.TryGetValue(id.ToString(), out var on) ? on : 0).ThenBy(id => id).Select(id => (int?)id).FirstOrDefault();
+    }
+
+    /// The introduction to a newly met people. True while it is open (nothing else is drawn under it).
+    bool IntroPanel()
+    {
+        if (!MyTurn || s.over || FreshContact() is not int realm) return false;
+        var o = s.players[realm]; var d = RACES[o.race];
+        float w = 560, x = (scrW - w) / 2, y = 110;
+        var lines = new List<(string t, int face, Rgba c)>();
+        void Add(string t, int face, Rgba c) { foreach (var l in Wrap(t, face, w - 48)) lines.Add((l, face, c)); }
+        Add(Who.GetValueOrDefault(o.race, ""), fontBody, Ink);
+        lines.Add(("", fontSmall, Ink));
+        Add($"Their rule: {d.ruleText}", fontSmall, Ink);
+        var units = d.units.Select(kv => $"{kv.Value.name} ({kv.Value.note})").Concat(UNITS.Values.Where(u => u.special && u.onlyRace == o.race).Select(u => $"{u.name} ({u.note})"));
+        Add($"Their own units: {string.Join("; ", units)}", fontSmall, Ink2);
+        Add($"Their own building: {d.building.name} ({d.building.desc})", fontSmall, Ink2);
+        lines.Add(("", fontSmall, Ink));
+        Add("Their leader watches you closely: what they think of you starts here.", fontSmall, Ink2);
+        float h = 118 + lines.Sum(l => Eng.LineHeight(l.face)) + 56;
+        Panel(x, y, w, h);
+        var col = Pal.Realm(s, realm);
+        Eng.Box(x, y, w, 4, 2, Rg(col));
+        Eng.Text(x + 24, y + 36, "FIRST CONTACT", fontSmall, Gold);
+        Eng.Box(x + 24, y + 50, 40, 40, 20, Rg(col));
+        Eng.Text(x + 76, y + 76, $"You have met the {d.name}", fontHead, Ink);
+        var p = s.players[sight.player];
+        if (p.metOn.TryGetValue(realm.ToString(), out var on)) Eng.Text(x + 76, y + 96, $"Met on turn {on}", fontSmall, Ink2);
+        float cy = y + 124;
+        foreach (var (t, face, c) in lines) { cy += Eng.LineHeight(face); Eng.Text(x + 24, cy, t, face, c); }
+        cy += 18;
+        void Greeted() { p.greeted ??= new(); if (!p.greeted.Contains(realm)) p.greeted.Add(realm); }
+        if (Button(x + 24, cy, 140, 34, "Greet them", true, 13, true)) Greeted();
+        var cap = s.cities.FirstOrDefault(c => c.owner == realm && c.capital);
+        if (cap != null && sight.Known(idx(s, cap.x, cap.y)) && Button(x + 176, cy, 180, 34, "Show their capital"))
+        {
+            Greeted(); look = land.Nearest(Hex3.Centre(cap.x, cap.y), look) with { Y = 0 }; Choose(c: cap.id);
+        }
+        return true;
+    }
+
+    /// The end of the match for the player: won, lost, or fallen. True while the sheet is open.
+    bool ResultPanel()
+    {
+        var me = s.players[sight.player];
+        bool fallen = !me.alive;
+        if (!s.over && !fallen) return false;
+        if (resultAside)
+        {
+            if (Button(scrW - 188, 62, 172, 34, "Back to the result")) resultAside = false;
+            return false;
+        }
+        bool won = s.over && s.winner == sight.player;
+        string key = s.victory ?? (s.over ? "fame" : "");
+        string who = s.winner is int wi ? knownName(s, sight.player, wi) : "";
+        string title = won ? "Victory" : "Defeat";
+        string line = fallen && !won ? "Your last city has fallen."
+            : How.TryGetValue(key, out var hw) ? (won ? hw.mine : string.Format(hw.theirs, Cap(who), who)) : "";
+        string sub = s.over ? $"{Kind.GetValueOrDefault(key, "The match is over")} · turn {s.turn}" : $"Turn {s.turn}";
+        float w = 520, h = 262, x = (scrW - w) / 2, y = (scrH - h) / 2 - 40;
+        Panel(x, y, w, h);
+        Eng.Box(x, y, w, 4, 2, won ? Gold : Bad);
+        float tw = Eng.Width(title.ToUpperInvariant(), fontBig);
+        Eng.Text(x + (w - tw) / 2, y + 84, title.ToUpperInvariant(), fontBig, won ? Gold : Bad);
+        float cy = y + 122;
+        foreach (var l in Wrap(line, fontBody, w - 60)) { Eng.Text(x + (w - Eng.Width(l, fontBody)) / 2, cy, l, fontBody, Ink); cy += Eng.LineHeight(fontBody); }
+        Eng.Text(x + (w - Eng.Width(sub, fontSmall)) / 2, cy + 6, sub, fontSmall, Ink2);
+        float by = y + h - 56;
+        if (Button(x + 30, by, 210, 36, "View the map")) { resultAside = true; sight = new Sight(s, sight.player, true); land.Dispose(); land = new Land(sight); land.Update(); land.Veil(); }
+        if (Button(x + w - 240, by, 210, 36, "Main menu", true, 13, true)) { resultAside = false; OpenMenu(); }
+        return true;
+    }
+}

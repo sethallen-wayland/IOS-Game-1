@@ -348,7 +348,8 @@ public sealed partial class Game
         if (keysNow.Contains(9) || keysNow.Contains('n')) { keysNow.Remove(9); keysNow.Remove('n'); NextWaiting(); }
 
         var fate = MyTurn ? s.cities.FirstOrDefault(c => c.fateFor == sight.player) : null;
-        if (fate != null) FatePanel(fate);
+        if (ResultPanel() || IntroPanel()) { }
+        else if (fate != null) FatePanel(fate);
         else
         {
             if (selUnit is int id && unitById(s, id) is Unit u) UnitCard(u);
