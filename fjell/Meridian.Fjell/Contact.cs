@@ -148,7 +148,8 @@ public sealed partial class Game
         var rows = s.players.Select((p, i) => (p, i)).Where(t => t.i == sight.player || (me.metRealms ?? new()).Contains(t.i) || resultAside)
             .OrderByDescending(t => t.i == s.winner ? 1 : 0).ThenByDescending(t => fame(s, t.i)).ToList();
         int unmet = s.players.Count - rows.Count;
-        float w = 620, h = 272 + rows.Count * 26 + (unmet > 0 ? 24 : 0), x = (scrW - w) / 2, y = Math.Max(70, (scrH - h) / 2 - 30);
+        bool chart = fameByTurn.Count >= 3 && ReferenceEquals(fameOf, s);
+        float w = 620, h = 272 + rows.Count * 26 + (unmet > 0 ? 24 : 0) + (chart ? 186 : 0), x = (scrW - w) / 2, y = Math.Max(70, (scrH - h) / 2 - 30);
         Panel(x, y, w, h);
         Eng.Box(x, y, w, 4, 2, won ? Gold : Bad);
         float tw = Eng.Width(title.ToUpperInvariant(), fontBig);
@@ -174,6 +175,32 @@ public sealed partial class Game
             Eng.Text(cx[4], cy, shapedCount(s, i).ToString(), fontSmall, Ink);
         }
         if (unmet > 0) { cy += 24; Eng.Text(cx[0], cy, $"{unmet} realm{(unmet == 1 ? "" : "s")} you never met", fontSmall, Ink2); }
+        // Fame through the match, a line for each realm met (the player's the thickest)
+        if (chart)
+        {
+            float gx = x + 60, gy = cy + 50, gw = w - 90, gh = 116;
+            int t0 = fameByTurn.Keys.First(), t1 = Math.Max(fameByTurn.Keys.Last(), t0 + 1);
+            double top = Math.Max(10, fameByTurn.Values.SelectMany((v) => rows.Select(r => r.i < v.Length ? v[r.i] : 0)).DefaultIfEmpty(10).Max());
+            Eng.Text(x + 30, gy - 8, "FAME THROUGH THE MATCH", fontSmall, Gold);
+            Eng.Line(gx, gy + gh, gx + gw, gy + gh, 1, new Rgba(1, 1, 1, 0.18f));
+            Eng.Line(gx, gy + 4, gx, gy + gh, 1, new Rgba(1, 1, 1, 0.18f));
+            string topL = $"{top:0}"; Eng.Text(gx - 8 - Eng.Width(topL, fontSmall), gy + 14, topL, fontSmall, Ink2);
+            Eng.Text(gx, gy + gh + 18, $"turn {t0}", fontSmall, Ink2);
+            string endL = $"turn {t1}"; Eng.Text(gx + gw - Eng.Width(endL, fontSmall), gy + gh + 18, endL, fontSmall, Ink2);
+            foreach (var (p, i) in rows.OrderBy(r => r.i == sight.player ? 1 : 0))
+            {
+                var col = Rg(Pal.Realm(s, i)); float lw = i == sight.player ? 3 : 1.6f;
+                float? px = null, py = null;
+                foreach (var (t, v) in fameByTurn)
+                {
+                    if (i >= v.Length) continue;
+                    float qx = gx + gw * (t - t0) / (float)(t1 - t0), qy = gy + gh - (float)(gh - 6) * (float)(v[i] / top);
+                    if (px is float ax && py is float ay) Eng.Line(ax, ay, qx, qy, lw, col);
+                    px = qx; py = qy;
+                }
+            }
+            cy += 186;
+        }
         float by = y + h - 56;
         if (Button(x + 30, by, 170, 36, "View the map")) { resultAside = true; sight = new Sight(s, sight.player, true); land.Dispose(); land = new Land(sight); land.Update(); land.Veil(); }
         if (Button(x + (w - 170) / 2, by, 170, 36, "Play again")) { resultAside = false; NewGame(me.race); }

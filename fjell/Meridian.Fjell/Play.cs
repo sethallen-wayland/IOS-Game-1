@@ -72,6 +72,7 @@ public sealed partial class Game
         if (selUnit is int u && (unitById(s, u) is not Unit uu || uu.owner != sight.player)) selUnit = null;
         if (selCity is int c && (cityById(s, c) is not City cc || cc.owner != sight.player)) selCity = null;
         if (selUnit == null && selCity == null) NextWaiting();
+        NoteFame(s);
         int had = notices.Count;
         TakeNotices();
         if (s.over) { if (s.winner == sight.player) Sfx.Win(); else Sfx.Lose(); }
