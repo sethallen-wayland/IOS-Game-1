@@ -433,7 +433,7 @@ public sealed partial class Game
             if (reportsOpen) ReportsPanel();
             else if (magicOpen) MagicPanel();
             else if (realmsOpen) RealmsPanel();
-            else if (selCity is int cid && cityById(s, cid) is City c) CityPanel(c);
+            else if (selCity is int cid && cityById(s, cid) is City c) { CityPanel(c); DrawCityTip(); }
         }
         bool rightPanel = fate == null && (magicOpen || realmsOpen || reportsOpen || selCity != null);
         if (!rightPanel && !s.over) DrawMinimap();
@@ -531,6 +531,24 @@ public sealed partial class Game
     }
 
     int confirmDisband = -1;
+    (string head, List<Line> lines)? cityTip;
+    /// The reasons behind a city's loyalty or contentment, beside the panel (drawn after it, so on top).
+    void DrawCityTip()
+    {
+        if (cityTip is not var (head, ls)) return;
+        cityTip = null;
+        if (ls.Count == 0) ls = new() { new Line("Nothing moves it now", 0) };
+        float tw = Math.Max(Eng.Width(head, fontSmall), ls.Max(l => Eng.Width(l.label, fontSmall))) + 80, th = 40 + ls.Count * 20;
+        float tx = scrW - 376 - tw - 10, ty = Math.Clamp(my - 20, 70, scrH - th - 16);
+        Eng.Box(tx, ty, tw, th, 8, new Rgba(0.05f, 0.05f, 0.06f, 0.96f));
+        Eng.Text(tx + 12, ty + 22, head, fontSmall, Gold);
+        for (int k = 0; k < ls.Count; k++)
+        {
+            var l = ls[k]; float ly = ty + 44 + k * 20;
+            Eng.Text(tx + 12, ly, l.label, fontSmall, Ink);
+            if (l.n != 0) { string n = l.n > 0 ? $"+{l.n:0}" : $"{l.n:0}"; Eng.Text(tx + tw - 12 - Eng.Width(n, fontSmall), ly, n, fontSmall, l.n > 0 ? Ink : Bad); }
+        }
+    }
     void CityPanel(City c)
     {
         bool mine = c.owner == sight.player;
@@ -554,7 +572,23 @@ public sealed partial class Game
                 : $"Grows in {Math.Max(1, Math.Ceiling((need - c.food) / surplus)):0} turn{(Math.Ceiling((need - c.food) / surplus) <= 1 ? "" : "s")}   ·   housing {c.size}/{cap}";
             Eng.Text(x + 18, y + 78, grow, fontSmall, surplus < 0 || c.size >= cap ? Bad : Ink2);
         }
-        float cy = y + 92;
+        // loyalty and contentment: what keeps the city whole and working, with the reasons on pointing
+        {
+            var lo = loyaltyLines(s, c);
+            var cm = contentment(s, sight.player).GetValueOrDefault(c.id);
+            string ls = $"Loyalty {c.loyalty:0}/{LOYALTY_MAX:0} ({(lo.total >= 0 ? "+" : "")}{lo.total:0} a turn)";
+            bool restless = cityRestless(c), brink = c.loyalty < LOYALTY_BRINK && !c.capital;
+            if (brink) ls += ": about to break away"; else if (restless) ls += ": restless";
+            Eng.Text(x + 18, y + 98, ls, fontSmall, restless ? Bad : Ink2);
+            float lw = Eng.Width(ls, fontSmall);
+            string cs = cm == null ? "" : cm.balance >= 0 ? $"Content +{cm.balance:0}" : $"Discontent {cm.balance:0}";
+            if (cs != "") Eng.Text(x + w - 18 - Eng.Width(cs, fontSmall), y + 98, cs, fontSmall, cm!.balance < 0 ? Bad : Ink2);
+            bool overL = mx >= x + 18 && mx < x + 18 + lw && my >= y + 84 && my < y + 104;
+            bool overC = cm != null && mx >= x + w - 18 - Eng.Width(cs, fontSmall) && mx < x + w - 18 && my >= y + 84 && my < y + 104;
+            if (overL) cityTip = ("LOYALTY A TURN", lo.lines.Where(l => Math.Abs(l.n) >= 0.5).ToList());
+            else if (overC) cityTip = ($"CONTENTMENT: {cm!.supply:0} FOR {cm.need} NEEDED", cm.lines.Where(l => Math.Abs(l.n) >= 0.5).ToList());
+        }
+        float cy = y + 112;
         // what its people favour when they choose tiles to work
         if (MyTurn)
         {
