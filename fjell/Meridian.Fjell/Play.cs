@@ -146,11 +146,18 @@ public sealed partial class Game
     {
         if (!MyTurn) return;
         if (s.cities.Any(c => c.fateFor == sight.player)) { Toast("Decide the captured city's fate first"); return; }
+        // a city left building nothing is shown once before the turn ends (a second press ends it anyway)
+        if (idleWarned != s.turn && Idle().FirstOrDefault() is City idle)
+        {
+            idleWarned = s.turn; Choose(c: idle.id);
+            Toast($"{idle.name} is building nothing. Choose something, or press End turn again");
+            return;
+        }
         applyAction(s, new Act { type = "endTurn" });
         Sfx.TurnEnd();
-        ToMyTurn();
-        Save();
+        ToMyTurn();   // saves the match as the player's next turn opens
     }
+    int idleWarned = -1;
 
     // ---------------------------------------------------------------- the mouse, the keys, a script
 
